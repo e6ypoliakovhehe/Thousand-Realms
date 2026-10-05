@@ -13,6 +13,7 @@ import {
   encodeFog,
   revealCircle,
   revealPath,
+  revealRect,
   sees,
   seenCount,
 } from './fog.ts';
@@ -57,6 +58,14 @@ test('a path opens a band all the way between its ends', () => {
     assert.ok(sees(fog, Math.round(100 + 200 * k), Math.round(100 + 150 * k)), `on the road at ${k}`);
   }
   assert.ok(!sees(fog, 100, 250), 'far from the road stays covered');
+});
+
+test('a rectangle opens every cell it touches and nothing else', () => {
+  const fog = emptyFog();
+  revealRect(fog, 100, 300, 199, 399);
+  assert.equal(seenCount(fog), 20 * 20);
+  assert.ok(sees(fog, 100, 300) && sees(fog, 199, 399));
+  assert.ok(!sees(fog, 99, 350) && !sees(fog, 200, 350) && !sees(fog, 150, 400));
 });
 
 test('the masks of the chunks hold the same cells as the fog', () => {

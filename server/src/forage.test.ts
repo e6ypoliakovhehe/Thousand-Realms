@@ -56,6 +56,7 @@ test('an army gathers at a node and brings soldiers and load home', () => {
 
   const sent = game.sendForage(1, node.x, node.y, { inf1: 20 });
   assert.ok(sent.ok, JSON.stringify(sent.ok ? null : sent));
+  assert.equal(sent.view.city.foragesSent ?? 0, 0, 'sending alone earns nothing');
   assert.deepEqual(sent.view.city.troops, { inf1: 10 }, 'the soldiers leave the castle');
   assert.equal(sent.view.city.stamina?.value ?? null, before.stamina?.value ?? null, 'gathering costs no action points');
   const march = sent.view.marches[0]!;
@@ -72,6 +73,7 @@ test('an army gathers at a node and brings soldiers and load home', () => {
   assert.equal(loading.gatherUntil, march.arriveAt + gatherMs(balance, amount, 'forage', node.level));
   assert.equal(store.getNode(node.x, node.y)?.busyBy, march.id);
   assert.equal(game.getCity(1).city.caravansSent ?? 0, 0, 'an army is not a caravan for the quests');
+  assert.equal(game.getCity(1).city.foragesSent, 1, 'it counts as foragers once it loads');
 
   // A caravan of another player finds the node taken.
   game.ensurePlayer(2, 'Б');

@@ -79,6 +79,7 @@ import {
 } from '../../shared/src/rally.ts';
 import type { AttackReport, GuestInput, SiegeStep } from '../../shared/src/siege.ts';
 import { claimQuest } from '../../shared/src/quests.ts';
+import { claimFeat } from '../../shared/src/feats.ts';
 import { claimLogin, openChest, rollDaily, utcDay } from '../../shared/src/daily.ts';
 import { activeEvent, eventOf, eventPoints, lastEvent, placeReward, rewardedPlaces, rollEvent, takeGoal } from '../../shared/src/events.ts';
 import type { EventTime } from '../../shared/src/events.ts';
@@ -228,6 +229,7 @@ export type GatherOutcome = { ok: true; view: CityView } | { ok: false; reason: 
 export type ForageOutcome = { ok: true; view: CityView } | { ok: false; reason: ForageError };
 export type ExploreOutcome = { ok: true; view: CityView } | { ok: false; reason: ExploreError };
 export type GoalOutcome = { ok: true; view: CityView; items: ItemBag } | { ok: false; reason: 'bad_goal' | 'taken' | 'not_enough_points' };
+export type FeatOutcome = { ok: true; view: CityView; reward: ResourceBag } | { ok: false; reason: 'bad_feat' | 'climbed' | 'not_done' };
 export type ChestOutcome = { ok: true; view: CityView; reward: ResourceBag } | { ok: false; reason: 'bad_chest' | 'opened' | 'not_enough_points' };
 export type InvitesOutcome = { ok: true; view: CityView; reward: ResourceBag; friends: number } | { ok: false; reason: 'nothing_ready' };
 export type LoginOutcome = { ok: true; view: CityView; reward: ResourceBag } | { ok: false; reason: 'claimed' };
@@ -369,6 +371,8 @@ export interface Game {
   claimQuest(playerId: number): ClaimOutcome;
   /** Opens the day's chest number `index`, if the day's tasks have earned it. */
   openChest(playerId: number, index: unknown): ChestOutcome;
+  /** Pays the next step of the feat `id`, if the city's counter has reached it. */
+  claimFeat(playerId: number, id: unknown): FeatOutcome;
   /** Takes the day's reward for coming to the game. */
   claimLogin(playerId: number): LoginOutcome;
   /** Castles and touched resource nodes of a chunk as the given player sees them. */
@@ -968,6 +972,9 @@ export function createGame(deps: GameDeps): Game {
     }
     // Whatever he was sent for, the scout has seen his road and the land around the tile (Р-106).
     store.exploreFog(march.playerId, chunkMasks(scoutSight(baseBalance, march, roadOf(march))));
+    // The scout counts for quests once he gets there: sending and recalling at once earns nothing.
+    const owner = store.getCity(march.playerId);
+    if (owner) saveCity(march.playerId, { ...owner.city, scoutsSent: (owner.city.scoutsSent ?? 0) + 1 }, march.arriveAt);
     // A scout who combed an area ends his road at home.
     if (isAreaExplorer(march)) {
       store.deleteMarch(march.id);
@@ -1638,9 +1645,12 @@ export function createGame(deps: GameDeps): Game {
         store.saveNode(march.toX, march.toY, step.node);
         // The caravan counts for quests once it really loads: sending and recalling at once earns nothing.
         // An army that gathers is not a caravan: the quests that ask for caravans do not count it.
-        const record = march.kind === 'gather' ? store.getCity(march.playerId) : null;
+        // An army that gathers counts as foragers instead.
+        const record = store.getCity(march.playerId);
         if (record) {
-          const counted = { ...record.city, caravansSent: (record.city.caravansSent ?? 0) + 1 };
+          const counted = march.kind === 'gather'
+            ? { ...record.city, caravansSent: (record.city.caravansSent ?? 0) + 1 }
+            : { ...record.city, foragesSent: (record.city.foragesSent ?? 0) + 1 };
           saveCity(march.playerId, counted, march.arriveAt);
         }
       }
@@ -2826,6 +2836,17 @@ export function createGame(deps: GameDeps): Game {
       return act(() => {
         const view = loadView(playerId);
         const result = openChest(view.city, baseBalance, index, utcDay(view.now));
+        if (!result.ok) return { ok: false, reason: result.reason };
+        saveCity(playerId, result.city, view.now);
+        return { ok: true, view: { ...view, city: result.city }, reward: result.reward };
+      });
+    },
+
+    claimFeat(playerId, id) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const result = claimFeat(view.city, baseBalance, id);
         if (!result.ok) return { ok: false, reason: result.reason };
         saveCity(playerId, result.city, view.now);
         return { ok: true, view: { ...view, city: result.city }, reward: result.reward };

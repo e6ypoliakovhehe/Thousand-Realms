@@ -273,13 +273,35 @@ export type ItemDef = { speedup: SpeedupKind; minutes: number } | { resource: Re
 /** Item id -> how many. */
 export type ItemBag = Record<string, number>;
 
-/** What a quest asks for: a building at a level, a research at a level, or caravans sent in total. */
+/**
+ * What a quest asks for: a building at a level, a research at a level, a hero at a level,
+ * or one of the city's counters (caravans, soldiers, camps, scouts...) grown that far since founding.
+ */
 export type QuestGoal =
   | { building: BuildingId; level: number }
   | { research: ResearchId; level: number }
+  | { heroLevel: number }
   | { caravansSent: number }
   | { troopsTrained: number }
-  | { monstersKilled: number };
+  | { monstersKilled: number }
+  | { scoutsSent: number }
+  | { foragesSent: number }
+  | { healsStarted: number };
+
+/** The counters a quest may ask for by name. */
+export const QUEST_COUNTERS = ['caravansSent', 'troopsTrained', 'monstersKilled', 'scoutsSent', 'foragesSent', 'healsStarted'] as const;
+export type QuestCounter = (typeof QUEST_COUNTERS)[number];
+
+/** A feat: a ladder of steps on one counter of the city, several open at once (see feats.ts). */
+export interface FeatDef {
+  /** Never reused for another feat. */
+  id: string;
+  /** Shown to the player as is. */
+  title: string;
+  counter: DailyCounter;
+  /** Ever larger steps; each is paid once, in hours of the city's production at the moment it is taken. */
+  steps: { need: number; hours: number }[];
+}
 
 export interface QuestDef {
   id: string;
@@ -549,6 +571,8 @@ export interface Balance {
   };
   /** The newcomer's quest chain, in order. */
   quests: QuestDef[];
+  /** Feats: ladders on the city's counters, all open at once (see feats.ts). */
+  feats: FeatDef[];
   /** The day's tasks and their chests (see daily.ts). */
   daily: {
     /** A reward of hours of production is never less than this per hour, for each open resource. */
@@ -603,7 +627,17 @@ export interface Balance {
 }
 
 /** Counters of the city a day's task can count. */
-export const DAILY_COUNTERS = ['buildsStarted', 'researchStarted', 'troopsTrained', 'monstersKilled', 'caravansSent', 'helpsGiven'] as const;
+export const DAILY_COUNTERS = [
+  'buildsStarted',
+  'researchStarted',
+  'troopsTrained',
+  'monstersKilled',
+  'caravansSent',
+  'helpsGiven',
+  'scoutsSent',
+  'foragesSent',
+  'healsStarted',
+] as const;
 export type DailyCounter = (typeof DAILY_COUNTERS)[number];
 
 /** Counters of the city an event's points count. */

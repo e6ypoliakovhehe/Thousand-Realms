@@ -1,8 +1,10 @@
+import { HERO_IDS, QUEST_COUNTERS } from './balance/types.ts';
 import type { Balance, QuestDef } from './balance/types.ts';
 import { researchLevel } from './bonus.ts';
 import { addBag, buildingLevel } from './city.ts';
 import type { CityState } from './city.ts';
 import { addItems } from './items.ts';
+import { heroLevel, heroXp } from './heroes.ts';
 
 /**
  * The newcomer's quest chain: one quest at a time, in the order of the balance table.
@@ -45,18 +47,24 @@ export function currentQuest(city: CityState, balance: Balance): QuestDef | null
   return balance.quests.find((quest) => !claimed.has(quest.id)) ?? null;
 }
 
+/** The level of the player's best hero; 1 when no hero has fought yet. */
+export function bestHeroLevel(city: CityState, balance: Balance): number {
+  return Math.max(...HERO_IDS.map((id) => heroLevel(balance, heroXp(city, id))));
+}
+
 /** Progress as "have / need" numbers for the screen. */
-export function questProgress(city: CityState, quest: QuestDef): { have: number; need: number } {
+export function questProgress(city: CityState, quest: QuestDef, balance: Balance): { have: number; need: number } {
   const goal = quest.goal;
   if ('building' in goal) return { have: Math.min(buildingLevel(city, goal.building), goal.level), need: goal.level };
   if ('research' in goal) return { have: Math.min(researchLevel(city, goal.research), goal.level), need: goal.level };
-  if ('troopsTrained' in goal) return { have: Math.min(city.troopsTrained ?? 0, goal.troopsTrained), need: goal.troopsTrained };
-  if ('monstersKilled' in goal) return { have: Math.min(city.monstersKilled ?? 0, goal.monstersKilled), need: goal.monstersKilled };
-  return { have: Math.min(city.caravansSent ?? 0, goal.caravansSent), need: goal.caravansSent };
+  if ('heroLevel' in goal) return { have: Math.min(bestHeroLevel(city, balance), goal.heroLevel), need: goal.heroLevel };
+  const counter = QUEST_COUNTERS.find((key) => key in goal)!;
+  const need = (goal as Record<string, number>)[counter]!;
+  return { have: Math.min(city[counter] ?? 0, need), need };
 }
 
-export function isQuestDone(city: CityState, quest: QuestDef): boolean {
-  const progress = questProgress(city, quest);
+export function isQuestDone(city: CityState, quest: QuestDef, balance: Balance): boolean {
+  const progress = questProgress(city, quest, balance);
   return progress.have >= progress.need;
 }
 
@@ -66,7 +74,7 @@ export type ClaimResult = { ok: true; city: CityState; quest: QuestDef } | { ok:
 export function claimQuest(city: CityState, balance: Balance): ClaimResult {
   const quest = currentQuest(city, balance);
   if (!quest) return { ok: false, reason: 'no_quest' };
-  if (!isQuestDone(city, quest)) return { ok: false, reason: 'not_done' };
+  if (!isQuestDone(city, quest, balance)) return { ok: false, reason: 'not_done' };
   const { questIndex: _legacy, ...rest } = city;
   return {
     ok: true,

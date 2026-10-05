@@ -96,6 +96,7 @@ test('healing is paid at once, takes its time, and returns the soldiers to the a
   assert.equal(started.city.resources.food, city.resources.food - (cost.food ?? 0));
   assert.deepEqual(started.city.wounded, {});
   assert.deepEqual(started.city.healing?.troops, { inf1: 6, arc1: 2 });
+  assert.equal(started.city.healsStarted, (city.healsStarted ?? 0) + 1, 'the healing counts for the quests');
   assert.equal(started.order.finishAt, 1000 + time * 1000);
   assert.equal(hospitalOccupied(started.city), 8, 'soldiers being healed still take their beds');
   assert.deepEqual(startHealing(started.city, balance, 1000), { ok: false, reason: 'queue_busy', city: started.city });

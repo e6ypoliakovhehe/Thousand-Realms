@@ -148,6 +148,8 @@ export interface Api {
   /** The strongest players and alliances, and the player's own place. */
   rankings(): Promise<RankingsResponse>;
   claimQuest(): Promise<CityResponse>;
+  /** Takes the next step of a feat. */
+  claimFeat(feat: string): Promise<CityResponse>;
   /** Opens the day's chest number `chest`. */
   openChest(chest: number): Promise<CityResponse>;
   /** The table of the last event that has begun. */
@@ -549,6 +551,9 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     },
     async takeEventGoal(goal) {
       return track(await authed<CityResponse>('/api/event/goal', { method: 'POST', body: JSON.stringify({ goal }) }));
+    },
+    async claimFeat(feat) {
+      return track(await authed<CityResponse>('/api/feat/claim', { method: 'POST', body: JSON.stringify({ feat }) }));
     },
     async claimQuest() {
       return track(await authed<CityResponse>('/api/quest/claim', { method: 'POST', body: '{}' }));

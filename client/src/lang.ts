@@ -98,11 +98,6 @@ export function chooseLang(lang: Lang, heard: boolean): void {
 /** Every language is named in its own words: the switch must be readable to one who cannot read the page. */
 export const LANG_NAMES: Record<Lang, string> = { ru: 'Русский', en: 'English' };
 
-/** The language the switch leads to. */
-export function otherLang(): Lang {
-  return getLang() === 'ru' ? 'en' : 'ru';
-}
-
 /** Texts written in index.html: the page is served in Russian and renamed here. */
 const STATIC_TEXTS: Record<string, string> = {
   'splash-text': 'Загрузка…',
@@ -115,6 +110,7 @@ const STATIC_TEXTS: Record<string, string> = {
   'tab-mail': 'Почта',
   'tab-alliance': 'Альянс',
   'tab-quests': 'Задания',
+  'tab-settings': 'Настройки',
   'tab-toggle': 'Карта',
 };
 
@@ -148,6 +144,7 @@ export function localizeBalance(balance: Balance): Balance {
   for (const kind of copy.monsters.kinds) kind.names = kind.names.map((name) => t(name));
   for (const def of copy.bosses.levels) def.name = t(def.name);
   for (const quest of copy.quests) quest.title = t(quest.title);
+  for (const feat of copy.feats) feat.title = t(feat.title);
   for (const week of Object.values(copy.weeks.list)) {
     week.name = t(week.name);
     week.description = t(week.description);

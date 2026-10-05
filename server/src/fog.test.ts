@@ -140,9 +140,11 @@ test('a scout sent at a castle opens the land on his way too', () => {
   explore(w, 1, { x: 296, y: 60 });
   ok(w.game.sendScout(1, HOMES[2]!.x, HOMES[2]!.y));
   const scout = w.game.getCity(1).marches[0]!;
+  assert.equal(w.game.getCity(1).city.scoutsSent, 1, 'the explorer counted; this scout counts only once he gets there');
   w.clock.now = scout.arriveAt;
   w.game.processDue();
   assert.equal(w.game.reports(1)[0]?.report.kind, 'scout');
+  assert.equal(w.game.getCity(1).city.scoutsSent, 2);
   assert.ok(sees(fogOf(w, 1), HOMES[2]!.x + balance.fog.scoutRadius - 3, HOMES[2]!.y));
 });
 
@@ -307,10 +309,13 @@ test('a scout sent over an area combs the square around the tile, clearing it as
   w.clock.now = scout.departAt + ((scout.arriveAt - scout.departAt) * (route.sweep!.from + route.sweep!.to)) / 2 / route.length;
   const half = share(fogOf(w, 1));
   assert.ok(half > 0.2 && half < 0.8, `half way: ${half}`);
+  // The last lane done, the whole square clears at once, before he is home.
+  w.clock.now = scout.departAt + Math.ceil(((scout.arriveAt - scout.departAt) * route.sweep!.to) / route.length) + 1000;
+  assert.equal(share(fogOf(w, 1)), 1, 'right after the sweep');
   // Home again: the whole square is open, and he is not on the road any more.
   w.clock.now = scout.arriveAt;
   w.game.processDue();
-  assert.ok(share(fogOf(w, 1)) > 0.95, `at the end: ${share(fogOf(w, 1))}`);
+  assert.equal(share(fogOf(w, 1)), 1, 'the whole square, even behind water and mountains');
   assert.deepEqual(w.game.getCity(1).marches, []);
   assert.deepEqual(w.game.sendExplore(1, 10, 10).ok, true, 'the scout is free again');
 });

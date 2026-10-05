@@ -1,4 +1,4 @@
-import { BUILDING_IDS, GEAR_SLOTS, HERO_IDS, HERO_SKILLS, RESEARCH_BRANCHES, RESEARCH_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS, TROOP_STATS, TROOP_TYPES, WEEK_SCALES, DAILY_COUNTERS, EVENT_COUNTERS, SPEEDUP_KINDS, isProductionBuilding } from './types.ts';
+import { BUILDING_IDS, GEAR_SLOTS, HERO_IDS, HERO_SKILLS, RESEARCH_BRANCHES, RESEARCH_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS, TROOP_STATS, TROOP_TYPES, WEEK_SCALES, DAILY_COUNTERS, EVENT_COUNTERS, QUEST_COUNTERS, SPEEDUP_KINDS, isProductionBuilding } from './types.ts';
 import type { Balance, BuildingId, ResearchId, ResourceBag, ResourceId, TroopType } from './types.ts';
 import { BOSS_LEVELS, MONSTER_KINDS } from '../map/tiles.ts';
 
@@ -443,16 +443,16 @@ export function validateBalance(raw: unknown): Balance {
       if (!isResearchId(goal.research)) throw new Error(`${path}.goal.research: unknown research`);
       const level = asInt(goal.level, `${path}.goal.level`, 1);
       if (level > research[goal.research].levels.length) throw new Error(`${path}.goal.level: no such research level`);
-    } else if ('caravansSent' in goal) {
-      asInt(goal.caravansSent, `${path}.goal.caravansSent`, 1);
-    } else if ('troopsTrained' in goal) {
-      asInt(goal.troopsTrained, `${path}.goal.troopsTrained`, 1);
-    } else if ('monstersKilled' in goal) {
-      asInt(goal.monstersKilled, `${path}.goal.monstersKilled`, 1);
+    } else if ('heroLevel' in goal) {
+      const level = asInt(goal.heroLevel, `${path}.goal.heroLevel`, 1);
+      if (level > heroes.xpByLevel.length) throw new Error(`${path}.goal.heroLevel: no such hero level`);
     } else {
-      throw new Error(`${path}.goal: unknown kind of goal`);
+      const counter = QUEST_COUNTERS.find((key) => key in goal);
+      if (!counter || Object.keys(goal).length !== 1) throw new Error(`${path}.goal: unknown kind of goal`);
+      asInt(goal[counter], `${path}.goal.${counter}`, 1);
     }
   });
+  checkFeats(root.feats);
   checkItems(root);
   return raw as Balance;
 }
@@ -658,6 +658,30 @@ function checkDaily(rawDaily: unknown, rawLogin: unknown): void {
   const login = asObject(rawLogin, 'login');
   if (!Array.isArray(login.hoursByDay) || login.hoursByDay.length === 0) throw new Error('login.hoursByDay: expected a list');
   (login.hoursByDay as unknown[]).forEach((hours, i) => asPositive(hours, `login.hoursByDay[${i}]`));
+}
+
+function checkFeats(raw: unknown): void {
+  if (!Array.isArray(raw)) throw new Error('feats: expected an array');
+  const ids = new Set<string>();
+  raw.forEach((featRaw: unknown, i: number) => {
+    const path = `feats[${i}]`;
+    const feat = asObject(featRaw, path);
+    const id = asString(feat.id, `${path}.id`);
+    if (ids.has(id)) throw new Error(`${path}.id: repeated`);
+    ids.add(id);
+    asString(feat.title, `${path}.title`);
+    if (!(DAILY_COUNTERS as readonly string[]).includes(feat.counter)) throw new Error(`${path}.counter: unknown counter`);
+    if (!Array.isArray(feat.steps) || feat.steps.length === 0) throw new Error(`${path}.steps: expected a list`);
+    let last = 0;
+    (feat.steps as unknown[]).forEach((stepRaw, j) => {
+      const stepPath = `${path}.steps[${j}]`;
+      const step = asObject(stepRaw, stepPath);
+      const need = asInt(step.need, `${stepPath}.need`, 1);
+      if (need <= last) throw new Error(`${stepPath}.need: must grow`);
+      last = need;
+      asPositive(step.hours, `${stepPath}.hours`);
+    });
+  });
 }
 
 function checkEvents(raw: unknown): void {

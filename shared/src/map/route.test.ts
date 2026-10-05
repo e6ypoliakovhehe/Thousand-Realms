@@ -148,6 +148,9 @@ test('an area sweep: to the square, through it lane by lane on open ground, and 
   // Five lanes of about 80 tiles each, and the turns between them.
   assert.ok(route.sweep.to - route.sweep.from > 400, `sweep ${route.sweep.to - route.sweep.from}`);
   assert.equal(areaRoute(seed, from.x, from.y, 420, 380, 100, 20), route, 'remembered');
-  // The square stays inside the map at its edge.
+  // The map is cut into squares once and for all: the tile picks the one it lies in.
   assert.deepEqual(areaSquare(10, 995, 100), { x0: 0, y0: 900, x1: 99, y1: 999 });
+  assert.deepEqual(areaSquare(420, 380, 100), { x0: 400, y0: 300, x1: 499, y1: 399 });
+  assert.deepEqual(areaSquare(499, 300, 100), areaSquare(400, 399, 100));
+  assert.notDeepEqual(areaSquare(500, 300, 100), areaSquare(499, 300, 100));
 });

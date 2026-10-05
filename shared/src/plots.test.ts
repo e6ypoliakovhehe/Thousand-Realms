@@ -274,11 +274,11 @@ test('quests and castle requirements count the best building of a kind, wherever
     buildings: { castle: 2 },
     plots: [{ building: 'farm', level: 1 }, null, { building: 'farm', level: 2 }],
   });
-  assert.deepEqual(questProgress(city, farm2), { have: 2, need: 2 });
-  assert.equal(isQuestDone(city, farm2), true);
+  assert.deepEqual(questProgress(city, farm2, balance), { have: 2, need: 2 });
+  assert.equal(isQuestDone(city, farm2, balance), true);
   // The first quest of a newcomer is done by a farm on any plot.
   const newcomer = cityWith({ plots: [null, { building: 'farm', level: 1 }] });
-  assert.equal(isQuestDone(newcomer, currentQuest(newcomer, balance)!), true);
+  assert.equal(isQuestDone(newcomer, currentQuest(newcomer, balance)!, balance), true);
   // Castle 6 wants a quarry: one on the last plot will do, none will not.
   const level = Number(Object.keys(balance.castleRequirements).find((key) => balance.castleRequirements[key]!.quarry));
   const without = cityWith({ buildings: { castle: level - 1, wall: 10, warehouse: 10 } });

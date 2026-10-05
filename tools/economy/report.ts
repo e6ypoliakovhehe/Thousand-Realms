@@ -42,6 +42,12 @@ function bagText(balance: Balance, bag: ResourceBag): string {
   return parts.length > 0 ? parts.join(', ') : '—';
 }
 
+function roundBag(bag: ResourceBag): ResourceBag {
+  const out: ResourceBag = {};
+  for (const id of RESOURCE_IDS) if (bag[id]) out[id] = Math.round(bag[id]!);
+  return out;
+}
+
 function timeText(sec: number): string {
   return sec === 0 ? '—' : formatDuration(sec * 1000);
 }
@@ -61,7 +67,8 @@ function buildReport(balance: Balance): string {
   lines.push('На свободном участке двора он ставит ту постройку, которой меньше всего против цены следующего уровня замка');
   lines.push('(камня нужно вдвое меньше провианта, золота — ещё меньше), затем поднимает самую низкую постройку.');
   lines.push('Раз в день он берёт награду за вход (ресурсы и очки VIP) и открывает сундуки дня, которые заработал стройкой,');
-  lines.push('наукой и обозами. Игрок с VIP получает очки VIP сразу. Войска, помощь альянса, недели астрологов и');
+  lines.push('наукой и обозами, а в первый заход дня забирает задания новичка и подвиги (см. ниже).');
+  lines.push('Игрок с VIP получает очки VIP сразу. Войска, помощь альянса, недели астрологов и');
   lines.push('мероприятия в модель не входят, поэтому копится излишек провианта и дерева.');
   lines.push('');
   const results = PROFILES.map((profile) => simulateEconomy(balance, profile.options));
@@ -465,13 +472,60 @@ function buildReport(balance: Balance): string {
   });
   lines.push('');
 
-  lines.push('## Задания новичка');
+  lines.push('## Задания новичка и подвиги');
+  lines.push('');
+  lines.push(
+    'Цепочка заданий ведёт новичка до замка 15 и показывает механики по одной. После уровня замка 5 задания ' +
+      'дают только провиант и дерево: камень и золото держат темп игры, их платят награды за уровень замка. ' +
+      'На пути к каждому уровню замка задания вместе дают не больше трети его цены (проверяет тест).',
+  );
   lines.push('');
   lines.push('| № | Задание | Награда |');
   lines.push('| --- | --- | --- |');
   balance.quests.forEach((quest, i) => {
     lines.push(`| ${i + 1} | ${quest.title} | ${bagText(balance, quest.reward)} |`);
   });
+  lines.push('');
+  lines.push('| Уровень замка | Заданий на пути к нему | Они дают | Цена уровня | Доля |');
+  lines.push('| --- | --- | --- | --- | --- |');
+  let stage: ResourceBag = {};
+  let count = 0;
+  const bagSum = (bag: ResourceBag): number => RESOURCE_IDS.reduce((sum, id) => sum + (bag[id] ?? 0), 0);
+  for (const quest of balance.quests) {
+    count++;
+    for (const id of RESOURCE_IDS) if (quest.reward[id]) stage[id] = (stage[id] ?? 0) + quest.reward[id]!;
+    if (!('building' in quest.goal) || quest.goal.building !== 'castle') continue;
+    const price = balance.buildings.castle.levels[quest.goal.level - 1]!.cost;
+    const share = Math.round((bagSum(stage) / bagSum(price)) * 100);
+    lines.push(`| ${quest.goal.level} | ${count} | ${bagText(balance, stage)} | ${bagText(balance, price)} | ${share} % |`);
+    stage = {};
+    count = 0;
+  }
+  lines.push('');
+  lines.push(
+    'Подвиги — лестницы по счётчикам города; все открыты сразу. Ступень платит часы добычи своего города в момент, ' +
+      'когда её берут, поэтому копить ступени до большого замка бессмысленно: часы те же.',
+  );
+  lines.push('');
+  lines.push('| Подвиг | Ступени | Часов добычи |');
+  lines.push('| --- | --- | --- |');
+  let featHours = 0;
+  for (const feat of balance.feats) {
+    const hours = feat.steps.reduce((sum, step) => sum + step.hours, 0);
+    featHours += hours;
+    lines.push(`| ${feat.title} | ${feat.steps.map((step) => fmt(step.need)).join(' / ')} | ${feat.steps.map((step) => step.hours).join(' + ')} = ${hours} |`);
+  }
+  lines.push('');
+  const withQuests = regular;
+  const without = simulateEconomy(balance, { quests: false });
+  lines.push(
+    `Все подвиги вместе — ${featHours} ч добычи, ${((featHours / (365 * 24)) * 100).toFixed(1).replace('.', ',')} % добычи года. ` +
+      `За год обычный игрок получает от заданий и подвигов ${bagText(balance, roundBag(withQuests.questRewards))}. ` +
+      `Без них он доходит до замка 10 за ${reached(without, 10)} (с ними — ${reached(withQuests, 10)}), ` +
+      `до замка 15 — за ${reached(without, 15)} (${reached(withQuests, 15)}), ` +
+      `до замка ${balance.maxLevel} — за ${reached(without, balance.maxLevel)} (${reached(withQuests, balance.maxLevel)}). ` +
+      'Модель берёт каждое задание, как только до него дошла цепочка, — быстрее, чем живой игрок.',
+  );
   lines.push('');
 
   lines.push('## Ежедневные задания и награда за вход');

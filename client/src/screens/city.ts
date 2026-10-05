@@ -566,7 +566,7 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
   /** The place the current quest asks the player to tap, if it asks for a building. */
   function questSpot(view: CityState): SpotKey | null {
     const quest = currentQuest(view, balance);
-    if (!quest || !('building' in quest.goal) || isQuestDone(view, quest)) return null;
+    if (!quest || !('building' in quest.goal) || isQuestDone(view, quest, balance)) return null;
     const building = quest.goal.building;
     if (!isProductionBuilding(building)) return { kind: 'building', building };
     // The builders are on it already: nothing more to tap.
