@@ -1928,3 +1928,27 @@ body:not(.probe) #info {
 .tasks-done .tasks-count {
   color: var(--free);
 }
+
+/* Invitations: the player's link and the friends who came by it. */
+.invite {
+  max-height: 72vh;
+  overflow-y: auto;
+}
+
+.invite-link {
+  margin: 0 2px;
+  padding: 8px 10px;
+  border: 1px dashed var(--hud-line);
+  border-radius: 12px;
+  font-size: 12.5px;
+  color: var(--hud-dim);
+  word-break: break-all;
+  user-select: all;
+}
+
+.invite .rank-row > .icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--hud-dim);
+}

@@ -31,6 +31,8 @@ export interface BotDeps {
   support?: (message: SupportMessage) => boolean;
   /** Current time in milliseconds. */
   now?: () => number;
+  /** Heard `/start <parameter>` (a link to the bot with ?start=): an invitation, for one. */
+  heardStart?: (telegramId: number, startParam: string) => void;
   /** Sales of crystals for Stars. Absent = the bot takes no payments. */
   payments?: Pick<Payments, 'preCheckout' | 'paid'>;
   /** Something about money the owner must see. */
@@ -220,6 +222,14 @@ export function createBot(deps: BotDeps): Bot {
       const text = typeof message.text === 'string' ? message.text.trim() : '';
       const command = /^\/([a-z_]+)(?:@\w+)?(?:\s|$)/i.exec(text)?.[1]?.toLowerCase();
       if (command === 'start') {
+        const param = text.split(/\s+/)[1];
+        if (param && typeof fromId === 'number') {
+          try {
+            deps.heardStart?.(fromId, param);
+          } catch (error) {
+            log(`bot: a start parameter was not kept (${error instanceof Error ? error.message : String(error)})`);
+          }
+        }
         await answer(chatId, lang, GREETING);
         // The menu button speaks the player's language too.
         if (deps.appUrl) {

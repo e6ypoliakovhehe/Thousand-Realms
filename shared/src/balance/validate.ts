@@ -272,6 +272,11 @@ export function validateBalance(raw: unknown): Balance {
 
   checkWeeks(root.weeks);
   checkDaily(root.daily, root.login);
+  const invites = asObject(root.invites, 'invites');
+  if (asInt(invites.needCastle, 'invites.needCastle', 2) > maxLevel) throw new Error('invites.needCastle: above the highest castle level');
+  asPositive(invites.inviterHours, 'invites.inviterHours');
+  asPositive(invites.inviteeHours, 'invites.inviteeHours');
+  asInt(invites.maxRewarded, 'invites.maxRewarded', 1);
   checkEvents(root.events);
 
   const monsters = asObject(root.monsters, 'monsters');

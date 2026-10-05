@@ -13,6 +13,8 @@ import type {
   PlayerInfo,
   RalliesResponse,
   RankingsResponse,
+  InvitesClaimResponse,
+  InvitesResponse,
   EventResponse,
   ReportsResponse,
   InvoiceResponse,
@@ -94,6 +96,10 @@ export interface Api {
   takeEventGoal(goal: number): Promise<CityResponse>;
   /** Takes the day's reward for coming to the game. */
   claimLogin(): Promise<CityResponse>;
+  /** The player's invitation link and the friends who came by it. */
+  invites(): Promise<InvitesResponse>;
+  /** Takes the rewards for the friends whose castles have grown. */
+  claimInvites(): Promise<InvitesClaimResponse>;
   mapState(cx: number, cy: number): Promise<MapStateResponse>;
   /** The player's alliance, or what he needs to find one. */
   alliance(): Promise<AllianceView>;
@@ -202,7 +208,7 @@ export function createApi(baseUrl = '', onNewRelease?: () => void): Api {
     const initData = telegramInitData();
     const res = initData
       ? await send('/api/auth/telegram', { method: 'POST', body: JSON.stringify({ initData }) }, false)
-      : await send('/api/auth/dev', { method: 'POST', body: JSON.stringify({ playerId: devPlayerId(), lang: getLang() }) }, false);
+      : await send('/api/auth/dev', { method: 'POST', body: JSON.stringify({ playerId: devPlayerId(), lang: getLang(), startParam: new URLSearchParams(location.search).get('startapp') }) }, false);
     if (!initData && res.status === 404) throw new ApiError(404, 'telegram_required');
     const data = await parse<LoginResponse>(res);
     token = data.token;
@@ -326,6 +332,14 @@ export function createApi(baseUrl = '', onNewRelease?: () => void): Api {
     },
     async claimLogin() {
       return track(await authed<CityResponse>('/api/daily/login', { method: 'POST', body: '{}' }));
+    },
+    async invites() {
+      return authed<InvitesResponse>('/api/invites', { method: 'GET' });
+    },
+    async claimInvites() {
+      const taken = await authed<InvitesClaimResponse>('/api/invites/claim', { method: 'POST', body: '{}' });
+      track(taken);
+      return taken;
     },
     async eventTable() {
       return authed<EventResponse>('/api/event', { method: 'GET' });

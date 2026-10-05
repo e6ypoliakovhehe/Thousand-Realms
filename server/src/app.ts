@@ -18,6 +18,8 @@ import type {
   RalliesResponse,
   RankingsResponse,
   EventResponse,
+  InvitesClaimResponse,
+  InvitesResponse,
   ReportsResponse,
 } from '../../shared/src/protocol.ts';
 import { issueSession, verifySession } from './auth/session.ts';
@@ -256,7 +258,7 @@ export function createApp(deps: AppDeps): Server {
         const result = verifyInitData(initData, config.botToken, nowSec(), config.initDataMaxAgeSec);
         if (!result.ok) throw new HttpError(401, `init_data_${result.reason}`);
         // An account with no language set starts in English, like any that is not Russian.
-        const player = game.ensurePlayer(result.user.id, result.user.firstName, result.user.languageCode ?? '');
+        const player = game.ensurePlayer(result.user.id, result.user.firstName, result.user.languageCode ?? '', result.startParam);
         if (game.bannedUntil(player.id) !== null) throw new HttpError(403, 'banned');
         const token = issueSession(player.id, config.sessionSecret, nowSec(), config.sessionTtlSec);
         return sendJson(res, 200, { token, player, lang: game.lang(player.id) } satisfies LoginResponse);
@@ -267,7 +269,7 @@ export function createApp(deps: AppDeps): Server {
         const body = await readJsonBody(req);
         const playerId = Number(body.playerId);
         if (!Number.isSafeInteger(playerId) || playerId <= 0) throw new HttpError(400, 'bad_player_id');
-        const player = game.ensurePlayer(playerId, typeof body.name === 'string' ? body.name : '', typeof body.lang === 'string' ? body.lang : undefined);
+        const player = game.ensurePlayer(playerId, typeof body.name === 'string' ? body.name : '', typeof body.lang === 'string' ? body.lang : undefined, body.startParam);
         if (game.bannedUntil(player.id) !== null) throw new HttpError(403, 'banned');
         const token = issueSession(player.id, config.sessionSecret, nowSec(), config.sessionTtlSec);
         return sendJson(res, 200, { token, player, lang: game.lang(player.id) } satisfies LoginResponse);
@@ -507,6 +509,18 @@ export function createApp(deps: AppDeps): Server {
         const outcome = game.claimLogin(session.playerId);
         if (!outcome.ok) throw new HttpError(409, outcome.reason);
         return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'GET' && path === '/api/invites') {
+        const session = requireSession(req);
+        return sendJson(res, 200, game.invites(session.playerId) satisfies InvitesResponse);
+      }
+
+      if (method === 'POST' && path === '/api/invites/claim') {
+        const session = requireSession(req);
+        const outcome = game.claimInvites(session.playerId);
+        if (!outcome.ok) throw new HttpError(409, outcome.reason);
+        return sendJson(res, 200, { ...outcome.view, reward: outcome.reward, friends: outcome.friends } satisfies InvitesClaimResponse);
       }
 
       if (method === 'GET' && path === '/api/event') {

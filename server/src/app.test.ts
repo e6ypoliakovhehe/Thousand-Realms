@@ -14,6 +14,8 @@ import type {
   AllianceListResponse,
   AllianceView,
   ChatResponse,
+  InvitesClaimResponse,
+  InvitesResponse,
   CityResponse,
   LoginResponse,
   MapMarchesResponse,
@@ -1105,4 +1107,35 @@ test('the shop says whether it sells for Stars, and hands out an invoice only wh
   } finally {
     await new Promise<void>((resolve) => selling.close(() => resolve()));
   }
+});
+
+test('invitations over HTTP: a friend comes by the start parameter, the reward is taken; no account ids in the answers', async () => {
+  const host = await loginAs(9101, 'Зазывала');
+  const mine = await fetch(`${base}/api/invites`, { headers: authed(host) });
+  assert.equal(mine.status, 200);
+  assert.deepEqual(await mine.json(), { link: null, friends: [], ready: 0, rewarded: 0, invitedBy: null });
+  assert.equal((await fetch(`${base}/api/invites`)).status, 401);
+  const code = store.inviteCode(9101, () => 'unused');
+
+  const initData = signInitData(
+    { auth_date: String(Math.floor(clock / 1000) - 5), user: JSON.stringify({ id: 9102, first_name: 'Приглашённый' }), start_param: `inv_${code}` },
+    BOT_TOKEN,
+  );
+  const login = await fetch(`${base}/api/auth/telegram`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ initData }) });
+  assert.equal(login.status, 200);
+  const friend = ((await login.json()) as LoginResponse).token;
+  assert.equal(((await (await fetch(`${base}/api/invites`, { headers: authed(friend) })).json()) as InvitesResponse).invitedBy, 'Зазывала');
+
+  const early = await fetch(`${base}/api/invites/claim`, { method: 'POST', headers: authed(host), body: '{}' });
+  assert.equal(early.status, 409);
+  const record = store.getCity(9102)!;
+  store.saveCity(9102, { ...record.city, buildings: { ...record.city.buildings, castle: balance.invites.needCastle } }, clock);
+  const listed = await (await fetch(`${base}/api/invites`, { headers: authed(host) })).text();
+  assert.ok(!listed.includes('9102'));
+  assert.deepEqual(JSON.parse(listed).friends, [{ name: 'Приглашённый', castle: balance.invites.needCastle, rewarded: false }]);
+  const claim = await fetch(`${base}/api/invites/claim`, { method: 'POST', headers: authed(host), body: '{}' });
+  assert.equal(claim.status, 200);
+  const taken = (await claim.json()) as InvitesClaimResponse;
+  assert.equal(taken.friends, 1);
+  assert.ok((taken.reward.food ?? 0) > 0);
 });
