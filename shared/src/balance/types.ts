@@ -284,6 +284,20 @@ export interface Balance {
     /** How long a rally may wait for the allies before it sets out: the caller picks one of these. */
     rallyWaitMinutes: number[];
   };
+  /** Land of alliances: banners on the map paint the tiles around them. */
+  territory: {
+    /** What the officer who puts up a banner pays from his own city. */
+    flagCost: ResourceBag;
+    /** A banner is built this long; until then it paints nothing. */
+    flagBuildSec: number;
+    /** A banner paints the square this many tiles to each side of it. */
+    flagRadius: number;
+    /** Banners an alliance may have: the base, plus one for every this many members. */
+    flagsBase: number;
+    membersPerFlag: number;
+    /** Marches over their own alliance's land are this much faster, in percent. */
+    speedBonusPct: number;
+  };
   /** Attacks on other players' castles. */
   pvp: {
     /** A new castle cannot be attacked for this long... */

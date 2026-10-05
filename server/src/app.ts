@@ -214,6 +214,8 @@ export function createApp(deps: AppDeps): Server {
     ['help/ask', (id, body) => game.alliance.askHelp(id, body.kind)],
     ['help', (id, body) => game.alliance.help(id, body.id)],
     ['help/all', (id) => game.alliance.helpAll(id)],
+    ['flag', (id, body) => game.alliance.placeFlag(id, body.x, body.y)],
+    ['flag/remove', (id, body) => game.alliance.removeFlag(id, body.id)],
   ]);
 
   /** The address the request came from. Behind a trusted proxy it is the last one the proxy wrote down. */
