@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { TELEGRAM_COPIES_FILE, TELEGRAM_COPY_KEEP_MS, sendBackupToOwner } from './backup.ts';
-import { createOwnerAlerts } from './ownerAlerts.ts';
+import { createOwnerAlerts, paymentProblemText } from './ownerAlerts.ts';
 import type { OwnerAlertsDeps } from './ownerAlerts.ts';
 
 const TOKEN = '123456:TEST-TOKEN-not-a-real-one';
@@ -153,4 +153,12 @@ test('copies leave the owner chat after a day and a half; one Telegram no longer
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('a payment problem reads with the command that gives the Stars back', () => {
+  const lost = paymentProblemText({ kind: 'not_credited', payerId: 42, stars: 250, orderId: 7, chargeId: 'ch-1', reason: 'no_order' });
+  assert.match(lost, /250 Stars от 42 не зачислена: заказ не найден \(заказ 7\)/);
+  assert.match(lost, /npm run admin -- refund ch-1$/);
+  assert.match(paymentProblemText({ kind: 'crashed', payerId: 42, payment: { telegram_payment_charge_id: 'c' }, error: 'locked' }), /от 42 .*ошибки сервера: .*"c".* — locked\. Вернуть Stars: npm run admin -- refund c 42$/);
+  assert.match(paymentProblemText({ kind: 'unrecognized', payerId: 9, payment: { x: 1 } }), /от 9: \{"x":1\}/);
 });

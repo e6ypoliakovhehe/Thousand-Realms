@@ -13,6 +13,8 @@ import type {
   PlayerInfo,
   RalliesResponse,
   ReportsResponse,
+  InvoiceResponse,
+  ShopStatusResponse,
   StoredReport,
 } from '../../shared/src/protocol.ts';
 
@@ -74,6 +76,10 @@ export interface Api {
   speedup(target: SpeedupTarget, price: number): Promise<CityResponse>;
   /** Puts up the shield the shop offers at this index, for crystals. `price` is the most the player agreed to pay. */
   buyShield(offer: number, price: number): Promise<CityResponse>;
+  /** Whether this server sells crystals for Stars. */
+  shopStatus(): Promise<ShopStatusResponse>;
+  /** A link to pay for the pack at this index. `price` is the number of Stars the player saw. */
+  invoice(pack: number, price: number): Promise<string>;
   reports(): Promise<StoredReport[]>;
   claimQuest(): Promise<CityResponse>;
   mapState(cx: number, cy: number): Promise<MapStateResponse>;
@@ -287,6 +293,12 @@ export function createApi(baseUrl = '', onNewRelease?: () => void): Api {
     },
     async buyShield(offer, price) {
       return track(await authed<CityResponse>('/api/shop/shield', { method: 'POST', body: JSON.stringify({ offer, price }) }));
+    },
+    async shopStatus() {
+      return authed<ShopStatusResponse>('/api/shop/status', { method: 'GET' });
+    },
+    async invoice(pack, price) {
+      return (await authed<InvoiceResponse>('/api/shop/invoice', { method: 'POST', body: JSON.stringify({ pack, price }) })).link;
     },
     async reports() {
       return (await authed<ReportsResponse>('/api/reports', { method: 'GET' })).reports;

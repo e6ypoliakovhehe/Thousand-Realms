@@ -49,6 +49,8 @@ export const ICONS = {
   'i-astro': '<path d="M19.5 14.5A8 8 0 1 1 9.5 4.5a6.5 6.5 0 0 0 10 10z"/><path d="M17 3v4M15 5h4"/>',
   /** Healing in the hospital. */
   'i-heal': '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/>',
+  /** Telegram Stars, the money crystals are bought for. */
+  'i-star': '<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
 } as const;
 
 export type IconId = keyof typeof ICONS;

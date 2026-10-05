@@ -9,6 +9,8 @@ import type {
   AllianceView,
   ChatResponse,
   CityResponse,
+  InvoiceResponse,
+  ShopStatusResponse,
   LangResponse,
   LoginResponse,
   MapMarchesResponse,
@@ -24,6 +26,7 @@ import type { AllianceOutcome, HelpAllOutcome } from './alliances.ts';
 import { GameError } from './game.ts';
 import type { Game } from './game.ts';
 import { createRateLimiter } from './http/rateLimit.ts';
+import type { Payments } from './notify/payments.ts';
 import type { RateLimit } from './http/rateLimit.ts';
 import { releaseId } from './http/release.ts';
 import { createStaticServer } from './http/static.ts';
@@ -38,6 +41,8 @@ export interface AppDeps {
   rootDir: string;
   /** A player's page ran into an error; already checked and cut to size. Without it reports are taken and dropped. */
   onClientError?: (error: ClientErrorReport) => void;
+  /** Sales of crystals for Stars. Absent = the shop sells none. */
+  payments?: Pick<Payments, 'invoice'>;
 }
 
 export interface ClientErrorReport {
@@ -458,6 +463,23 @@ export function createApp(deps: AppDeps): Server {
         const outcome = game.buyShield(session.playerId, body.offer, body.price);
         if (!outcome.ok) throw new HttpError(outcome.reason === 'bad_offer' || outcome.reason === 'bad_price' ? 400 : 409, outcome.reason);
         return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'GET' && path === '/api/shop/status') {
+        requireSession(req);
+        return sendJson(res, 200, { payments: deps.payments !== undefined } satisfies ShopStatusResponse);
+      }
+
+      if (method === 'POST' && path === '/api/shop/invoice') {
+        const session = requireSession(req);
+        if (!deps.payments) throw new HttpError(503, 'payments_off');
+        const body = await readJsonBody(req);
+        const outcome = await deps.payments.invoice(session.playerId, body.pack, body.price);
+        if (!outcome.ok) {
+          const status = outcome.reason === 'bad_pack' || outcome.reason === 'bad_price' ? 400 : outcome.reason === 'too_many' ? 429 : outcome.reason === 'telegram' ? 502 : 409;
+          throw new HttpError(status, outcome.reason);
+        }
+        return sendJson(res, 200, { link: outcome.link } satisfies InvoiceResponse);
       }
 
       if (method === 'GET' && path === '/api/reports') {
