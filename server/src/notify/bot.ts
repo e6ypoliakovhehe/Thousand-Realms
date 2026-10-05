@@ -13,6 +13,8 @@ export interface BotDeps {
   botToken: string;
   /** Public https address of the game: the button under the greeting and the menu button open it. */
   appUrl: string;
+  /** The game's news channel: a «Новости» button next to «Играть» under the greeting and the help. Empty = none. */
+  channelUrl?: string;
   /** A request to Telegram. Must give up on its own well after `POLL_TIMEOUT_SEC`. */
   fetch: (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{
     status: number;
@@ -117,17 +119,23 @@ export function createBot(deps: BotDeps): Bot {
     }
   }
 
-  function playButton(lang: Lang): Record<string, unknown> {
-    return { inline_keyboard: [[{ text: withLang(lang, () => t('Играть')), web_app: { url: deps.appUrl } }]] };
+  /** «Играть», and «Новости» beside it when asked for; null when there is no button to give. */
+  function buttons(lang: Lang, withNews: boolean): Record<string, unknown> | null {
+    const row = withLang(lang, () => [
+      ...(deps.appUrl ? [{ text: t('Играть'), web_app: { url: deps.appUrl } }] : []),
+      ...(withNews && deps.channelUrl ? [{ text: t('Новости'), url: deps.channelUrl }] : []),
+    ]);
+    return row.length ? { inline_keyboard: [row] } : null;
   }
 
-  async function answer(chatId: number, lang: Lang, text: string): Promise<void> {
+  async function answer(chatId: number, lang: Lang, text: string, withNews = false): Promise<void> {
     const params: Record<string, unknown> = {
       chat_id: chatId,
       text: withLang(lang, () => t(text)),
       link_preview_options: { is_disabled: true },
     };
-    if (deps.appUrl) params.reply_markup = playButton(lang);
+    const markup = buttons(lang, withNews);
+    if (markup) params.reply_markup = markup;
     const sent = await call('sendMessage', params);
     if (!sent || sent.status !== 200) log(`bot: answer to a player was not sent (${sent ? `http_${sent.status}` : 'network'})`);
   }
@@ -230,7 +238,7 @@ export function createBot(deps: BotDeps): Bot {
             log(`bot: a start parameter was not kept (${error instanceof Error ? error.message : String(error)})`);
           }
         }
-        await answer(chatId, lang, GREETING);
+        await answer(chatId, lang, GREETING, true);
         // The menu button speaks the player's language too.
         if (deps.appUrl) {
           await call('setChatMenuButton', {
@@ -251,7 +259,7 @@ export function createBot(deps: BotDeps): Bot {
         const taken = deps.support({ telegramId: fromId, name, kind: command === 'paysupport' ? 'pay' : 'support', text: body, at: deps.now?.() ?? Date.now() });
         return answer(chatId, lang, taken ? SUPPORT_TAKEN : SUPPORT_TOO_MANY);
       }
-      await answer(chatId, lang, HELP);
+      await answer(chatId, lang, HELP, true);
     },
 
     async run() {

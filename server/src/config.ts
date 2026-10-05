@@ -23,6 +23,8 @@ export interface Config {
   payments: boolean;
   /** Public https address of the game: the bot puts it on the button under its messages. Empty = no button. */
   appUrl: string;
+  /** The game's news channel in Telegram: the bot puts a «Новости» button next to «Играть». Empty = no button. */
+  channelUrl: string;
   /** Secret for signing sessions. */
   sessionSecret: string;
   /** Allows login without Telegram. Local development only. */
@@ -73,6 +75,9 @@ function ownerTelegramId(value: string | undefined): number {
   return id;
 }
 
+/** The owner's channel for game news (Р-095). CHANNEL_URL replaces it; an empty one hides the button. */
+export const DEFAULT_CHANNEL_URL = 'https://t.me/ThousandRealms';
+
 /** Reads settings from environment variables. Secrets never have defaults in production. */
 export function configFromEnv(env: Record<string, string | undefined> = process.env): Config {
   const devAuth = env.DEV_AUTH === '1';
@@ -84,6 +89,8 @@ export function configFromEnv(env: Record<string, string | undefined> = process.
   const appUrl = env.APP_URL ?? '';
   // Telegram opens a Mini App only from an https address.
   if (appUrl && !/^https:\/\/\S+$/.test(appUrl)) throw new Error('APP_URL must start with https://');
+  const channelUrl = env.CHANNEL_URL ?? DEFAULT_CHANNEL_URL;
+  if (channelUrl && !/^https:\/\/\S+$/.test(channelUrl)) throw new Error('CHANNEL_URL must start with https://');
   const backupKeep = intFromEnv(env.BACKUP_KEEP, 12, 'BACKUP_KEEP');
   if (backupKeep < 1) throw new Error('BACKUP_KEEP must be 1 or more');
   return {
@@ -96,6 +103,7 @@ export function configFromEnv(env: Record<string, string | undefined> = process.
     ownerTelegramId: ownerTelegramId(env.OWNER_TELEGRAM_ID),
     payments: env.PAYMENTS === '1',
     appUrl,
+    channelUrl,
     sessionSecret: sessionSecret || 'dev-only-session-secret',
     devAuth,
     dbPath: env.DB_PATH || 'data/thegame.db',

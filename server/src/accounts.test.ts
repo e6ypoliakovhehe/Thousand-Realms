@@ -382,6 +382,7 @@ const config: Config = {
   ownerTelegramId: 0,
   payments: false,
   appUrl: '',
+  channelUrl: '',
   sessionSecret: 'test-secret',
   devAuth: false,
   dbPath: ':memory:',
