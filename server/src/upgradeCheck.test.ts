@@ -58,14 +58,10 @@ test('a world of the previous version is brought up to date in the copy only', (
   withDir((dir) => {
     const live = join(dir, 'live.db');
     liveWorld(live);
-    // The last migration is undone: this is the world as the previous release left it.
+    // The last migration (the denomination) changes only data: the world as the previous release
+    // left it differs in the version alone.
     const db = new DatabaseSync(live);
-    db.exec(`
-      DROP TABLE bosses;
-      ALTER TABLE alliances DROP COLUMN center_level;
-      ALTER TABLE alliances DROP COLUMN trophies;
-      PRAGMA user_version = ${MIGRATIONS.length - 1};
-    `);
+    db.exec(`PRAGMA user_version = ${MIGRATIONS.length - 1};`);
     db.close();
     const result = checkUpgrade(live, join(dir, 'copy.db'), balance, SEED, NOW);
     assert.equal(result.ok, true, result.problems.join('; '));

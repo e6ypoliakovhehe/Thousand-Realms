@@ -46,7 +46,7 @@ test('training needs the building, its level for the tier, a free queue, a sane 
   const max = maxBatch(city, balance, 'barracks');
   assert.equal(max, balance.army.batchByBuildingLevel[0]);
   assert.deepEqual(checkTrain(city, balance, 'inf1', max + 1), { ok: false, reason: 'batch_size', maxCount: max });
-  const poor = garrison({ resources: { food: 59, wood: 1000, stone: 0, gold: 0 } });
+  const poor = garrison({ resources: { food: balance.troops.inf1.cost.food!, wood: 1000, stone: 0, gold: 0 } });
   assert.deepEqual(checkTrain(poor, balance, 'inf1', 2), { ok: false, reason: 'resources' });
   assert.equal(affordableBatch(poor, balance, 'inf1'), 1);
   assert.equal(affordableBatch(city, balance, 'inf1'), max);

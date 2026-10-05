@@ -48,6 +48,7 @@ export function validateBalance(raw: unknown): Balance {
       const level = asObject(levelRaw, levelPath);
       checkBag(level.cost, `${levelPath}.cost`);
       asInt(level.timeSec, `${levelPath}.timeSec`, 0);
+      checkPower(level.power, `${levelPath}.power`);
       if (def.produces !== undefined) asInt(level.productionPerHour, `${levelPath}.productionPerHour`, 1);
       if (id === 'warehouse') {
         asInt(level.capacity, `${levelPath}.capacity`, 1);
@@ -122,6 +123,7 @@ export function validateBalance(raw: unknown): Balance {
       const levelPath = `${path}.levels[${i}]`;
       const level = asObject(levelRaw, levelPath);
       const academy = asInt(level.academyLevel, `${levelPath}.academyLevel`, 1);
+      checkPower(level.power, `${levelPath}.power`);
       if (academy > maxLevel) throw new Error(`${levelPath}.academyLevel: level above maxLevel`);
       if (academy < previousAcademy) throw new Error(`${levelPath}.academyLevel: must not go down`);
       previousAcademy = academy;
@@ -332,7 +334,7 @@ export function validateBalance(raw: unknown): Balance {
   checkDaily(root.daily, root.login);
   const invites = asObject(root.invites, 'invites');
   if (asInt(invites.needCastle, 'invites.needCastle', 2) > maxLevel) throw new Error('invites.needCastle: above the highest castle level');
-  asPositive(invites.inviterHours, 'invites.inviterHours');
+  checkBag(invites.inviterReward, 'invites.inviterReward');
   asPositive(invites.inviteeHours, 'invites.inviteeHours');
   asInt(invites.maxRewarded, 'invites.maxRewarded', 1);
   asInt(invites.nearTiles, 'invites.nearTiles', 2);
@@ -466,6 +468,12 @@ function asInt(value: unknown, path: string, min: number): number {
     throw new Error(`${path}: expected an integer >= ${min}`);
   }
   return value;
+}
+
+/** Power of a level: absent, or a number not below zero. */
+function checkPower(value: unknown, path: string): void {
+  if (value === undefined) return;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new Error(`${path}: expected a number not below zero`);
 }
 
 function checkBag(value: unknown, path: string): ResourceBag {

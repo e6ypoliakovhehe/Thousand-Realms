@@ -817,6 +817,40 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE alliances ADD COLUMN center_level INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE alliances ADD COLUMN trophies INTEGER NOT NULL DEFAULT 0 CHECK (trophies >= 0);
 `,
+  `
+  -- Denomination (Р-103): the tables now count resources in smaller numbers, divided by 10 at
+  -- level 1, rising to 100 at level 10 and staying 100 above. What players hold is divided the same
+  -- way, by the level of their castle, so every stock still buys what it bought; the divisors are frozen here.
+  CREATE TEMP TABLE denomination (level INTEGER PRIMARY KEY, v REAL NOT NULL);
+  INSERT INTO denomination (level, v) VALUES
+      (1, 10.0000), (2, 12.9155), (3, 16.6810), (4, 21.5443), (5, 27.8256), (6, 35.9381),
+      (7, 46.4159), (8, 59.9484), (9, 77.4264), (10, 100.0000), (11, 100.0000), (12, 100.0000),
+      (13, 100.0000), (14, 100.0000), (15, 100.0000), (16, 100.0000), (17, 100.0000), (18, 100.0000),
+      (19, 100.0000), (20, 100.0000), (21, 100.0000), (22, 100.0000), (23, 100.0000), (24, 100.0000),
+      (25, 100.0000), (26, 100.0000), (27, 100.0000), (28, 100.0000), (29, 100.0000), (30, 100.0000);
+  UPDATE cities SET state = json_set(state,
+      '$.resources.food', json_extract(state, '$.resources.food') / d.v,
+      '$.resources.wood', json_extract(state, '$.resources.wood') / d.v,
+      '$.resources.stone', json_extract(state, '$.resources.stone') / d.v,
+      '$.resources.gold', json_extract(state, '$.resources.gold') / d.v,
+      '$.resourcesGathered', CAST(COALESCE(json_extract(state, '$.resourcesGathered'), 0) / 100 AS INTEGER))
+    FROM denomination AS d WHERE d.level = MIN(MAX(cities.castle_level, 1), 30);
+  UPDATE cities SET state = json_set(state, '$.event.base.resourcesGathered', CAST(json_extract(state, '$.event.base.resourcesGathered') / 100 AS INTEGER))
+    WHERE json_type(state, '$.event.base.resourcesGathered') IS NOT NULL;
+  UPDATE marches SET
+      capacity = CASE WHEN capacity > 0 THEN MAX(1, CAST(capacity / d.v AS INTEGER)) ELSE capacity END,
+      amount = CAST(amount / d.v AS INTEGER),
+      loot = CASE WHEN loot IS NULL OR json_type(loot) <> 'object' THEN loot ELSE json_remove(json_set(loot,
+        CASE WHEN json_type(loot, '$.food') IS NULL THEN '$.__none' ELSE '$.food' END, CAST(json_extract(loot, '$.food') / d.v AS INTEGER),
+        CASE WHEN json_type(loot, '$.wood') IS NULL THEN '$.__none' ELSE '$.wood' END, CAST(json_extract(loot, '$.wood') / d.v AS INTEGER),
+        CASE WHEN json_type(loot, '$.stone') IS NULL THEN '$.__none' ELSE '$.stone' END, CAST(json_extract(loot, '$.stone') / d.v AS INTEGER),
+        CASE WHEN json_type(loot, '$.gold') IS NULL THEN '$.__none' ELSE '$.gold' END, CAST(json_extract(loot, '$.gold') / d.v AS INTEGER)), '$.__none') END
+    FROM cities, denomination AS d
+    WHERE cities.player_id = marches.player_id AND d.level = MIN(MAX(cities.castle_level, 1), 30);
+  -- What is left in a node is counted in the new numbers too; an emptied node comes back full as before.
+  UPDATE nodes SET remaining = CAST(remaining / 100 AS INTEGER);
+  DROP TABLE denomination;
+`,
 ];
 
 /** An announcement of the owner, in both languages of the game. */

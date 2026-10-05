@@ -28,17 +28,24 @@ function bagTotal(bag: ResourceBag | undefined): number {
   return sum;
 }
 
-/** Running totals of a table of levels: [0] = nothing built, [n] = levels 1..n. Counted once per table. */
-const runningTotals = new WeakMap<readonly { cost: ResourceBag }[], number[]>();
+type PoweredLevel = { cost: ResourceBag; power?: number };
 
-/** Resources spent on the levels 1..level of something with a table of levels. */
-function spentUpTo(levels: readonly { cost: ResourceBag }[] | undefined, level: number): number {
+/** Running totals of a table of levels: [0] = nothing built, [n] = levels 1..n. Counted once per table and rate. */
+const runningTotals = new WeakMap<readonly PoweredLevel[], Map<number, number[]>>();
+
+/**
+ * Power of the levels 1..level of something with a table of levels: each level's own `power`
+ * (the tables keep the numbers from before the denomination, Р-103), or its cost by the rate.
+ */
+function powerUpTo(levels: readonly PoweredLevel[] | undefined, level: number, perPoint: number): number {
   if (!levels || !(level > 0)) return 0;
-  let totals = runningTotals.get(levels);
+  let byRate = runningTotals.get(levels);
+  if (!byRate) runningTotals.set(levels, (byRate = new Map()));
+  let totals = byRate.get(perPoint);
   if (!totals) {
     totals = [0];
-    for (const row of levels) totals.push(totals[totals.length - 1]! + bagTotal(row.cost));
-    runningTotals.set(levels, totals);
+    for (const row of levels) totals.push(totals[totals.length - 1]! + (row.power ?? bagTotal(row.cost) / perPoint));
+    byRate.set(perPoint, totals);
   }
   return totals[Math.min(Math.floor(level), levels.length)]!;
 }
@@ -50,14 +57,14 @@ export function cityPower(balance: Balance, city: CityState, away?: readonly (Tr
   let built = 0;
   for (const id of BUILDING_IDS) {
     if (isProductionBuilding(id)) continue;
-    built += spentUpTo(balance.buildings[id]?.levels, city.buildings[id] ?? 0);
+    built += powerUpTo(balance.buildings[id]?.levels, city.buildings[id] ?? 0, perPoint);
   }
   for (const plot of plotsOf(city)) {
-    if (plot && plot.level > 0) built += spentUpTo(balance.buildings[plot.building]?.levels, plot.level);
+    if (plot && plot.level > 0) built += powerUpTo(balance.buildings[plot.building]?.levels, plot.level, perPoint);
   }
 
   let studied = 0;
-  for (const id of RESEARCH_IDS) studied += spentUpTo(balance.research[id]?.levels, city.research?.[id] ?? 0);
+  for (const id of RESEARCH_IDS) studied += powerUpTo(balance.research[id]?.levels, city.research?.[id] ?? 0, perPoint);
 
   let troops = armyPower(balance, city.troops);
   for (const bag of away ?? []) troops += armyPower(balance, bag);
@@ -69,8 +76,8 @@ export function cityPower(balance: Balance, city: CityState, away?: readonly (Tr
   }
 
   const parts = {
-    buildings: Math.floor(built / perPoint),
-    research: Math.floor(studied / perPoint),
+    buildings: Math.floor(built + 1e-9),
+    research: Math.floor(studied + 1e-9),
     troops,
     heroes: heroLevels * balance.power.heroPerLevel,
     vip: vipRow(city, balance)?.power ?? 0,

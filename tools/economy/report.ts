@@ -508,7 +508,8 @@ function buildReport(balance: Balance): string {
   });
   lines.push('');
   lines.push(
-    `Могущество: постройки и исследования — 1 за ${fmt(balance.power.resourcesPerPoint)} потраченных ресурсов, ` +
+    `Могущество: постройки и исследования — число у каждого уровня в таблицах (прежнее, до деноминации Р-103), ` +
+      `а у уровня без числа — 1 за ${fmt(balance.power.resourcesPerPoint)} потраченных ресурсов; ` +
       `герой — ${fmt(balance.power.heroPerLevel)} за уровень, войско — по силе воинов, VIP — по таблице выше.`,
   );
   lines.push('');
@@ -516,8 +517,11 @@ function buildReport(balance: Balance): string {
   lines.push('| --- | --- | --- |');
   const infPower = fighterPower(balance.troops.inf1.attack, balance.troops.inf1.defense, balance.troops.inf1.health);
   for (const level of [5, 10, 15, 20, 25, 30].filter((l) => l <= balance.buildings.castle.levels.length)) {
-    const spentOn = balance.buildings.castle.levels.slice(0, level).reduce((a, l) => a + Object.values(l.cost).reduce((x, y) => x + (y ?? 0), 0), 0);
-    const castlePower = Math.floor(spentOn / balance.power.resourcesPerPoint);
+    const castlePower = Math.floor(
+      balance.buildings.castle.levels
+        .slice(0, level)
+        .reduce((a, l) => a + (l.power ?? Object.values(l.cost).reduce((x, y) => x + (y ?? 0), 0) / balance.power.resourcesPerPoint), 0) + 1e-9,
+    );
     lines.push(`| ${level} | ${fmt(castlePower)} | ${fmt(Math.ceil(castlePower / infPower))} |`);
   }
   lines.push('');

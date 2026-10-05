@@ -55,8 +55,8 @@ test('caravan and node tables are read by level and clamp at the ends', () => {
   assert.equal(caravanSlots(balance, 10), 3);
   assert.equal(caravanSlots(balance, 30), 5);
   assert.equal(caravanSlots(balance, 45), 5);
-  assert.equal(caravanCapacity(balance, 1), 600);
-  assert.equal(caravanCapacity(balance, 0), 600);
+  assert.equal(caravanCapacity(balance, 1), 60);
+  assert.equal(caravanCapacity(balance, 0), 60);
   assert.equal(nodeCapacity(balance, 3), balance.nodes.capacityByLevel[2]);
   for (let i = 1; i < balance.maxLevel; i++) {
     assert.ok(balance.caravan.capacityByCastleLevel[i]! > balance.caravan.capacityByCastleLevel[i - 1]!);
@@ -71,24 +71,24 @@ test('a caravan goes, loads and returns on schedule', () => {
   assert.equal(march.state, 'going');
   assert.equal(march.arriveAt, 1000 + 300_000);
   assert.equal(march.nextEventAt, march.arriveAt);
-  assert.equal(march.capacity, 600);
+  assert.equal(march.capacity, 60);
 
   const full = balance.nodes.capacityByLevel[0]!;
   const fresh = currentNode(balance, 1, null, march.arriveAt);
   assert.deepEqual(fresh, { remaining: full, busyBy: null, depletedAt: null });
   const loading = arrive(balance, march, fresh);
   assert.equal(loading.march.state, 'gathering');
-  assert.equal(loading.march.amount, 600);
-  assert.equal(loading.march.gatherUntil, march.arriveAt + gatherMs(balance, 600));
-  assert.equal(gatherMs(balance, 600), Math.ceil((600 / balance.caravan.gatherPerHour) * 3_600_000));
-  assert.deepEqual(loading.node, { remaining: full - 600, busyBy: 1, depletedAt: null });
+  assert.equal(loading.march.amount, 60);
+  assert.equal(loading.march.gatherUntil, march.arriveAt + gatherMs(balance, 60));
+  assert.equal(gatherMs(balance, 60), Math.ceil((60 / balance.caravan.gatherPerHour) * 3_600_000));
+  assert.deepEqual(loading.node, { remaining: full - 60, busyBy: 1, depletedAt: null });
   assert.equal(nodeAvailability(loading.node), 'busy');
 
   const leaving = finishGathering(loading.march, loading.node);
   assert.equal(leaving.march.state, 'returning');
   assert.equal(leaving.march.returnAt, loading.march.gatherUntil! + 300_000);
   assert.equal(leaving.march.nextEventAt, leaving.march.returnAt);
-  assert.deepEqual(leaving.node, { remaining: full - 600, busyBy: null, depletedAt: null });
+  assert.deepEqual(leaving.node, { remaining: full - 60, busyBy: null, depletedAt: null });
   assert.equal(nodeAvailability(leaving.node), 'free');
 });
 
@@ -107,9 +107,9 @@ test('a busy or empty node sends the caravan home with nothing', () => {
 
 test('the last load empties the node, and it comes back after the respawn time', () => {
   const march = plan({ city: { ...createCity(balance, 0), buildings: { castle: 10 } } });
-  const almost: NodeState = { remaining: 500, busyBy: null, depletedAt: null };
+  const almost: NodeState = { remaining: 100, busyBy: null, depletedAt: null };
   const loading = arrive(balance, march, almost);
-  assert.equal(loading.march.amount, 500, 'the caravan takes only what is left');
+  assert.equal(loading.march.amount, 100, 'the caravan takes only what is left');
   const leaving = finishGathering(loading.march, loading.node);
   assert.equal(leaving.node.remaining, 0);
   assert.equal(leaving.node.depletedAt, loading.march.gatherUntil);
@@ -249,25 +249,25 @@ test('recalling a caravan on the road turns it around where it is', () => {
 
 test('recalling a loading caravan takes what is loaded and gives the rest back to the node', () => {
   const march = plan();
-  const fresh: NodeState = { remaining: 3000, busyBy: null, depletedAt: null };
+  const fresh: NodeState = { remaining: 300, busyBy: null, depletedAt: null };
   const loading = arrive(balance, march, fresh);
-  assert.equal(loading.march.amount, 600);
-  const half = loading.march.arriveAt + gatherMs(balance, 600) / 2;
+  assert.equal(loading.march.amount, 60);
+  const half = loading.march.arriveAt + gatherMs(balance, 60) / 2;
   const step = recall(balance, loading.march, loading.node, half)!;
-  assert.equal(step.march.amount, 300);
-  assert.deepEqual(step.node, { remaining: 2700, busyBy: null, depletedAt: null });
+  assert.equal(step.march.amount, 30);
+  assert.deepEqual(step.node, { remaining: 270, busyBy: null, depletedAt: null });
   assert.equal(step.march.returnAt, half + (march.arriveAt - march.departAt));
-  assert.equal(step.march.amount + step.node!.remaining, 3000, 'nothing is lost and nothing is made');
+  assert.equal(step.march.amount + step.node!.remaining, 300, 'nothing is lost and nothing is made');
 
   // Recalled at once: nothing loaded, the node is whole again.
   const atOnce = recall(balance, loading.march, loading.node, loading.march.arriveAt)!;
   assert.equal(atOnce.march.amount, 0);
-  assert.equal(atOnce.node!.remaining, 3000);
+  assert.equal(atOnce.node!.remaining, 300);
 
   // The last crumbs of a node: recalled half-way, the node keeps the rest and is not marked dry.
-  const crumbs = arrive(balance, march, { remaining: 100, busyBy: null, depletedAt: null });
-  const early = recall(balance, crumbs.march, crumbs.node, crumbs.march.arriveAt + gatherMs(balance, 100) / 2)!;
-  assert.equal(early.march.amount + early.node!.remaining, 100);
+  const crumbs = arrive(balance, march, { remaining: 10, busyBy: null, depletedAt: null });
+  const early = recall(balance, crumbs.march, crumbs.node, crumbs.march.arriveAt + gatherMs(balance, 10) / 2)!;
+  assert.equal(early.march.amount + early.node!.remaining, 10);
   assert.equal(early.node!.depletedAt, null);
 });
 
@@ -276,11 +276,11 @@ test('research makes caravans carry more and travel faster', () => {
   const wagons = balance.research.wagons.levels[1]!;
   const roads = balance.research.roads.levels[0]!;
   const learned = { ...plain, research: { wagons: 2, roads: 1 } };
-  assert.equal(cityCaravanCapacity(balance, plain), 600);
-  assert.equal(cityCaravanCapacity(balance, learned), (600 * (100 + wagons.bonusPct)) / 100);
-  // No unit is lost to rounding: 1300 with +40 % is 1820.
-  assert.equal(caravanCapacity(balance, 3, 0.4), 1820);
-  assert.equal(caravanCapacity(balance, 5, 0.4), (balance.caravan.capacityByCastleLevel[4]! * 140) / 100);
+  assert.equal(cityCaravanCapacity(balance, plain), 60);
+  assert.equal(cityCaravanCapacity(balance, learned), Math.floor((60 * (100 + wagons.bonusPct)) / 100));
+  // No unit is lost to rounding: 420 with +40 % is 588.
+  assert.equal(caravanCapacity(balance, 10, 0.4), 588);
+  assert.equal(caravanCapacity(balance, 5, 0.4), Math.floor((balance.caravan.capacityByCastleLevel[4]! * 140) / 100));
   assert.equal(cityTravelMs(balance, plain, 50), 300_000);
   assert.equal(cityTravelMs(balance, learned, 50), Math.ceil(300_000 / (1 + roads.bonusPct / 100)));
   const march = plan({ city: learned });

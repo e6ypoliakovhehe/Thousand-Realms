@@ -7,7 +7,7 @@ import { advance, buildingLevel, createCity } from '../../shared/src/city.ts';
 import type { CityState } from '../../shared/src/city.ts';
 import { monsterGroups, resolveBattle, troopGroups } from '../../shared/src/battle.ts';
 import { armyTravelMs, monsterOf, planHunt } from '../../shared/src/hunt.ts';
-import { gatherMs, planGather, tileDistance, travelMs } from '../../shared/src/march.ts';
+import { caravanCapacity, gatherMs, planGather, tileDistance, travelMs } from '../../shared/src/march.ts';
 import type { HuntReport } from '../../shared/src/hunt.ts';
 import type { Report } from '../../shared/src/protocol.ts';
 import { isShielded, planAttack, planScout, scoutTravelMs } from '../../shared/src/siege.ts';
@@ -23,6 +23,8 @@ import type { Store } from './store/store.ts';
 
 const balance = loadBalance();
 const SEED = 777;
+/** What a caravan of a new castle carries. */
+const LOAD = caravanCapacity(balance, 1);
 
 /** A report of a battle or of an attack, never one of a scout. */
 function fight(report: Report | undefined): HuntReport | AttackReport | DefenseReport {
@@ -82,8 +84,8 @@ test('a caravan brings the load home, and only when it is back', () => {
   clock.now = march.arriveAt;
   const loading = game.getCity(1).marches[0]!;
   assert.equal(loading.state, 'gathering');
-  assert.equal(loading.amount, 600);
-  assert.equal(loading.gatherUntil, march.arriveAt + gatherMs(balance, 600, 'gather', node.level));
+  assert.equal(loading.amount, LOAD);
+  assert.equal(loading.gatherUntil, march.arriveAt + gatherMs(balance, LOAD, 'gather', node.level));
   assert.equal(store.getNode(node.x, node.y)?.busyBy, march.id);
 
   clock.now = loading.gatherUntil!;
@@ -98,10 +100,10 @@ test('a caravan brings the load home, and only when it is back', () => {
   clock.now = returning.returnAt!;
   const done = game.getCity(1);
   assert.equal(done.marches.length, 0);
-  assert.equal(done.city.resources.food, foodBefore + 600);
+  assert.equal(done.city.resources.food, foodBefore + LOAD);
   // Settling again changes nothing: the load is credited once.
   game.processDue();
-  assert.equal(game.getCity(1).city.resources.food, foodBefore + 600);
+  assert.equal(game.getCity(1).city.resources.food, foodBefore + LOAD);
   store.close();
 });
 
@@ -115,8 +117,8 @@ test('a whole trip settles correctly even if nobody looked in between', () => {
   clock.now += 24 * 3_600_000;
   const view = game.getCity(1);
   assert.equal(view.marches.length, 0);
-  assert.equal(view.city.resources.wood, before + 600);
-  assert.equal(store.getNode(node.x, node.y)?.remaining, balance.nodes.capacityByLevel[node.level - 1]! - 600);
+  assert.equal(view.city.resources.wood, before + LOAD);
+  assert.equal(store.getNode(node.x, node.y)?.remaining, balance.nodes.capacityByLevel[node.level - 1]! - LOAD);
   store.close();
 });
 
@@ -176,18 +178,18 @@ test('a caravan that arrives while another one is loading comes home empty', () 
   const a = game.sendGather(1, node.x, node.y);
   assert.ok(a.ok);
   const arriveA = a.view.marches[0]!.arriveAt;
-  const loadedUntil = arriveA + gatherMs(balance, 600, 'gather', node.level);
+  const loadedUntil = arriveA + gatherMs(balance, LOAD, 'gather', node.level);
   const food2 = game.getCity(2).city.resources.food;
   rival(w, 2, node, arriveA + 1000);
   assert.ok(arriveA + 1000 < loadedUntil, 'the rival really arrives during the loading');
 
   // Nobody looks until both trips are long over. Events must still be settled in time order.
   clock.now += 48 * 3_600_000;
-  assert.equal(game.getCity(1).city.resources.food, a.view.city.resources.food + 600);
+  assert.equal(game.getCity(1).city.resources.food, a.view.city.resources.food + LOAD);
   const second = game.getCity(2);
   assert.equal(second.marches.length, 0);
   assert.equal(second.city.resources.food, food2, 'the node was busy: nothing was loaded');
-  assert.equal(store.getNode(node.x, node.y)?.remaining, balance.nodes.capacityByLevel[node.level - 1]! - 600);
+  assert.equal(store.getNode(node.x, node.y)?.remaining, balance.nodes.capacityByLevel[node.level - 1]! - LOAD);
   store.close();
 });
 
@@ -201,7 +203,7 @@ test('a caravan that arrives in the very millisecond another one leaves finds th
   const a0 = game.sendGather(1, node.x, node.y);
   assert.ok(a0.ok);
   const arriveA = a0.view.marches[0]!.arriveAt;
-  const loadedUntil = arriveA + gatherMs(balance, 600, 'gather', node.level);
+  const loadedUntil = arriveA + gatherMs(balance, LOAD, 'gather', node.level);
   store.deleteMarch(a0.view.marches[0]!.id);
   const rivalId = rival(w, 2, node, loadedUntil);
   const a = store.insertMarch({ ...a0.view.marches[0]!, playerId: 1 });
@@ -209,8 +211,8 @@ test('a caravan that arrives in the very millisecond another one leaves finds th
   const food2 = game.getCity(2).city.resources.food;
 
   clock.now += 48 * 3_600_000;
-  assert.equal(game.getCity(2).city.resources.food, food2 + 600);
-  assert.equal(store.getNode(node.x, node.y)?.remaining, balance.nodes.capacityByLevel[node.level - 1]! - 1200);
+  assert.equal(game.getCity(2).city.resources.food, food2 + LOAD);
+  assert.equal(store.getNode(node.x, node.y)?.remaining, balance.nodes.capacityByLevel[node.level - 1]! - 2 * LOAD);
   store.close();
 });
 
@@ -234,9 +236,9 @@ test('a node is emptied trip by trip, refuses caravans while dry and comes back 
     assert.ok(trips <= 1000, 'the node must run dry');
     const march = sent.view.marches[0]!;
     // Long enough for any trip, far shorter than the respawn.
-    clock.now = march.arriveAt + gatherMs(balance, 600, 'gather', node.level) + (march.arriveAt - march.departAt);
+    clock.now = march.arriveAt + gatherMs(balance, LOAD, 'gather', node.level) + (march.arriveAt - march.departAt);
   }
-  assert.equal(trips, Math.ceil(capacity / 600));
+  assert.equal(trips, Math.ceil(capacity / LOAD));
   assert.equal(farmless(), foodAtStart + capacity, 'exactly what the node held came home');
   const cx = Math.floor(node.x / 25);
   const cy = Math.floor(node.y / 25);
@@ -251,7 +253,7 @@ test('a node is emptied trip by trip, refuses caravans while dry and comes back 
   assert.ok(again.ok);
   clock.now = again.view.marches[0]!.arriveAt;
   game.processDue();
-  assert.equal(store.getNode(node.x, node.y)?.remaining, capacity - 600);
+  assert.equal(store.getNode(node.x, node.y)?.remaining, capacity - LOAD);
   store.close();
 });
 
@@ -317,7 +319,7 @@ test('an event that fails is put off and reported, and the rest of the world goe
   clock.now += 24 * 3_600_000;
   const after = game.getCity(2);
   assert.equal(after.marches.length, 0);
-  assert.equal(after.city.resources.food, food2 + 600, 'the healthy caravan came home');
+  assert.equal(after.city.resources.food, food2 + LOAD, 'the healthy caravan came home');
   assert.deepEqual(failures, [poisoned]);
   const stuck = game.getCity(1).marches[0]!;
   assert.equal(stuck.state, 'going');
@@ -330,7 +332,7 @@ test('an event that fails is put off and reported, and the rest of the world goe
   clock.now += 24 * 3_600_000;
   const healed = game.getCity(1);
   assert.equal(healed.marches.length, 0);
-  assert.equal(healed.city.resources.food, food1 + 600);
+  assert.equal(healed.city.resources.food, food1 + LOAD);
   real.close();
 });
 
@@ -342,7 +344,7 @@ test('a caravan that leaves frees the node for one that arrives later, even when
   const first = game.sendGather(1, node.x, node.y);
   assert.ok(first.ok);
   const travel = first.view.marches[0]!.arriveAt - clock.now;
-  const backAt = first.view.marches[0]!.arriveAt + gatherMs(balance, 600, 'gather', node.level) + travel;
+  const backAt = first.view.marches[0]!.arriveAt + gatherMs(balance, LOAD, 'gather', node.level) + travel;
   const food = first.view.city.resources.food;
 
   // The same player sends the caravan again the moment it is home.
@@ -350,8 +352,8 @@ test('a caravan that leaves frees the node for one that arrives later, even when
   const second = game.sendGather(1, node.x, node.y);
   assert.ok(second.ok);
   clock.now += 24 * 3_600_000;
-  assert.equal(game.getCity(1).city.resources.food, food + 1200);
-  assert.equal(store.getNode(node.x, node.y)?.remaining, balance.nodes.capacityByLevel[node.level - 1]! - 1200);
+  assert.equal(game.getCity(1).city.resources.food, food + 2 * LOAD);
+  assert.equal(store.getNode(node.x, node.y)?.remaining, balance.nodes.capacityByLevel[node.level - 1]! - 2 * LOAD);
   store.close();
 });
 
@@ -368,11 +370,11 @@ test('the map shows touched nodes and hides them again once they are back to ful
   clock.now = sent.view.marches[0]!.arriveAt;
   const capacity = balance.nodes.capacityByLevel[node.level - 1]!;
   assert.deepEqual(game.mapState(cx, cy, 1).nodes, [
-    { x: node.x, y: node.y, remaining: capacity - 600, busy: true, depleted: false },
+    { x: node.x, y: node.y, remaining: capacity - LOAD, busy: true, depleted: false },
   ]);
   clock.now += 3_600_000;
   assert.deepEqual(game.mapState(cx, cy, 1).nodes, [
-    { x: node.x, y: node.y, remaining: capacity - 600, busy: false, depleted: false },
+    { x: node.x, y: node.y, remaining: capacity - LOAD, busy: false, depleted: false },
   ]);
   assert.deepEqual(game.mapState(99, 0, 1), { castles: [], flags: [], nodes: [], deadMonsters: [] });
   store.close();
@@ -388,7 +390,7 @@ test('quests are claimed through the game and pay once', () => {
   const food = game.getCity(1).city.resources.food;
   const claimed = game.claimQuest(1);
   assert.ok(claimed.ok);
-  assert.equal(claimed.view.city.resources.food, food + 100);
+  assert.equal(claimed.view.city.resources.food, food + balance.quests[0]!.reward.food!);
   assert.deepEqual(claimed.view.city.questsDone, ['farm1']);
   assert.deepEqual(store.getCity(1)?.city.questsDone, ['farm1'], 'the claim is saved');
   assert.deepEqual(game.claimQuest(1), { ok: false, reason: 'not_done' });
@@ -497,10 +499,10 @@ test('recall at the very moment of arrival and at the very end of loading', () =
   // Loaded this millisecond: the caravan has already left by itself with the full load.
   const again = game.sendGather(1, node.x, node.y);
   assert.ok(again.ok);
-  clock.now = again.view.marches[0]!.arriveAt + gatherMs(balance, 600, 'gather', node.level);
+  clock.now = again.view.marches[0]!.arriveAt + gatherMs(balance, LOAD, 'gather', node.level);
   assert.deepEqual(game.recallMarch(1, again.view.marches[0]!.id), { ok: false, reason: 'already_returning' });
-  assert.equal(game.getCity(1).marches[0]!.amount, 600);
-  assert.equal(store.getNode(node.x, node.y)?.remaining, capacity - 600);
+  assert.equal(game.getCity(1).marches[0]!.amount, LOAD);
+  assert.equal(store.getNode(node.x, node.y)?.remaining, capacity - LOAD);
   store.close();
 });
 
@@ -515,21 +517,21 @@ test('a caravan called back from the node brings what it loaded; the rest stays 
   const march = sent.view.marches[0]!;
   const food = sent.view.city.resources.food;
 
-  clock.now = march.arriveAt + gatherMs(balance, 600, 'gather', node.level) / 3;
+  clock.now = march.arriveAt + gatherMs(balance, LOAD, 'gather', node.level) / 3;
   const back = game.recallMarch(1, march.id);
   assert.ok(back.ok);
-  assert.equal(back.view.marches[0]!.amount, 200);
-  assert.deepEqual(store.getNode(node.x, node.y), { remaining: capacity - 200, busyBy: null, depletedAt: null });
+  assert.equal(back.view.marches[0]!.amount, LOAD / 3);
+  assert.deepEqual(store.getNode(node.x, node.y), { remaining: capacity - LOAD / 3, busyBy: null, depletedAt: null });
   assert.ok(game.sendGather(2, node.x, node.y).ok, 'the node is free for others at once');
 
   clock.now += march.arriveAt - march.departAt;
   const home = game.getCity(1);
   assert.equal(home.marches.length, 0);
-  assert.equal(home.city.resources.food, food + 200);
+  assert.equal(home.city.resources.food, food + LOAD / 3);
   // The loading that was cut short must not fire later and touch the node again.
   clock.now += 24 * 3_600_000;
   game.processDue();
-  assert.equal(game.getCity(1).city.resources.food, food + 200);
+  assert.equal(game.getCity(1).city.resources.food, food + LOAD / 3);
   store.close();
 });
 
@@ -1073,8 +1075,8 @@ test('an undefended castle is looted: the loot comes home, both sides get a repo
   const w = neighbours();
   const { game, store, clock, a, b } = w;
   equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 20 } });
-  // Twenty militia carry 1000: exactly what lies above the protected amount here.
-  unshield(w, 2, { resources: { food: 1100, wood: 900, stone: 0, gold: 0 } });
+  // Twenty militia carry 20: exactly what lies above the protected amount here.
+  unshield(w, 2, { resources: { food: 62, wood: 58, stone: 0, gold: 0 } });
   assert.equal(isShielded(game.getCity(1).city, balance, clock.now), true);
 
   const sent = game.sendAttack(1, b.x, b.y);
@@ -1173,7 +1175,7 @@ test('two attackers on one castle: the second finds the stores already emptied, 
   const w = neighbours();
   const { game, store, clock, b } = w;
   equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 20 } });
-  unshield(w, 2, { resources: { food: 1100, wood: 900, stone: 0, gold: 0 } });
+  unshield(w, 2, { resources: { food: 62, wood: 58, stone: 0, gold: 0 } });
   game.ensurePlayer(3, 'Третий');
   equip(w, 3, { buildings: { castle: 3 }, troops: { inf1: 25 } });
 
@@ -1200,7 +1202,7 @@ test('two attackers on one castle: the second finds the stores already emptied, 
   const early = fight(game.reports(1)[0]!.report);
   const late = fight(game.reports(3)[0]!.report);
   assert.ok(early.kind === 'attack' && late.kind === 'attack');
-  assert.deepEqual(early.loot, { food: 600, wood: 400 });
+  assert.deepEqual(early.loot, { food: 12, wood: 8 });
   assert.equal(late.outcome, 'won');
   assert.deepEqual(late.loot, {}, 'nothing was left above the protected amount');
   assert.deepEqual(game.getCity(3).city.troops, { inf1: 25 });
@@ -1293,7 +1295,7 @@ test('a siege that fails half-way is retried later: one battle, one report each,
   }
   real.createPlayerWithCity(2, 'Защитник', createCity(balance, clock.now), b.x, b.y, clock.now);
   equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 20 } });
-  unshield(w, 2, { resources: { food: 1100, wood: 900, stone: 0, gold: 0 } });
+  unshield(w, 2, { resources: { food: 62, wood: 58, stone: 0, gold: 0 } });
 
   const sent = game.sendAttack(1, b.x, b.y);
   assert.ok(sent.ok);
@@ -1301,7 +1303,7 @@ test('a siege that fails half-way is retried later: one battle, one report each,
   assert.equal(game.getCity(1).marches[0]!.state, 'going');
   assert.equal(game.reports(1).length, 0);
   assert.equal(game.reports(2).length, 0);
-  assert.equal(game.getCity(2).city.resources.food, 1100, 'nothing was taken by the failed attempt');
+  assert.equal(game.getCity(2).city.resources.food, 62, 'nothing was taken by the failed attempt');
   assert.equal(game.getCity(1).city.raided, undefined);
 
   failing = false;
@@ -1310,7 +1312,7 @@ test('a siege that fails half-way is retried later: one battle, one report each,
   assert.equal(home.marches.length, 0);
   assert.equal(game.reports(1).length, 1);
   assert.equal(game.reports(2).length, 1);
-  assert.equal(game.getCity(2).city.resources.food, 500);
+  assert.equal(game.getCity(2).city.resources.food, balance.pvp.protectedWithoutWarehouse);
   assert.deepEqual(home.city.troops, { inf1: 20 });
   real.close();
 });
@@ -1493,7 +1495,8 @@ test('a database from the previous version is upgraded in place', async () => {
     const later = createGame({ store: upgraded, balance, worldSeed: SEED, now: () => 6000 });
     const arrived = later.getCity(7);
     assert.equal(arrived.marches.length, 0);
-    assert.ok(arrived.city.resources.wood >= 610, 'the old caravan still delivers');
+    // The denomination (Р-103) divides both the stores and the load by 10 at castle 1.
+    assert.ok(arrived.city.resources.wood >= 61, 'the old caravan still delivers');
     upgraded.close();
 
     // A database of the release before shields: its castles get the newcomer's shield they would have had.
@@ -1560,7 +1563,7 @@ test('a database from the previous version is upgraded in place', async () => {
     const veteran = shielded.getCity(8)!.city;
     assert.equal(veteran.shieldUntil, 5000 + 72 * 3_600_000);
     assert.equal(veteran.shieldNewbie, true);
-    assert.equal(veteran.resources.food, 900, 'the rest of the saved city is untouched');
+    assert.ok(Math.abs(veteran.resources.food - 900 / 12.9155) < 1e-6, 'the rest of the saved city is only denominated');
     const shieldedGame = createGame({ store: shielded, balance, worldSeed: SEED, now: () => 10_000 });
     assert.equal(shieldedGame.mapState(1, 1, 8).castles[0]!.shielded, true);
     shieldedGame.ensurePlayer(9, 'Новый');

@@ -96,7 +96,7 @@ test('tile budget of the whole map stays within the plan', () => {
         resources++;
         const level = tileLevel(tile);
         if (zone === 'outskirts') {
-          assert.ok(tileSubtype(tile) <= 1, 'outskirts hold only food and wood');
+          assert.ok(tileSubtype(tile) <= 2, 'outskirts hold food, wood and stone, no gold');
           assert.ok(level >= 1 && level <= 3);
         }
         if (zone === 'heart') assert.ok(level >= 6 && level <= 10);
@@ -150,7 +150,7 @@ test('strongholds stand in their zones with clear ground around', () => {
 test('the generator makes the map of its version: a change of the map raises MAP_VERSION', () => {
   // Pages and browsers keep chunks under the version (Р-091). If this fails, the generator now
   // makes another map: raise MAP_VERSION in constants.ts and write the new pair here.
-  const pinned: Record<number, string> = { 1: '23458f52', 2: '300a07f6' };
+  const pinned: Record<number, string> = { 1: '23458f52', 2: '300a07f6', 3: 'a44d3cb6' };
   let hash = 0x811c9dc5;
   for (let cy = 0; cy < CHUNKS_PER_SIDE; cy++) {
     for (let cx = 0; cx < CHUNKS_PER_SIDE; cx++) {
