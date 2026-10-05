@@ -11,6 +11,12 @@ import {
   armyGroups,
   battleXp,
   checkHero,
+  defenceHeroes,
+  forgeGear,
+  heroPower,
+  heroSkillBonus,
+  hireHero,
+  sparedOf,
   grantHeroXp,
   heroBonus,
   heroCard,
@@ -21,7 +27,8 @@ import {
   suggestHero,
   withHeroes,
 } from './heroes.ts';
-import { arriveAtMonster, forecastHunt, monsterOf, planHunt } from './hunt.ts';
+import type { BattleHero } from './heroes.ts';
+import { armyLoad, armyTravelMs, arriveAtMonster, forecastHunt, lootFor, monsterOf, planHunt } from './hunt.ts';
 import type { March } from './march.ts';
 import { arriveAsScout, arriveAtCastle, dropShield, forecastSiege, planAttack, planScout } from './siege.ts';
 
@@ -79,6 +86,10 @@ test('heroes join when the hall of heroes reaches their level; a city saved befo
     nextLevelXp: table[3]!,
     heldBack: false,
     bonus: heroBonus(balance, { id: 'huntress', level: 3 }),
+    gear: { weapon: 0, armor: 0 },
+    skill: balance.heroes.list.huntress.skill,
+    skillBonus: 0,
+    hireCost: null,
   });
   assert.equal(heroCard(cityWith({ buildings: { castle: balance.maxLevel, heroHall: balance.maxLevel }, heroes: { rider: { xp: 1e9 } } }), balance, 'rider').nextLevelXp, null);
 
@@ -157,7 +168,7 @@ test('the suggested hero is the one at home whose troops are the most numerous i
   assert.equal(suggestHero(cityWith({}), balance, { inf1: 5 }), null);
 });
 
-function hunt(troops: TroopBag, level: number, hero?: { id: 'warlord' | 'huntress' | 'rider'; level: number }): March {
+function hunt(troops: TroopBag, level: number, hero?: BattleHero): March {
   return { id: 1, ...planHunt(balance, { playerId: 1, from: { x: 5, y: 5 }, to: { x: 8, y: 5 }, monsterLevel: level, troops, hero, city: createCity(balance, 0), now: 0 }) };
 }
 
@@ -194,7 +205,7 @@ test('a hunt led by a hero: the same battle the forecast plays, and the hero lea
   assert.equal(arriveAtMonster(balance, led, false, 1).report.hero, undefined);
 });
 
-function attack(troops: TroopBag, hero?: { id: 'warlord' | 'huntress' | 'rider'; level: number }): March {
+function attack(troops: TroopBag, hero?: BattleHero): March {
   return { id: 2, ...planAttack(balance, { playerId: 1, from: { x: 5, y: 5 }, to: { x: 8, y: 5 }, targetLevel: 4, troops, hero, city: createCity(balance, 0), now: 0 }) };
 }
 const names = { attackerName: 'А', defenderName: 'Б', attackerBeds: 0 };
@@ -226,7 +237,9 @@ test('heroes at home lead the defence and learn from it; those away do not', () 
   const xp = battleXp(balance, led.attackerReport.battle!.attacker);
   assert.ok(xp > 0);
   // Only the hero whose soldiers stood on the wall has learnt: the garrison was all archers.
-  assert.deepEqual(led.defenderReport!.heroes, HERO_IDS.map((id) => ({ id, level: id === 'huntress' ? 6 : 1, xp: id === 'huntress' ? xp : 0 })));
+  // The heroes for hire are not in this castle: nobody hired them.
+  const joined = HERO_IDS.filter((id) => balance.heroes.list[id].hireCost === undefined);
+  assert.deepEqual(led.defenderReport!.heroes, joined.map((id) => ({ id, level: id === 'huntress' ? 6 : 1, xp: id === 'huntress' ? xp : 0 })));
   assert.equal(led.defender!.heroes!.huntress!.xp, table[5]! + xp);
   assert.equal(led.defender!.heroes!.rider!.xp, 3);
   assert.equal(led.defender!.heroes!.warlord, undefined);
@@ -291,4 +304,175 @@ test('broken hero tables are refused', () => {
     breakIt(copy);
     assert.throws(() => validateBalance(copy), pattern, name);
   }
+});
+
+// ---- Skills, gear and hiring
+
+const rich = { food: 1e9, wood: 1e9, stone: 1e9, gold: 1e9 };
+
+test('the march skill opens at its level and grows with the hero', () => {
+  const from = balance.heroes.skillFromLevel;
+  const def = balance.heroes.list.rider;
+  assert.equal(def.skill, 'speed');
+  assert.equal(heroSkillBonus(balance, { id: 'rider', level: from - 1 }, 'speed'), 0, 'not yet');
+  assert.equal(heroSkillBonus(balance, { id: 'rider', level: from }, 'speed'), (from * def.skillPctPerLevel) / 100);
+  assert.equal(heroSkillBonus(balance, { id: 'rider', level: from }, 'load'), 0, 'only his own skill');
+  assert.equal(heroSkillBonus(balance, { id: 'rider', level: 999 }, 'speed'), (table.length * def.skillPctPerLevel) / 100, 'never above the top level');
+  assert.equal(heroSkillBonus(balance, null, 'speed'), 0);
+  // Every hero has one, and the three skills are all there.
+  assert.deepEqual(new Set(HERO_IDS.map((id) => balance.heroes.list[id].skill)), new Set(['speed', 'load', 'losses']));
+});
+
+test('speed shortens the way, load makes the loot bigger, fewer losses brings the fallen home', () => {
+  const top = table.length;
+  const city = createCity(balance, 0);
+  const troops: TroopBag = { cav1: 20 };
+  const slow = armyTravelMs(balance, city, troops, 40);
+  const fast = armyTravelMs(balance, city, troops, 40, { id: 'rider', level: top });
+  assert.ok(fast < slow, `${fast} < ${slow}`);
+  assert.equal(armyTravelMs(balance, city, troops, 40, { id: 'rider', level: 1 }), slow, 'below the skill level nothing changes');
+  const march = { id: 1, ...planHunt(balance, { playerId: 1, from: { x: 5, y: 5 }, to: { x: 45, y: 5 }, monsterLevel: 3, troops, hero: { id: 'rider', level: top }, city, now: 0 }) };
+  assert.equal(march.arriveAt, fast);
+
+  const load = armyLoad(balance, troops);
+  assert.equal(armyLoad(balance, troops, { id: 'huntress', level: top }), Math.floor(load * (1 + heroSkillBonus(balance, { id: 'huntress', level: top }, 'load'))));
+  const monster = monsterOf(balance, 10);
+  const few: TroopBag = { inf1: 3 };
+  const plainLoot = lootFor(balance, monster, few);
+  const heavyLoot = lootFor(balance, monster, few, { id: 'huntress', level: top });
+  assert.ok((heavyLoot.food ?? 0) + (heavyLoot.wood ?? 0) + (heavyLoot.gold ?? 0) + (heavyLoot.stone ?? 0) > (plainLoot.food ?? 0) + (plainLoot.wood ?? 0) + (plainLoot.gold ?? 0) + (plainLoot.stone ?? 0));
+
+  const share = heroSkillBonus(balance, { id: 'warlord', level: top }, 'losses');
+  assert.ok(share > 0 && share < 1);
+  assert.deepEqual(sparedOf(balance, { id: 'warlord', level: top }, { inf1: 100, arc1: 3 }), { inf1: Math.floor(100 * share) });
+  assert.deepEqual(sparedOf(balance, { id: 'rider', level: top }, { inf1: 100 }), {}, 'another skill saves nobody');
+
+  // In a hunt: the same battle, but some of the fallen walk home. Nobody is lost or made up.
+  const led = hunt({ inf1: 40 }, 9, { id: 'warlord', level: top });
+  let saw = false;
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const step = arriveAtMonster(balance, led, true, seed);
+    const fallen = step.report.battle!.attacker.reduce((n, g) => n + g.before - g.after, 0);
+    const spared = step.report.spared?.inf1 ?? 0;
+    assert.equal(spared, Math.floor(fallen * share));
+    assert.equal((step.march?.troops?.inf1 ?? 0) + (step.report.lost.inf1 ?? 0), 40);
+    if (spared > 0) saw = true;
+  }
+  assert.ok(saw, 'the fixture needs losses');
+});
+
+test('fewer losses at a castle: the fallen attackers come home, the loot is what the survivors carry', () => {
+  const top = table.length;
+  const target = cityWith({ buildings: { castle: 6, wall: 3, warehouse: 1 }, troops: { arc1: 40 }, resources: { food: 50_000, wood: 50_000, stone: 50_000, gold: 0 } });
+  const plain = arriveAtCastle(balance, attack({ inf1: 80 }), target, 9, names);
+  const led = arriveAtCastle(balance, attack({ inf1: 80 }, { id: 'warlord', level: top }), target, 9, names);
+  const fallen = led.attackerReport.battle!.attacker.reduce((n, g) => n + g.before - g.after, 0);
+  const spared = led.attackerReport.spared?.inf1 ?? 0;
+  assert.ok(fallen > 0);
+  assert.equal(spared, Math.floor(fallen * heroSkillBonus(balance, { id: 'warlord', level: top }, 'losses')));
+  assert.equal((led.march?.troops?.inf1 ?? 0) + (led.attackerReport.lost.inf1 ?? 0), 80);
+  assert.equal(plain.attackerReport.spared, undefined);
+});
+
+test('heroes for hire: the hall must be big enough, the price is paid once, and he joins like the others', () => {
+  const def = balance.heroes.list.bogatyr;
+  assert.ok(def.hireCost, 'the bogatyr is for hire');
+  const small = cityWith({ buildings: { castle: 10, heroHall: def.hallLevel - 1 }, resources: rich });
+  assert.equal(heroCard(small, balance, 'bogatyr').unlocked, false);
+  assert.deepEqual(hireHero(small, balance, 'bogatyr'), { ok: false, reason: 'hall_level' });
+  const hall = cityWith({ buildings: { castle: 10, heroHall: def.hallLevel }, resources: rich });
+  // A hall big enough is not enough: he has to be hired.
+  assert.equal(heroCard(hall, balance, 'bogatyr').unlocked, false);
+  assert.deepEqual(heroCard(hall, balance, 'bogatyr').hireCost, def.hireCost);
+  assert.deepEqual(checkHero(hall, balance, 'bogatyr'), { ok: false, reason: 'hero_locked' });
+  assert.deepEqual(hireHero(hall, balance, 'warlord'), { ok: false, reason: 'not_for_hire' });
+  for (const bad of ['dragon', null, 5, '__proto__']) assert.deepEqual(hireHero(hall, balance, bad), { ok: false, reason: 'unknown_hero' });
+  const poor = cityWith({ buildings: { castle: 10, heroHall: def.hallLevel } });
+  assert.deepEqual(hireHero(poor, balance, 'bogatyr'), { ok: false, reason: 'resources' });
+
+  const hired = hireHero(hall, balance, 'bogatyr');
+  assert.ok(hired.ok);
+  assert.equal(hired.city.resources.food, rich.food - (def.hireCost.food ?? 0));
+  assert.equal(hired.city.resources.stone, rich.stone - (def.hireCost.stone ?? 0));
+  assert.equal(hall.heroes, undefined, 'the input is not changed');
+  assert.equal(heroCard(hired.city, balance, 'bogatyr').unlocked, true);
+  assert.equal(heroCard(hired.city, balance, 'bogatyr').hireCost, null);
+  assert.deepEqual(hireHero(hired.city, balance, 'bogatyr'), { ok: false, reason: 'hero_hired' });
+  assert.deepEqual(checkHero(hired.city, balance, 'bogatyr'), { ok: true, hero: { id: 'bogatyr', level: 1 } });
+  // Leading a march and coming home keeps him hired.
+  const back = heroComesHome(sendHero(hired.city, 'bogatyr'), 'bogatyr');
+  assert.deepEqual(back.heroes!.bogatyr, { xp: 0, hired: true });
+});
+
+test('gear is forged for resources, level by level, as the hall allows; it makes the troops stronger', () => {
+  const levels = balance.heroes.gear.levels;
+  const city = cityWith({ buildings: { castle: 10, heroHall: levels[1]!.hallLevel }, resources: rich });
+  for (const [hero, slot, reason] of [
+    ['dragon', 'weapon', 'unknown_hero'],
+    ['warlord', 'shield', 'bad_slot'],
+    ['bogatyr', 'weapon', 'hero_locked'],
+  ] as const) {
+    assert.deepEqual(forgeGear(city, balance, hero, slot), { ok: false, reason });
+  }
+  const one = forgeGear(city, balance, 'warlord', 'weapon');
+  assert.ok(one.ok);
+  assert.equal(one.city.resources.food, rich.food - (levels[0]!.cost.food ?? 0));
+  const two = forgeGear(one.city, balance, 'warlord', 'weapon');
+  assert.ok(two.ok);
+  assert.deepEqual(two.city.heroes!.warlord!.gear, { weapon: 2 });
+  assert.deepEqual(forgeGear(two.city, balance, 'warlord', 'weapon'), { ok: false, reason: 'hall_level' });
+  assert.deepEqual(forgeGear(cityWith({ buildings: { castle: 10, heroHall: 5 }, resources: { food: 0, wood: 0, stone: 0, gold: 0 } }), balance, 'warlord', 'armor'), { ok: false, reason: 'resources' });
+  const top = cityWith({ buildings: { castle: 30, heroHall: 30 }, heroes: { warlord: { xp: 0, gear: { weapon: levels.length } } }, resources: rich });
+  assert.deepEqual(forgeGear(top, balance, 'warlord', 'weapon'), { ok: false, reason: 'gear_max' });
+
+  // The hero leads with his gear; it raises attack (weapon) and defence (armour) of his type.
+  const card = heroCard(two.city, balance, 'warlord');
+  assert.deepEqual(card.gear, { weapon: 2, armor: 0 });
+  const led = checkHero(two.city, balance, 'warlord');
+  assert.ok(led.ok);
+  assert.deepEqual(led.hero, { id: 'warlord', level: 1, gear: { weapon: 2 } });
+  const power = heroPower(balance, led.hero);
+  assert.equal(power.attack, heroBonus(balance, led.hero) + levels[1]!.pct / 100);
+  assert.equal(power.defense, heroBonus(balance, led.hero));
+  const plain = armyGroups(balance, { inf1: 10 }, { id: 'warlord', level: 1 })[0]!;
+  const armed = armyGroups(balance, { inf1: 10 }, led.hero)[0]!;
+  assert.ok(armed.attack > plain.attack);
+  assert.equal(armed.defense, plain.defense);
+  // A march away keeps what he wore; the hero keeps his gear when he leaves and comes back.
+  const away = sendHero(two.city, 'warlord');
+  assert.deepEqual(away.heroes!.warlord!.gear, { weapon: 2 });
+  assert.deepEqual(heroComesHome(away, 'warlord').heroes!.warlord, { xp: 0, gear: { weapon: 2 } });
+  // A broken level from an old save gives nothing and never more than the table.
+  const broken = cityWith({ buildings: { castle: 10, heroHall: 3 }, heroes: { warlord: { xp: 0, gear: { weapon: Number.NaN, armor: 999 } } } });
+  assert.deepEqual(heroCard(broken, balance, 'warlord').gear, { weapon: 0, armor: levels.length });
+});
+
+test('the defence is led by the strongest hero of each type, two of one type do not add up', () => {
+  const city = cityWith({
+    buildings: { castle: 10, heroHall: 10, wall: 1 },
+    troops: { inf1: 30 },
+    heroes: { warlord: { xp: table[2]! }, bogatyr: { xp: table[6]!, hired: true } },
+  });
+  const home = defenceHeroes(city, balance);
+  assert.deepEqual(home.map((h) => h.id), ['huntress', 'rider', 'bogatyr']);
+  // With the bogatyr away, the warlord leads the infantry again.
+  assert.deepEqual(defenceHeroes(sendHero(city, 'bogatyr'), balance).map((h) => h.id), ['warlord', 'huntress', 'rider']);
+  // The scout and the battle see the same heroes.
+  const army = attack({ cav1: 40 });
+  const step = arriveAtCastle(balance, army, city, 3, names);
+  assert.deepEqual(step.attackerReport.defenderHeroes, home);
+  // The suggestion for a march picks the stronger of two infantry heroes.
+  assert.equal(suggestHero(city, balance, { inf1: 5 }), 'bogatyr');
+});
+
+test('a march and a city saved before gear and hiring still work', () => {
+  const old = cityWith({ buildings: { castle: 6, heroHall: 6 }, heroes: { warlord: { xp: table[4]!, away: true } } });
+  const card = heroCard(old, balance, 'warlord');
+  assert.equal(card.level, 5);
+  assert.deepEqual(card.gear, { weapon: 0, armor: 0 });
+  // An old march carries a hero without gear: the battle is as before plus nothing.
+  const march = attack({ inf1: 20 }, { id: 'warlord', level: 5 });
+  assert.equal(march.hero!.gear, undefined);
+  assert.deepEqual(armyGroups(balance, { inf1: 20 }, march.hero), withHeroes(balance, troopGroups(balance, { inf1: 20 }), [{ id: 'warlord', level: 5 }]));
+  assert.deepEqual(heroComesHome(old, 'warlord').heroes!.warlord, { xp: table[4]! });
 });

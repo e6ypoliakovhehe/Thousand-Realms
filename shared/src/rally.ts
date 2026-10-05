@@ -69,7 +69,7 @@ export function planRally(
     ...(input.hero ? { hero: input.hero } : {}),
     departAt,
     // As if the caller went alone: the real arrival is known when the rally sets out.
-    arriveAt: departAt + armyTravelMs(balance, input.city, input.troops, distance),
+    arriveAt: departAt + armyTravelMs(balance, input.city, input.troops, distance, input.hero),
     gatherUntil: null,
     returnAt: null,
     nextEventAt: departAt,
@@ -155,7 +155,7 @@ export function setOut(
 ): { rally: March; members: March[] } {
   const at = rally.departAt;
   const distance = tileDistance(rally.fromX, rally.fromY, rally.toX, rally.toY);
-  const arriveAt = at + armyTravelMs(balance, callerCity, rallyTroops(rally, members), distance);
+  const arriveAt = at + armyTravelMs(balance, callerCity, rallyTroops(rally, members), distance, rally.hero);
   return {
     rally: { ...rally, state: 'going', arriveAt, nextEventAt: arriveAt },
     members: members.map((member) => ({
@@ -187,7 +187,7 @@ export function walkHome(
   at: number,
 ): March {
   const distance = tileDistance(home.x, home.y, march.toX, march.toY);
-  const travel = city ? armyTravelMs(balance, city, troops, distance) : 0;
+  const travel = city ? armyTravelMs(balance, city, troops, distance, march.hero) : 0;
   return {
     ...march,
     state: 'returning',

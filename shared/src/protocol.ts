@@ -1,7 +1,7 @@
 import type { AllianceRank, AskHelpBlock, HelpKind } from './alliance.ts';
 import type { ResourceBag, TroopBag } from './balance/types.ts';
 import type { CityState, DemolishBlock, UpgradeBlock } from './city.ts';
-import type { HeroBlock } from './heroes.ts';
+import type { ForgeBlock, HeroBlock, HireBlock } from './heroes.ts';
 import type { Lang } from './i18n.ts';
 import type { HealBlock } from './hospital.ts';
 import type { HuntReport } from './hunt.ts';
@@ -391,6 +391,12 @@ export type DismissError = 'no_such_guest';
 
 /** Error codes of POST /api/hospital/heal with status 409. */
 export type HealError = HealBlock;
+
+/** Error codes of POST /api/heroes/hire (400 for `unknown_hero`, 409 for the rest). */
+export type HireError = HireBlock;
+
+/** Error codes of POST /api/heroes/forge (400 for `unknown_hero` and `bad_slot`, 409 for the rest). */
+export type ForgeError = ForgeBlock;
 
 /** Error codes of POST /api/march/gather with status 409. */
 export type GatherError =

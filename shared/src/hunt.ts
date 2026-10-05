@@ -4,12 +4,12 @@ import { monsterGroups, resolveBattle, survivors } from './battle.ts';
 import type { BattleGroup, BattleResult } from './battle.ts';
 import { marchSpeedBonus } from './bonus.ts';
 import type { CityState } from './city.ts';
-import { armyGroups, battleXp } from './heroes.ts';
+import { armyGroups, battleXp, heroSkillBonus, sparedOf } from './heroes.ts';
 import type { BattleHero } from './heroes.ts';
 import { splitLosses } from './hospital.ts';
 import { tileDistance, travelMs } from './march.ts';
 import type { March } from './march.ts';
-import { armySize, fighterPower, troopCount } from './troops.ts';
+import { addTroops, armySize, fighterPower, takeTroops, troopCount } from './troops.ts';
 
 /**
  * Hunting: an army marches to a monster camp, fights on arrival and carries the loot home.
@@ -35,24 +35,25 @@ export function armySpeed(balance: Balance, troops: TroopBag): number {
   return Number.isFinite(slowest) ? slowest : balance.march.speedTilesPerMin;
 }
 
-/** How much loot the army can carry. */
-export function armyLoad(balance: Balance, troops: TroopBag): number {
+/** How much loot the army can carry; a hero with the load skill makes it carry more. */
+export function armyLoad(balance: Balance, troops: TroopBag, hero?: BattleHero | null): number {
   let load = 0;
   for (const id of TROOP_IDS) load += troopCount(troops, id) * balance.troops[id].load;
-  return load;
+  const bonus = heroSkillBonus(balance, hero, 'load');
+  return bonus > 0 ? Math.floor(load * (1 + bonus)) : load;
 }
 
-/** How long this army of this city travels the distance one way. */
-export function armyTravelMs(balance: Balance, city: CityState, troops: TroopBag, distance: number): number {
-  return travelMs(balance, distance, marchSpeedBonus(city, balance), armySpeed(balance, troops));
+/** How long this army of this city travels the distance one way; a hero with the speed skill hurries it. */
+export function armyTravelMs(balance: Balance, city: CityState, troops: TroopBag, distance: number, hero?: BattleHero | null): number {
+  return travelMs(balance, distance, marchSpeedBonus(city, balance) + heroSkillBonus(balance, hero, 'speed'), armySpeed(balance, troops));
 }
 
-/** The reward as far as the survivors can carry it: every resource is cut by the same share. */
-export function lootFor(balance: Balance, monster: MonsterDef, troops: TroopBag): ResourceBag {
+/** The reward as far as the survivors (led by this hero) can carry it: every resource is cut by the same share. */
+export function lootFor(balance: Balance, monster: MonsterDef, troops: TroopBag, hero?: BattleHero | null): ResourceBag {
   let total = 0;
   for (const res of RESOURCE_IDS) total += monster.reward[res] ?? 0;
   if (total <= 0) return {};
-  const share = Math.min(1, armyLoad(balance, troops) / total);
+  const share = Math.min(1, armyLoad(balance, troops, hero) / total);
   const loot: ResourceBag = {};
   for (const res of RESOURCE_IDS) {
     const amount = Math.floor((monster.reward[res] ?? 0) * share);
@@ -78,7 +79,7 @@ export function planHunt(
   },
 ): Omit<March, 'id'> {
   const distance = tileDistance(input.from.x, input.from.y, input.to.x, input.to.y);
-  const arriveAt = input.now + armyTravelMs(balance, input.city, input.troops, distance);
+  const arriveAt = input.now + armyTravelMs(balance, input.city, input.troops, distance, input.hero);
   return {
     playerId: input.playerId,
     kind: 'hunt',
@@ -128,6 +129,8 @@ export interface HuntReport {
   lost: TroopBag;
   /** Those of the lost who were carried to the hospital. Absent in reports written before the hospital existed. */
   wounded?: TroopBag;
+  /** The fallen whom the hero's skill brought back: they came home with the march, not counted in `lost`. */
+  spared?: TroopBag;
   /** The hero who led the army. Absent when it went without one. */
   hero?: ReportHero;
 }
@@ -167,15 +170,19 @@ export function arriveAtMonster(
 
   const battle = resolveBattle(balance.battle, armyGroups(balance, troops, march.hero), monsterGroups(monster), seed);
   const left = survivors(battle.attacker);
-  const lost: TroopBag = {};
+  const fallen: TroopBag = {};
   for (const id of TROOP_IDS) {
     const dead = troopCount(troops, id) - troopCount(left, id);
-    if (dead > 0) lost[id] = dead;
+    if (dead > 0) fallen[id] = dead;
   }
+  // The hero's skill brings some of the fallen back: they walk home, but carry nothing.
+  const spared = sparedOf(balance, march.hero, fallen);
+  const lost = takeTroops(fallen, spared) ?? fallen;
+  const home = addTroops(left, spared);
   const won = battle.winner === 'attacker';
-  const loot = won ? lootFor(balance, monster, left) : {};
+  const loot = won ? lootFor(balance, monster, left, march.hero) : {};
   return {
-    march: armySize(left) > 0 ? turnHome(march, left, won ? loot : null) : null,
+    march: armySize(home) > 0 ? turnHome(march, home, won ? loot : null) : null,
     report: {
       ...base,
       outcome: won ? 'won' : battle.winner === 'none' ? 'draw' : 'lost',
@@ -183,6 +190,7 @@ export function arriveAtMonster(
       loot,
       lost,
       wounded: splitLosses(balance, lost, freeBeds).wounded,
+      ...(armySize(spared) > 0 ? { spared } : {}),
       ...(march.hero ? { hero: { ...march.hero, xp: battleXp(balance, battle.defender) } } : {}),
     },
   };
