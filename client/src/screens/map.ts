@@ -39,7 +39,7 @@ import type { GameStore } from '../store.ts';
 import { STRESS_DURATION_MS, stressCameraAt, summarize } from '../stressTest.ts';
 import { t } from '../../../shared/src/i18n.ts';
 import { decodeFog } from '../../../shared/src/fog.ts';
-import { areaRoute, scoutRoute } from '../../../shared/src/map/route.ts';
+import { areaRoute, areaSquare, scoutRoute } from '../../../shared/src/map/route.ts';
 import type { Fog } from '../../../shared/src/fog.ts';
 
 /** The world map screen: pan, zoom, tap a tile, send a caravan, find your castle. */
@@ -1154,9 +1154,13 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       lines.push(t`Дороги туда нет: горы и вода. Разведчик доедет до ${formatCoords(end[0], end[1])} и осмотрится оттуда.`);
     }
     const side = balance.fog.areaSide;
+    renderer.setArea({ ...areaSquare(x, y, side), side });
     // Or he combs the whole square around the tile, lane by lane, and comes home.
     const sweep = areaRoute(options.seed, home.x, home.y, x, y, side, balance.fog.areaLaneGap);
-    lines.push(t`Область ${side}×${side}: разведчик прочешет её полосами, обходя горы и воду, и вернётся домой.`);
+    const square = areaSquare(x, y, side);
+    lines.push(
+      t`Квадрат ${formatCoords(square.x0, square.y0)} – ${formatCoords(square.x1, square.y1)}: разведчик прочешет его полосами, обходя горы и воду, и вернётся домой.`,
+    );
     const busy = view.marches.filter((m) => m.kind === 'scout').length >= balance.pvp.scoutSlots;
     const send = (area: boolean) => (): void => {
       infoAction.disabled = true;
@@ -1166,7 +1170,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
         .then(() => {
           showInfo(
             area
-              ? t`Разведчик выехал прочесать область у ${formatCoords(x, y)}. Туман рассеивается по его пути.`
+              ? t`Разведчик выехал прочесать квадрат ${formatCoords(square.x0, square.y0)} – ${formatCoords(square.x1, square.y1)}. Туман рассеивается по его пути.`
               : t`Разведчик выехал к ${formatCoords(x, y)}. Туман рассеивается по его пути.`,
           );
           renderer.setSelected(null);
@@ -1186,7 +1190,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
         run: send(false),
       },
       {
-        label: busy ? t('Разведчик уже в пути') : t`Область ${side}×${side} · ${formatDuration(scoutTravelMs(balance, city, sweep.length))}`,
+        label: busy ? t('Разведчик уже в пути') : t`Квадрат ${side}×${side} · ${formatDuration(scoutTravelMs(balance, city, sweep.length))}`,
         enabled: !busy,
         run: send(true),
       },
