@@ -2404,6 +2404,16 @@ body:not(.probe) #info {
   color: var(--free);
 }
 
+/* The newcomer's quest may be long: it wraps instead of hiding its end. */
+.tasks-quest .tasks-name {
+  white-space: normal;
+}
+
+.tasks-feat-claim {
+  min-height: 28px;
+  padding: 0 12px;
+}
+
 /* Invitations: the player's link and the friends who came by it. */
 .invite {
   max-height: 72vh;

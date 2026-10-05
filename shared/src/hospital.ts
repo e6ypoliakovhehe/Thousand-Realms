@@ -139,5 +139,5 @@ export function startHealing(city: CityState, balance: Balance, now: number): St
   const resources = { ...current.resources };
   for (const res of RESOURCE_IDS) resources[res] -= check.cost[res] ?? 0;
   const order: HealOrder = { troops: current.wounded ?? {}, startedAt, finishAt: startedAt + check.timeSec * 1000 };
-  return { ok: true, order, city: { ...current, resources, wounded: {}, healing: order } };
+  return { ok: true, order, city: { ...current, resources, wounded: {}, healing: order, healsStarted: (current.healsStarted ?? 0) + 1 } };
 }
