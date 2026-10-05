@@ -253,15 +253,18 @@ export function scoutRoute(seed: number, fromX: number, fromY: number, toX: numb
   });
 }
 
-/** The square a sweep combs: `side` tiles around the tile, kept inside the map. */
+/**
+ * The square a sweep combs: the map is cut into squares of `side` tiles from X:0 Y:0 once and for
+ * all, and the tile picks the one it lies in.
+ */
 export function areaSquare(x: number, y: number, side: number): { x0: number; y0: number; x1: number; y1: number } {
-  const x0 = Math.min(Math.max(0, x - Math.floor(side / 2)), Math.max(0, MAP_SIZE - side));
-  const y0 = Math.min(Math.max(0, y - Math.floor(side / 2)), Math.max(0, MAP_SIZE - side));
+  const x0 = Math.floor(Math.min(Math.max(0, x), MAP_SIZE - 1) / side) * side;
+  const y0 = Math.floor(Math.min(Math.max(0, y), MAP_SIZE - 1) / side) * side;
   return { x0, y0, x1: Math.min(MAP_SIZE, x0 + side) - 1, y1: Math.min(MAP_SIZE, y0 + side) - 1 };
 }
 
 /**
- * The road of a scout who combs a square of `side` tiles around (x, y) and comes home (Р-106): he
+ * The road of a scout who combs the square of `side` tiles that (x, y) lies in and comes home (Р-106): he
  * rides to the corner of the square nearest to his castle, goes along it in lanes `gap` tiles
  * apart, back and forth like a snake, and rides home from the end of the last lane. Every leg keeps
  * to open ground as `scoutRoute` does; a lane end he cannot reach he only rides as near to as he can.

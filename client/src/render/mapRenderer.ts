@@ -115,7 +115,10 @@ export interface MapRenderer {
   /** Draws a frame and returns how long it took, in milliseconds. */
   draw(cam: Camera): number;
   setShowCastles(value: boolean): void;
+  /** Marks a tile; forgets the square of `setArea`. */
   setSelected(tile: { x: number; y: number } | null): void;
+  /** Shows the grid of squares a scout combs and the chosen one (Р-106); null hides them. */
+  setArea(area: { x0: number; y0: number; x1: number; y1: number; side: number } | null): void;
   /** Static tile at world coordinates, or null while its chunk is not loaded. */
   tileAt(x: number, y: number): number | null;
   /** The real castle on a tile, if one is known. */
@@ -155,6 +158,7 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
   let dpr = 1;
   let showCastles = options.showDensity ?? false;
   let selected: { x: number; y: number } | null = null;
+  let area: { x0: number; y0: number; x1: number; y1: number; side: number } | null = null;
 
   const chunkData = new Map<number, Uint16Array>();
   const inFlight = new Set<number>();
@@ -758,6 +762,28 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
       }
     }
 
+    // The squares of the map a scout combs, and the chosen one.
+    if (area) {
+      const { side } = area;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = 'rgba(40, 52, 64, 0.45)';
+      ctx.beginPath();
+      for (let gx = 0; gx <= MAP_SIZE; gx += side) {
+        ctx.moveTo(sx(gx), sy(0));
+        ctx.lineTo(sx(gx), sy(MAP_SIZE));
+      }
+      for (let gy = 0; gy <= MAP_SIZE; gy += side) {
+        ctx.moveTo(sx(0), sy(gy));
+        ctx.lineTo(sx(MAP_SIZE), sy(gy));
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#ffffff';
+      ctx.strokeRect(sx(area.x0), sy(area.y0), sx(area.x1 + 1) - sx(area.x0), sy(area.y1 + 1) - sy(area.y0));
+    }
+
     if (selected && z >= 4) {
       ctx.lineWidth = 2;
       ctx.strokeStyle = '#ffffff';
@@ -782,6 +808,10 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
     },
     setSelected(tile) {
       selected = tile;
+      area = null;
+    },
+    setArea(next) {
+      area = next;
     },
     tileAt(x, y) {
       if (x < 0 || y < 0 || x >= MAP_SIZE || y >= MAP_SIZE) return null;
