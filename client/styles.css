@@ -336,6 +336,126 @@ body.probe .screen {
   grid-template-columns: repeat(4, 1fr);
 }
 
+/* The quests tab: the day, the newcomer's chain and the feats, as cards like the mail's. */
+.research-tabs.quests-tabs {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.quests-tab-mark {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--free);
+  vertical-align: 2px;
+}
+
+.quests-tab-mark[hidden] {
+  display: none;
+}
+
+.quests-message {
+  color: var(--ink);
+}
+
+.b-row.quests-ready {
+  border-color: var(--free);
+}
+
+.quests-climbed {
+  opacity: 0.55;
+}
+
+.quests-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.quests-bar-fill {
+  height: 100%;
+  background: var(--free);
+}
+
+.quests-chests {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.quests-chest {
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel-raised);
+  color: var(--ink-dim);
+  font: inherit;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.quests-chest svg {
+  font-size: 18px;
+}
+
+.quests-chest:disabled {
+  opacity: 1;
+}
+
+.quests-chest.quests-chest-ready {
+  border-color: var(--free);
+  color: var(--free);
+}
+
+.quests-chest.quests-chest-open {
+  opacity: 0.4;
+}
+
+.quests-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.quests-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.quests-row-mark {
+  flex: none;
+  width: 18px;
+  color: var(--free);
+}
+
+.quests-row-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.quests-row-count {
+  flex: none;
+  color: var(--ink-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.quests-row-done .quests-row-count {
+  color: var(--free);
+}
+
 
 .link-button {
   min-height: 34px;
@@ -2260,158 +2380,6 @@ body:not(.probe) #info {
   gap: 3px;
   font-size: 13px;
   font-weight: 600;
-}
-
-/* The tasks sheet: the reward for coming, the day's tasks and chests, the newcomer's quest. */
-.tasks {
-  max-height: 72vh;
-  overflow-y: auto;
-}
-
-.tasks-login,
-.tasks-quest {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 4px 6px 4px 10px;
-  border: 1px solid var(--hud-line);
-  border-radius: 13px;
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--hud-fg);
-  font-family: var(--font);
-  text-align: left;
-}
-
-.tasks-login svg {
-  flex: none;
-  font-size: 20px;
-}
-
-.tasks-login-text {
-  flex: 1;
-  min-width: 0;
-  font-size: 13px;
-}
-
-.tasks-claim {
-  flex: none;
-  min-height: 34px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 13px;
-  background: var(--free);
-  color: var(--free-ink);
-  font-family: var(--font);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.tasks-points {
-  margin-bottom: 0;
-}
-
-.tasks-bar {
-  height: 6px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.08);
-  overflow: hidden;
-}
-
-.tasks-bar-fill {
-  height: 100%;
-  background: var(--free);
-}
-
-.tasks-chests {
-  display: flex;
-  gap: 6px;
-}
-
-.tasks-chest {
-  flex: 1;
-  min-height: 44px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-  border: 1px solid var(--hud-line);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--hud-dim);
-  font-family: var(--font);
-  font-size: 11px;
-}
-
-.tasks-chest svg {
-  font-size: 18px;
-}
-
-.tasks-chest:disabled {
-  opacity: 1;
-}
-
-.tasks-chest.tasks-chest-ready {
-  border-color: var(--free);
-  color: var(--free);
-}
-
-.tasks-chest.tasks-chest-open {
-  opacity: 0.4;
-}
-
-.tasks-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.tasks-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 30px;
-  padding: 0 4px;
-  font-size: 13px;
-}
-
-.tasks-mark {
-  flex: none;
-  width: 18px;
-  color: var(--free);
-}
-
-.tasks-name {
-  flex: 1;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 13px;
-}
-
-.tasks-count {
-  flex: none;
-  font-size: 12.5px;
-  color: var(--hud-dim);
-}
-
-.tasks-done .tasks-count {
-  color: var(--free);
-}
-
-/* The newcomer's quest may be long: it wraps instead of hiding its end. */
-.tasks-quest .tasks-name {
-  white-space: normal;
-}
-
-.tasks-feat-claim {
-  min-height: 28px;
-  padding: 0 12px;
 }
 
 /* Invitations: the player's link and the friends who came by it. */

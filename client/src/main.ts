@@ -7,6 +7,7 @@ import { createAllianceScreen } from './screens/alliance.ts';
 import { createArmyScreen } from './screens/army.ts';
 import { createCityScreen } from './screens/city.ts';
 import { createMailScreen } from './screens/mail.ts';
+import { createQuestsScreen } from './screens/quests.ts';
 import { createMapScreen } from './screens/map.ts';
 import { createResearchScreen } from './screens/research.ts';
 import { createGameStore } from './store.ts';
@@ -172,6 +173,16 @@ async function start(): Promise<void> {
     store,
     onUnread: () => onMailUnread(),
   });
+  const questsScreen = createQuestsScreen({
+    root: byId('screen-quests'),
+    balance,
+    api,
+    store,
+    onQuest: () => {
+      select('city');
+      cityScreen.focusQuest();
+    },
+  });
   const allianceScreen = createAllianceScreen({
     root: byId('screen-alliance'),
     balance,
@@ -209,10 +220,6 @@ async function start(): Promise<void> {
     store,
     quick: { city: langButton, map: byId('map-bar') },
     onSelect: (tab) => select(tab),
-    onQuest: () => {
-      select('city');
-      cityScreen.focusQuest();
-    },
     onBuildOrder: () => {
       select('city');
       cityScreen.focusBuild();
@@ -234,7 +241,7 @@ async function start(): Promise<void> {
     },
     onLoggedOut: () => location.reload(),
   });
-  const screens = { city: cityScreen, research: researchScreen, army: armyScreen, mail: mailScreen, alliance: allianceScreen, map: mapScreen };
+  const screens = { city: cityScreen, research: researchScreen, army: armyScreen, mail: mailScreen, alliance: allianceScreen, quests: questsScreen, map: mapScreen };
   let current: TabName = 'city';
   // What the player has read in the chat is remembered on this device: a message that came while
   // the game was closed still puts the mark on the tab.
