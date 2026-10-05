@@ -5812,7 +5812,7 @@
     },
     {
       "id": "research1",
-      "title": "Изучите «Земледелие» на вкладке «Наука»",
+      "title": "Изучите «Земледелие» в академии",
       "goal": {
         "research": "farming",
         "level": 1
@@ -5880,6 +5880,748 @@
         "food": 72,
         "wood": 72
       }
+    },
+    {
+      "id": "quarry1",
+      "title": "Постройте каменоломню на участке двора",
+      "goal": {
+        "building": "quarry",
+        "level": 1
+      },
+      "reward": {
+        "food": 26,
+        "wood": 26
+      }
+    },
+    {
+      "id": "hospital1",
+      "title": "Постройте лазарет",
+      "goal": {
+        "building": "hospital",
+        "level": 1
+      },
+      "reward": {
+        "food": 26,
+        "wood": 26
+      }
+    },
+    {
+      "id": "heroHall1",
+      "title": "Постройте зал героев",
+      "goal": {
+        "building": "heroHall",
+        "level": 1
+      },
+      "reward": {
+        "food": 26,
+        "wood": 26
+      }
+    },
+    {
+      "id": "hunt3",
+      "title": "Разбейте 3 лагеря чудовищ",
+      "goal": {
+        "monstersKilled": 3
+      },
+      "reward": {
+        "food": 26,
+        "wood": 26
+      }
+    },
+    {
+      "id": "castle6",
+      "title": "Улучшите замок до 6 уровня",
+      "goal": {
+        "building": "castle",
+        "level": 6
+      },
+      "reward": {
+        "food": 51,
+        "wood": 51
+      }
+    },
+    {
+      "id": "range1",
+      "title": "Постройте стрельбище",
+      "goal": {
+        "building": "range",
+        "level": 1
+      },
+      "reward": {
+        "food": 37,
+        "wood": 37
+      }
+    },
+    {
+      "id": "scout1",
+      "title": "Отправьте разведчика: нажмите на клетку под туманом на карте",
+      "goal": {
+        "scoutsSent": 1
+      },
+      "reward": {
+        "food": 37,
+        "wood": 37
+      }
+    },
+    {
+      "id": "forage1",
+      "title": "Отправьте войско собирать ресурсы: нажмите на поле или лес на карте",
+      "goal": {
+        "foragesSent": 1
+      },
+      "reward": {
+        "food": 37,
+        "wood": 37
+      }
+    },
+    {
+      "id": "academy3",
+      "title": "Улучшите академию до 3 уровня",
+      "goal": {
+        "building": "academy",
+        "level": 3
+      },
+      "reward": {
+        "food": 37,
+        "wood": 37
+      }
+    },
+    {
+      "id": "infAttack1",
+      "title": "Изучите «Закалка мечей» в академии на вкладке «Военное дело»",
+      "goal": {
+        "research": "infAttack",
+        "level": 1
+      },
+      "reward": {
+        "food": 37,
+        "wood": 37
+      }
+    },
+    {
+      "id": "castle7",
+      "title": "Улучшите замок до 7 уровня",
+      "goal": {
+        "building": "castle",
+        "level": 7
+      },
+      "reward": {
+        "food": 74,
+        "wood": 74
+      }
+    },
+    {
+      "id": "hero3",
+      "title": "Доведите героя до 3 уровня: берите его в походы",
+      "goal": {
+        "heroLevel": 3
+      },
+      "reward": {
+        "food": 85,
+        "wood": 85
+      }
+    },
+    {
+      "id": "train100",
+      "title": "Обучите 100 воинов",
+      "goal": {
+        "troopsTrained": 100
+      },
+      "reward": {
+        "food": 85,
+        "wood": 85
+      }
+    },
+    {
+      "id": "heal1",
+      "title": "Вылечите раненых в лазарете",
+      "goal": {
+        "healsStarted": 1
+      },
+      "reward": {
+        "food": 85,
+        "wood": 85
+      }
+    },
+    {
+      "id": "castle8",
+      "title": "Улучшите замок до 8 уровня",
+      "goal": {
+        "building": "castle",
+        "level": 8
+      },
+      "reward": {
+        "food": 170,
+        "wood": 170
+      }
+    },
+    {
+      "id": "stable1",
+      "title": "Постройте конюшню",
+      "goal": {
+        "building": "stable",
+        "level": 1
+      },
+      "reward": {
+        "food": 130,
+        "wood": 130
+      }
+    },
+    {
+      "id": "hunt10",
+      "title": "Разбейте 10 лагерей чудовищ",
+      "goal": {
+        "monstersKilled": 10
+      },
+      "reward": {
+        "food": 130,
+        "wood": 130
+      }
+    },
+    {
+      "id": "caravan50",
+      "title": "Отправьте 50 обозов",
+      "goal": {
+        "caravansSent": 50
+      },
+      "reward": {
+        "food": 130,
+        "wood": 130
+      }
+    },
+    {
+      "id": "castle9",
+      "title": "Улучшите замок до 9 уровня",
+      "goal": {
+        "building": "castle",
+        "level": 9
+      },
+      "reward": {
+        "food": 270,
+        "wood": 270
+      }
+    },
+    {
+      "id": "embassy1",
+      "title": "Постройте посольство",
+      "goal": {
+        "building": "embassy",
+        "level": 1
+      },
+      "reward": {
+        "food": 120,
+        "wood": 120
+      }
+    },
+    {
+      "id": "academy5",
+      "title": "Улучшите академию до 5 уровня",
+      "goal": {
+        "building": "academy",
+        "level": 5
+      },
+      "reward": {
+        "food": 120,
+        "wood": 120
+      }
+    },
+    {
+      "id": "masonry1",
+      "title": "Изучите «Каменотёсы» в академии",
+      "goal": {
+        "research": "masonry",
+        "level": 1
+      },
+      "reward": {
+        "food": 120,
+        "wood": 120
+      }
+    },
+    {
+      "id": "scout5",
+      "title": "Отправьте 5 разведчиков",
+      "goal": {
+        "scoutsSent": 5
+      },
+      "reward": {
+        "food": 120,
+        "wood": 120
+      }
+    },
+    {
+      "id": "castle10",
+      "title": "Улучшите замок до 10 уровня",
+      "goal": {
+        "building": "castle",
+        "level": 10
+      },
+      "reward": {
+        "food": 250,
+        "wood": 250
+      }
+    },
+    {
+      "id": "goldMine1",
+      "title": "Постройте золотой рудник на участке двора",
+      "goal": {
+        "building": "goldMine",
+        "level": 1
+      },
+      "reward": {
+        "food": 270,
+        "wood": 270
+      }
+    },
+    {
+      "id": "hero5",
+      "title": "Доведите героя до 5 уровня: откроется его навык",
+      "goal": {
+        "heroLevel": 5
+      },
+      "reward": {
+        "food": 270,
+        "wood": 270
+      }
+    },
+    {
+      "id": "train500",
+      "title": "Обучите 500 воинов",
+      "goal": {
+        "troopsTrained": 500
+      },
+      "reward": {
+        "food": 270,
+        "wood": 270
+      }
+    },
+    {
+      "id": "castle11",
+      "title": "Улучшите замок до 11 уровня",
+      "goal": {
+        "building": "castle",
+        "level": 11
+      },
+      "reward": {
+        "food": 530,
+        "wood": 530
+      }
+    },
+    {
+      "id": "forage10",
+      "title": "Отправьте войско за ресурсами 10 раз",
+      "goal": {
+        "foragesSent": 10
+      },
+      "reward": {
+        "food": 340,
+        "wood": 340
+      }
+    },
+    {
+      "id": "hunt25",
+      "title": "Разбейте 25 лагерей чудовищ",
+      "goal": {
+        "monstersKilled": 25
+      },
+      "reward": {
+        "food": 340,
+        "wood": 340
+      }
+    },
+    {
+      "id": "medics1",
+      "title": "Изучите «Полевые лекари» в академии",
+      "goal": {
+        "research": "medics",
+        "level": 1
+      },
+      "reward": {
+        "food": 340,
+        "wood": 340
+      }
+    },
+    {
+      "id": "castle12",
+      "title": "Улучшите замок до 12 уровня",
+      "goal": {
+        "building": "castle",
+        "level": 12
+      },
+      "reward": {
+        "food": 680,
+        "wood": 680
+      }
+    },
+    {
+      "id": "hero10",
+      "title": "Доведите героя до 10 уровня",
+      "goal": {
+        "heroLevel": 10
+      },
+      "reward": {
+        "food": 440,
+        "wood": 440
+      }
+    },
+    {
+      "id": "hospital10",
+      "title": "Улучшите лазарет до 10 уровня",
+      "goal": {
+        "building": "hospital",
+        "level": 10
+      },
+      "reward": {
+        "food": 440,
+        "wood": 440
+      }
+    },
+    {
+      "id": "train2000",
+      "title": "Обучите 2 000 воинов",
+      "goal": {
+        "troopsTrained": 2000
+      },
+      "reward": {
+        "food": 440,
+        "wood": 440
+      }
+    },
+    {
+      "id": "castle13",
+      "title": "Улучшите замок до 13 уровня",
+      "goal": {
+        "building": "castle",
+        "level": 13
+      },
+      "reward": {
+        "food": 870,
+        "wood": 870
+      }
+    },
+    {
+      "id": "hunt50",
+      "title": "Разбейте 50 лагерей чудовищ",
+      "goal": {
+        "monstersKilled": 50
+      },
+      "reward": {
+        "food": 560,
+        "wood": 560
+      }
+    },
+    {
+      "id": "scout15",
+      "title": "Отправьте 15 разведчиков",
+      "goal": {
+        "scoutsSent": 15
+      },
+      "reward": {
+        "food": 560,
+        "wood": 560
+      }
+    },
+    {
+      "id": "caravan300",
+      "title": "Отправьте 300 обозов",
+      "goal": {
+        "caravansSent": 300
+      },
+      "reward": {
+        "food": 560,
+        "wood": 560
+      }
+    },
+    {
+      "id": "castle14",
+      "title": "Улучшите замок до 14 уровня",
+      "goal": {
+        "building": "castle",
+        "level": 14
+      },
+      "reward": {
+        "food": 1100,
+        "wood": 1100
+      }
+    },
+    {
+      "id": "columns1",
+      "title": "Изучите «Походные колонны» в академии: в поход пойдёт больше воинов",
+      "goal": {
+        "research": "columns",
+        "level": 1
+      },
+      "reward": {
+        "food": 890,
+        "wood": 890
+      }
+    },
+    {
+      "id": "hero12",
+      "title": "Доведите героя до 12 уровня",
+      "goal": {
+        "heroLevel": 12
+      },
+      "reward": {
+        "food": 890,
+        "wood": 890
+      }
+    },
+    {
+      "id": "castle15",
+      "title": "Улучшите замок до 15 уровня",
+      "goal": {
+        "building": "castle",
+        "level": 15
+      },
+      "reward": {
+        "food": 1800,
+        "wood": 1800
+      }
+    }
+  ],
+  "feats": [
+    {
+      "id": "hunter",
+      "title": "Разбить лагеря чудовищ",
+      "counter": "monstersKilled",
+      "steps": [
+        {
+          "need": 10,
+          "hours": 1
+        },
+        {
+          "need": 50,
+          "hours": 2
+        },
+        {
+          "need": 200,
+          "hours": 3
+        },
+        {
+          "need": 600,
+          "hours": 4
+        },
+        {
+          "need": 1500,
+          "hours": 5
+        }
+      ]
+    },
+    {
+      "id": "caravans",
+      "title": "Отправить обозы",
+      "counter": "caravansSent",
+      "steps": [
+        {
+          "need": 20,
+          "hours": 1
+        },
+        {
+          "need": 100,
+          "hours": 2
+        },
+        {
+          "need": 500,
+          "hours": 3
+        },
+        {
+          "need": 2000,
+          "hours": 4
+        },
+        {
+          "need": 6000,
+          "hours": 5
+        }
+      ]
+    },
+    {
+      "id": "army",
+      "title": "Обучить воинов",
+      "counter": "troopsTrained",
+      "steps": [
+        {
+          "need": 200,
+          "hours": 1
+        },
+        {
+          "need": 2000,
+          "hours": 2
+        },
+        {
+          "need": 10000,
+          "hours": 3
+        },
+        {
+          "need": 50000,
+          "hours": 4
+        },
+        {
+          "need": 200000,
+          "hours": 5
+        }
+      ]
+    },
+    {
+      "id": "scouts",
+      "title": "Отправить разведчиков",
+      "counter": "scoutsSent",
+      "steps": [
+        {
+          "need": 5,
+          "hours": 1
+        },
+        {
+          "need": 20,
+          "hours": 2
+        },
+        {
+          "need": 60,
+          "hours": 3
+        },
+        {
+          "need": 150,
+          "hours": 4
+        },
+        {
+          "need": 400,
+          "hours": 5
+        }
+      ]
+    },
+    {
+      "id": "foragers",
+      "title": "Собрать ресурсы войском",
+      "counter": "foragesSent",
+      "steps": [
+        {
+          "need": 5,
+          "hours": 1
+        },
+        {
+          "need": 25,
+          "hours": 2
+        },
+        {
+          "need": 100,
+          "hours": 3
+        },
+        {
+          "need": 300,
+          "hours": 4
+        },
+        {
+          "need": 800,
+          "hours": 5
+        }
+      ]
+    },
+    {
+      "id": "builder",
+      "title": "Начать стройки",
+      "counter": "buildsStarted",
+      "steps": [
+        {
+          "need": 20,
+          "hours": 1
+        },
+        {
+          "need": 60,
+          "hours": 2
+        },
+        {
+          "need": 150,
+          "hours": 3
+        },
+        {
+          "need": 300,
+          "hours": 4
+        },
+        {
+          "need": 600,
+          "hours": 5
+        }
+      ]
+    },
+    {
+      "id": "scholar",
+      "title": "Начать исследования",
+      "counter": "researchStarted",
+      "steps": [
+        {
+          "need": 5,
+          "hours": 1
+        },
+        {
+          "need": 20,
+          "hours": 2
+        },
+        {
+          "need": 50,
+          "hours": 3
+        },
+        {
+          "need": 100,
+          "hours": 4
+        },
+        {
+          "need": 180,
+          "hours": 5
+        }
+      ]
+    },
+    {
+      "id": "healer",
+      "title": "Вылечить раненых",
+      "counter": "healsStarted",
+      "steps": [
+        {
+          "need": 3,
+          "hours": 1
+        },
+        {
+          "need": 15,
+          "hours": 2
+        },
+        {
+          "need": 50,
+          "hours": 3
+        },
+        {
+          "need": 150,
+          "hours": 4
+        },
+        {
+          "need": 400,
+          "hours": 5
+        }
+      ]
+    },
+    {
+      "id": "ally",
+      "title": "Помочь союзникам",
+      "counter": "helpsGiven",
+      "steps": [
+        {
+          "need": 10,
+          "hours": 1
+        },
+        {
+          "need": 50,
+          "hours": 2
+        },
+        {
+          "need": 200,
+          "hours": 3
+        },
+        {
+          "need": 800,
+          "hours": 4
+        },
+        {
+          "need": 2500,
+          "hours": 5
+        }
+      ]
     }
   ],
   "research": {
@@ -9610,6 +10352,27 @@
         "title": "Помочь союзникам",
         "counter": "helpsGiven",
         "need": 5,
+        "points": 20
+      },
+      {
+        "id": "scout",
+        "title": "Отправить разведчиков",
+        "counter": "scoutsSent",
+        "need": 2,
+        "points": 20
+      },
+      {
+        "id": "forage",
+        "title": "Собрать ресурсы войском",
+        "counter": "foragesSent",
+        "need": 1,
+        "points": 20
+      },
+      {
+        "id": "heal",
+        "title": "Лечить раненых",
+        "counter": "healsStarted",
+        "need": 1,
         "points": 20
       }
     ],

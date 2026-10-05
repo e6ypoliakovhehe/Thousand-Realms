@@ -7,6 +7,8 @@ import type { Balance, BuildingId, ProductionBuilding, ResearchId, ResourceId } 
 import { caravanSlots, cityCaravanCapacity, cityTravelMs, gatherMs, nodeCapacity } from '../../shared/src/march.ts';
 import { countPlots, plotCount, plotsOf } from '../../shared/src/plots.ts';
 import { checkResearch, startResearch } from '../../shared/src/research.ts';
+import { currentQuest } from '../../shared/src/quests.ts';
+import { claimFeat } from '../../shared/src/feats.ts';
 
 /**
  * Economy simulation: one free player who visits the game a few times a day
@@ -40,6 +42,13 @@ export interface SimOptions {
   dailyRewards: boolean;
   /** VIP points the player has from the start: a paying player. Login points come on top. */
   vipPoints: number;
+  /**
+   * The player takes the rewards of the newcomer's chain and of the feats at his first visit of the day.
+   * The model builds no army, hospital or hall of heroes, so every quest but the castle ones counts as
+   * done the moment the chain reaches it: the chain pays as fast as it ever could. Feats are taken for
+   * the counters the model has (builds, research, caravans).
+   */
+  quests: boolean;
 }
 
 export const DEFAULT_SIM_OPTIONS: SimOptions = {
@@ -54,6 +63,7 @@ export const DEFAULT_SIM_OPTIONS: SimOptions = {
   nodeLevel: 2,
   dailyRewards: true,
   vipPoints: 0,
+  quests: true,
 };
 
 export interface SimMilestone {
@@ -73,6 +83,8 @@ export interface SimResult {
   caravansSent: number;
   /** Research orders in the order they were started. */
   researchOrders: { research: ResearchId; toLevel: number; startedAtMs: number }[];
+  /** Everything the newcomer's chain and the feats paid. */
+  questRewards: Record<ResourceId, number>;
 }
 
 const HOUR = 3_600_000;
@@ -222,6 +234,7 @@ export function simulateEconomy(balance: Balance, options: Partial<SimOptions> =
       caravans.push({ returnAt: t + 2 * travel + gatherMs(balance, load), resource: food <= wood ? 'food' : 'wood', amount: load });
       caravansSent++;
       count('caravansSent');
+      city = { ...city, caravansSent: (city.caravansSent ?? 0) + 1 };
     }
   };
 
@@ -250,6 +263,30 @@ export function simulateEconomy(balance: Balance, options: Partial<SimOptions> =
     const points = balance.daily.tasks.reduce((sum, task) => sum + ((today[task.counter] ?? 0) >= task.need ? task.points : 0), 0);
     for (const chest of balance.daily.chests) {
       if (chest.points <= points) city = { ...city, resources: addBag(city.resources, productionReward(city, balance, chest.hours)) };
+    }
+  };
+
+  const questRewards: Record<ResourceId, number> = { food: 0, wood: 0, stone: 0, gold: 0 };
+  const paid = (before: CityState): void => {
+    for (const id of RESOURCE_IDS) questRewards[id] += city.resources[id] - before.resources[id];
+  };
+  /** Takes every quest the chain has reached and every feat step the counters have earned. */
+  const claimRewards = (): void => {
+    for (let quest = currentQuest(city, balance); quest; quest = currentQuest(city, balance)) {
+      const goal = quest.goal;
+      if ('building' in goal && goal.building === 'castle' && castleLevel(city) < goal.level) break;
+      const before = city;
+      city = { ...city, resources: addBag(city.resources, quest.reward), questsDone: [...(city.questsDone ?? []), quest.id] };
+      paid(before);
+    }
+    for (const feat of balance.feats) {
+      for (;;) {
+        const result = claimFeat(city, balance, feat.id);
+        if (!result.ok) break;
+        const before = city;
+        city = result.city;
+        paid(before);
+      }
     }
   };
 
@@ -289,6 +326,7 @@ export function simulateEconomy(balance: Balance, options: Partial<SimOptions> =
         orders.push({ ...pick, toLevel: result.order.toLevel, startedAtMs: t });
       }
       if (opts.dailyRewards && visit === opts.sessionHours.length - 1) openChests();
+      if (opts.quests && visit === 0) claimRewards();
     }
   }
 
@@ -300,5 +338,7 @@ export function simulateEconomy(balance: Balance, options: Partial<SimOptions> =
     gathered,
     caravansSent,
     researchOrders,
+    questRewards,
   };
 }
+

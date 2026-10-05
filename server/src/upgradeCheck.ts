@@ -4,8 +4,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { HERO_IDS } from '../../shared/src/balance/types.ts';
 import type { Balance } from '../../shared/src/balance/types.ts';
 import { FORT_SITES } from '../../shared/src/forts.ts';
+import { feats } from '../../shared/src/feats.ts';
 import { heroCard } from '../../shared/src/heroes.ts';
 import { CHUNK_SIZE } from '../../shared/src/map/constants.ts';
+import { currentQuest, questProgress } from '../../shared/src/quests.ts';
 import { weekIndex, weekStart } from '../../shared/src/weeks.ts';
 import { anticheatRound } from './anticheat.ts';
 import { createGame } from './game.ts';
@@ -89,6 +91,10 @@ export function checkUpgrade(livePath: string, copyPath: string, balance: Balanc
           marches += view.marches.length;
           // Heroes saved by the old code read with the new rules: levels, gear, hiring.
           for (const id of HERO_IDS) heroCard(view.city, balance, id);
+          // The quest chain and the feats read a city saved before them: the next quest and every ladder.
+          const quest = currentQuest(view.city, balance);
+          if (quest) questProgress(view.city, quest, balance);
+          feats(view.city, balance);
           game.alliance.view(player.id);
           // Every account has a way in (Р-092): a player nobody can log into is a lost player.
           if (store.accounts.loginsOf(player.id).length === 0 && store.accounts.telegramOf(player.id) === null) {

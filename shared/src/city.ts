@@ -128,6 +128,14 @@ export interface CityState {
   researchStarted?: number;
   /** Times the player helped an ally with an order, since this counter appeared. */
   helpsGiven?: number;
+  /** Scouts that reached the tile or area they were sent to, since this counter appeared. */
+  scoutsSent?: number;
+  /** Armies that started loading on a resource node, since this counter appeared. */
+  foragesSent?: number;
+  /** Healing orders started in the hospital, since this counter appeared. */
+  healsStarted?: number;
+  /** Feats: how many steps of each ladder were paid, by feat id (see feats.ts). */
+  featsDone?: Record<string, number>;
   /** The day's tasks: where the counters stood when the day began, and the chests opened (see daily.ts). */
   daily?: DailyState;
   /** The reward for coming to the game: how many days it was taken, and the last of them (see daily.ts). */
