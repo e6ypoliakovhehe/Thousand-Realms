@@ -565,7 +565,7 @@ export const EN: Record<string, string> = {
   'Улучшите стену до 2 уровня': 'Upgrade the wall to level 2',
   'Улучшите замок до 3 уровня': 'Upgrade the castle to level 3',
   'Постройте академию': 'Build an academy',
-  'Изучите «Земледелие» на вкладке «Наука»': 'Research “Farming” on the Research tab',
+  'Изучите «Земледелие» в академии': 'Research “Farming” in the Academy',
   'Улучшите стену до 3 уровня': 'Upgrade the wall to level 3',
   'Улучшите склад до 3 уровня': 'Upgrade the warehouse to level 3',
   'Улучшите замок до 4 уровня': 'Upgrade the castle to level 4',
