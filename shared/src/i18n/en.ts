@@ -860,7 +860,10 @@ export const EN: Record<string, string> = {
   'Пригласить друзей': 'Invite friends',
   'Закрыть': 'Close',
   'Друг, пришедший по вашей ссылке, найдёт в замке подарок: {0} ч добычи. Когда его замок дорастёт до {1} уровня, вы получите {2} ч добычи своего замка.': "A friend who comes by your link finds a gift in their castle: {0} h of production. When their castle reaches level {1}, you get {2} h of your castle's production.",
-  'Отправить в Telegram': 'Send in Telegram',
+  'В историю': 'Post a story',
+  'Мой замок в Thousand Realms уже {0} уровня. Играем вместе: {1}': "My castle in Thousand Realms is level {0} already. Let's play together: {1}",
+  'Играем вместе в Thousand Realms: замок, войско и альянсы на одной карте. По этой ссылке в новом замке ждёт подарок.':
+    "Let's play Thousand Realms together: castles, armies and alliances on one shared map. This link brings a gift to your new castle.",
   'Скопировать': 'Copy',
   'Друзья': 'Friends',
   'Ссылка появится, когда игра откроется в Telegram.': 'The link appears when the game is opened in Telegram.',

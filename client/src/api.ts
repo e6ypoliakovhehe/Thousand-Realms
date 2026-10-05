@@ -20,11 +20,13 @@ import type {
   RalliesResponse,
   RankingsResponse,
   InvitesClaimResponse,
+  InvitesMessageResponse,
   InvitesResponse,
   EventResponse,
   ReportsResponse,
   InvoiceResponse,
   ShopStatusResponse,
+  ShareKind,
   StoredReport,
 } from '../../shared/src/protocol.ts';
 
@@ -143,6 +145,10 @@ export interface Api {
   invites(): Promise<InvitesResponse>;
   /** Takes the rewards for the friends whose castles have grown. */
   claimInvites(): Promise<InvitesClaimResponse>;
+  /** A ready invitation message prepared by the bot, for Telegram's `shareMessage`. */
+  inviteMessage(): Promise<InvitesMessageResponse>;
+  /** Tells the server the player shared the game (for the owner's report). */
+  markShared(how: ShareKind): Promise<void>;
   mapState(cx: number, cy: number): Promise<MapStateResponse>;
   /** Opens the live channel (Р-091): the stream of Server-Sent Events. Rejects with ApiError. */
   live(signal: AbortSignal): Promise<ReadableStream<Uint8Array>>;
@@ -490,6 +496,12 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
       const taken = await authed<InvitesClaimResponse>('/api/invites/claim', { method: 'POST', body: '{}' });
       track(taken);
       return taken;
+    },
+    async inviteMessage() {
+      return authed<InvitesMessageResponse>('/api/invites/message', { method: 'POST', body: '{}' });
+    },
+    async markShared(how) {
+      await authed<{ ok: boolean }>('/api/invites/shared', { method: 'POST', body: JSON.stringify({ how }) });
     },
     async eventTable() {
       return authed<EventResponse>('/api/event', { method: 'GET' });
