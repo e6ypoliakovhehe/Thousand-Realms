@@ -10,6 +10,7 @@ import type { Game } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
 import type { NotifyEvent } from './notify/messages.ts';
 import { openStore } from './store/store.ts';
+import { clearSky } from './clearSky.ts';
 import type { Store } from './store/store.ts';
 
 const balance = loadBalance();
@@ -29,7 +30,7 @@ interface World {
  * alliance led by player 1; the rest are strangers. No newcomer's shields.
  */
 function world(players = 4, allies = 3): World {
-  const store = openStore(':memory:');
+  const store = clearSky(openStore(':memory:'));
   const clock = { now: 1_000_000 };
   const sent: { to: number; event: NotifyEvent }[] = [];
   const game = createGame({ store, balance, worldSeed: 777, now: () => clock.now, notify: (to, event) => sent.push({ to, event }) });

@@ -9,6 +9,7 @@ import { loadBalance } from './loadBalance.ts';
 import { ACTIONS_KEPT_MS, TRANSFERS_KEPT_MS } from './store/anticheatStore.ts';
 import type { TransferRow } from './store/anticheatStore.ts';
 import { openStore } from './store/store.ts';
+import { clearSky } from './clearSky.ts';
 import type { Store } from './store/store.ts';
 
 const balance = loadBalance();
@@ -126,7 +127,7 @@ test('the network fingerprint: one per network, nothing of the address in it, a 
 
 /** Two players in a fresh database. */
 function pair(): Store {
-  const store = openStore(':memory:');
+  const store = clearSky(openStore(':memory:'));
   store.createPlayerWithCity(1, 'Основной', createCity(balance, 0), 10, 10, 0);
   store.createPlayerWithCity(2, 'Кормилец', createCity(balance, 0), 20, 20, 5);
   return store;
@@ -193,7 +194,7 @@ test('the journal keeps its time and size; a deleted account leaves nothing in i
 });
 
 test('the game writes down a battle at a castle and a reinforcement', () => {
-  const store = openStore(':memory:');
+  const store = clearSky(openStore(':memory:'));
   const clock = { now: 1_000_000 };
   const game = createGame({ store, balance, worldSeed: 777, now: () => clock.now });
   game.ensurePlayer(1, 'Нападающий');

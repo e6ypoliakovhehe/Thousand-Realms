@@ -57,6 +57,8 @@ export interface AllianceContext {
   requirePlayer: (playerId: number) => { name: string };
   /** The static tile of the map at (x, y), inside the map. */
   tileAt: (x: number, y: number) => number;
+  /** Can the player see the tile through the fog of war (Р-106)? */
+  canSee: (playerId: number, x: number, y: number) => boolean;
 }
 
 export type AllianceOutcome = { ok: true; view: AllianceView } | { ok: false; reason: AllianceError };
@@ -591,6 +593,7 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
         const record = store.getCity(playerId);
         if (!membership || !record) return refuse('not_in_alliance');
         if (!isTile(x) || !isTile(y)) return refuse('bad_tile');
+        if (!ctx.canSee(playerId, x, y)) return refuse('fogged');
         const at = now();
         const city = advance(record.city, balance, at);
         const r = balance.territory.flagRadius;

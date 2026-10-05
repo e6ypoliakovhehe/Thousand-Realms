@@ -211,6 +211,11 @@ export function validateBalance(raw: unknown): Balance {
   asPositive(pvp.scoutSpeedTilesPerMin, 'pvp.scoutSpeedTilesPerMin');
   asInt(pvp.scoutSlots, 'pvp.scoutSlots', 1);
 
+  const fog = asObject(root.fog, 'fog');
+  asPositive(fog.homeRadius, 'fog.homeRadius');
+  asPositive(fog.scoutRadius, 'fog.scoutRadius');
+  asPositive(fog.pathRadius, 'fog.pathRadius');
+
   const crystals = asObject(root.crystals, 'crystals');
   const fund = crystals.fundSharePct;
   if (typeof fund !== 'number' || !Number.isInteger(fund) || fund < 0 || fund > 100) throw new Error('crystals.fundSharePct: expected 0..100');

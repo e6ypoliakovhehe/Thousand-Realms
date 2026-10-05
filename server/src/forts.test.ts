@@ -13,6 +13,7 @@ import type { Game } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
 import type { NotifyEvent } from './notify/messages.ts';
 import { openStore } from './store/store.ts';
+import { clearSky } from './clearSky.ts';
 import type { Store } from './store/store.ts';
 
 const balance = loadBalance();
@@ -34,7 +35,7 @@ interface World {
  * Players 1..3 are one alliance led by player 1, with a banner on the approaches; 4 and 5 are in none.
  */
 function world(): World {
-  const store = openStore(':memory:');
+  const store = clearSky(openStore(':memory:'));
   const clock = { now: 1_000_000 };
   const sent: { to: number; event: NotifyEvent }[] = [];
   const game = createGame({ store, balance, worldSeed: SEED, now: () => clock.now, notify: (to, event) => sent.push({ to, event }), battleSeed: () => 5 });

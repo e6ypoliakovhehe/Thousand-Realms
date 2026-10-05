@@ -21,6 +21,8 @@ import {
   overviewColor,
 } from './sprites.ts';
 import { t } from '../../../shared/src/i18n.ts';
+import type { Fog } from '../../../shared/src/fog.ts';
+import { createFogLayer } from './fogLayer.ts';
 
 /**
  * Map renderer on a plain 2D canvas with three levels of detail:
@@ -120,6 +122,13 @@ export interface MapRenderer {
   bossAt(x: number, y: number): BossOnMap | null;
   /** The fort or fortress on the tile as the server last told: who holds it and what guards it (Р-088). */
   fortAt(x: number, y: number): FortOnMap | null;
+  /**
+   * The fog of war the player sees the map through (Р-106); null shows the map without it. What
+   * was loaded is asked for again: cells that opened have something to show now.
+   */
+  setFog(fog: Fog | null): void;
+  /** Does the tile lie under the fog of war? */
+  fogged(x: number, y: number): boolean;
   /** Forgets loaded castles and node states, so they are fetched again. */
   refreshState(): void;
   /** The same for the one chunk that holds the tile: a tap on a tile needs no more. */
@@ -145,6 +154,7 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
   const midCache = new LruCache<HTMLCanvasElement>(MID_CACHE_SIZE);
 
   const chunkKey = (cx: number, cy: number): number => cy * CHUNKS_PER_SIDE + cx;
+  const fogLayer = createFogLayer();
 
   // ---- Dynamic layer: castles and node states, loaded per chunk and drawn over the chunk pictures.
   const stateData = new Map<number, MapStateResponse>();
@@ -388,7 +398,8 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
             for (const flag of state.flags ?? []) visibleFlags.set(flag.id, flag);
             for (const boss of state.bosses ?? []) visibleBosses.push(boss);
           }
-          if (!state || stateStale.has(key)) requestState(cx, cy);
+          // A chunk the player has not seen a cell of holds nothing for him: it is not asked for.
+          if ((!state || stateStale.has(key)) && fogLayer.seesChunk(key)) requestState(cx, cy);
           let picture = cache.get(key);
           if (!picture) {
             const tiles = chunkData.get(key);
@@ -552,22 +563,6 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
       }
     }
 
-    // Zone borders: the same three squares at every zoom.
-    ctx.lineWidth = 2;
-    for (const id of ['midlands', 'heart', 'throne'] as const) {
-      const size = ZONES[id].squareSize;
-      const start = squareStart(size);
-      ctx.strokeStyle = id === 'throne' ? 'rgba(212, 160, 23, 0.9)' : 'rgba(255, 255, 255, 0.55)';
-      ctx.strokeRect(sx(start), sy(start), sx(start + size) - sx(start), sy(start + size) - sy(start));
-      if (z < MID_MIN_ZOOM && size * z > 90) {
-        ctx.font = '600 11px sans-serif';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        ctx.fillStyle = 'rgba(20, 28, 22, 0.75)';
-        ctx.fillText(t(ZONES[id].name), sx(start) + 5, sy(start) + 5);
-      }
-    }
-
     // Strongholds stay visible when tiles are too small to show them.
     if (z < DETAIL_MIN_ZOOM) {
       for (const s of STRONGHOLDS) {
@@ -581,6 +576,25 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
         ctx.lineWidth = 1.5;
         ctx.strokeStyle = '#ffffff';
         ctx.stroke();
+      }
+    }
+
+    // The fog of war covers the land and everything on it; the borders of the zones show through.
+    fogLayer.draw(ctx, { width: cam.viewW, height: cam.viewH, dpr, left, top, zoom: z });
+
+    // Zone borders: the same three squares at every zoom.
+    ctx.lineWidth = 2;
+    for (const id of ['midlands', 'heart', 'throne'] as const) {
+      const size = ZONES[id].squareSize;
+      const start = squareStart(size);
+      ctx.strokeStyle = id === 'throne' ? 'rgba(212, 160, 23, 0.9)' : 'rgba(255, 255, 255, 0.55)';
+      ctx.strokeRect(sx(start), sy(start), sx(start + size) - sx(start), sy(start + size) - sy(start));
+      if (z < MID_MIN_ZOOM && size * z > 90) {
+        ctx.font = '600 11px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = 'rgba(20, 28, 22, 0.75)';
+        ctx.fillText(t(ZONES[id].name), sx(start) + 5, sy(start) + 5);
       }
     }
 
@@ -782,6 +796,13 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
         stateFailedAt.delete(key);
       }
       options.onNeedsRedraw();
+    },
+    setFog(fog) {
+      fogLayer.set(fog);
+      this.refreshState();
+    },
+    fogged(x, y) {
+      return fogLayer.covers(x, y);
     },
     refreshState() {
       stateEpoch++;

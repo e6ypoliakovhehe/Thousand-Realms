@@ -35,7 +35,9 @@ import type {
   CallRallyError,
   CastleOnMap,
   DismissError,
+  ExploreError,
   FlagOnMap,
+  FogResponse,
   ForageError,
   FortOnMap,
   GatherError,
@@ -82,12 +84,16 @@ import { startResearch } from '../../shared/src/research.ts';
 import {
   arriveAsScout,
   arriveAtCastle,
+  arriveExploring,
   dropShield,
+  isExplorer,
   isShielded,
   noteRaid,
   noticesScouts,
   planAttack,
+  planExplore,
   planScout,
+  scoutSight,
   raidCooldownLeftMs,
 } from '../../shared/src/siege.ts';
 import type { NotifyEvent, RallyOffReason } from './notify/messages.ts';
@@ -126,6 +132,8 @@ import type { TransferRow } from './store/anticheatStore.ts';
 import { findCastleSpot, findSpotNear } from './world/placement.ts';
 import { landDistance, landShare, landTravelMs, territoryOf } from '../../shared/src/territory.ts';
 import type { Flag } from '../../shared/src/territory.ts';
+import { FOG_CELL, FOG_SIDE, addChunkMask, chunkMasks, emptyFog, encodeFog, revealCircle, sees } from '../../shared/src/fog.ts';
+import type { Fog } from '../../shared/src/fog.ts';
 import { FORT_SITES, FORT_TYPES, fightFort, fortDef, fortFlag, fortGuards, fortPeaceUntil, fortSiteAt, holdPct } from '../../shared/src/forts.ts';
 import type { FortReport, FortSite } from '../../shared/src/forts.ts';
 
@@ -209,6 +217,7 @@ export type HireOutcome = { ok: true; view: CityView } | { ok: false; reason: Hi
 export type ForgeOutcome = { ok: true; view: CityView } | { ok: false; reason: ForgeBlock };
 export type GatherOutcome = { ok: true; view: CityView } | { ok: false; reason: GatherError };
 export type ForageOutcome = { ok: true; view: CityView } | { ok: false; reason: ForageError };
+export type ExploreOutcome = { ok: true; view: CityView } | { ok: false; reason: ExploreError };
 export type GoalOutcome = { ok: true; view: CityView; reward: ResourceBag } | { ok: false; reason: 'bad_goal' | 'taken' | 'not_enough_points' };
 export type ChestOutcome = { ok: true; view: CityView; reward: ResourceBag } | { ok: false; reason: 'bad_chest' | 'opened' | 'not_enough_points' };
 export type InvitesOutcome = { ok: true; view: CityView; reward: ResourceBag; friends: number } | { ok: false; reason: 'nothing_ready' };
@@ -298,6 +307,10 @@ export interface Game {
   sendAttack(playerId: number, x: number, y: number, troops?: unknown, hero?: unknown): AttackOutcome;
   /** Sends a scout to look at the castle of another player on tile (x, y). */
   sendScout(playerId: number, x: number, y: number): AttackOutcome;
+  /** Sends a scout into the fog of war to tile (x, y): he opens the land on his way and around it (Р-106). */
+  sendExplore(playerId: number, x: number, y: number): ExploreOutcome;
+  /** The fog of war as the player sees it: what he and his allies have seen (Р-106). */
+  fog(playerId: number): FogResponse;
   /** Sends an army to stand in the castle of an ally on tile (x, y) and defend it. `troops` as in sendHunt. */
   sendReinforce(playerId: number, x: number, y: number, troops?: unknown): ReinforceOutcome;
   /** The host sends home a reinforcement that stands in his castle or is on its way there. */
@@ -475,6 +488,35 @@ export function createGame(deps: GameDeps): Game {
     isOccupied: (x: number, y: number) => store.isOccupied(x, y),
     countCastles: (x0: number, y0: number, x1: number, y1: number) => store.countCastles(x0, y0, x1, y1),
   };
+
+  /**
+   * What the player sees of the map (Р-106): the land around his castle and his allies' castles,
+   * and whatever his scouts and theirs have seen. Counted on every look: allies come and go.
+   */
+  function fogOf(playerId: number): Fog {
+    const fog = emptyFog();
+    const membership = store.alliances.membership(playerId);
+    const members = membership ? store.alliances.members(membership.allianceId) : [];
+    const homes = membership ? members : [store.getCity(playerId)].filter((record) => record !== null);
+    for (const row of store.fogRows(membership ? members.map((m) => m.playerId) : [playerId])) addChunkMask(fog, row.chunk, row.mask);
+    // A castle asleep off the map opens nothing.
+    for (const home of homes) if (inBounds(home.x, home.y)) revealCircle(fog, home.x, home.y, baseBalance.fog.homeRadius);
+    // The alliance sees its own land: around its banners and the forts it holds.
+    if (membership) {
+      for (const flag of store.alliances.flagsOf(membership.allianceId)) revealCircle(fog, flag.x, flag.y, balance.territory.flagRadius);
+      for (const flag of fortFlags()) if (flag.allianceId === membership.allianceId) revealCircle(fog, flag.x, flag.y, flag.radius ?? balance.territory.flagRadius);
+    }
+    return fog;
+  }
+
+  /**
+   * Can the player see tile (x, y)? Something that is no tile of the map hides nothing: the
+   * action refuses it for what it is.
+   */
+  function canSee(playerId: number, x: number, y: number): boolean {
+    if (!Number.isInteger(x) || !Number.isInteger(y) || !inBounds(x, y)) return true;
+    return sees(fogOf(playerId), x, y);
+  }
 
   /**
    * The owner of a sleeping castle is back: it returns to its old tile if that is free, beside it
@@ -895,6 +937,12 @@ export function createGame(deps: GameDeps): Game {
   function settleScout(march: March): void {
     if (march.state !== 'going') {
       store.deleteMarch(march.id);
+      return;
+    }
+    // Whatever he was sent for, the scout has seen his road and the land around the tile (Р-106).
+    store.exploreFog(march.playerId, chunkMasks(scoutSight(baseBalance, march)));
+    if (isExplorer(march)) {
+      store.updateMarch(arriveExploring(march));
       return;
     }
     const at = march.arriveAt;
@@ -1816,6 +1864,8 @@ export function createGame(deps: GameDeps): Game {
       return camp ? { ...view, targetName: monsterOf(balance, camp.level, camp.kind).name } : view;
     }
     if (march.kind !== 'attack' && march.kind !== 'scout' && march.kind !== 'reinforce') return view;
+    // A scout sent into the fog names nobody: whose castle stands there, he learns on arrival (Р-106).
+    if (isExplorer(march)) return view;
     const site = march.kind === 'reinforce' ? fortSiteAt(march.toX, march.toY) : null;
     if (site) return { ...view, targetName: STRONGHOLD_NAMES[site.type], targetFort: true };
     return { ...view, targetName: store.cityAt(march.toX, march.toY)?.name ?? '' };
@@ -1929,6 +1979,7 @@ export function createGame(deps: GameDeps): Game {
     partWays,
     joined: (playerId) => refreshFortPct([playerId], now()),
     fortFlags,
+    canSee,
     requirePlayer(playerId) {
       const player = store.getPlayer(playerId);
       if (!player) throw new GameError('unknown_player');
@@ -2177,6 +2228,7 @@ export function createGame(deps: GameDeps): Game {
       seen(playerId);
       return act(() => {
         const view = loadView(playerId);
+        if (!canSee(playerId, x, y)) return { ok: false, reason: 'fogged' };
         const camp = monsterAt(x, y);
         if (!camp) return { ok: false, reason: bossAt(x, y) === null ? 'not_a_monster' : 'boss_rally_only' };
         const level = camp.level;
@@ -2221,6 +2273,7 @@ export function createGame(deps: GameDeps): Game {
       seen(playerId);
       return act(() => {
         const view = loadView(playerId);
+        if (!canSee(playerId, x, y)) return { ok: false, reason: 'fogged' };
         const target = Number.isInteger(x) && Number.isInteger(y) && inBounds(x, y) ? store.cityAt(x, y) : null;
         if (!target) return { ok: false, reason: 'not_a_castle' };
         if (target.playerId === playerId) return { ok: false, reason: 'own_castle' };
@@ -2269,6 +2322,7 @@ export function createGame(deps: GameDeps): Game {
       seen(playerId);
       return act(() => {
         const view = loadView(playerId);
+        if (!canSee(playerId, x, y)) return { ok: false, reason: 'fogged' };
         const target = Number.isInteger(x) && Number.isInteger(y) && inBounds(x, y) ? store.cityAt(x, y) : null;
         if (!target) return { ok: false, reason: 'not_a_castle' };
         if (target.playerId === playerId) return { ok: false, reason: 'own_castle' };
@@ -2292,10 +2346,30 @@ export function createGame(deps: GameDeps): Game {
       });
     },
 
+    sendExplore(playerId, x, y) {
+      seen(playerId);
+      if (!Number.isInteger(x) || !Number.isInteger(y) || !inBounds(x, y)) return { ok: false, reason: 'bad_tile' };
+      return act(() => {
+        const view = loadView(playerId);
+        // Scouts sent into the fog and at castles ride from the same camp.
+        if (store.countMarches(playerId, 'scout') >= balance.pvp.scoutSlots) return { ok: false, reason: 'no_free_scout' };
+        const plan = overLand(planExplore(balance, { playerId, from: view.position, to: { x, y }, city: view.city, now: view.now }));
+        const march = store.insertMarch(plan);
+        return { ok: true, view: { ...view, marches: [...view.marches, toMarchView(march)] } };
+      });
+    },
+
+    fog(playerId) {
+      seen(playerId);
+      if (!store.getPlayer(playerId)) throw new GameError('unknown_player');
+      return { cell: FOG_CELL, side: FOG_SIDE, cells: encodeFog(fogOf(playerId)) };
+    },
+
     sendReinforce(playerId, x, y, troops) {
       seen(playerId);
       return act(() => {
         const view = loadView(playerId);
+        if (!canSee(playerId, x, y)) return { ok: false, reason: 'fogged' };
         // A fort of the player's alliance takes its members' armies as a castle takes allies'.
         const site = fortSiteAt(x, y);
         const target = !site && Number.isInteger(x) && Number.isInteger(y) && inBounds(x, y) ? store.cityAt(x, y) : null;
@@ -2399,6 +2473,7 @@ export function createGame(deps: GameDeps): Game {
       if (!isRallyWait(balance, wait)) return { ok: false, reason: 'bad_wait' };
       return act(() => {
         const view = loadView(playerId);
+        if (!canSee(playerId, x, y)) return { ok: false, reason: 'fogged' };
         // A rally goes against a castle of another player or against a boss in its lair.
         const bossLevel = bossAt(x, y);
         // ... or against a fort, from the approaches of the alliance's land (Р-088).
@@ -2516,6 +2591,8 @@ export function createGame(deps: GameDeps): Game {
       if (![x0, y0, x1, y1].every(Number.isInteger)) return [];
       processDue();
       const marches: PublicMarch[] = [];
+      // A march is seen where one of its ends is: the rest of its road may lie in the fog (Р-106).
+      const fog = fogOf(viewerId);
       const near = store.marchesNear(viewerId, Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1), PUBLIC_MARCHES_LIMIT);
       for (const march of near) {
         // The viewer has his own marches already; a scout is seen by nobody on the road.
@@ -2523,6 +2600,7 @@ export function createGame(deps: GameDeps): Game {
         if (march.kind === 'scout' || march.state !== 'going' && march.state !== 'returning') continue;
         // The allies' armies ride with the rally: the caller's march stands for all of them.
         if (ridesWithRally(march)) continue;
+        if (!sees(fog, march.fromX, march.fromY) && !sees(fog, march.toX, march.toY)) continue;
         marches.push({
           kind: publicKind(march),
           state: march.state,
@@ -2569,6 +2647,7 @@ export function createGame(deps: GameDeps): Game {
       seen(playerId);
       return act(() => {
         const view = loadView(playerId);
+        if (!canSee(playerId, x, y)) return { ok: false, reason: 'fogged' };
         const target = nodeAt(x, y);
         if (!target) return { ok: false, reason: 'not_a_node' };
         if (castleLevel(view.city) < balance.resources[target.resource].unlockCastleLevel) {
@@ -2603,6 +2682,7 @@ export function createGame(deps: GameDeps): Game {
       seen(playerId);
       return act(() => {
         const view = loadView(playerId);
+        if (!canSee(playerId, x, y)) return { ok: false, reason: 'fogged' };
         const target = nodeAt(x, y);
         if (!target) return { ok: false, reason: 'not_a_node' };
         if (castleLevel(view.city) < balance.resources[target.resource].unlockCastleLevel) {
@@ -2761,8 +2841,11 @@ export function createGame(deps: GameDeps): Game {
       const y0 = cy * CHUNK_SIZE;
       const x1 = x0 + CHUNK_SIZE - 1;
       const y1 = y0 + CHUNK_SIZE - 1;
+      // Nothing under the fog of war leaves the server (Р-106): only the land itself, which the page draws from the seed.
+      const fog = fogOf(viewerId);
+      const visible = (p: { x: number; y: number }): boolean => sees(fog, p.x, p.y);
       const viewerAlliance = store.alliances.membership(viewerId)?.allianceId ?? null;
-      const castles: CastleOnMap[] = store.castlesIn(x0, y0, x1, y1, at).map((castle) => ({
+      const castles: CastleOnMap[] = store.castlesIn(x0, y0, x1, y1, at).filter(visible).map((castle) => ({
         name: castle.name,
         x: castle.x,
         y: castle.y,
@@ -2785,6 +2868,7 @@ export function createGame(deps: GameDeps): Game {
       }));
       const nodes: NodeOnMap[] = [];
       for (const stored of store.nodesIn(x0, y0, x1, y1)) {
+        if (!visible(stored)) continue;
         const target = nodeAt(stored.x, stored.y);
         if (!target) continue;
         const node = currentNode(balance, target.level, stored, at);
@@ -2805,6 +2889,7 @@ export function createGame(deps: GameDeps): Game {
       const bossSince = at - Math.max(balance.bosses.respawnSec, balance.bosses.healSec) * 1000 + 1;
       const bosses: BossOnMap[] = [];
       for (const stored of store.bossesIn(x0, y0, x1, y1, bossSince)) {
+        if (!visible(stored)) continue;
         const level = bossAt(stored.x, stored.y);
         if (level === null) continue;
         const state = bossNow(balance, level, stored, at);
@@ -2813,7 +2898,7 @@ export function createGame(deps: GameDeps): Game {
       }
       // Every banner whose square reaches into the chunk: the map paints the land from them.
       const r = balance.territory.flagRadius;
-      const flags: FlagOnMap[] = store.alliances.flagsIn(x0 - r, y0 - r, x1 + r, y1 + r).map((flag) => ({
+      const flags: FlagOnMap[] = store.alliances.flagsIn(x0 - r, y0 - r, x1 + r, y1 + r).filter(visible).map((flag) => ({
         id: flag.id,
         allianceId: flag.allianceId,
         x: flag.x,
@@ -2832,6 +2917,8 @@ export function createGame(deps: GameDeps): Game {
         const flag = row ? fortFlag(balance, site, row) : null;
         const reaches = site.x + radius >= x0 && site.x - radius <= x1 && site.y + radius >= y0 && site.y - radius <= y1;
         const banner = row?.allianceId != null ? hashCoords(worldSeed, row.allianceId, 1, 202) % BANNER_COUNT : null;
+        // A fort in the fog says nothing: neither who holds it nor how many guard it.
+        if (!visible(site)) continue;
         if (flag && reaches) {
           flags.push({ ...flag, tag: row!.tag ?? '', banner: banner!, ours: viewerAlliance === flag.allianceId, radius, fort: true });
         }
@@ -2850,7 +2937,7 @@ export function createGame(deps: GameDeps): Game {
           ...(ours ? { room: roomFor(site.x, site.y, at) } : {}),
         });
       }
-      return { castles, flags, nodes, deadMonsters: store.killedMonstersIn(x0, y0, x1, y1, deadSince), bosses, forts };
+      return { castles, flags, nodes, deadMonsters: store.killedMonstersIn(x0, y0, x1, y1, deadSince).filter(visible), bosses, forts };
     },
   };
   return self;

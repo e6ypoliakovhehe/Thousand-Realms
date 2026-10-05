@@ -8,13 +8,14 @@ import { AdminError, grantCrystals } from './admin.ts';
 import { createGame } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
 import { openStore } from './store/store.ts';
+import { clearSky } from './clearSky.ts';
 
 const balance = loadBalance();
 const MIN = 60_000;
 
 /** Players 1..3 with grown, unshielded castles, plenty of resources and an army; 1 and 2 are allies. */
 function world() {
-  const store = openStore(':memory:');
+  const store = clearSky(openStore(':memory:'));
   const clock = { now: 5_000_000 };
   const game = createGame({ store, balance, worldSeed: 777, now: () => clock.now });
   for (let id = 1; id <= 3; id++) {

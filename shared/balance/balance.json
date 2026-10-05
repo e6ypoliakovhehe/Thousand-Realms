@@ -7596,6 +7596,11 @@
     "scoutSpeedTilesPerMin": 40,
     "scoutSlots": 1
   },
+  "fog": {
+    "homeRadius": 15,
+    "scoutRadius": 12,
+    "pathRadius": 4
+  },
   "crystals": {
     "fundSharePct": 20,
     "speedupPerMinute": 1,

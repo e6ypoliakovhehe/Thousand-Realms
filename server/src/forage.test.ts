@@ -10,6 +10,7 @@ import { createGame } from './game.ts';
 import type { NotifyEvent } from './notify/messages.ts';
 import { loadBalance } from './loadBalance.ts';
 import { openStore } from './store/store.ts';
+import { clearSky } from './clearSky.ts';
 
 /** Gathering by troops through the game (А-10, Р-099). */
 
@@ -17,7 +18,7 @@ const balance = loadBalance();
 const SEED = 777;
 
 function world() {
-  const store = openStore(':memory:');
+  const store = clearSky(openStore(':memory:'));
   const clock = { now: 1_000_000 };
   const told: { to: number; event: NotifyEvent }[] = [];
   const game = createGame({ store, balance, worldSeed: SEED, now: () => clock.now, notify: (to, event) => told.push({ to, event }) });

@@ -19,6 +19,7 @@ import type { NotifyEvent } from './notify/messages.ts';
 import type { Game } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
 import { openStore } from './store/store.ts';
+import { clearSky } from './clearSky.ts';
 import type { Store } from './store/store.ts';
 
 const balance = loadBalance();
@@ -39,7 +40,7 @@ interface World {
 }
 
 function world(): World {
-  const store = openStore(':memory:');
+  const store = clearSky(openStore(':memory:'));
   const clock = { now: 1_000_000 };
   const game = createGame({ store, balance, worldSeed: SEED, now: () => clock.now });
   return { game, store, clock };
@@ -286,7 +287,7 @@ test('a second caravan is not sent to the node the first one is heading to', () 
 });
 
 test('an event that fails is put off and reported, and the rest of the world goes on', () => {
-  const real = openStore(':memory:');
+  const real = clearSky(openStore(':memory:'));
   const clock = { now: 1_000_000 };
   let poisoned = -1;
   const store: Store = {
@@ -688,7 +689,7 @@ test('two armies race for one camp: the second finds it gone and comes home whol
 });
 
 test('an army that loses to the last man is gone; a beaten one limps home with nothing', () => {
-  const store = openStore(':memory:');
+  const store = clearSky(openStore(':memory:'));
   const clock = { now: 1_000_000 };
   // A fixed seed: with it ten militia lose to a level-3 camp but a few survive.
   const game = createGame({ store, balance, worldSeed: SEED, now: () => clock.now, battleSeed: () => 1 });
@@ -733,7 +734,7 @@ test('an army that loses to the last man is gone; a beaten one limps home with n
 });
 
 test('the battle seed comes from the server and is kept in the report', () => {
-  const store = openStore(':memory:');
+  const store = clearSky(openStore(':memory:'));
   const clock = { now: 1_000_000 };
   const asked: number[] = [];
   const game = createGame({
@@ -770,7 +771,7 @@ test('both sides fall to the last fighter: the camp is destroyed, nobody brings 
   assert.equal(draw.attacker[0]!.after, 0);
   assert.equal(draw.defender[0]!.after, 0);
 
-  const store = openStore(':memory:');
+  const store = clearSky(openStore(':memory:'));
   const clock = { now: 1_000_000 };
   const game = createGame({ store, balance, worldSeed: SEED, now: () => clock.now, battleSeed: () => 9 });
   const w: World = { game, store, clock };
@@ -791,7 +792,7 @@ test('both sides fall to the last fighter: the camp is destroyed, nobody brings 
 });
 
 test('a battle that fails half-way is retried later and leaves one report, one kill and every soldier accounted for', () => {
-  const real = openStore(':memory:');
+  const real = clearSky(openStore(':memory:'));
   const clock = { now: 1_000_000 };
   let failing = true;
   const store: Store = {
@@ -861,7 +862,7 @@ test('an army called back from the road returns whole; the march slots and the m
 });
 
 test('with a hospital part of the losses are wounded, and healing brings them back', () => {
-  const store = openStore(':memory:');
+  const store = clearSky(openStore(':memory:'));
   const clock = { now: 1_000_000 };
   const game = createGame({ store, balance, worldSeed: SEED, now: () => clock.now, battleSeed: () => 5 });
   const w: World = { game, store, clock };
@@ -902,7 +903,7 @@ test('with a hospital part of the losses are wounded, and healing brings them ba
 });
 
 test('a full hospital takes no more wounded: the rest die', () => {
-  const store = openStore(':memory:');
+  const store = clearSky(openStore(':memory:'));
   const clock = { now: 1_000_000 };
   const game = createGame({ store, balance, worldSeed: SEED, now: () => clock.now, battleSeed: () => 5 });
   const w: World = { game, store, clock };
@@ -922,7 +923,7 @@ test('a full hospital takes no more wounded: the rest die', () => {
 
 test('beds freed by a healing that ended before the battle count, even when both are settled a day later', () => {
   for (const healedBeforeBattle of [true, false]) {
-    const store = openStore(':memory:');
+    const store = clearSky(openStore(':memory:'));
     const clock = { now: 1_000_000 };
     const game = createGame({ store, balance, worldSeed: SEED, now: () => clock.now, battleSeed: () => 5 });
     const w: World = { game, store, clock };
@@ -1018,7 +1019,7 @@ test('the player may pick the army: the rest stays home, and a bad pick is refus
 
 /** Two players whose castles are open to attack; player 2's castle is moved next to player 1's. */
 function neighbours(seedOf?: () => number): World & { a: { x: number; y: number }; b: { x: number; y: number } } {
-  const store = openStore(':memory:');
+  const store = clearSky(openStore(':memory:'));
   const clock = { now: 1_000_000 };
   const game = createGame({ store, balance, worldSeed: SEED, now: () => clock.now, battleSeed: seedOf });
   const w: World = { game, store, clock };
@@ -1271,7 +1272,7 @@ test('an army that comes home in the very millisecond of the attack is in time t
 });
 
 test('a siege that fails half-way is retried later: one battle, one report each, the loot taken once', () => {
-  const real = openStore(':memory:');
+  const real = clearSky(openStore(':memory:'));
   const clock = { now: 1_000_000 };
   let failing = true;
   const store: Store = {
@@ -1432,7 +1433,7 @@ test('a database from the previous version is upgraded in place', async () => {
       DROP TABLE logins;
       ALTER TABLE players DROP COLUMN sessions_from;
       DROP TABLE alliance_flags;
-      DROP TABLE forts; DROP TABLE bosses;
+      DROP TABLE fog; DROP TABLE forts; DROP TABLE bosses;
       DROP TABLE asleep;
       DROP TABLE announcements;
       DROP TABLE bot_outbox;
@@ -1513,7 +1514,7 @@ test('a database from the previous version is upgraded in place', async () => {
       DROP TABLE logins;
       ALTER TABLE players DROP COLUMN sessions_from;
       DROP TABLE alliance_flags;
-      DROP TABLE forts; DROP TABLE bosses;
+      DROP TABLE fog; DROP TABLE forts; DROP TABLE bosses;
       DROP TABLE asleep;
       DROP TABLE announcements;
       DROP TABLE bot_outbox;
@@ -1559,7 +1560,7 @@ test('a database from the previous version is upgraded in place', async () => {
       PRAGMA user_version = 3;
     `);
     v3.close();
-    const shielded = openStore(v3path);
+    const shielded = clearSky(openStore(v3path));
     const veteran = shielded.getCity(8)!.city;
     assert.equal(veteran.shieldUntil, 5000 + 72 * 3_600_000);
     assert.equal(veteran.shieldNewbie, true);
@@ -1597,7 +1598,7 @@ test('a database from the previous version is upgraded in place', async () => {
       DROP TABLE logins;
       ALTER TABLE players DROP COLUMN sessions_from;
       DROP TABLE alliance_flags;
-      DROP TABLE forts; DROP TABLE bosses;
+      DROP TABLE fog; DROP TABLE forts; DROP TABLE bosses;
       DROP TABLE asleep;
       DROP TABLE announcements;
       DROP TABLE bot_outbox;
@@ -1668,7 +1669,7 @@ test('a database from the previous version is upgraded in place', async () => {
       DROP TABLE logins;
       ALTER TABLE players DROP COLUMN sessions_from;
       DROP TABLE alliance_flags;
-      DROP TABLE forts; DROP TABLE bosses;
+      DROP TABLE fog; DROP TABLE forts; DROP TABLE bosses;
       DROP TABLE asleep;
       DROP TABLE announcements;
       DROP TABLE bot_outbox;
@@ -1875,7 +1876,7 @@ test('the map shows other players on the road: no owners, no cargo, no scouts, n
 // ---- Notifications
 
 function notified(): World & { a: { x: number; y: number }; b: { x: number; y: number }; sent: { to: number; event: NotifyEvent }[]; breakNotify: { on: boolean } } {
-  const store = openStore(':memory:');
+  const store = clearSky(openStore(':memory:'));
   const clock = { now: 1_000_000 };
   const sent: { to: number; event: NotifyEvent }[] = [];
   const breakNotify = { on: false };
@@ -2237,7 +2238,7 @@ test('the last caravan home is worth a message, the others are not', () => {
 });
 
 test('a city that cannot be saved is looked at again later; its owner is told when it works', () => {
-  const store = openStore(':memory:');
+  const store = clearSky(openStore(':memory:'));
   const clock = { now: 1_000_000 };
   const sent: string[] = [];
   const errors: number[] = [];
@@ -2298,7 +2299,7 @@ test('another writer of the database cannot be overwritten by a request or by th
 });
 
 test('a city row that cannot be read or finished stops nobody else', () => {
-  const store = openStore(':memory:');
+  const store = clearSky(openStore(':memory:'));
   const clock = { now: 1_000_000 };
   const errors: number[] = [];
   const game = createGame({ store, balance, worldSeed: SEED, now: () => clock.now, onNoticeError: (id) => errors.push(id) });

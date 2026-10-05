@@ -5,13 +5,14 @@ import { weekIndex, weekStart } from '../../shared/src/weeks.ts';
 import { createGame } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
 import { openStore, SUPPORT_PER_HOUR } from './store/store.ts';
+import { clearSky } from './clearSky.ts';
 import { buildingLevel } from '../../shared/src/city.ts';
 import { isShielded } from '../../shared/src/siege.ts';
 
 const balance = loadBalance();
 
 function world() {
-  const store = openStore(':memory:');
+  const store = clearSky(openStore(':memory:'));
   const clock = { now: 1_000_000 };
   const game = createGame({ store, balance, worldSeed: 777, now: () => clock.now });
   game.ensurePlayer(1, 'Первый');
@@ -91,7 +92,7 @@ test('the admin puts a shield up and takes it down', () => {
 });
 
 test('a message to support is kept, answered through the bot once Telegram takes it, and a flood is cut off', async () => {
-  const store = openStore(':memory:');
+  const store = clearSky(openStore(':memory:'));
   const base = { telegramId: 555, name: 'Вера @vera', kind: 'support' as const, text: 'Не приходит обоз', at: 1_000_000 };
   for (let i = 0; i < SUPPORT_PER_HOUR; i++) assert.equal(store.addSupport({ ...base, at: base.at + i }), true);
   assert.equal(store.addSupport({ ...base, at: base.at + 10 }), false, 'too many in an hour');
@@ -137,7 +138,7 @@ test('the sender never shows the bot token, even when the request fails', async 
 });
 
 test('the owner names the next week: the plague, or calm instead of it', () => {
-  const store = openStore(':memory:');
+  const store = clearSky(openStore(':memory:'));
   const now = Date.UTC(2026, 9, 7);
   assert.throws(() => setNextWeek(store, balance, 'чума', now), AdminError);
   assert.throws(() => setNextWeek(store, balance, undefined, now), AdminError);

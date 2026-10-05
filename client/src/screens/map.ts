@@ -37,6 +37,7 @@ import { fakeCastleAt } from '../render/sprites.ts';
 import type { GameStore } from '../store.ts';
 import { STRESS_DURATION_MS, stressCameraAt, summarize } from '../stressTest.ts';
 import { t } from '../../../shared/src/i18n.ts';
+import { decodeFog } from '../../../shared/src/fog.ts';
 
 /** The world map screen: pan, zoom, tap a tile, send a caravan, find your castle. */
 
@@ -87,6 +88,7 @@ const OTHERS_MAX_SPAN = 149;
 const SCOUTS_RETRY_MS = 15_000;
 
 const GATHER_ERRORS: Record<string, string> = {
+  fogged: 'Там туман войны: сначала пошлите разведчика',
   not_a_node: 'Здесь нечего собирать',
   resource_locked: 'Этот ресурс откроется с ростом замка',
   no_free_caravan: 'Все обозы в пути',
@@ -142,6 +144,7 @@ const FLAG_ERRORS: Record<string, string> = {
   too_many: 'У альянса уже столько знамён, сколько позволяет число участников',
   not_enough_resources: 'Не хватает ресурсов на знамя',
   no_such_flag: 'Этого знамени уже нет',
+  fogged: 'Там туман войны: сначала пошлите разведчика',
   network: 'Нет связи с сервером',
   rate_limited: 'Слишком часто. Подождите секунду и повторите',
 };
@@ -213,7 +216,39 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
   game?.store.live.on('open', () => {
     renderer.refreshState();
     nextOthersAt = 0;
+    loadFog();
   });
+
+  // ---- The fog of war (Р-106): the server says what the player and his allies have seen.
+  let fogBusy = false;
+  let fogAgain = false;
+  function loadFog(): void {
+    if (!game) return;
+    if (fogBusy) {
+      fogAgain = true;
+      return;
+    }
+    fogBusy = true;
+    game.api
+      .fog()
+      .then((answer) => {
+        renderer.setFog(decodeFog(answer.cells));
+        // A tapped tile may have come out of the fog, or gone under it with an ally who left.
+        requestDraw();
+      })
+      .catch((error: unknown) => console.warn('fog load failed', error))
+      .finally(() => {
+        fogBusy = false;
+        if (fogAgain) {
+          fogAgain = false;
+          loadFog();
+        }
+      });
+  }
+  loadFog();
+  // A scout opened the fog, or allies came or went: they share what they see.
+  game?.store.live.on('fog', loadFog);
+  game?.store.live.on('alliance', loadFog);
 
   // A caravan that arrived or came home changes nodes on the map: load them again. With the live
   // channel open the server names the chunks itself.
@@ -225,7 +260,11 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       .join(',');
     if (signature !== knownMarches) {
       knownMarches = signature;
-      if (!game.store.live.connected()) renderer.refreshState();
+      if (!game.store.live.connected()) {
+        renderer.refreshState();
+        // A scout of the player's arrived: without the live channel nobody else says the fog changed.
+        loadFog();
+      }
     }
   });
 
@@ -1068,6 +1107,38 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     }
   }
 
+  /** The panel for a tile under the fog of war: a scout goes to look (Р-106). */
+  function showFog(x: number, y: number): void {
+    if (!game || !home) return;
+    const { balance, store, api } = game;
+    const view = store.view();
+    const city = advance(view.city, balance, store.now());
+    const lines = [t`Туман войны · ${formatCoords(x, y)} · ${t(ZONES[zoneAt(x, y)].name)}`];
+    lines.push(t('Что здесь, неизвестно. Разведчик откроет землю по дороге и вокруг места, куда приедет.'));
+    const busy = view.marches.filter((m) => m.kind === 'scout').length >= balance.pvp.scoutSlots;
+    showInfo(lines.join('\n'), {
+      label: busy
+        ? t('Разведчик уже в пути')
+        : t`Разведать · дорога ${formatDuration(scoutTravelMs(balance, city, tileDistance(home.x, home.y, x, y)))}`,
+      enabled: !busy,
+      run: () => {
+        infoAction.disabled = true;
+        store
+          .run(() => api.explore(x, y))
+          .then(() => {
+            showInfo(t`Разведчик выехал к ${formatCoords(x, y)}. Туман рассеется, когда он доберётся до места.`);
+            renderer.setSelected(null);
+          })
+          .catch((error: unknown) => {
+            const code = error instanceof ApiError ? error.code : 'network';
+            showInfo(t(GATHER_ERRORS[code] ?? 'Не получилось отправить разведчика'));
+            void store.refresh();
+          })
+          .finally(requestDraw);
+      },
+    });
+  }
+
   /** The panel for a castle: one's own shield, or an attack on someone else's. */
   function showCastle(x: number, y: number, tile: number): void {
     const castle = renderer.castleAt(x, y);
@@ -1256,6 +1327,9 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       const zone = zoneAt(x, y);
       renderer.setSelected({ x, y });
       requestDraw();
+
+      // Under the fog nothing is known, only that a scout can go and look.
+      if (game && renderer.fogged(x, y)) return showFog(x, y);
 
       if (renderer.castleAt(x, y)) {
         if (game) {

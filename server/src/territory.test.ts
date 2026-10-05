@@ -9,6 +9,7 @@ import { createGame } from './game.ts';
 import type { Game } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
 import { openStore } from './store/store.ts';
+import { clearSky } from './clearSky.ts';
 import type { Store } from './store/store.ts';
 
 const balance = loadBalance();
@@ -26,7 +27,7 @@ interface World {
 
 /** Players 1..n with an embassy, rich enough for banners. */
 function world(players = 3): World {
-  const store = openStore(':memory:');
+  const store = clearSky(openStore(':memory:'));
   const clock = { now: 1_000_000 };
   const game = createGame({ store, balance, worldSeed: SEED, now: () => clock.now });
   for (let id = 1; id <= players; id++) {

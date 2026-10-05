@@ -1,3 +1,4 @@
+import { decodeFog, sees } from '../../shared/src/fog.ts';
 import { existsSync, rmSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { HERO_IDS } from '../../shared/src/balance/types.ts';
@@ -95,6 +96,10 @@ export function checkUpgrade(livePath: string, copyPath: string, balance: Balanc
           }
           // The rallies of his alliance as he sees them, on castles and on bosses.
           game.rallies(player.id);
+          // The fog of war (Р-106): a player of the old world sees at least the land around his castle.
+          if (view.position.x >= 0 && !sees(decodeFog(game.fog(player.id).cells), view.position.x, view.position.y)) {
+            throw new Error('замок игрока под туманом войны');
+          }
         } catch (error) {
           note(`игрок ${player.id}`, error);
         }
