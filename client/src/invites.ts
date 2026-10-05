@@ -1,7 +1,8 @@
 import { RESOURCE_IDS } from '../../shared/src/balance/types.ts';
 import type { Balance, ResourceBag } from '../../shared/src/balance/types.ts';
 import { formatCompact } from '../../shared/src/format.ts';
-import { t } from '../../shared/src/i18n.ts';
+import { castleLevel } from '../../shared/src/city.ts';
+import { getLang, t } from '../../shared/src/i18n.ts';
 import type { InvitesResponse } from '../../shared/src/protocol.ts';
 import type { Api } from './api.ts';
 import { el, setText } from './dom.ts';
@@ -20,8 +21,21 @@ export interface InvitesSheet {
   close(): void;
 }
 
+/** The parts of Telegram's WebApp the sheet uses. Story and ready message need newer Telegram apps. */
 interface TelegramShare {
   openTelegramLink?: (url: string) => void;
+  isVersionAtLeast?: (version: string) => boolean;
+  shareMessage?: (id: string, callback?: (sent: boolean) => void) => void;
+  shareToStory?: (mediaUrl: string, params?: { text?: string; widget_link?: { url: string; name?: string } }) => void;
+}
+
+function telegram(): TelegramShare | null {
+  return (globalThis as { Telegram?: { WebApp?: TelegramShare } }).Telegram?.WebApp ?? null;
+}
+
+/** Telegram can do this here: the method is there and the app is new enough for it. */
+function can(webApp: TelegramShare | null, method: 'shareMessage' | 'shareToStory', version: string): webApp is TelegramShare {
+  return typeof webApp?.[method] === 'function' && webApp.isVersionAtLeast?.(version) === true;
 }
 
 export function createInvites(options: { balance: Balance; api: Api; store: GameStore; onOpen: () => void }): InvitesSheet {
@@ -43,11 +57,13 @@ export function createInvites(options: { balance: Balance; api: Api; store: Game
   );
   const link = el('p', 'invite-link hud-num');
   const actions = el('div', 'hud-sheet-row');
-  const share = el('button', 'hud-sheet-button', t('Отправить в Telegram'));
+  const share = el('button', 'hud-sheet-button', t('Отправить'));
   share.type = 'button';
+  const story = el('button', 'hud-sheet-button hud-sheet-quiet', t('В историю'));
+  story.type = 'button';
   const copy = el('button', 'hud-sheet-button hud-sheet-quiet', t('Скопировать'));
   copy.type = 'button';
-  actions.append(share, copy);
+  actions.append(share, story, copy);
   const rewardRow = el('div', 'tasks-login');
   const rewardText = el('span', 'tasks-login-text');
   const claim = el('button', 'tasks-claim', t('Забрать'));
@@ -63,6 +79,7 @@ export function createInvites(options: { balance: Balance; api: Api; store: Game
   let data: InvitesResponse | null = null;
   let loading = false;
   let busy = false;
+  let sharing = false;
 
   function render(): void {
     list.textContent = '';
@@ -76,6 +93,8 @@ export function createInvites(options: { balance: Balance; api: Api; store: Game
     }
     setText(link, data.link ?? t('Ссылка появится, когда игра откроется в Telegram.'));
     actions.hidden = data.link === null;
+    story.hidden = !can(telegram(), 'shareToStory', '7.8');
+    share.disabled = sharing;
     rewardRow.hidden = data.ready === 0;
     setText(rewardText, t`Друзей отстроили замок: ${data.ready}. Награда — ${data.ready * rules.inviterHours} ч добычи.`);
     claim.disabled = busy;
@@ -147,13 +166,53 @@ export function createInvites(options: { balance: Balance; api: Api; store: Game
       });
   });
 
-  share.addEventListener('click', () => {
-    if (!data?.link) return;
+  /** The plain way: Telegram's "share a link" window, or a new tab outside Telegram. */
+  function shareLink(link: string): void {
     const text = t('Играем вместе в Thousand Realms: замок, войско и альянсы на одной карте.');
-    const url = `https://t.me/share/url?url=${encodeURIComponent(data.link)}&text=${encodeURIComponent(text)}`;
-    const webApp = (globalThis as { Telegram?: { WebApp?: TelegramShare } }).Telegram?.WebApp;
+    const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
+    const webApp = telegram();
     if (webApp?.openTelegramLink) webApp.openTelegramLink(url);
     else window.open(url, '_blank', 'noopener');
+  }
+
+  /** The report counts who shares; a failure here changes nothing for the player. */
+  function counted(how: 'story' | 'message'): void {
+    api.markShared(how).catch(() => {});
+  }
+
+  share.addEventListener('click', () => {
+    const link = data?.link;
+    if (!link || sharing) return;
+    const webApp = telegram();
+    // A ready message with the picture and a «Играть» button, where Telegram and the server can make one.
+    if (!data?.message || !can(webApp, 'shareMessage', '8.0')) {
+      shareLink(link);
+      return;
+    }
+    sharing = true;
+    render();
+    api
+      .inviteMessage()
+      .then(({ id }) => webApp.shareMessage!(id, (sent) => (sent ? counted('message') : undefined)))
+      .catch(() => shareLink(link))
+      .finally(() => {
+        sharing = false;
+        render();
+      });
+  });
+
+  story.addEventListener('click', () => {
+    const link = data?.link;
+    const webApp = telegram();
+    if (!link || !can(webApp, 'shareToStory', '7.8')) return;
+    const media = new URL(`/client/share/story-${getLang()}.jpg`, location.href).href;
+    const castle = castleLevel(store.view().city);
+    // Only Premium users get the link as a button on the story; everyone gets it in the text.
+    webApp.shareToStory!(media, {
+      text: t`Мой замок в Thousand Realms уже ${castle} уровня. Играем вместе: ${link}`,
+      widget_link: { url: link, name: t('Играть') },
+    });
+    counted('story');
   });
 
   copy.addEventListener('click', () => {

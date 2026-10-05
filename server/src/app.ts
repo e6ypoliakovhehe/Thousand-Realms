@@ -23,6 +23,7 @@ import type {
   RankingsResponse,
   EventResponse,
   InvitesClaimResponse,
+  InvitesMessageResponse,
   InvitesResponse,
   ReportsResponse,
 } from '../../shared/src/protocol.ts';
@@ -61,6 +62,11 @@ export interface AppDeps {
   pushKey?: string;
   /** The live channel (Р-091). Absent = `/api/live` answers 404 and pages keep polling. */
   live?: Live;
+  /**
+   * Prepares a ready invitation message with the player's link for Telegram's `shareMessage`; null
+   * when the player has no Telegram or Telegram refused. Absent = the page shares a plain link.
+   */
+  inviteMessage?: (playerId: number, link: string) => Promise<string | null>;
 }
 
 export interface ClientErrorReport {
@@ -398,7 +404,7 @@ export function createApp(deps: AppDeps): Server {
         const body = await readJsonBody(req);
         const fresh = body.secret === undefined || body.secret === null || body.secret === '';
         if (fresh && guestLimiter && !guestLimiter.take(callerOf(req), now())) throw new HttpError(429, 'rate_limited');
-        const entered = accounts.guest(body.secret, body.lang);
+        const entered = accounts.guest(body.secret, body.lang, body.startParam);
         // The device forgot nothing, but the account no longer knows it: the guest login was unlinked.
         if (!entered) throw new HttpError(401, 'unknown_guest');
         return loggedIn(res, entered);
@@ -761,7 +767,27 @@ export function createApp(deps: AppDeps): Server {
 
       if (method === 'GET' && path === '/api/invites') {
         const session = requireSession(req);
-        return sendJson(res, 200, game.invites(session.playerId) satisfies InvitesResponse);
+        const invites = game.invites(session.playerId);
+        const message = deps.inviteMessage !== undefined && invites.link !== null && accounts.hasTelegram(session.playerId);
+        return sendJson(res, 200, { ...invites, message } satisfies InvitesResponse);
+      }
+
+      if (method === 'POST' && path === '/api/invites/message') {
+        const session = requireSession(req);
+        if (!deps.inviteMessage) throw new HttpError(503, 'share_off');
+        // Read before the wait for Telegram: nothing is written after it.
+        const link = game.invites(session.playerId).link;
+        if (link === null || !accounts.hasTelegram(session.playerId)) throw new HttpError(409, 'no_telegram');
+        const id = await deps.inviteMessage(session.playerId, link);
+        if (id === null) throw new HttpError(502, 'share_failed');
+        return sendJson(res, 200, { id } satisfies InvitesMessageResponse);
+      }
+
+      if (method === 'POST' && path === '/api/invites/shared') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        if (!game.markShared(session.playerId, body.how)) throw new HttpError(400, 'bad_share');
+        return sendJson(res, 200, { ok: true });
       }
 
       if (method === 'POST' && path === '/api/invites/claim') {

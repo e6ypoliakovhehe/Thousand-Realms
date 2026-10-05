@@ -102,7 +102,7 @@ import {
 } from '../../shared/src/troops.ts';
 import type { TrainBlock } from '../../shared/src/troops.ts';
 import { isLang, langFromCode } from '../../shared/src/i18n.ts';
-import { DAY_MS, dayOf } from './analytics.ts';
+import { DAY_MS, SHARE_MESSAGE, SHARE_STORY, dayOf, sourceOf } from './analytics.ts';
 import { buyShield, fundShare, isSpeedupTarget, speedUp } from '../../shared/src/crystals.ts';
 import { addVipPoints, vipPointsForCrystals } from '../../shared/src/vip.ts';
 import type { ShieldBlock, SpeedupBlock } from '../../shared/src/crystals.ts';
@@ -257,6 +257,8 @@ export interface Game {
   invites(playerId: number): InvitesResponse;
   /** Takes the rewards for the friends whose castles have grown tall enough. */
   claimInvites(playerId: number): InvitesOutcome;
+  /** The player shared the game in a story or by a ready message: the owner's report counts it. Anything else is refused. */
+  markShared(playerId: number, how: unknown): boolean;
   /** The language the game and the bot speak to the player in. Russian until something else is known. */
   lang(playerId: number): Lang;
   /** The player picks a language in the game. Anything but a known language is refused. */
@@ -1633,6 +1635,9 @@ export function createGame(deps: GameDeps): Game {
         const city = createCity(balance, at);
         store.createPlayerWithCity(id, name, inviter === null ? city : inviteGift(city, baseBalance).city, spot.x, spot.y, at);
         if (inviter !== null) store.addReferral(id, inviter, at);
+        const heard = store.takePendingSource(id, at - PENDING_INVITE_MS);
+        const source = sourceOf(startParam) ?? heard;
+        if (source !== null) store.setPlayerSource(id, source);
       });
       if (langCode !== undefined) store.setPlayerLang(id, langFromCode(langCode));
       return { id, name };
@@ -2311,10 +2316,12 @@ export function createGame(deps: GameDeps): Game {
     },
 
     heardStart(telegramId, startParam) {
+      // Only somebody new can be invited or tagged: a player already in the game came by his own way.
+      if (store.accounts.playerOfTelegram(telegramId) !== null || store.getPlayer(telegramId)) return;
+      const source = sourceOf(startParam);
+      if (source !== null) store.setPendingSource(telegramId, source, now());
       const code = inviteCodeOf(startParam);
-      // Only somebody new can be invited: a player already in the game came by his own way.
-      if (code === null || store.accounts.playerOfTelegram(telegramId) !== null || store.getPlayer(telegramId)) return;
-      const inviter = store.inviterOfCode(code);
+      const inviter = code === null ? null : store.inviterOfCode(code);
       if (inviter !== null && inviter !== telegramId) store.setPendingInvite(telegramId, inviter, now());
     },
 
@@ -2330,6 +2337,14 @@ export function createGame(deps: GameDeps): Game {
         rewarded,
         invitedBy: store.referrerOf(playerId)?.name ?? null,
       };
+    },
+
+    markShared(playerId, how) {
+      seen(playerId);
+      if (how !== 'story' && how !== 'message') return false;
+      if (!store.getPlayer(playerId)) throw new GameError('unknown_player');
+      store.markMilestone(playerId, how === 'story' ? SHARE_STORY : SHARE_MESSAGE, now());
+      return true;
     },
 
     claimInvites(playerId) {

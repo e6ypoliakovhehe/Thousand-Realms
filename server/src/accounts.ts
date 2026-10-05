@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import type { Lang } from '../../shared/src/i18n.ts';
 import type { AccountView, LoginNotice, PlayerInfo } from '../../shared/src/protocol.ts';
+import { sourceOf } from './analytics.ts';
 import type { SessionVia } from './auth/session.ts';
 import type { TelegramUser } from './auth/telegram.ts';
 import { codeLetter } from './notify/mail.ts';
@@ -86,7 +87,7 @@ export interface Accounts {
    */
   telegram(user: TelegramUser, startParam?: string, answer?: 'yes' | 'no'): Entered | LinkOffer;
   /** A guest comes back with his device secret, or a new guest account is made when there is none. */
-  guest(secret: unknown, lang: unknown): Entered | null;
+  guest(secret: unknown, lang: unknown, startParam?: unknown): Entered | null;
   /** Sends a code to log in with the address, or with `linkTo` to tie the address to that account. */
   sendEmailCode(email: unknown, lang: Lang, linkTo: number | null): Promise<EmailSendOutcome>;
   /** Logs in with a code: into the account of the address, or a new one. */
@@ -206,11 +207,12 @@ export function createAccounts(deps: AccountsDeps): Accounts {
       });
     },
 
-    guest(secret, lang) {
+    guest(secret, lang, startParam) {
       if (secret === undefined || secret === null || secret === '') {
         const made = randomBytes(32).toString('base64url');
-        // A guest costs nothing to make, so he brings no invitation: it counts for a way in that costs something.
-        const player = create('guest', sha256(made), lang, undefined);
+        // A guest costs nothing to make, so he brings no invitation: it counts for a way in that costs
+        // something. Where he came from is still worth knowing.
+        const player = create('guest', sha256(made), lang, sourceOf(startParam) === null ? undefined : startParam);
         return { player, via: 'guest', guestSecret: made };
       }
       if (typeof secret !== 'string' || !GUEST_SECRET.test(secret)) return null;
