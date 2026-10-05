@@ -4,8 +4,8 @@ import { STRONGHOLD_TYPES } from '../../../shared/src/map/tiles.ts';
 import { isArmyMarch, marchPosition } from '../../../shared/src/march.ts';
 import type { MarchKind } from '../../../shared/src/march.ts';
 import type { Balance } from '../../../shared/src/balance/types.ts';
-import type { BossOnMap, CastleOnMap, FlagOnMap, IncomingAttack, MapStateResponse, MarchView, NodeOnMap, PublicMarch } from '../../../shared/src/protocol.ts';
-import { flagReady, territoryOf } from '../../../shared/src/territory.ts';
+import type { BossOnMap, CastleOnMap, FlagOnMap, FortOnMap, IncomingAttack, MapStateResponse, MarchView, NodeOnMap, PublicMarch } from '../../../shared/src/protocol.ts';
+import { flagRadius, flagReady, territoryOf } from '../../../shared/src/territory.ts';
 import { ZONES, squareStart, zoneAt } from '../../../shared/src/map/zones.ts';
 import type { Camera } from '../camera.ts';
 import type { ChunkSource } from '../chunkSource.ts';
@@ -118,6 +118,8 @@ export interface MapRenderer {
   landAt(x: number, y: number): FlagOnMap | null;
   /** The boss on the tile while it is known to be dead or wounded; null when it is whole. */
   bossAt(x: number, y: number): BossOnMap | null;
+  /** The fort or fortress on the tile as the server last told: who holds it and what guards it (Р-088). */
+  fortAt(x: number, y: number): FortOnMap | null;
   /** Forgets loaded castles and node states, so they are fetched again. */
   refreshState(): void;
   /** The same for the one chunk that holds the tile: a tap on a tile needs no more. */
@@ -215,7 +217,6 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
     const list = [...flags.values()];
     const now = clockNow();
     const land = territoryOf(balance, list, now);
-    const r = balance.territory.flagRadius;
     const x0 = Math.max(0, Math.floor(view.left));
     const y0 = Math.max(0, Math.floor(view.top));
     const x1 = Math.min(MAP_SIZE - 1, Math.ceil(view.right));
@@ -223,6 +224,7 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
     const line = Math.max(1.5, Math.min(3, z * 0.1));
     for (const flag of list) {
       if (!flagReady(flag, now)) continue;
+      const r = flagRadius(balance, flag);
       const color = flagColor(flag);
       const edges = new Path2D();
       ctx.fillStyle = color;
@@ -489,6 +491,11 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
         const x = sx(flag.x);
         const y = sy(flag.y);
         const size = sx(flag.x + 1) - x;
+        // A held fort is drawn as itself: only the tag of its holder goes over it.
+        if (flag.fort) {
+          if (detail && z >= 24) drawLabel(ctx, `[${flag.tag}]`, x, y, size);
+          continue;
+        }
         ctx.globalAlpha = flagReady(flag, clock) ? 1 : 0.55;
         if (detail) {
           drawFlag(ctx, x, y, size, flagColor(flag));
@@ -752,6 +759,10 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
     bossAt(x, y) {
       const state = stateData.get(chunkKey(Math.floor(x / CHUNK_SIZE), Math.floor(y / CHUNK_SIZE)));
       return state?.bosses?.find((boss) => boss.x === x && boss.y === y) ?? null;
+    },
+    fortAt(x, y) {
+      const state = stateData.get(chunkKey(Math.floor(x / CHUNK_SIZE), Math.floor(y / CHUNK_SIZE)));
+      return state?.forts?.find((fort) => fort.x === x && fort.y === y) ?? null;
     },
     nodeAt(x, y) {
       const state = stateData.get(chunkKey(Math.floor(x / CHUNK_SIZE), Math.floor(y / CHUNK_SIZE)));

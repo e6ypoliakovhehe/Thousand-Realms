@@ -356,7 +356,7 @@ export function createAllianceStore(db: DatabaseSync): AllianceStore {
     readyAt: Number(row.ready_at),
   });
 
-  const wipe = ['alliance_requests', 'alliance_helps', 'alliance_messages', 'alliance_bans', 'alliance_flags'].map((table) => db.prepare(`DELETE FROM ${table} WHERE alliance_id = ?`));
+  const wipe = ['alliance_requests', 'alliance_helps', 'alliance_messages', 'alliance_bans', 'alliance_flags', 'forts'].map((table) => db.prepare(`DELETE FROM ${table} WHERE alliance_id = ?`));
   const deleteAlliance = db.prepare('DELETE FROM alliances WHERE id = ?');
 
   return {

@@ -4,6 +4,7 @@ import { allianceMarchBonus } from '../../../shared/src/bonus.ts';
 import type { Balance } from '../../../shared/src/balance/types.ts';
 import { advance, castleLevel } from '../../../shared/src/city.ts';
 import { counted, formatCoords, formatDuration } from '../../../shared/src/format.ts';
+import { STRONGHOLD_NAMES } from '../../../shared/src/map/tiles.ts';
 import { armyTravelMs } from '../../../shared/src/hunt.ts';
 import { isArmyMarch, tileDistance } from '../../../shared/src/march.ts';
 import type { AllianceInfo, AllianceView, ChatMessageView, CityResponse, RallyView } from '../../../shared/src/protocol.ts';
@@ -546,6 +547,15 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
         }
         landList.append(line);
       }
+      // Forts the alliance holds (Р-088): they are taken and lost on the map, not here.
+      for (const fort of alliance.forts) {
+        const line = el('div', 'caravans-line');
+        const text = el('span', '', '');
+        text.dataset.ready = '0';
+        text.dataset.text = `${t(STRONGHOLD_NAMES[fort.type])} · ${formatCoords(fort.x, fort.y)} · +${options.balance.forts[fort.type].productionPct} %`;
+        line.append(text);
+        landList.append(line);
+      }
 
       memberList.textContent = '';
       for (const member of alliance.roster) {
@@ -599,9 +609,12 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
     setText(
       landHint,
       t`Знамён ${alliance.flags.length} из ${alliance.flagLimit}. По своей земле марши идут на ${speed} % быстрее.` +
+        (alliance.forts.length > 0
+          ? ' ' + t`Фортов: ${alliance.forts.length}, добыча всех участников +${alliance.fortPct} %.`
+          : ' ' + t('Форты и крепости на карте берут сбором: они дают добычу всему альянсу.')) +
         (manages ? ' ' + t('Чтобы поставить знамя, нажмите на пустую клетку карты.') : ''),
     );
-    landList.hidden = alliance.flags.length === 0;
+    landList.hidden = alliance.flags.length === 0 && alliance.forts.length === 0;
     for (const line of landList.children) {
       const text = line.firstElementChild as HTMLElement;
       const left = Number(text.dataset.ready) - now;
@@ -671,10 +684,12 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
       const row = el('article', 'b-row rally-row');
       const head = el('div', 'b-head');
       const who = rally.mine ? t('Ваш сбор') : t`Сбор игрока ${rally.leaderName}`;
-      // A boss is named by the table in Russian; a castle by its owner.
-      const target = rally.boss ? t(rally.targetName) : rally.targetName;
+      // A boss is named by the table in Russian, a fort by the map; a castle by its owner.
+      const target = rally.boss || rally.fort ? t(rally.targetName) : rally.targetName;
       head.append(el('h3', '', t`${who} → ${target}`), el('span', 'b-level', `${rally.soldiers} / ${rally.capacity}`));
-      const aim = rally.boss
+      const aim = rally.fort
+        ? t`Цель: ${t(rally.targetName).toLowerCase()} · ${formatCoords(rally.x, rally.y)}. Сбор у замка ${formatCoords(rally.fromX, rally.fromY)}`
+        : rally.boss
         ? t`Цель: босс ур. ${rally.targetLevel} · ${formatCoords(rally.x, rally.y)}. Сбор у замка ${formatCoords(rally.fromX, rally.fromY)}`
         : t`Цель: замок ур. ${rally.targetLevel} · ${formatCoords(rally.x, rally.y)}. Сбор у замка ${formatCoords(rally.fromX, rally.fromY)}`;
       row.append(head, el('div', 'b-note', aim));

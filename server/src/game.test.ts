@@ -26,7 +26,7 @@ const SEED = 777;
 
 /** A report of a battle or of an attack, never one of a scout. */
 function fight(report: Report | undefined): HuntReport | AttackReport | DefenseReport {
-  assert.ok(report && report.kind !== 'scout' && report.kind !== 'scouted' && report.kind !== 'reinforce' && report.kind !== 'plague' && report.kind !== 'event' && report.kind !== 'boss');
+  assert.ok(report && report.kind !== 'scout' && report.kind !== 'scouted' && report.kind !== 'reinforce' && report.kind !== 'plague' && report.kind !== 'event' && report.kind !== 'boss' && report.kind !== 'fort');
   return report;
 }
 
@@ -1430,7 +1430,7 @@ test('a database from the previous version is upgraded in place', async () => {
       DROP TABLE logins;
       ALTER TABLE players DROP COLUMN sessions_from;
       DROP TABLE alliance_flags;
-      DROP TABLE bosses;
+      DROP TABLE forts; DROP TABLE bosses;
       DROP TABLE asleep;
       DROP TABLE announcements;
       DROP TABLE bot_outbox;
@@ -1510,7 +1510,7 @@ test('a database from the previous version is upgraded in place', async () => {
       DROP TABLE logins;
       ALTER TABLE players DROP COLUMN sessions_from;
       DROP TABLE alliance_flags;
-      DROP TABLE bosses;
+      DROP TABLE forts; DROP TABLE bosses;
       DROP TABLE asleep;
       DROP TABLE announcements;
       DROP TABLE bot_outbox;
@@ -1594,7 +1594,7 @@ test('a database from the previous version is upgraded in place', async () => {
       DROP TABLE logins;
       ALTER TABLE players DROP COLUMN sessions_from;
       DROP TABLE alliance_flags;
-      DROP TABLE bosses;
+      DROP TABLE forts; DROP TABLE bosses;
       DROP TABLE asleep;
       DROP TABLE announcements;
       DROP TABLE bot_outbox;
@@ -1665,7 +1665,7 @@ test('a database from the previous version is upgraded in place', async () => {
       DROP TABLE logins;
       ALTER TABLE players DROP COLUMN sessions_from;
       DROP TABLE alliance_flags;
-      DROP TABLE bosses;
+      DROP TABLE forts; DROP TABLE bosses;
       DROP TABLE asleep;
       DROP TABLE announcements;
       DROP TABLE bot_outbox;

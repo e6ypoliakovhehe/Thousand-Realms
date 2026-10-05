@@ -52,7 +52,8 @@ export const RESOURCE_NODE_NAMES: Record<ResourceNodeType, string> = {
   gold: 'Золотая жила',
 };
 
-const STRONGHOLD_NAMES: Record<StrongholdType, string> = {
+/** Names of strongholds in Russian, as they are written in code; `t` translates them where shown. */
+export const STRONGHOLD_NAMES: Record<StrongholdType, string> = {
   fort: 'Форт',
   fortress: 'Крепость',
   citadel: 'Цитадель',

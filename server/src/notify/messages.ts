@@ -1,6 +1,6 @@
 import { RESOURCE_IDS } from '../../../shared/src/balance/types.ts';
 import type { ResourceBag, ResourceId } from '../../../shared/src/balance/types.ts';
-import { counted, formatAmount, formatDuration } from '../../../shared/src/format.ts';
+import { counted, formatAmount, formatCoords, formatDuration } from '../../../shared/src/format.ts';
 import { t, withLang } from '../../../shared/src/i18n.ts';
 import type { Lang } from '../../../shared/src/i18n.ts';
 
@@ -30,6 +30,9 @@ export type NotifyEvent =
   | { kind: 'rally_off'; leaderName: string; mine: boolean; reason: RallyOffReason }
   // A rally on a boss has fought it, or found it killed by others. `boss` is its Russian name.
   | { kind: 'boss'; boss: string; outcome: 'won' | 'lost' | 'draw' | 'gone'; loot: ResourceBag; trophies: number }
+  // A rally on a fort has fought, as the rally or as the guards in it. `fort` is its Russian name;
+  // `tag` is the other side's alliance (empty for a fort nobody held).
+  | { kind: 'fort'; fort: string; x: number; y: number; side: 'attack' | 'defence'; outcome: 'won' | 'lost' | 'draw' | 'gone'; tag: string }
   // The plague came unannounced and took `lost` of the player's soldiers.
   | { kind: 'plague_struck'; lost: number }
   // The event has ended and the player took a rewarded place in it; `event` is its Russian name.
@@ -43,9 +46,22 @@ export type NotifyEvent =
  * the rally was to set out. `cooldown`: the caller looted that castle not long ago. `late`: the army did
  * not reach the caller's castle in time. `own_cooldown`: the player himself looted it not long ago.
  * `fallen`: the caller's army waiting at home fell defending his castle. `boss_dead`: the boss of a
- * rally was killed by others before it set out.
+ * rally was killed by others before it set out. `fort_ours`: the alliance holds the fort of the rally
+ * by now. `fort_peace`: the fort was taken by others meanwhile and is under their peace.
  */
-export type RallyOffReason = 'cancelled' | 'left' | 'gone' | 'shielded' | 'allied' | 'cooldown' | 'late' | 'own_cooldown' | 'fallen' | 'boss_dead';
+export type RallyOffReason =
+  | 'cancelled'
+  | 'left'
+  | 'gone'
+  | 'shielded'
+  | 'allied'
+  | 'cooldown'
+  | 'late'
+  | 'own_cooldown'
+  | 'fallen'
+  | 'boss_dead'
+  | 'fort_ours'
+  | 'fort_peace';
 
 /**
  * The kind of a message and what it is about. A player gets one message with the same key in a
@@ -56,6 +72,8 @@ export function notifyKey(event: NotifyEvent): string {
   const subject =
     event.kind === 'defense' || event.kind === 'attack' || event.kind === 'boss'
       ? event.outcome
+      : event.kind === 'fort'
+        ? `${event.side}:${event.outcome}`
       : event.kind === 'built'
         ? event.building
         : event.kind === 'researched'
@@ -73,9 +91,11 @@ export function notifyKey(event: NotifyEvent): string {
   return `${event.kind}:${subject}`;
 }
 
-const RALLY_OFF: Record<'left' | 'gone' | 'shielded' | 'allied' | 'cooldown' | 'boss_dead', string> = {
+const RALLY_OFF: Record<'left' | 'gone' | 'shielded' | 'allied' | 'cooldown' | 'boss_dead' | 'fort_ours' | 'fort_peace', string> = {
   left: 'вы больше не в одном альянсе',
   boss_dead: 'босса уже убили',
+  fort_ours: 'форт уже за вашим альянсом',
+  fort_peace: 'форт только что взяли другие, на нём мир',
   gone: 'замка на месте не оказалось',
   shielded: 'замок под щитом',
   allied: 'цель теперь ваш союзник',
@@ -159,6 +179,7 @@ function compose(event: NotifyEvent): string {
   }
   if (event.kind === 'rally_off') return rallyOffText(event.leaderName, event.mine, event.reason);
   if (event.kind === 'boss') return bossText(event.boss, event.outcome, event.loot, event.trophies);
+  if (event.kind === 'fort') return fortText(event.fort, formatCoords(event.x, event.y), event.side, event.outcome, event.tag);
   if (event.kind === 'event_place') return t`🏆 Мероприятие «${t(event.event)}» окончено: вы на ${event.place} месте. Награда уже в замке.`;
   if (event.kind === 'friend_grew') {
     return t`🤝 Ваш друг ${nameOf(event.friendName)} отстроил замок ${event.castle} уровня. Награда за приглашение ждёт в игре.`;
@@ -189,6 +210,19 @@ function bossText(boss: string, outcome: 'won' | 'lost' | 'draw' | 'gone', loot:
   return carried
     ? t`🏆 Босс «${name}» повержен! Трофеи альянсу: ${trophies}. Ваша добыча: ${carried}.`
     : t`🏆 Босс «${name}» повержен! Трофеи альянсу: ${trophies}.`;
+}
+
+function fortText(fort: string, at: string, side: 'attack' | 'defence', outcome: 'won' | 'lost' | 'draw' | 'gone', tag: string): string {
+  const place = `${t(fort)} ${at}`;
+  if (side === 'defence') {
+    if (outcome === 'won') return t`🛡 Ваши воины отбили сбор у стен: ${place} остаётся за вашим альянсом.`;
+    if (outcome === 'draw') return t`💀 Бой у стен: ${place}. Пали все, и нападавшие, и защитники; место остаётся за вашим альянсом.`;
+    return t`🔥 Потеря: ${place} теперь за альянсом [${nameOf(tag)}]. Ваши воины погибли в бою.`;
+  }
+  if (outcome === 'won') return t`🏰 Победа: ${place} теперь за вашим альянсом. Пока альянс держит это место, у всех участников растёт добыча. Пришлите воинов в гарнизон.`;
+  if (outcome === 'draw') return t`💀 Бой у стен: ${place}. Пали все, и защитники, и сбор; захвата нет.`;
+  if (outcome === 'lost') return t`💀 Защитники выстояли: ${place}. Захвата нет.`;
+  return t`↩️ Сбору не с кем биться: ${place}. Войско возвращается без боя.`;
 }
 
 function rallyOffText(leaderName: string, mine: boolean, reason: RallyOffReason): string {

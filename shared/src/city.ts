@@ -113,6 +113,11 @@ export interface CityState {
   heroes?: Partial<Record<HeroId, { xp: number; away?: boolean; hired?: boolean; gear?: Partial<Record<GearSlot, number>> }>>;
   /** Soldiers trained since the city was founded. */
   troopsTrained?: number;
+  /**
+   * Production bonus, in percent, from the forts the player's alliance holds (Р-088). The server sets it
+   * whenever the alliance takes or loses a fort and when the player joins or leaves; absent means none.
+   */
+  fortPct?: number;
   /** Monster camps destroyed since the city was founded. */
   monstersKilled?: number;
   /** Caravans that reached a resource node and started loading, since the city was founded. */

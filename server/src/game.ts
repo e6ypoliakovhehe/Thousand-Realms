@@ -7,7 +7,7 @@ import { addBag, advance, castleLevel, createCity, demolishPlot, finishedOrders,
 import type { CityState, DemolishBlock, UpgradeBlock } from '../../shared/src/city.ts';
 import { CHUNKS_PER_SIDE, CHUNK_SIZE } from '../../shared/src/map/constants.ts';
 import { tileAt } from '../../shared/src/map/generator.ts';
-import { OBJECT, RESOURCE_NODE_TYPES, tileLevel, tileObject, tileSubtype } from '../../shared/src/map/tiles.ts';
+import { OBJECT, RESOURCE_NODE_TYPES, STRONGHOLD_NAMES, tileLevel, tileObject, tileSubtype } from '../../shared/src/map/tiles.ts';
 import { checkHero, forgeGear, grantHeroXp, heroComesHome, hireHero, sendHero } from '../../shared/src/heroes.ts';
 import type { BattleHero, ForgeBlock, HeroBlock, HireBlock } from '../../shared/src/heroes.ts';
 import { admitWounded, hospitalFree, splitLosses, startHealing } from '../../shared/src/hospital.ts';
@@ -37,6 +37,7 @@ import type {
   DismissError,
   FlagOnMap,
   ForageError,
+  FortOnMap,
   GatherError,
   GuestView,
   IncomingAttack,
@@ -123,7 +124,10 @@ import { PENDING_INVITE_MS } from './store/store.ts';
 import type { InvitedFriend, Store } from './store/store.ts';
 import type { TransferRow } from './store/anticheatStore.ts';
 import { findCastleSpot, findSpotNear } from './world/placement.ts';
-import { landShare, landTravelMs, territoryOf } from '../../shared/src/territory.ts';
+import { landDistance, landShare, landTravelMs, territoryOf } from '../../shared/src/territory.ts';
+import type { Flag } from '../../shared/src/territory.ts';
+import { FORT_SITES, FORT_TYPES, fightFort, fortDef, fortFlag, fortGuards, fortPeaceUntil, fortSiteAt, holdPct } from '../../shared/src/forts.ts';
+import type { FortReport, FortSite } from '../../shared/src/forts.ts';
 
 /**
  * The game itself, between the HTTP layer and the storage.
@@ -649,6 +653,43 @@ export function createGame(deps: GameDeps): Game {
     return tileObject(tile) === OBJECT.boss ? tileLevel(tile) : null;
   }
 
+  /** The held forts as banners that paint the land of their alliances (Р-088). */
+  function fortFlags(): Flag[] {
+    const flags: Flag[] = [];
+    for (const row of store.forts()) {
+      const site = fortSiteAt(row.x, row.y);
+      const flag = site ? fortFlag(balance, site, row) : null;
+      if (flag) flags.push(flag);
+    }
+    return flags;
+  }
+
+  /** The production bonus of the forts the alliance holds, in percent: 0 without an alliance. */
+  function fortPctOf(allianceId: number | null): number {
+    if (allianceId === null) return 0;
+    const types = store.forts().flatMap((row) => (row.allianceId === allianceId ? [fortSiteAt(row.x, row.y)?.type ?? 'fort'] : []));
+    return holdPct(balance, types);
+  }
+
+  /**
+   * The players' cities take the production bonus of the forts their alliance holds now, from `at`
+   * on: what they produced until then is counted with the old one.
+   */
+  function refreshFortPct(playerIds: readonly number[], at: number): void {
+    for (const playerId of playerIds) {
+      const record = store.getCity(playerId);
+      if (!record) continue;
+      const pct = fortPctOf(store.alliances.membership(playerId)?.allianceId ?? null);
+      if ((record.city.fortPct ?? 0) === pct) continue;
+      saveCity(playerId, { ...advance(record.city, balance, at), fortPct: pct }, at);
+    }
+  }
+
+  /** Every member of the alliance takes the bonus of its forts from `at` on. */
+  function refreshAllianceForts(allianceId: number, at: number): void {
+    refreshFortPct(store.alliances.members(allianceId).map((member) => member.playerId), at);
+  }
+
   /** Is the camp standing at `at`? A destroyed camp comes back after the respawn time. */
   function campAlive(x: number, y: number, at: number): boolean {
     const killedAt = store.monsterKilledAt(x, y);
@@ -883,9 +924,12 @@ export function createGame(deps: GameDeps): Game {
 
   /** How many more soldiers of allies the castle on the tile takes in, counting those already on their way there. */
   function roomFor(x: number, y: number, at: number): number {
+    const taken = store.reinforcementsAt(x, y).reduce((sum, march) => sum + armySize(march.troops ?? {}), 0);
+    // A fort holds as many as its walls take, whoever the guards are.
+    const site = fortSiteAt(x, y);
+    if (site) return Math.max(0, fortDef(balance, site.type).capacity - taken);
     const host = store.cityAt(x, y);
     if (!host) return 0;
-    const taken = store.reinforcementsAt(x, y).reduce((sum, march) => sum + armySize(march.troops ?? {}), 0);
     return Math.max(0, reinforceCapacity(balance, advance(host.city, balance, at)) - taken);
   }
 
@@ -898,6 +942,15 @@ export function createGame(deps: GameDeps): Game {
   function settleReinforce(march: March): void {
     if (march.state !== 'going') return armyComesHome(march);
     const at = march.arriveAt;
+    const site = fortSiteAt(march.toX, march.toY);
+    if (site) {
+      // The gate of a fort opens for a member of the alliance that holds it, while it has room.
+      const allianceId = store.alliances.membership(march.playerId)?.allianceId ?? null;
+      const held = allianceId !== null && store.fortRecord(site.x, site.y)?.allianceId === allianceId;
+      const taken = guestsIn(site.x, site.y).reduce((sum, guest) => sum + armySize(guest.troops ?? {}), 0);
+      store.updateMarch(arriveAsReinforcement(march, held && taken + armySize(march.troops ?? {}) <= fortDef(balance, site.type).capacity));
+      return;
+    }
     const target = store.cityAt(march.toX, march.toY);
     const size = armySize(march.troops ?? {});
     // The gate opens for an ally, and only while the castle has room: the embassy may have filled up meanwhile.
@@ -928,6 +981,8 @@ export function createGame(deps: GameDeps): Game {
       if (march.kind === 'rally' && march.rallyId === undefined && march.state === 'waiting') disbandRally(march, at, 'left');
       if (march.kind === 'rally' && march.rallyId !== undefined) leaveRallyAt(march, at);
     }
+    // The forts of the alliance he has left raise his production no more.
+    refreshFortPct([playerId], at);
     const record = store.getCity(playerId);
     if (!record) return;
     const hostName = store.getPlayer(playerId)?.name ?? '';
@@ -999,6 +1054,8 @@ export function createGame(deps: GameDeps): Game {
     const at = rally.departAt;
     const bossLevel = bossAt(rally.toX, rally.toY);
     if (bossLevel !== null) return setOutForBoss(rally, bossLevel);
+    const site = fortSiteAt(rally.toX, rally.toY);
+    if (site) return setOutForFort(rally, site);
     const target = store.cityAt(rally.toX, rally.toY);
     const record = store.getCity(rally.playerId);
     const leaderCity = record ? advance(record.city, balance, at) : null;
@@ -1059,9 +1116,45 @@ export function createGame(deps: GameDeps): Game {
         riders.push(member);
       }
     }
+    rideOut(rally, riders, leaderCity);
+  }
+
+  /** The waiting armies set out together, at the pace of the rally over its land: the allies arrive with it. */
+  function rideOut(rally: March, riders: March[], leaderCity: CityState): March {
     const out = setOut(balance, rally, riders, leaderCity);
-    store.updateMarch(out.rally);
-    for (const member of out.members) store.updateMarch(member);
+    const fast = overLand(out.rally);
+    store.updateMarch(fast);
+    for (const member of out.members) store.updateMarch({ ...member, arriveAt: fast.arriveAt });
+    return fast;
+  }
+
+  /**
+   * The time of a rally on a fort has come. A fort its alliance holds by now, or one under the peace
+   * of a new holder, calls it off; otherwise it sets out like a rally on a boss.
+   */
+  function setOutForFort(rally: March, site: FortSite): void {
+    const at = rally.departAt;
+    const record = store.getCity(rally.playerId);
+    const leaderCity = record ? advance(record.city, balance, at) : null;
+    const allianceId = store.alliances.membership(rally.playerId)?.allianceId ?? null;
+    if (!leaderCity || allianceId === null) return disbandRally(rally, at, 'gone');
+    const fort = store.fortRecord(site.x, site.y);
+    if (fort?.allianceId === allianceId) return disbandRally(rally, at, 'fort_ours');
+    if (fortPeaceUntil(balance, fort, at) !== null) return disbandRally(rally, at, 'fort_peace');
+    const leaderName = store.getPlayer(rally.playerId)?.name ?? '';
+    const riders: March[] = [];
+    for (const member of store.rallyMembers(rally.id)) {
+      if (member.state === 'returning') continue;
+      const why: RallyOffReason | null =
+        member.state !== 'stationed' ? 'late' : !alliance.allied(member.playerId, rally.playerId) ? 'left' : null;
+      if (why) {
+        leaveRallyAt(member, at);
+        tell(member.playerId, { kind: 'rally_off', leaderName, mine: false, reason: why }, at);
+      } else {
+        riders.push(member);
+      }
+    }
+    rideOut(rally, riders, leaderCity);
   }
 
   /**
@@ -1139,6 +1232,8 @@ export function createGame(deps: GameDeps): Game {
   function rallyBattle(rally: March): void {
     const bossLevel = bossAt(rally.toX, rally.toY);
     if (bossLevel !== null) return bossBattle(rally, bossLevel);
+    const site = fortSiteAt(rally.toX, rally.toY);
+    if (site) return fortBattle(rally, site);
     const at = rally.arriveAt;
     const target = store.cityAt(rally.toX, rally.toY);
     const leaderName = store.getPlayer(rally.playerId)?.name ?? '';
@@ -1225,6 +1320,108 @@ export function createGame(deps: GameDeps): Game {
     });
   }
 
+  /**
+   * The rally reaches the fort: one battle of all its armies, led by the caller's hero, against the
+   * monsters of a fort nobody holds, or against the armies of the holder's members standing in it.
+   * A rally that leaves nobody of the defenders and lives takes the fort for its alliance; the
+   * production bonus moves with it. Then every army walks home: a fort has no loot.
+   */
+  function fortBattle(rally: March, site: FortSite): void {
+    const at = rally.arriveAt;
+    const leaderName = store.getPlayer(rally.playerId)?.name ?? '';
+    const allianceId = store.alliances.membership(rally.playerId)?.allianceId ?? null;
+    const attackerTag = allianceId !== null ? (store.alliances.byId(allianceId)?.tag ?? '') : '';
+    const fort = store.fortRecord(site.x, site.y);
+    const holderId = fort?.allianceId ?? null;
+    const holderTag = holderId !== null ? (store.alliances.byId(holderId)?.tag ?? null) : null;
+    // An ally who has come over to the holder's alliance on the way does not fight his new allies.
+    const riding = store.rallyMembers(rally.id).filter(ridesWithRally);
+    const riders = riding.filter((member) => holderId === null || store.alliances.membership(member.playerId)?.allianceId !== holderId);
+    const marches = [rally, ...riders];
+    const owners = marches.map((march) => march.playerId);
+    const homes = marches.map((march) => {
+      const stored = store.getCity(march.playerId);
+      return stored ? { x: stored.x, y: stored.y, city: advance(stored.city, balance, at) } : null;
+    });
+    const everybody = rallyTroops(rally, riders);
+    const rallyInfo = { leaderName, members: marches.length, soldiers: armySize(everybody) };
+    const base = { kind: 'fort' as const, x: site.x, y: site.y, fortType: site.type, holderTag, attackerTag, rally: rallyInfo };
+    for (const member of riding.filter((march) => !riders.includes(march))) {
+      const stored = store.getCity(member.playerId);
+      const home = stored ? { x: stored.x, y: stored.y } : { x: member.fromX, y: member.fromY };
+      const troops = member.troops ?? {};
+      store.addReport(member.playerId, at, { ...base, side: 'attack', outcome: 'gone', taken: false, battle: null, troops, lost: {}, wounded: {} });
+      store.updateMarch(overLand(walkHome(balance, member, home, stored ? advance(stored.city, balance, at) : null, troops, null, at)));
+    }
+
+    // Nothing to fight: the fort is the rally's own alliance's by now, or under the peace of its new holder.
+    const idle = allianceId === null || holderId === allianceId || fortPeaceUntil(balance, fort, at) !== null;
+    const standing = holderId !== null && !idle ? guestsIn(site.x, site.y).filter((guest) => !owners.includes(guest.playerId)) : [];
+    const defenders = holderId === null ? [fortGuards(balance, site.type, fort)] : standing.map((guest) => guest.troops ?? {});
+    const fight = idle ? null : fightFort(balance, everybody, rally.hero, defenders, battleSeedOf(rally));
+    const taken = fight?.taken ?? false;
+    const nobodyLeft = fight !== null && fight.defendersLeft.every((part) => armySize(part) === 0);
+    if (fight && taken) store.saveFort(site.x, site.y, { allianceId, takenAt: at, guards: null });
+    else if (fight && holderId === null) store.saveFort(site.x, site.y, { allianceId: null, takenAt: null, guards: fight.defendersLeft[0] ?? {} });
+
+    // The members of the holder who stood guard.
+    const defence: FortReport['outcome'] = taken ? 'lost' : nobodyLeft ? 'draw' : 'won';
+    standing.forEach((guest, i) => {
+      const troops = guest.troops ?? {};
+      const left = fight?.defendersLeft[i] ?? troops;
+      const lost: TroopBag = {};
+      for (const id of TROOP_IDS) {
+        const gone = (troops[id] ?? 0) - (left[id] ?? 0);
+        if (gone > 0) lost[id] = gone;
+      }
+      const stored = store.getCity(guest.playerId);
+      const city = stored ? advance(stored.city, balance, at) : null;
+      const wounded = city ? splitLosses(balance, lost, hospitalFree(city, balance), balance.pvp.defenderWoundedPct).wounded : {};
+      if (city && armySize(wounded) > 0) saveCity(guest.playerId, admitWounded(city, wounded), at);
+      if (armySize(left) > 0) store.updateMarch({ ...guest, troops: left });
+      else store.deleteMarch(guest.id);
+      store.addReport(guest.playerId, at, { ...base, side: 'defence', outcome: defence, taken, battle: fight?.battle ?? null, troops, lost, wounded });
+      tell(guest.playerId, { kind: 'fort', fort: STRONGHOLD_NAMES[site.type], x: site.x, y: site.y, side: 'defence', outcome: defence, tag: attackerTag }, at);
+    });
+
+    const outcome: FortReport['outcome'] = !fight ? 'gone' : taken ? 'won' : nobodyLeft ? 'draw' : 'lost';
+    const shares = shareRally(
+      balance,
+      marches.map((march, i) => ({ troops: march.troops ?? {}, beds: homes[i] ? hospitalFree(homes[i].city, balance) : 0 })),
+      fight ? fight.left : everybody,
+      {},
+    );
+    marches.forEach((march, i) => {
+      const share = shares[i]!;
+      const home = homes[i];
+      const report: FortReport = {
+        ...base,
+        side: 'attack',
+        outcome,
+        taken,
+        battle: fight?.battle ?? null,
+        troops: march.troops ?? {},
+        lost: share.lost,
+        wounded: share.wounded,
+        // Only the caller's march has a hero: he led them all.
+        ...(march.hero && fight ? { hero: { ...march.hero, xp: fight.xp } } : {}),
+      };
+      store.addReport(march.playerId, at, report);
+      tell(march.playerId, { kind: 'fort', fort: STRONGHOLD_NAMES[site.type], x: site.x, y: site.y, side: 'attack', outcome, tag: holderTag ?? '' }, at);
+      const lives = armySize(share.left) > 0;
+      if (home) {
+        let city = admitWounded(home.city, share.wounded);
+        city = heroAfterBattle(city, march, fight?.xp ?? 0, lives);
+        if (city !== home.city) saveCity(march.playerId, city, at);
+      }
+      if (!lives) return store.deleteMarch(march.id);
+      store.updateMarch(overLand(walkHome(balance, march, home ?? { x: march.fromX, y: march.fromY }, home?.city ?? null, share.left, null, at)));
+    });
+    // The bonus moves with the fort: the new holder's members gain it, the old one's lose it.
+    if (taken && allianceId !== null) refreshAllianceForts(allianceId, at);
+    if (taken && holderId !== null) refreshAllianceForts(holderId, at);
+  }
+
   /** A rally event. The marches of the allies who ride with it have none: the caller's march carries them. */
   function settleRally(march: March): void {
     if (march.state === 'returning') return armyComesHome(march);
@@ -1237,7 +1434,8 @@ export function createGame(deps: GameDeps): Game {
   function rallyView(rally: March, viewerId: number, at: number): RallyView {
     const members = store.rallyMembers(rally.id).filter((member) => member.state !== 'returning');
     const bossLevel = bossAt(rally.toX, rally.toY);
-    const target = bossLevel === null ? store.cityAt(rally.toX, rally.toY) : null;
+    const site = fortSiteAt(rally.toX, rally.toY);
+    const target = bossLevel === null && !site ? store.cityAt(rally.toX, rally.toY) : null;
     const caller = store.getCity(rally.playerId);
     const name = (playerId: number): string => store.getPlayer(playerId)?.name ?? '';
     return {
@@ -1248,9 +1446,10 @@ export function createGame(deps: GameDeps): Game {
       x: rally.toX,
       y: rally.toY,
       // A boss is named by the table, in Russian like every name from it: the client translates it.
-      targetName: bossLevel !== null ? bossOf(balance, bossLevel).name : (target?.name ?? ''),
+      targetName: bossLevel !== null ? bossOf(balance, bossLevel).name : site ? STRONGHOLD_NAMES[site.type] : (target?.name ?? ''),
       targetLevel: rally.nodeLevel,
       ...(bossLevel !== null ? { boss: true as const } : {}),
+      ...(site ? { fort: site.type } : {}),
       state: rally.state === 'waiting' ? 'waiting' : 'marching',
       departAt: rally.departAt,
       arriveAt: rally.arriveAt,
@@ -1298,14 +1497,20 @@ export function createGame(deps: GameDeps): Game {
     const homeward = march.state === 'returning' && march.returnAt !== null;
     if (march.state !== 'going' && !homeward) return march;
     const allianceId = store.alliances.membership(march.playerId)?.allianceId ?? null;
-    if (allianceId === null || store.alliances.flagsOf(allianceId).length === 0) return march;
+    if (allianceId === null) return march;
+    // Held forts paint the land too, and where they meet banners the older one has the tile.
+    const forts = fortFlags();
+    if (store.alliances.flagsOf(allianceId).length === 0 && !forts.some((flag) => flag.allianceId === allianceId)) return march;
     const r = balance.territory.flagRadius;
-    const flags = store.alliances.flagsIn(
-      Math.min(march.fromX, march.toX) - r,
-      Math.min(march.fromY, march.toY) - r,
-      Math.max(march.fromX, march.toX) + r,
-      Math.max(march.fromY, march.toY) + r,
-    );
+    const flags = [
+      ...store.alliances.flagsIn(
+        Math.min(march.fromX, march.toX) - r,
+        Math.min(march.fromY, march.toY) - r,
+        Math.max(march.fromX, march.toX) + r,
+        Math.max(march.fromY, march.toY) + r,
+      ),
+      ...forts,
+    ];
     const land = territoryOf(balance, flags, homeward ? march.arriveAt : march.departAt);
     const share = landShare(land, allianceId, march.fromX, march.fromY, march.toX, march.toY);
     if (share === 0) return march;
@@ -1595,11 +1800,13 @@ export function createGame(deps: GameDeps): Game {
       const x = rally ? rally.toX : march.toX;
       const y = rally ? rally.toY : march.toY;
       const bossLevel = bossAt(x, y);
+      const site = fortSiteAt(x, y);
       return {
         ...view,
-        // A boss is named by the table, in Russian: the client translates it.
-        targetName: bossLevel !== null ? bossOf(balance, bossLevel).name : (store.cityAt(x, y)?.name ?? ''),
+        // A boss is named by the table, a fort by the map, in Russian: the client translates them.
+        targetName: bossLevel !== null ? bossOf(balance, bossLevel).name : site ? STRONGHOLD_NAMES[site.type] : (store.cityAt(x, y)?.name ?? ''),
         ...(bossLevel !== null ? { targetBoss: true as const } : {}),
+        ...(site ? { targetFort: true as const } : {}),
         ...(rally ? { rallyLeader: store.getPlayer(rally.playerId)?.name ?? '', rallyX: x, rallyY: y } : {}),
       };
     }
@@ -1609,6 +1816,8 @@ export function createGame(deps: GameDeps): Game {
       return camp ? { ...view, targetName: monsterOf(balance, camp.level, camp.kind).name } : view;
     }
     if (march.kind !== 'attack' && march.kind !== 'scout' && march.kind !== 'reinforce') return view;
+    const site = march.kind === 'reinforce' ? fortSiteAt(march.toX, march.toY) : null;
+    if (site) return { ...view, targetName: STRONGHOLD_NAMES[site.type], targetFort: true };
     return { ...view, targetName: store.cityAt(march.toX, march.toY)?.name ?? '' };
   }
 
@@ -1718,6 +1927,8 @@ export function createGame(deps: GameDeps): Game {
     saveCity,
     tell,
     partWays,
+    joined: (playerId) => refreshFortPct([playerId], now()),
+    fortFlags,
     requirePlayer(playerId) {
       const player = store.getPlayer(playerId);
       if (!player) throw new GameError('unknown_player');
@@ -2085,10 +2296,14 @@ export function createGame(deps: GameDeps): Game {
       seen(playerId);
       return act(() => {
         const view = loadView(playerId);
-        const target = Number.isInteger(x) && Number.isInteger(y) && inBounds(x, y) ? store.cityAt(x, y) : null;
-        if (!target) return { ok: false, reason: 'not_a_castle' };
-        if (target.playerId === playerId) return { ok: false, reason: 'own_castle' };
-        if (!alliance.allied(playerId, target.playerId)) return { ok: false, reason: 'not_ally' };
+        // A fort of the player's alliance takes its members' armies as a castle takes allies'.
+        const site = fortSiteAt(x, y);
+        const target = !site && Number.isInteger(x) && Number.isInteger(y) && inBounds(x, y) ? store.cityAt(x, y) : null;
+        if (!target && !site) return { ok: false, reason: 'not_a_castle' };
+        if (target && target.playerId === playerId) return { ok: false, reason: 'own_castle' };
+        if (target && !alliance.allied(playerId, target.playerId)) return { ok: false, reason: 'not_ally' };
+        const allianceId = store.alliances.membership(playerId)?.allianceId ?? null;
+        if (site && (allianceId === null || store.fortRecord(site.x, site.y)?.allianceId !== allianceId)) return { ok: false, reason: 'not_ally' };
         const army = troops === undefined ? pickArmy(view.city, balance, view.alliance?.centerLevel ?? 0) : parseArmy(troops);
         if (!army) return { ok: false, reason: 'bad_army' };
         if (armySize(army) === 0) return { ok: false, reason: 'no_troops' };
@@ -2099,7 +2314,6 @@ export function createGame(deps: GameDeps): Game {
           return { ok: false, reason: 'no_free_march' };
         }
         // Room is counted with the armies already on their way there: nobody walks to a full castle.
-        const host = advance(target.city, balance, view.now);
         const coming = store.reinforcementsAt(x, y);
         // One army of a player per castle: the room in his hospital is counted once per battle.
         if (coming.some((march) => march.playerId === playerId)) return { ok: false, reason: 'already_there' };
@@ -2109,7 +2323,7 @@ export function createGame(deps: GameDeps): Game {
           playerId,
           from: view.position,
           to: { x, y },
-          targetLevel: castleLevel(host),
+          targetLevel: target ? castleLevel(advance(target.city, balance, view.now)) : FORT_TYPES.indexOf(site!.type) + 1,
           troops: army,
           city: view.city,
           now: view.now,
@@ -2120,11 +2334,8 @@ export function createGame(deps: GameDeps): Game {
           saveCity(playerId, city, view.now);
           return store.insertMarch(plan);
         });
-        noteTransfer({ at: view.now, kind: 'reinforce', fromId: playerId, toId: target.playerId, amount: armySize(army) });
-        return {
-          ok: true,
-          view: { ...view, city, marches: [...view.marches, { ...toMarchView(march), targetName: target.name }] },
-        };
+        if (target) noteTransfer({ at: view.now, kind: 'reinforce', fromId: playerId, toId: target.playerId, amount: armySize(army) });
+        return { ok: true, view: { ...view, city, marches: [...view.marches, marchView(march)] } };
       });
     },
 
@@ -2190,10 +2401,21 @@ export function createGame(deps: GameDeps): Game {
         const view = loadView(playerId);
         // A rally goes against a castle of another player or against a boss in its lair.
         const bossLevel = bossAt(x, y);
-        const target = bossLevel === null && Number.isInteger(x) && Number.isInteger(y) && inBounds(x, y) ? store.cityAt(x, y) : null;
-        if (bossLevel === null && !target) return { ok: false, reason: 'not_a_castle' };
+        // ... or against a fort, from the approaches of the alliance's land (Р-088).
+        const site = bossLevel === null ? fortSiteAt(x, y) : null;
+        const target = bossLevel === null && !site && Number.isInteger(x) && Number.isInteger(y) && inBounds(x, y) ? store.cityAt(x, y) : null;
+        if (bossLevel === null && !site && !target) return { ok: false, reason: 'not_a_castle' };
         if (target && target.playerId === playerId) return { ok: false, reason: 'own_castle' };
         if (!view.alliance) return { ok: false, reason: 'not_in_alliance' };
+        const fort = site ? store.fortRecord(site.x, site.y) : null;
+        if (site) {
+          const allianceId = store.alliances.membership(playerId)?.allianceId ?? null;
+          if (allianceId === null) return { ok: false, reason: 'not_in_alliance' };
+          if (fort?.allianceId === allianceId) return { ok: false, reason: 'fort_ours' };
+          if (fortPeaceUntil(balance, fort, view.now) !== null) return { ok: false, reason: 'fort_peace' };
+          const land = [...store.alliances.flagsOf(allianceId), ...fortFlags()];
+          if (landDistance(balance, land, allianceId, site.x, site.y, view.now) > balance.forts.reachTiles) return { ok: false, reason: 'fort_far' };
+        }
         if (target && alliance.allied(playerId, target.playerId)) return { ok: false, reason: 'ally' };
         const capacity = rallyCapacity(balance, view.city);
         if (capacity <= 0) return { ok: false, reason: 'no_embassy' };
@@ -2217,15 +2439,16 @@ export function createGame(deps: GameDeps): Game {
           playerId,
           from: view.position,
           to: { x, y },
-          targetLevel: defender ? castleLevel(defender) : bossLevel!,
+          targetLevel: defender ? castleLevel(defender) : site ? FORT_TYPES.indexOf(site.type) + 1 : bossLevel!,
           troops: army,
           hero: led.hero,
           city: view.city,
           now: view.now,
           waitMs: wait * 60_000,
         });
-        // Who calls a war is no longer a newcomer under protection. A boss is no war on players.
-        const gone: CityState = defender ? dropShield({ ...view.city, troops: left }) : { ...view.city, troops: left };
+        // Who calls a war is no longer a newcomer under protection. A boss, or a fort nobody holds, is no war on players.
+        const war = defender !== null || fort?.allianceId != null;
+        const gone: CityState = war ? dropShield({ ...view.city, troops: left }) : { ...view.city, troops: left };
         const city = led.hero ? sendHero(gone, led.hero.id) : gone;
         const march = store.transaction(() => {
           saveCity(playerId, city, view.now);
@@ -2267,9 +2490,11 @@ export function createGame(deps: GameDeps): Game {
         // An army arriving at the very moment the rally sets out would find it gone.
         if (plan.arriveAt >= rally.departAt) return { ok: false, reason: 'too_late' };
 
-        // Joining a war on a player drops the shield; joining a hunt for a boss does not.
+        // Joining a war on a player drops the shield; joining a hunt for a boss, or a rally on a fort nobody holds, does not.
         const gone: CityState = { ...view.city, troops: left };
-        const city: CityState = bossAt(rally.toX, rally.toY) === null ? dropShield(gone) : gone;
+        const site = fortSiteAt(rally.toX, rally.toY);
+        const war = site ? store.fortRecord(site.x, site.y)?.allianceId != null : bossAt(rally.toX, rally.toY) === null;
+        const city: CityState = war ? dropShield(gone) : gone;
         const march = store.transaction(() => {
           saveCity(playerId, city, view.now);
           return store.insertMarch(plan);
@@ -2598,7 +2823,34 @@ export function createGame(deps: GameDeps): Game {
         readyAt: flag.readyAt,
         ours: viewerAlliance === flag.allianceId,
       }));
-      return { castles, flags, nodes, deadMonsters: store.killedMonstersIn(x0, y0, x1, y1, deadSince), bosses };
+      // Held forts paint the land like banners; the forts of the chunk itself say who holds them.
+      const held = new Map(store.forts().map((row) => [`${row.x}:${row.y}`, row]));
+      const forts: FortOnMap[] = [];
+      for (const site of FORT_SITES) {
+        const row = held.get(`${site.x}:${site.y}`) ?? null;
+        const radius = fortDef(balance, site.type).radius;
+        const flag = row ? fortFlag(balance, site, row) : null;
+        const reaches = site.x + radius >= x0 && site.x - radius <= x1 && site.y + radius >= y0 && site.y - radius <= y1;
+        const banner = row?.allianceId != null ? hashCoords(worldSeed, row.allianceId, 1, 202) % BANNER_COUNT : null;
+        if (flag && reaches) {
+          flags.push({ ...flag, tag: row!.tag ?? '', banner: banner!, ours: viewerAlliance === flag.allianceId, radius, fort: true });
+        }
+        if (site.x < x0 || site.x > x1 || site.y < y0 || site.y > y1) continue;
+        const ours = row?.allianceId != null && row.allianceId === viewerAlliance;
+        forts.push({
+          x: site.x,
+          y: site.y,
+          type: site.type,
+          tag: row?.allianceId != null ? row.tag : null,
+          banner,
+          ours,
+          peaceUntil: fortPeaceUntil(balance, row, at),
+          guards: armySize(fortGuards(balance, site.type, row)),
+          // Who stands in a fort is known to its holder only.
+          ...(ours ? { room: roomFor(site.x, site.y, at) } : {}),
+        });
+      }
+      return { castles, flags, nodes, deadMonsters: store.killedMonstersIn(x0, y0, x1, y1, deadSince), bosses, forts };
     },
   };
   return self;

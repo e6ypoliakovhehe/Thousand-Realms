@@ -322,6 +322,22 @@ export function validateBalance(raw: unknown): Balance {
   asInt(territory.membersPerFlag, 'territory.membersPerFlag', 1);
   asInt(territory.speedBonusPct, 'territory.speedBonusPct', 0);
 
+  const forts = asObject(root.forts, 'forts');
+  for (const type of ['fort', 'fortress'] as const) {
+    const def = asObject(forts[type], `forts.${type}`);
+    const guards = asObject(def.guards, `forts.${type}.guards`);
+    for (const [id, count] of Object.entries(guards)) {
+      if (!(TROOP_IDS as readonly string[]).includes(id)) throw new Error(`forts.${type}.guards.${id}: unknown troop`);
+      asInt(count, `forts.${type}.guards.${id}`, 1);
+    }
+    asInt(def.capacity, `forts.${type}.capacity`, 1);
+    asInt(def.radius, `forts.${type}.radius`, 0);
+    asInt(def.productionPct, `forts.${type}.productionPct`, 0);
+  }
+  asInt(forts.productionCapPct, 'forts.productionCapPct', 0);
+  asInt(forts.peaceSec, 'forts.peaceSec', 0);
+  asInt(forts.reachTiles, 'forts.reachTiles', 0);
+
   const stamina = asObject(root.stamina, 'stamina');
   asInt(stamina.max, 'stamina.max', 1);
   asPositive(stamina.regenPerHour, 'stamina.regenPerHour');
