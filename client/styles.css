@@ -11,12 +11,24 @@
   --gold: #d2a23a;
   --gold-ink: #1c1608;
   --warn: #e08a5b;
-  --food: #e2c35a;
-  --wood: #5fb56b;
-  --stone: #b0b4bb;
-  --gold-res: #f1c232;
-  --tabs-h: 54px;
-  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* The HUD and everything drawn after it (Р-063). The HUD is dark glass whatever the Telegram theme. */
+  --hud-glass: rgba(17, 21, 27, 0.66);
+  --hud-solid: #151a21;
+  --hud-fg: #f3f5f2;
+  --hud-dim: #a8b0b8;
+  --hud-line: rgba(255, 255, 255, 0.1);
+  --food: #b8d27a;
+  --wood: #d19a66;
+  --stone: #aebbc8;
+  --gold-res: #f2c94c;
+  --crystal: #7fd8ff;
+  --alert: #ff6b5b;
+  --free: #7bd389;
+  --free-ink: #10301a;
+  --nav-h: 58px;
+  --chat-h: 0px;
+  --hud-top-h: calc(env(safe-area-inset-top) + 106px);
+  --font: 'Rubik', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
 * {
@@ -61,40 +73,23 @@ button {
   position: fixed;
   left: 0;
   right: 0;
-  top: 0;
-  bottom: calc(var(--tabs-h) + env(safe-area-inset-bottom));
+  top: var(--hud-top-h);
+  bottom: calc(var(--nav-h) + var(--chat-h) + env(safe-area-inset-bottom));
 }
 
+body.hud-has-chat {
+  --chat-h: 34px;
+}
+
+/* The map lies under the glass of the HUD, from edge to edge. */
+#screen-map,
 body.probe .screen {
+  top: 0;
   bottom: 0;
 }
 
-/* ---- Tabs */
-#tabs {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: calc(var(--tabs-h) + env(safe-area-inset-bottom));
-  padding-bottom: env(safe-area-inset-bottom);
-  display: flex;
-  background: #141c17;
-  border-top: 1px solid var(--line);
-}
 
-#tabs button {
-  flex: 1;
-  border: 0;
-  background: none;
-  color: var(--ink-dim);
-  font-size: 15px;
-  font-weight: 600;
-}
 
-#tabs button.active {
-  color: var(--gold);
-  box-shadow: inset 0 2px 0 var(--gold);
-}
 
 /* ---- City */
 #screen-city,
@@ -103,72 +98,20 @@ body.probe .screen {
   flex-direction: column;
 }
 
-.res-bar {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
-  padding: calc(8px + env(safe-area-inset-top)) 10px 8px;
-  background: #141c17;
-  border-bottom: 1px solid var(--line);
-}
 
-.res {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 5px 7px;
-  border-radius: 8px;
-  background: var(--panel);
-  border-left: 3px solid var(--ink-dim);
-}
 
-.res-food {
-  border-left-color: var(--food);
-}
-.res-wood {
-  border-left-color: var(--wood);
-}
-.res-stone {
-  border-left-color: var(--stone);
-}
-.res-gold {
-  border-left-color: var(--gold-res);
-}
 
-.res-name {
-  font-size: 10px;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: var(--ink-dim);
-}
 
-.res-amount {
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
 
-.res-rate {
-  font-size: 10.5px;
-  color: var(--ink-dim);
-  white-space: nowrap;
-}
 
-.res-locked {
-  opacity: 0.45;
-}
 
-.res-full .res-rate {
-  color: var(--warn);
-}
 
 .city-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: 10px 10px 16px;
+  padding: 10px 10px 40px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -358,16 +301,6 @@ body.probe .screen {
   border-color: rgba(224, 138, 91, 0.6);
 }
 
-#tabs button.has-news::after {
-  content: '';
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-left: 5px;
-  border-radius: 50%;
-  background: var(--warn);
-  vertical-align: middle;
-}
 
 .link-button {
   min-height: 34px;
@@ -939,19 +872,7 @@ textarea.text-input {
 }
 
 /* ---- The city title with the language switch beside it */
-.city-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
 
-.lang-button {
-  flex: none;
-  min-height: 28px;
-  padding: 0 9px;
-  font-size: 12px;
-}
 
 /* Rallies: the first part drawn in the new look — dark glass panels over the scene, outline icons,
    colour only where it means something. The rest of the client follows it later. */
@@ -1012,4 +933,518 @@ textarea.text-input {
 .rally-join:disabled {
   background: rgba(243, 245, 242, 0.08);
   color: #a8b0b8;
+}
+
+/* ---- HUD (Р-063): the player, the resources, the queues, the quick buttons, the chat line, the tab bar.
+   Dark glass, outline icons from the sprite (client/src/icons.ts), colour only for resources and crystals. */
+.icon {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hud-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.res-food {
+  --tone: var(--food);
+}
+.res-wood {
+  --tone: var(--wood);
+}
+.res-stone {
+  --tone: var(--stone);
+}
+.res-gold {
+  --tone: var(--gold-res);
+}
+
+.hud-plate {
+  background: var(--hud-glass);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--hud-line);
+  border-radius: 13px;
+  color: var(--hud-fg);
+  font-family: var(--font);
+}
+
+.hud-top {
+  position: fixed;
+  z-index: 30;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: calc(env(safe-area-inset-top) + 10px) 10px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.hud-top > * {
+  pointer-events: auto;
+}
+
+.hud-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.hud-player {
+  pointer-events: auto;
+  min-width: 0;
+  max-width: 70%;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 3px 14px 3px 3px;
+  border-radius: 14px;
+}
+
+.hud-avatar {
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(160deg, #3b4757, #232a34);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.hud-level {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 7px;
+  border: 2px solid var(--hud-solid);
+  background: var(--hud-fg);
+  color: var(--hud-solid);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-player-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.hud-name {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-power {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--hud-fg);
+}
+
+.hud-power-icon {
+  font-size: 14px;
+  color: var(--gold-res);
+}
+
+.hud-res {
+  height: 38px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 0 2px;
+}
+
+.hud-res-item {
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--hud-fg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 2px;
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.hud-res-item .icon {
+  font-size: 17px;
+  color: var(--tone);
+}
+
+.hud-res-item.hud-lack b {
+  color: var(--alert);
+}
+
+.hud-res-item.hud-locked {
+  opacity: 0.45;
+}
+
+.hud-popup {
+  align-self: stretch;
+  background: var(--hud-solid);
+  padding: 7px 11px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The left and right columns: over the map, in the flow of the city. */
+.hud-float {
+  position: fixed;
+  z-index: 20;
+  top: var(--hud-top-h);
+  left: 10px;
+  right: 10px;
+  pointer-events: none;
+}
+
+.hud-side {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.hud-queues,
+.hud-quick {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.hud-queues {
+  align-items: flex-start;
+  max-width: 64%;
+}
+
+.hud-quick {
+  align-items: flex-end;
+}
+
+.hud-queues > *,
+.hud-quick > * {
+  pointer-events: auto;
+}
+
+.hud-card {
+  max-width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 11px 4px 4px;
+  border-radius: 12px;
+  text-align: left;
+}
+
+.hud-card-icon {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 16px;
+  color: var(--hud-fg);
+}
+
+.hud-card-icon[class*='res-'] {
+  color: var(--tone);
+}
+
+.hud-card-free .hud-card-icon {
+  background: var(--free);
+  color: var(--free-ink);
+}
+
+.hud-card-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.hud-card-name {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-card-time {
+  font-size: 11.5px;
+  color: var(--hud-dim);
+  white-space: nowrap;
+}
+
+.hud-card-free .hud-card-time {
+  color: var(--free);
+}
+
+/* Quick buttons: 42 px glass squares. On the map they are the map's own buttons. */
+.hud-round,
+.hud-quick #map-bar button {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--hud-line);
+  border-radius: 13px;
+  background: var(--hud-glass);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  color: var(--hud-fg);
+  font-family: var(--font);
+  font-size: 20px;
+}
+
+.hud-lang {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.hud-quick #map-bar {
+  position: static;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  background: none;
+}
+
+.hud-quick #map-bar .label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+#map-bar .icon {
+  display: none;
+}
+
+.hud-quick #map-bar .icon {
+  display: block;
+}
+
+/* The city: the columns stand above the castle and scroll with it. */
+.hud-slot:empty {
+  display: none;
+}
+
+/* The map: the old readout gives way to the plate of the tile in the middle of the screen. */
+body:not(.probe) #hud {
+  display: none;
+}
+
+body:not(.probe) #info {
+  /* Above the plate of the tile: the panel never hides where the player looks. */
+  bottom: calc(var(--nav-h) + var(--chat-h) + env(safe-area-inset-bottom) + 72px);
+}
+
+.hud-coords {
+  position: fixed;
+  z-index: 25;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(var(--nav-h) + var(--chat-h) + env(safe-area-inset-bottom) + 30px);
+  max-width: calc(100% - 20px);
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 13px 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.hud-coords-pin {
+  font-size: 16px;
+  color: var(--hud-dim);
+}
+
+.hud-coords-text i {
+  font-style: normal;
+  font-weight: 500;
+  color: var(--hud-dim);
+}
+
+.hud-coords-zone {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--hud-dim);
+}
+
+.hud-chat {
+  position: fixed;
+  z-index: 25;
+  left: 10px;
+  right: 82px;
+  bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 6px);
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 11px;
+  border: 1px solid var(--hud-line);
+  border-radius: 12px;
+  background: var(--hud-glass);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  color: var(--hud-fg);
+  font-family: var(--font);
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.hud-chat-icon {
+  font-size: 15px;
+  color: var(--hud-dim);
+}
+
+.hud-chat-text {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The tab bar: four equal cells and the big switch between the city and the map. */
+#tabs {
+  position: fixed;
+  z-index: 30;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(var(--nav-h) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) 76px;
+  background: var(--hud-solid);
+  border-top: 1px solid var(--hud-line);
+}
+
+#tabs button {
+  position: relative;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--hud-dim);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-family: var(--font);
+  font-size: 10.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+#tabs button .icon {
+  font-size: 23px;
+}
+
+#tabs button.active {
+  color: var(--hud-fg);
+}
+
+#tabs button:disabled {
+  opacity: 0.4;
+}
+
+#tabs .tab-toggle {
+  justify-content: flex-end;
+  padding-bottom: 7px;
+  color: var(--hud-fg);
+}
+
+.tab-toggle-face {
+  position: absolute;
+  top: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  background: var(--hud-fg);
+  color: var(--hud-solid);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+#tabs .tab-toggle-face .icon {
+  font-size: 25px;
+}
+
+.hud-dot {
+  position: absolute;
+  top: 5px;
+  left: calc(50% + 7px);
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  border: 2px solid var(--hud-solid);
+  background: var(--alert);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-dot:empty {
+  min-width: 12px;
+  width: 12px;
+  height: 12px;
+  padding: 0;
+}
+
+.tab-toggle .hud-dot {
+  top: -26px;
+  left: calc(50% + 16px);
 }

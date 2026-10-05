@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatAmount, formatCompact, formatCoords, formatDuration } from './format.ts';
+import { formatAmount, formatCompact, formatCoords, formatDuration, formatHud } from './format.ts';
+import { withLang } from './i18n.ts';
 import { counted, plural } from './format.ts';
 
 const NBSP = String.fromCharCode(0xa0);
@@ -45,6 +46,32 @@ test('compact amounts never round up past what the player has', () => {
   assert.equal(formatCompact(12_999), '12,9 тыс.');
   assert.equal(formatCompact(400_000), '400 тыс.');
   assert.equal(formatCompact(1_250_000), '1,2 млн');
+});
+
+test('HUD numbers: in full to 9 999, then K, M, B with four digits at most, never rounded up', () => {
+  assert.equal(formatHud(0), '0');
+  assert.equal(formatHud(8_450), `8${NBSP}450`);
+  assert.equal(formatHud(9_999), `9${NBSP}999`);
+  assert.equal(formatHud(10_000), '10K');
+  assert.equal(formatHud(12_399), '12,3K');
+  assert.equal(formatHud(647_000), '647K');
+  assert.equal(formatHud(999_999), '999,9K');
+  assert.equal(formatHud(1_000_000), '1M');
+  assert.equal(formatHud(32_590_000), '32,5M');
+  assert.equal(formatHud(999_999_999), '999,9M');
+  assert.equal(formatHud(1_234_567_890), '1,2B');
+  assert.equal(formatHud(9_876_543_210_000), '9876B');
+  assert.equal(formatHud(-5), '0');
+  assert.equal(formatHud(Number.NaN), '0');
+  withLang('en', () => {
+    assert.equal(formatHud(8_450), '8,450');
+    assert.equal(formatHud(32_590_000), '32.5M');
+    assert.equal(formatHud(647_000), '647K');
+  });
+  for (const value of [10_000, 123_456, 999_999, 54_321_000, 987_654_321, 5_555_555_555]) {
+    const digits = formatHud(value).replace(/\D/g, '');
+    assert.ok(digits.length <= 4, `${formatHud(value)} has more than four digits`);
+  }
 });
 
 test('plural picks the Russian form for the count', () => {

@@ -15,7 +15,6 @@ import type { Api } from '../api.ts';
 import { el, setText } from '../dom.ts';
 import type { GameStore } from '../store.ts';
 import { TYPE_DATIVE, bonusPct, heroLine, heroNames } from '../heroText.ts';
-import { createResBar } from './resBar.ts';
 import { t } from '../../../shared/src/i18n.ts';
 
 /**
@@ -113,7 +112,6 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
 
   root.textContent = '';
   root.classList.add('screen-column');
-  const resBar = createResBar(balance);
   const scroll = el('main', 'city-scroll');
   const title = el('div', 'city-title');
 
@@ -179,7 +177,7 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
   scroll.append(title, garrison, guestsBox, heroesBox, hospital, reportsTitle, reportsBox, reportsMore, buildingsBox);
   const toast = el('div', 'toast');
   toast.hidden = true;
-  root.append(resBar.element, scroll, toast);
+  root.append(scroll, toast);
 
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
   function showToast(text: string): void {
@@ -768,7 +766,6 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
       city = view;
       void store.refresh();
     }
-    resBar.update(view);
 
     const home = view.troops ?? {};
     const soldiers = armySize(home);

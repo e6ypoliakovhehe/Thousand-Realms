@@ -44,6 +44,8 @@ export interface MapScreenOptions {
   game?: { balance: Balance; api: Api; store: GameStore };
   /** Start with the 150 000 placeholder castles of the density test. */
   showDensity?: boolean;
+  /** Told twice a second which tile is in the middle of the screen: the HUD shows it. */
+  onView?: (x: number, y: number, zone: string) => void;
 }
 
 export interface MapScreen {
@@ -827,13 +829,20 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     requestDraw();
   };
 
+  /** A map button's name: its label when it has an icon beside it (the game), else its whole text (the probe). */
+  const label = (button: HTMLElement, text: string): void => {
+    (button.querySelector('.label') ?? button).textContent = text;
+    button.title = text;
+  };
   if (home) {
-    homeButton.textContent = t('Мой замок');
+    label(homeButton, t('Мой замок'));
     homeButton.addEventListener('click', () => jump(home.x + 0.5, home.y + 0.5, HOME_ZOOM));
   } else {
-    homeButton.textContent = t('Окраина');
+    label(homeButton, t('Окраина'));
     homeButton.addEventListener('click', () => jump(80, 80, 24));
   }
+  label(find('#btn-center'), t('Трон'));
+  label(find('#btn-all'), t('Вся карта'));
   find('#btn-center').addEventListener('click', () => jump(MAP_SIZE / 2, MAP_SIZE / 2, 24));
   find('#btn-all').addEventListener('click', () => jump(MAP_SIZE / 2, MAP_SIZE / 2, minZoom(cam)));
 
@@ -842,11 +851,11 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
   densityButton.hidden = !probeMode;
   testButton.hidden = !probeMode;
   const densityLabel = (): string => (showDensity ? t('Замки: вкл') : t('Замки: выкл'));
-  densityButton.textContent = densityLabel();
+  label(densityButton, densityLabel());
   densityButton.addEventListener('click', () => {
     showDensity = !showDensity;
     renderer.setShowCastles(showDensity);
-    densityButton.textContent = densityLabel();
+    label(densityButton, densityLabel());
     requestDraw();
   });
 
@@ -993,6 +1002,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       const cx = Math.floor(cam.x);
       const cy = Math.floor(cam.y);
       const zone = inBounds(cx, cy) ? t(ZONES[zoneAt(cx, cy)].name) : '';
+      options.onView?.(cx, cy, zone);
       hud.textContent = probeMode
         ? `${formatCoords(cx, cy)} · ${zone}\n` +
           t`${fps.toFixed(0)} к/с · кадр ${drawMs.toFixed(1)} мс · худший ${worstDrawMs.toFixed(0)} мс\n` +

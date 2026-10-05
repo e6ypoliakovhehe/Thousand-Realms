@@ -7,6 +7,9 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <title>TheGame</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" />
     <link rel="stylesheet" href="/client/styles.css" />
   </head>
   <body>
@@ -23,19 +26,19 @@
         <button id="info-action" type="button" hidden></button>
       </div>
       <div id="map-bar">
-        <button id="btn-home" type="button">Мой замок</button>
-        <button id="btn-center" type="button">Трон</button>
-        <button id="btn-all" type="button">Вся карта</button>
-        <button id="btn-density" type="button">Плотность</button>
-        <button id="btn-test" type="button">Тест</button>
+        <button id="btn-home" type="button"><svg class="icon" aria-hidden="true"><use href="#i-home" /></svg><span id="btn-home-label" class="label">Мой замок</span></button>
+        <button id="btn-center" type="button"><svg class="icon" aria-hidden="true"><use href="#i-crown" /></svg><span id="btn-center-label" class="label">Трон</span></button>
+        <button id="btn-all" type="button"><svg class="icon" aria-hidden="true"><use href="#i-expand" /></svg><span id="btn-all-label" class="label">Вся карта</span></button>
+        <button id="btn-density" type="button"><span id="btn-density-label" class="label">Плотность</span></button>
+        <button id="btn-test" type="button"><span id="btn-test-label" class="label">Тест</span></button>
       </div>
     </div>
     <nav id="tabs" hidden>
-      <button id="tab-city" type="button" class="active">Город</button>
-      <button id="tab-research" type="button">Наука</button>
-      <button id="tab-army" type="button">Войско</button>
-      <button id="tab-alliance" type="button">Альянс</button>
-      <button id="tab-map" type="button">Карта</button>
+      <button id="tab-research-button" type="button"><svg class="icon" aria-hidden="true"><use href="#i-research" /></svg><span id="tab-research">Наука</span></button>
+      <button id="tab-army-button" type="button"><svg class="icon" aria-hidden="true"><use href="#i-troops" /></svg><span id="tab-army">Войско</span></button>
+      <button id="tab-alliance-button" type="button"><svg class="icon" aria-hidden="true"><use href="#i-alliance" /></svg><span id="tab-alliance">Альянс</span></button>
+      <button id="tab-quests-button" type="button"><svg class="icon" aria-hidden="true"><use href="#i-quest" /></svg><span id="tab-quests">Задания</span></button>
+      <button id="tab-toggle-button" class="tab-toggle" type="button"><span class="tab-toggle-face"><svg class="icon" aria-hidden="true"><use href="#i-map" /></svg></span><span id="tab-toggle">Карта</span></button>
     </nav>
     <script type="module" src="/client/src/main.ts"></script>
   </body>

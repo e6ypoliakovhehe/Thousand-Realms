@@ -9,6 +9,7 @@ import { armyMarchSize, armyMarchSlots, armySize, clampArmy } from '../../../sha
 import { ApiError } from '../api.ts';
 import type { Api } from '../api.ts';
 import { el, setText } from '../dom.ts';
+import { icon } from '../icons.ts';
 import type { GameStore } from '../store.ts';
 import { t } from '../../../shared/src/i18n.ts';
 
@@ -87,22 +88,6 @@ const RETRY_MS = 20_000;
 const SEARCH_DELAY_MS = 400;
 /** A press on a button that cannot be undone asks once more; the question stays this long. */
 const CONFIRM_MS = 4000;
-
-const SVG = 'http://www.w3.org/2000/svg';
-
-/** Two crossed swords: the mark of a rally. An outline icon of the new look, 24×24; it moves into the common sprite with the rest. */
-function swordsIcon(): SVGSVGElement {
-  const icon = document.createElementNS(SVG, 'svg');
-  icon.setAttribute('viewBox', '0 0 24 24');
-  icon.setAttribute('class', 'rally-icon');
-  icon.setAttribute('aria-hidden', 'true');
-  for (const d of ['M14.5 17.5 3 6V3h3l11.5 11.5', 'M13 19l6-6', 'M16 16l4 4', 'M19 21l2-2', 'M14.5 6.5 18 3h3v3l-3.5 3.5', 'M5 14l4 4', 'M7 17l-3 3', 'M3 19l2 2']) {
-    const path = document.createElementNS(SVG, 'path');
-    path.setAttribute('d', d);
-    icon.append(path);
-  }
-  return icon;
-}
 
 export function createAllianceScreen(options: AllianceScreenOptions): AllianceScreen {
   const { root, api, store } = options;
@@ -189,7 +174,7 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
   // Rallies of the alliance: who calls on whom, how many have come, a button to join.
   const rallyCard = el('section', 'caravans rally-card');
   const rallyHead = el('div', 'caravans-head rally-head');
-  rallyHead.append(swordsIcon(), el('span', '', t('Сборы')));
+  rallyHead.append(icon('i-troops', 'rally-icon'), el('span', '', t('Сборы')));
   const rallyHint = el('div', 'caravans-line');
   const rallyList = el('div', 'caravans-list');
   rallyCard.append(rallyHead, rallyHint, rallyList);

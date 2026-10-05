@@ -57,6 +57,30 @@ export function formatCompact(value: number): string {
   return english ? `${trimZero(Math.floor(whole / 100_000) / 10, '.')}M` : `${trimZero(Math.floor(whole / 100_000) / 10, ',')} млн`;
 }
 
+/**
+ * Numbers on the HUD plates: in full up to 9 999 (8 450, 8,450 in English), then 647K and
+ * 32,5M (32.5M in English). Never more than four significant digits, never rounded up.
+ */
+export function formatHud(value: number): string {
+  const whole = Number.isFinite(value) ? Math.floor(Math.max(0, value)) : 0;
+  if (whole < 10_000) return formatAmount(whole);
+  const point = getLang() === 'en' ? '.' : ',';
+  for (const [unit, size] of HUD_UNITS) {
+    const scaled = whole / size;
+    if (scaled >= 1000 && unit !== 'B') continue;
+    // One decimal while it fits into four digits: 12,3K, 647,8K; 1234B has none.
+    const shown = scaled >= 1000 ? Math.floor(scaled) : Math.floor(scaled * 10) / 10;
+    return `${trimZero(shown, point)}${unit}`;
+  }
+  return formatAmount(whole);
+}
+
+const HUD_UNITS = [
+  ['K', 1_000],
+  ['M', 1_000_000],
+  ['B', 1_000_000_000],
+] as const;
+
 function trimZero(n: number, point: string): string {
   return n.toFixed(1).replace(/\.0$/, '').replace('.', point);
 }

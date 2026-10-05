@@ -1,5 +1,5 @@
 import { PRODUCTION_BUILDINGS, RESOURCE_IDS, isProductionBuilding } from '../../../shared/src/balance/types.ts';
-import type { Balance, BuildingId, ProductionBuilding, ResourceId } from '../../../shared/src/balance/types.ts';
+import type { Balance, BuildingId, ProductionBuilding, ResourceBag, ResourceId } from '../../../shared/src/balance/types.ts';
 import { productionBonus } from '../../../shared/src/bonus.ts';
 import { advance, buildTimeSec, buildingLevel, castleLevel, checkUpgrade } from '../../../shared/src/city.ts';
 import type { CityState, UpgradeCheck } from '../../../shared/src/city.ts';
@@ -16,11 +16,9 @@ import type { Api } from '../api.ts';
 import { FIXED_BUILDINGS, spotId } from '../cityLayout.ts';
 import type { SpotKey } from '../cityLayout.ts';
 import { el, setText } from '../dom.ts';
-import { LANG_NAMES, otherLang } from '../lang.ts';
 import type { GameStore } from '../store.ts';
 import { createCityScene } from './cityScene.ts';
 import type { SceneSpot } from './cityScene.ts';
-import { createResBar } from './resBar.ts';
 import { t } from '../../../shared/src/i18n.ts';
 
 /**
@@ -42,13 +40,19 @@ export interface CityScreenOptions {
   onOpenMap: () => void;
   /** Switches to the research tab. */
   onOpenResearch: () => void;
-  /** The player asks for the other language. */
-  onSwitchLang: () => void;
+  /** What the open card offers costs this much (null: no single action): the HUD marks what falls short. */
+  onWanted: (cost: ResourceBag | null) => void;
 }
 
 export interface CityScreen {
   show(): void;
   hide(): void;
+  /** The place at the top of the screen where the HUD puts the queues and the quick buttons. */
+  hudSlot: HTMLElement;
+  /** Opens the card of the place the builders work on. */
+  focusBuild(): void;
+  /** Brings the quest card into view. */
+  focusQuest(): void;
 }
 
 /** What each building is for, in the player's words. `soon` = no gameplay behind it yet. */
@@ -129,7 +133,7 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
 
   // ---- Static frame
   root.textContent = '';
-  const resBar = createResBar(balance);
+  const hudSlot = el('div', 'hud-slot');
 
   const scroll = el('main', 'city-scroll');
   const title = el('div', 'city-title');
@@ -174,16 +178,10 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
   const card = el('section', 'b-list spot-card');
   const alarmCard = el('section', 'alarm');
   alarmCard.hidden = true;
-  // The title and, beside it, the switch to the other language: it is named in its own language.
-  const titleRow = el('div', 'city-title-row');
-  const langButton = el('button', 'link-button lang-button', LANG_NAMES[otherLang()]);
-  langButton.type = 'button';
-  langButton.addEventListener('click', options.onSwitchLang);
-  titleRow.append(title, langButton);
-  scroll.append(titleRow, alarmCard, scene.element, card, questCard, queueCard, researchCard, caravanCard);
+  scroll.append(hudSlot, title, alarmCard, scene.element, card, questCard, queueCard, researchCard, caravanCard);
   const toast = el('div', 'toast');
   toast.hidden = true;
-  root.append(resBar.element, scroll, toast);
+  root.append(scroll, toast);
 
   const first = store.view();
   const titleBase = t`${first.player.name} · замок на клетке ${formatCoords(first.position.x, first.position.y)}`;
@@ -481,7 +479,6 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
     }
     scene.update(sceneSpots(view, now), buildingLevel(view, 'wall'), spotId(selected));
 
-    resBar.update(view);
 
     renderDefence(view, now);
     renderQuest(view);
@@ -519,6 +516,8 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
         if (res) chip.classList.toggle('chip-lack', view.resources[res] < Number(chip.dataset.amount));
       }
     }
+    options.onWanted(wantedCost());
+
     if (demolishRefs) {
       const asked = demolishAsked !== null && demolishAsked.plot === demolishRefs.plot && demolishAsked.until > now;
       if (!asked && demolishAsked && demolishAsked.until <= now) demolishAsked = null;
@@ -531,6 +530,18 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
         working ? t('Пока идёт стройка, снести нельзя') : asked ? t('Участок освободится сразу. Потраченные ресурсы не вернутся') : t('Освободит участок под другую постройку'),
       );
     }
+  }
+
+  /** The cost of the one thing the open card offers, read from its chips; null when it offers a choice or nothing. */
+  function wantedCost(): ResourceBag | null {
+    const row = rows.length === 1 ? rows[0]! : null;
+    if (!row || row.button.hidden) return null;
+    const cost: ResourceBag = {};
+    for (const chip of row.cost.children as HTMLCollectionOf<HTMLElement>) {
+      const res = chip.dataset.res as ResourceId | undefined;
+      if (res) cost[res] = Number(chip.dataset.amount);
+    }
+    return cost;
   }
 
   function refresh(): Promise<void> {
@@ -559,12 +570,14 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
   }
 
   // The queue card leads to the place the builders work on.
-  queueText.addEventListener('click', () => {
+  function focusBuild(): void {
     const order = advance(city, balance, api.now()).buildQueue;
     if (!order) return;
     selected = order.plot !== undefined ? { kind: 'plot', plot: order.plot } : { kind: 'building', building: order.building as (typeof FIXED_BUILDINGS)[number] };
     tick();
-  });
+    card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  queueText.addEventListener('click', focusBuild);
 
   queueHelp.addEventListener(
     'click',
@@ -656,6 +669,11 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
   }
 
   return {
+    hudSlot,
+    focusBuild,
+    focusQuest() {
+      if (!questCard.hidden) questCard.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    },
     show() {
       root.hidden = false;
       tick();
@@ -664,6 +682,7 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
     },
     hide() {
       root.hidden = true;
+      options.onWanted(null);
       if (timer) clearInterval(timer);
       timer = null;
     },

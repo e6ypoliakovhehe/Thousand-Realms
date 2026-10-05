@@ -1,5 +1,5 @@
 import { ApiError, createApi, telegramInitData } from './api.ts';
-import { chooseLang, confirmLang, initLang, localizeBalance, otherLang, settleLang } from './lang.ts';
+import { LANG_NAMES, chooseLang, confirmLang, initLang, localizeBalance, otherLang, settleLang } from './lang.ts';
 import { remoteChunkSource } from './chunkSource.ts';
 import { createAllianceScreen } from './screens/alliance.ts';
 import { createArmyScreen } from './screens/army.ts';
@@ -7,9 +7,13 @@ import { createCityScreen } from './screens/city.ts';
 import { createMapScreen } from './screens/map.ts';
 import { createResearchScreen } from './screens/research.ts';
 import { createGameStore } from './store.ts';
+import { createHud } from './hud.ts';
+import type { Hud, TabName } from './hud.ts';
+import { installIcons } from './icons.ts';
+import { el } from './dom.ts';
 import { t } from '../../shared/src/i18n.ts';
 
-/** Game entry point: log in, load the city, wire the two screens to the tab bar. */
+/** Game entry point: log in, load the city, wire the screens to the HUD and its tab bar. */
 
 const byId = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -42,6 +46,7 @@ async function start(): Promise<void> {
   const api = createApi();
 
   loadTelegramSdk();
+  installIcons();
 
   initLang();
   splash.textContent = t('Вход…');
@@ -66,7 +71,7 @@ async function start(): Promise<void> {
   ]);
 
   const store = createGameStore(api, city);
-  type TabName = 'city' | 'research' | 'army' | 'alliance' | 'map';
+  let hud: Hud | null = null;
   let select = (_name: TabName): void => {};
   let onChatSeen = (_allianceId: number, _messageId: number): void => {};
   const cityScreen = createCityScreen({
@@ -76,15 +81,7 @@ async function start(): Promise<void> {
     store,
     onOpenMap: () => select('map'),
     onOpenResearch: () => select('research'),
-    onSwitchLang: () => {
-      const lang = otherLang();
-      // The server is told first, so the bot and the other devices switch too; the page reloads
-      // whether it heard or not, and a choice it did not hear is sent again at the next start.
-      void api.setLang(lang).then(
-        () => chooseLang(lang, true),
-        () => chooseLang(lang, false),
-      );
-    },
+    onWanted: (cost) => hud?.setWanted(cost),
   });
   const researchScreen = createResearchScreen({
     root: byId('screen-research'),
@@ -115,15 +112,39 @@ async function start(): Promise<void> {
     seed: meta.seed,
     mode: t('сервер'),
     game: { balance, api, store },
+    onView: (x, y, zone) => hud?.setCenter(x, y, zone),
   });
 
-  const tabs: Record<TabName, HTMLButtonElement> = {
-    city: byId<HTMLButtonElement>('tab-city'),
-    research: byId<HTMLButtonElement>('tab-research'),
-    army: byId<HTMLButtonElement>('tab-army'),
-    alliance: byId<HTMLButtonElement>('tab-alliance'),
-    map: byId<HTMLButtonElement>('tab-map'),
-  };
+  // The quick button of the city: the switch to the other language, named in its own language.
+  const langButton = el('button', 'hud-round hud-lang', otherLang().toUpperCase());
+  langButton.type = 'button';
+  langButton.title = LANG_NAMES[otherLang()];
+  langButton.setAttribute('aria-label', LANG_NAMES[otherLang()]);
+  langButton.addEventListener('click', () => {
+    const lang = otherLang();
+    // The server is told first, so the bot and the other devices switch too; the page reloads
+    // whether it heard or not, and a choice it did not hear is sent again at the next start.
+    void api.setLang(lang).then(
+      () => chooseLang(lang, true),
+      () => chooseLang(lang, false),
+    );
+  });
+  hud = createHud({
+    balance,
+    api,
+    store,
+    citySlot: cityScreen.hudSlot,
+    quick: { city: langButton, map: byId('map-bar') },
+    onSelect: (tab) => select(tab),
+    onQuest: () => {
+      select('city');
+      cityScreen.focusQuest();
+    },
+    onBuildOrder: () => {
+      select('city');
+      cityScreen.focusBuild();
+    },
+  });
   const screens = { city: cityScreen, research: researchScreen, army: armyScreen, alliance: allianceScreen, map: mapScreen };
   // A new battle report puts a mark on the army tab until the player opens it.
   let current: TabName = 'city';
@@ -149,28 +170,28 @@ async function start(): Promise<void> {
     markNews();
   };
   const markNews = (): void => {
+    if (!hud) return;
     if (current === 'army') seenReportId = store.view().lastReportId;
-    tabs.army.classList.toggle('has-news', store.view().lastReportId > seenReportId);
+    hud.setNews('army', store.view().lastReportId > seenReportId);
     // An army marching on the castle is shown in the city: the mark stays until it arrives.
-    tabs.city.classList.toggle('has-news', current !== 'city' && store.view().incoming.length > 0);
-    // The alliance: somebody to help, somebody at the door, or words in the chat the player has not read.
+    hud.setNews('city', current !== 'city' && store.view().incoming.length);
+    // The alliance: somebody to help, somebody at the door, a rally to join — counted; words in
+    // the chat the player has not read — a dot.
     const alliance = store.view().alliance;
     const unread = alliance !== null && alliance.lastMessageId > (chatSeen.alliance === alliance.id ? chatSeen.id : 0);
-    tabs.alliance.classList.toggle('has-news', alliance !== null && current !== 'alliance' && (alliance.toHelp > 0 || alliance.waiting > 0 || (alliance.rallies ?? 0) > 0 || unread));
+    const count = alliance === null ? 0 : alliance.toHelp + alliance.waiting + (alliance.rallies ?? 0);
+    hud.setNews('alliance', alliance === null || current === 'alliance' ? false : count > 0 ? count : unread);
   };
   store.subscribe(markNews);
   select = (name) => {
     current = name;
     markNews();
     byId('screen-map').hidden = name !== 'map';
-    for (const tab of Object.keys(tabs) as TabName[]) {
-      tabs[tab].classList.toggle('active', tab === name);
-      // Hide the others first: a hidden screen stops its timers.
-      if (tab !== name) screens[tab].hide();
-    }
+    // Hide the others first: a hidden screen stops its timers.
+    for (const tab of Object.keys(screens) as TabName[]) if (tab !== name) screens[tab].hide();
+    hud?.setScreen(name);
     screens[name].show();
   };
-  for (const tab of Object.keys(tabs) as TabName[]) tabs[tab].addEventListener('click', () => select(tab));
 
   // A phone that slept shows old numbers: ask the server as soon as the game is visible again.
   document.addEventListener('visibilitychange', () => {
@@ -178,7 +199,6 @@ async function start(): Promise<void> {
   });
 
   splash.hidden = true;
-  byId('tabs').hidden = false;
   select('city');
 }
 

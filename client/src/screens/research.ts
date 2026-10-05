@@ -10,7 +10,6 @@ import { ApiError } from '../api.ts';
 import type { Api } from '../api.ts';
 import { el, setText } from '../dom.ts';
 import type { GameStore } from '../store.ts';
-import { createResBar } from './resBar.ts';
 import { t } from '../../../shared/src/i18n.ts';
 
 /**
@@ -73,7 +72,6 @@ export function createResearchScreen(options: ResearchScreenOptions): ResearchSc
 
   root.textContent = '';
   root.classList.add('screen-column');
-  const resBar = createResBar(balance);
   const scroll = el('main', 'city-scroll');
   const title = el('div', 'city-title');
 
@@ -99,7 +97,7 @@ export function createResearchScreen(options: ResearchScreenOptions): ResearchSc
   scroll.append(title, emptyCard, queueCard, list);
   const toast = el('div', 'toast');
   toast.hidden = true;
-  root.append(resBar.element, scroll, toast);
+  root.append(scroll, toast);
 
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
   function showToast(text: string): void {
@@ -170,7 +168,6 @@ export function createResearchScreen(options: ResearchScreenOptions): ResearchSc
       city = view;
       void store.refresh();
     }
-    resBar.update(view);
 
     const academy = buildingLevel(view, 'academy');
     const unlockAt = balance.buildings.academy.unlockCastleLevel;

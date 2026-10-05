@@ -106,16 +106,16 @@ export function otherLang(): Lang {
 /** Texts written in index.html: the page is served in Russian and renamed here. */
 const STATIC_TEXTS: Record<string, string> = {
   splash: 'Загрузка…',
-  'btn-home': 'Мой замок',
-  'btn-center': 'Трон',
-  'btn-all': 'Вся карта',
-  'btn-density': 'Плотность',
-  'btn-test': 'Тест',
-  'tab-city': 'Город',
+  'btn-home-label': 'Мой замок',
+  'btn-center-label': 'Трон',
+  'btn-all-label': 'Вся карта',
+  'btn-density-label': 'Плотность',
+  'btn-test-label': 'Тест',
   'tab-research': 'Наука',
   'tab-army': 'Войско',
   'tab-alliance': 'Альянс',
-  'tab-map': 'Карта',
+  'tab-quests': 'Задания',
+  'tab-toggle': 'Карта',
 };
 
 function applyStaticTexts(): void {

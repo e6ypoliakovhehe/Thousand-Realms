@@ -1,0 +1,427 @@
+import { RESOURCE_IDS } from '../../shared/src/balance/types.ts';
+import type { Balance, ResourceBag, ResourceId } from '../../shared/src/balance/types.ts';
+import { advance, buildingLevel, castleLevel, productionPerHour, storageCap } from '../../shared/src/city.ts';
+import type { CityState } from '../../shared/src/city.ts';
+import { formatAmount, formatCompact, formatCoords, formatDuration, formatHud } from '../../shared/src/format.ts';
+import { NEVER } from '../../shared/src/march.ts';
+import type { MarchKind } from '../../shared/src/march.ts';
+import type { MarchView } from '../../shared/src/protocol.ts';
+import { currentQuest, isQuestDone } from '../../shared/src/quests.ts';
+import { armyPower } from '../../shared/src/troops.ts';
+import { t } from '../../shared/src/i18n.ts';
+import type { Api } from './api.ts';
+import { el, setText } from './dom.ts';
+import { icon, setIcon } from './icons.ts';
+import type { IconId } from './icons.ts';
+import type { GameStore } from './store.ts';
+
+/**
+ * The HUD: everything that stays on screen whatever tab is open. The player and the four
+ * resources at the top, the queues on the left, quick buttons on the right, the last word of
+ * the alliance chat and the tab bar at the bottom, and on the map the tile in the middle of the
+ * screen. It is always dark glass (Р-063). It shows the state and leads to the screens; it
+ * changes nothing in the game by itself.
+ */
+
+export type TabName = 'city' | 'research' | 'army' | 'alliance' | 'map';
+/** Cells of the tab bar that can carry a mark. `city` is the big button while it leads to the city. */
+export type NewsCell = 'city' | 'research' | 'army' | 'alliance' | 'quests';
+
+export interface HudOptions {
+  balance: Balance;
+  api: Api;
+  store: GameStore;
+  /** Where the queues and the quick buttons stand on the city screen: in its flow, above the castle. */
+  citySlot: HTMLElement;
+  /** Quick buttons of a screen: the right column. */
+  quick: Partial<Record<TabName, HTMLElement>>;
+  onSelect: (tab: TabName) => void;
+  /** The quest cell: the city with its quest card. */
+  onQuest: () => void;
+  /** The build card: the city with the place the builders work on. */
+  onBuildOrder: () => void;
+}
+
+export interface Hud {
+  /** The tab now open: the bar, the big button and the left and right columns follow it. */
+  setScreen(tab: TabName): void;
+  /** What the action the player is looking at costs: a resource that falls short turns red. Null = nothing. */
+  setWanted(cost: ResourceBag | null): void;
+  /** The tile in the middle of the map. */
+  setCenter(x: number, y: number, zone: string): void;
+  /** A mark on a cell: a number, a dot (true) or nothing. */
+  setNews(cell: NewsCell, value: number | boolean): void;
+}
+
+const RESOURCE_ICONS: Record<ResourceId, IconId> = { food: 'i-food', wood: 'i-wood', stone: 'i-stone', gold: 'i-gold' };
+/** Marches on the left: at most this many cards, the rest in "+N". */
+const MAX_MARCH_CARDS = 4;
+const POPUP_MS = 3000;
+
+const MARCH_NAMES: Record<MarchKind, string> = {
+  gather: 'Обоз',
+  hunt: 'Охота',
+  attack: 'Атака',
+  scout: 'Разведка',
+  reinforce: 'Подкрепление',
+  rally: 'Сбор',
+};
+const MARCH_ICONS: Record<Exclude<MarchKind, 'gather'>, IconId> = {
+  hunt: 'i-march',
+  attack: 'i-march',
+  scout: 'i-eye',
+  reinforce: 'i-alliance',
+  rally: 'i-troops',
+};
+
+interface Card {
+  key: string;
+  icon: IconId;
+  /** Resource colour of the icon, when the card is about a resource. */
+  tone: ResourceId | null;
+  name: string;
+  time: string;
+  free: boolean;
+  open: () => void;
+}
+
+interface CardRefs {
+  button: HTMLButtonElement;
+  square: HTMLElement;
+  svg: SVGSVGElement;
+  name: HTMLElement;
+  time: HTMLElement;
+  open: () => void;
+}
+
+const byId = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+export function createHud(options: HudOptions): Hud {
+  const { balance, api, store } = options;
+  let screen: TabName = 'city';
+  let wanted: ResourceBag | null = null;
+
+  // ---- Top: the player, then the four resources
+  const top = el('header', 'hud-top');
+  const row = el('div', 'hud-row');
+  const player = el('div', 'hud-plate hud-player');
+  const avatar = el('div', 'hud-avatar');
+  const avatarLetter = el('span', 'hud-avatar-letter');
+  const level = el('span', 'hud-level');
+  avatar.append(avatarLetter, level);
+  const playerText = el('div', 'hud-player-text');
+  const name = el('b', 'hud-name');
+  const power = el('span', 'hud-power');
+  const powerValue = el('span', 'hud-num');
+  power.append(icon('i-power', 'hud-power-icon'), powerValue);
+  playerText.append(name, power);
+  player.append(avatar, playerText);
+  // Crystals are not in the game yet (decisions: sold before the closed beta): their plate waits for them.
+  row.append(player);
+
+  const resources = el('div', 'hud-plate hud-res');
+  const resRefs = new Map<ResourceId, { button: HTMLButtonElement; amount: HTMLElement }>();
+  for (const id of RESOURCE_IDS) {
+    const button = el('button', `hud-res-item res-${id}`);
+    button.type = 'button';
+    button.setAttribute('aria-label', balance.resources[id].name);
+    const amount = el('b', 'hud-num');
+    button.append(icon(RESOURCE_ICONS[id], 'hud-res-icon'), amount);
+    button.addEventListener('click', () => togglePopup(id));
+    resources.append(button);
+    resRefs.set(id, { button, amount });
+  }
+  const popup = el('div', 'hud-plate hud-popup');
+  popup.hidden = true;
+  top.append(row, resources, popup);
+
+  // ---- The left and right columns: the queues and the quick buttons
+  const side = el('div', 'hud-side');
+  const queues = el('div', 'hud-queues');
+  const quick = el('div', 'hud-quick');
+  side.append(queues, quick);
+  const float = el('div', 'hud-float');
+
+  // ---- Above the tab bar: the tile in the middle of the map, then the last word of the chat
+  const coords = el('div', 'hud-plate hud-coords');
+  const coordsText = el('span', 'hud-coords-text hud-num');
+  coords.append(icon('i-pin', 'hud-coords-pin'), coordsText);
+  coords.hidden = true;
+  const chat = el('button', 'hud-chat');
+  chat.type = 'button';
+  const chatText = el('span', 'hud-chat-text');
+  chat.append(icon('i-chat', 'hud-chat-icon'), chatText);
+  chat.hidden = true;
+  chat.addEventListener('click', () => options.onSelect('alliance'));
+
+  document.body.append(top, float, coords, chat);
+
+  // ---- The tab bar is written in the page; here it gets its marks and its moves.
+  const nav = byId('tabs');
+  const cells: Record<NewsCell | 'toggle', HTMLButtonElement> = {
+    city: byId('tab-toggle-button'),
+    research: byId('tab-research-button'),
+    army: byId('tab-army-button'),
+    alliance: byId('tab-alliance-button'),
+    quests: byId('tab-quests-button'),
+    toggle: byId('tab-toggle-button'),
+  };
+  const dots = new Map<HTMLButtonElement, HTMLElement>();
+  for (const button of new Set(Object.values(cells))) {
+    const dot = el('b', 'hud-dot');
+    dot.hidden = true;
+    button.append(dot);
+    dots.set(button, dot);
+  }
+  const toggleIcon = cells.toggle.querySelector('svg') as SVGSVGElement;
+  const toggleLabel = byId('tab-toggle');
+  for (const tab of ['research', 'army', 'alliance'] as const) cells[tab].addEventListener('click', () => options.onSelect(tab));
+  cells.quests.addEventListener('click', options.onQuest);
+  cells.toggle.addEventListener('click', () => options.onSelect(screen === 'city' ? 'map' : 'city'));
+  const news: Record<NewsCell, number | boolean> = { city: false, research: false, army: false, alliance: false, quests: false };
+  nav.hidden = false;
+
+  // ---- Resource details: what the old strip under the numbers said, on a tap
+  let popupOf: ResourceId | null = null;
+  let popupTimer: ReturnType<typeof setTimeout> | null = null;
+  function togglePopup(id: ResourceId): void {
+    popupOf = popupOf === id ? null : id;
+    if (popupTimer) clearTimeout(popupTimer);
+    if (popupOf) popupTimer = setTimeout(() => togglePopup(popupOf!), POPUP_MS);
+    tick();
+  }
+  function renderPopup(view: CityState): void {
+    popup.hidden = popupOf === null;
+    if (popupOf === null) return;
+    const id = popupOf;
+    const unlockAt = balance.resources[id].unlockCastleLevel;
+    const rate = productionPerHour(view, balance)[id];
+    const cap = storageCap(view, balance);
+    const amount = view.resources[id];
+    const state =
+      castleLevel(view) < unlockAt && amount <= 0 ? t`с ${unlockAt} ур.` : rate > 0 && amount >= cap ? t('склад полон') : t`+${formatCompact(rate)}/ч`;
+    setText(popup, `${balance.resources[id].name}: ${formatAmount(amount)} · ${state} · ${t`Предел ${formatCompact(cap)}`}`);
+  }
+
+  // ---- Queue cards
+  const cardRefs: CardRefs[] = [];
+  function cardsOf(view: CityState, now: number): Card[] {
+    const cards: Card[] = [];
+    const build = view.buildQueue;
+    cards.push(
+      build
+        ? {
+            key: 'build',
+            icon: 'i-build',
+            tone: null,
+            name: t`${balance.buildings[build.building].name}, ур. ${build.toLevel}`,
+            time: formatDuration(Math.max(0, build.finishAt - now)),
+            free: false,
+            open: options.onBuildOrder,
+          }
+        : { key: 'build', icon: 'i-build', tone: null, name: t('Стройка'), time: t('Свободно'), free: true, open: options.onBuildOrder },
+    );
+    if (buildingLevel(view, 'academy') > 0) {
+      const research = view.researchQueue;
+      const open = (): void => options.onSelect('research');
+      cards.push(
+        research
+          ? {
+              key: 'research',
+              icon: 'i-research',
+              tone: null,
+              name: t`${balance.research[research.research].name}, ур. ${research.toLevel}`,
+              time: formatDuration(Math.max(0, research.finishAt - now)),
+              free: false,
+              open,
+            }
+          : { key: 'research', icon: 'i-research', tone: null, name: t('Наука'), time: t('Свободно'), free: true, open },
+      );
+    }
+    const marches = store.view().marches;
+    const openMap = (): void => options.onSelect('map');
+    for (const march of marches.slice(0, MAX_MARCH_CARDS)) cards.push(marchCard(march, now, openMap));
+    if (marches.length > MAX_MARCH_CARDS) {
+      const more = marches.length - MAX_MARCH_CARDS;
+      cards.push({ key: 'more', icon: 'i-march', tone: null, name: t`Ещё походов: ${more}`, time: '', free: false, open: openMap });
+    }
+    return cards;
+  }
+
+  function marchCard(march: MarchView, now: number, open: () => void): Card {
+    const time =
+      march.state === 'stationed' || march.nextEventAt >= NEVER
+        ? t('на страже')
+        : march.state === 'returning'
+          ? t`назад · ${formatDuration(Math.max(0, march.nextEventAt - now))}`
+          : formatDuration(Math.max(0, march.nextEventAt - now));
+    return {
+      key: `march:${march.id}`,
+      icon: march.kind === 'gather' ? RESOURCE_ICONS[march.resource] : MARCH_ICONS[march.kind],
+      tone: march.kind === 'gather' ? march.resource : null,
+      name: t(MARCH_NAMES[march.kind]),
+      time,
+      free: false,
+      open,
+    };
+  }
+
+  function renderCards(cards: Card[]): void {
+    while (cardRefs.length > cards.length) cardRefs.pop()!.button.remove();
+    while (cardRefs.length < cards.length) {
+      const button = el('button', 'hud-plate hud-card');
+      button.type = 'button';
+      const square = el('span', 'hud-card-icon');
+      const svg = icon('i-build');
+      square.append(svg);
+      const text = el('span', 'hud-card-text');
+      const cardName = el('b', 'hud-card-name');
+      const time = el('span', 'hud-card-time hud-num');
+      text.append(cardName, time);
+      button.append(square, text);
+      const refs: CardRefs = { button, square, svg, name: cardName, time, open: () => {} };
+      button.addEventListener('click', () => refs.open());
+      queues.append(button);
+      cardRefs.push(refs);
+    }
+    cards.forEach((card, i) => {
+      const refs = cardRefs[i]!;
+      refs.open = card.open;
+      setIcon(refs.svg, card.icon);
+      refs.square.className = card.tone ? `hud-card-icon res-${card.tone}` : 'hud-card-icon';
+      refs.button.classList.toggle('hud-card-free', card.free);
+      setText(refs.name, card.name);
+      setText(refs.time, card.time);
+      refs.time.hidden = card.time === '';
+    });
+  }
+
+  // ---- The last word of the alliance chat
+  let chatShownId = 0;
+  let chatOf = 0;
+  let chatBusy = false;
+  function loadChat(): void {
+    const alliance = store.view().alliance;
+    if (!alliance || alliance.lastMessageId === 0) {
+      chat.hidden = true;
+      document.body.classList.remove('hud-has-chat');
+      chatShownId = 0;
+      return;
+    }
+    if (chatBusy || (alliance.id === chatOf && alliance.lastMessageId === chatShownId)) return;
+    chatBusy = true;
+    const wantedId = alliance.lastMessageId;
+    const of = alliance.id;
+    api
+      .chat(wantedId - 1)
+      .then((messages) => {
+        const last = messages[messages.length - 1];
+        chatOf = of;
+        chatShownId = wantedId;
+        if (!last) return;
+        setText(chatText, `${last.name}: ${last.text}`);
+        chat.hidden = false;
+        document.body.classList.add('hud-has-chat');
+      })
+      .catch(() => {
+        // The line keeps its old words; the next answer of the server tries again.
+      })
+      .finally(() => {
+        chatBusy = false;
+      });
+  }
+
+  // ---- Every half second: numbers and timers
+  function tick(): void {
+    const now = api.now();
+    const response = store.view();
+    const view = advance(response.city, balance, now);
+
+    const playerName = response.player.name;
+    setText(name, playerName);
+    setText(avatarLetter, (Array.from(playerName.trim())[0] ?? '?').toUpperCase());
+    setText(level, String(castleLevel(view)));
+    let total = armyPower(balance, view.troops);
+    for (const march of response.marches) if (march.troops) total += armyPower(balance, march.troops);
+    setText(powerValue, formatHud(total));
+
+    const castle = castleLevel(view);
+    for (const id of RESOURCE_IDS) {
+      const ref = resRefs.get(id)!;
+      const amount = view.resources[id];
+      setText(ref.amount, formatHud(amount));
+      ref.button.classList.toggle('hud-locked', castle < balance.resources[id].unlockCastleLevel && amount <= 0);
+      ref.button.classList.toggle('hud-lack', (wanted?.[id] ?? 0) > amount);
+    }
+    renderPopup(view);
+
+    if (screen === 'city' || screen === 'map') renderCards(cardsOf(view, now));
+
+    const quest = currentQuest(view, balance);
+    cells.quests.disabled = !quest;
+    news.quests = quest !== null && isQuestDone(view, quest) ? 1 : false;
+    renderNews();
+  }
+
+  function renderNews(): void {
+    // The big button carries the city's mark only while it leads to the city.
+    const marks: [HTMLButtonElement, number | boolean][] = [
+      [cells.research, news.research],
+      [cells.army, news.army],
+      [cells.alliance, news.alliance],
+      [cells.quests, news.quests],
+      [cells.toggle, screen === 'city' ? false : news.city],
+    ];
+    for (const [button, value] of marks) {
+      const dot = dots.get(button)!;
+      dot.hidden = value === false || value === 0;
+      setText(dot, typeof value === 'number' ? (value > 99 ? '99+' : String(value)) : '');
+    }
+  }
+
+  store.subscribe(() => {
+    loadChat();
+    tick();
+  });
+  loadChat();
+  setInterval(tick, 500);
+
+  return {
+    setScreen(tab) {
+      screen = tab;
+      if (tab !== 'city') wanted = null;
+      for (const cell of ['research', 'army', 'alliance'] as const) cells[cell].classList.toggle('active', cell === tab);
+      const toCity = tab !== 'city';
+      setIcon(toggleIcon, toCity ? 'i-city' : 'i-map');
+      setText(toggleLabel, toCity ? t('Город') : t('Карта'));
+      // The columns: in the flow of the city, over the map, nowhere on the screens of lists.
+      quick.textContent = '';
+      const buttons = options.quick[tab];
+      if (buttons) quick.append(buttons);
+      if (tab === 'city') options.citySlot.append(side);
+      else if (tab === 'map') float.append(side);
+      else side.remove();
+      coords.hidden = tab !== 'map';
+      document.body.dataset.screen = tab;
+      tick();
+    },
+    setWanted(cost) {
+      const same = JSON.stringify(cost) === JSON.stringify(wanted);
+      wanted = cost;
+      if (!same) tick();
+    },
+    setCenter(x, y, zone) {
+      // "X:" and "Y:" are quieter than the numbers.
+      const signature = `${x}|${y}|${zone}`;
+      if (coordsText.dataset.at === signature) return;
+      coordsText.dataset.at = signature;
+      coordsText.textContent = '';
+      for (const part of formatCoords(x, y).split(/(X:|Y:)/)) if (part) coordsText.append(part === 'X:' || part === 'Y:' ? el('i', '', part) : part);
+      if (zone) coordsText.append(el('span', 'hud-coords-zone', zone));
+    },
+    setNews(cell, value) {
+      news[cell] = value;
+      renderNews();
+    },
+  };
+}
