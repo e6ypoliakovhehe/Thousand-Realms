@@ -2,7 +2,7 @@ import { BUILDING_IDS, RESEARCH_IDS, RESOURCE_IDS, TROOP_IDS } from '../../share
 import type { Balance, BuildingId, ResearchId, ResourceBag, TroopBag, TroopId } from '../../shared/src/balance/types.ts';
 import { CALM_WEEK } from '../../shared/src/balance/validate.ts';
 import { applyWeek, drawWeek, plagueCity, plagueLossPct, thinOut, weekAnnounceAt, weekIndex, weekStart } from '../../shared/src/weeks.ts';
-import { advance, castleLevel, createCity, demolishPlot, finishedOrders, nextOrderEnd, startUpgrade } from '../../shared/src/city.ts';
+import { addBag, advance, castleLevel, createCity, demolishPlot, finishedOrders, nextOrderEnd, startUpgrade } from '../../shared/src/city.ts';
 import type { CityState, DemolishBlock, UpgradeBlock } from '../../shared/src/city.ts';
 import { CHUNKS_PER_SIDE, CHUNK_SIZE } from '../../shared/src/map/constants.ts';
 import { tileAt } from '../../shared/src/map/generator.ts';
@@ -45,6 +45,7 @@ import type {
   RecallError,
   ReinforceError,
   RankingsResponse,
+  EventResponse,
   StoredReport,
   WeekView,
 } from '../../shared/src/protocol.ts';
@@ -64,7 +65,9 @@ import {
 } from '../../shared/src/rally.ts';
 import type { AttackReport, GuestInput, SiegeStep } from '../../shared/src/siege.ts';
 import { claimQuest } from '../../shared/src/quests.ts';
-import { claimLogin, openChest, rollDaily, utcDay } from '../../shared/src/daily.ts';
+import { claimLogin, openChest, productionReward, rollDaily, utcDay } from '../../shared/src/daily.ts';
+import { activeEvent, eventOf, eventPoints, lastEvent, placeHours, rewardedPlaces, rollEvent, takeGoal } from '../../shared/src/events.ts';
+import type { EventTime } from '../../shared/src/events.ts';
 import { startResearch } from '../../shared/src/research.ts';
 import {
   arriveAsScout,
@@ -131,6 +134,8 @@ export interface GameDeps {
   notify?: (playerId: number, event: NotifyEvent) => void;
   /** Told about a week of the astrologers that could not be drawn or begun. It is tried again later. */
   onWeekError?: (week: number, error: unknown) => void;
+  /** Giving out the places of an event failed; it is tried again on the next pass. */
+  onPlacesError?: (event: number, error: unknown) => void;
   /**
    * The seed the week is drawn with. Like the battle seed, it must depend on a secret the players
    * do not have: nobody may know the weeks before the astrologers proclaim them. Tests may leave it out.
@@ -168,6 +173,7 @@ export type CallRallyOutcome = { ok: true; view: CityView } | { ok: false; reaso
 export type JoinRallyOutcome = { ok: true; view: CityView } | { ok: false; reason: JoinRallyError };
 export type HealOutcome = { ok: true; view: CityView } | { ok: false; reason: HealBlock };
 export type GatherOutcome = { ok: true; view: CityView } | { ok: false; reason: GatherError };
+export type GoalOutcome = { ok: true; view: CityView; reward: ResourceBag } | { ok: false; reason: 'bad_goal' | 'taken' | 'not_enough_points' };
 export type ChestOutcome = { ok: true; view: CityView; reward: ResourceBag } | { ok: false; reason: 'bad_chest' | 'opened' | 'not_enough_points' };
 export type LoginOutcome = { ok: true; view: CityView; reward: ResourceBag } | { ok: false; reason: 'claimed' };
 export type ClaimOutcome = { ok: true; view: CityView } | { ok: false; reason: 'no_quest' | 'not_done' };
@@ -277,6 +283,10 @@ export interface Game {
   processDue(): void;
   /** The strongest players and alliances, and where the player and his alliance stand. */
   rankings(playerId: number): RankingsResponse;
+  /** The last event that has begun: its best players and the player's place. */
+  eventTable(playerId: number): EventResponse;
+  /** Takes the reward of the event's goal number `index`, if the player's points have reached it. */
+  takeEventGoal(playerId: number, index: unknown): GoalOutcome;
 }
 
 const MAX_NAME_LENGTH = 32;
@@ -306,6 +316,8 @@ const ALARM_MAX_GAP_MS = 2 * 3600_000;
 const NEWS_FRESH_MS = 30 * 60_000;
 /** The rankings are counted for the whole world at once and kept this long. */
 const RANKINGS_FRESH_MS = 5 * 60_000;
+/** Lines of an event's table the players see. */
+const EVENT_TOP_SHOWN = 20;
 /** The coming plague is told to the players who were in the game this recently. */
 
 /** Removes control characters, squeezes spaces and cuts by whole characters, never inside an emoji. */
@@ -463,10 +475,15 @@ export function createGame(deps: GameDeps): Game {
    */
   function saveCity(playerId: number, changed: CityState, at: number): void {
     const day = utcDay(at);
-    const stale = (changed.daily?.day ?? -1) < day;
+    const event = activeEvent(baseBalance, at);
+    const stale = (changed.daily?.day ?? -1) < day || (event !== null && (changed.event?.id ?? -Infinity) < event.id);
     const before = deps.notify || stale ? store.getCity(playerId) : null;
-    // The first save of a day writes down where the day's counters stood before this change.
-    const city = rollDaily(before?.city ?? null, changed, baseBalance, day);
+    // The first save of a day, and of an event, writes down where the counters stood before this change.
+    const city = rollEvent(before?.city ?? null, rollDaily(before?.city ?? null, changed, baseBalance, day), baseBalance, at);
+    if (event) {
+      const points = eventPoints(city, baseBalance, event.id);
+      if (points > 0) store.setEventPoints(event.id, playerId, points, at);
+    }
     if (deps.notify) {
       for (const done of before ? finishedOrders(before.city, city) : []) {
         // A name that has left the balance tables since the order was placed is told by its id.
@@ -522,7 +539,7 @@ export function createGame(deps: GameDeps): Game {
       if (destroyed) store.markMonsterKilled(march.toX, march.toY, march.arriveAt);
       if (home) {
         let city = admitWounded(home, step.report.wounded ?? {});
-        if (destroyed) city = { ...city, monstersKilled: (city.monstersKilled ?? 0) + 1 };
+        if (destroyed) city = { ...city, monstersKilled: (city.monstersKilled ?? 0) + 1, monsterLevels: (city.monsterLevels ?? 0) + march.nodeLevel };
         city = heroAfterBattle(city, march, step.report.hero?.xp ?? 0, step.march !== null);
         if (city !== home) saveCity(march.playerId, city, march.arriveAt);
       }
@@ -1053,7 +1070,7 @@ export function createGame(deps: GameDeps): Game {
     if (record && march.amount > 0) {
       const city = advance(record.city, balance, at);
       const resources = { ...city.resources, [march.resource]: city.resources[march.resource] + march.amount };
-      saveCity(march.playerId, { ...city, resources }, at);
+      saveCity(march.playerId, { ...city, resources, resourcesGathered: (city.resourcesGathered ?? 0) + march.amount }, at);
     }
     store.deleteMarch(march.id);
     // One message for the whole train of wagons, when the last one is in.
@@ -1109,6 +1126,34 @@ export function createGame(deps: GameDeps): Game {
     store.transaction(() => {
       if (loss > 0) plague(at, loss);
       store.markWeekStarted(week, now());
+    });
+  }
+
+  /** The event whose places are still to be given out, if it has ended by the moment. */
+  function endedEvent(at: number): EventTime | null {
+    const event = lastEvent(baseBalance, at);
+    const ended = at >= event.endsAt ? event : eventOf(baseBalance, event.id - 1);
+    const last = store.lastEndedEvent();
+    return last === null || last < ended.id ? ended : null;
+  }
+
+  /**
+   * The event has ended: the best get their rewards, hours of their own production, with a report
+   * and a word from the bot. Points earned after the end are not counted: the table stood still.
+   */
+  function endEvent(event: EventTime): void {
+    const at = event.endsAt;
+    store.transaction(() => {
+      for (const row of store.eventTop(event.id, rewardedPlaces(baseBalance))) {
+        const stored = store.getCity(row.playerId);
+        if (!stored) continue;
+        const city = advance(stored.city, baseBalance, Math.max(at, stored.city.resourcesAt));
+        const reward = productionReward(city, baseBalance, placeHours(baseBalance, row.place));
+        saveCity(row.playerId, { ...city, resources: addBag(city.resources, reward) }, at);
+        store.addReport(row.playerId, at, { kind: 'event', event: event.kind, place: row.place, points: row.points, reward });
+        tell(row.playerId, { kind: 'event_place', event: event.def.name, place: row.place }, at);
+      }
+      store.markEventEnded(event.id, event.kind, now());
     });
   }
 
@@ -1169,7 +1214,11 @@ export function createGame(deps: GameDeps): Game {
     // the plague is fought with every soldier, one fought after it with the survivors.
     for (;;) {
       const pending = store.nextUnstartedWeek();
-      const boundary = pending && weekStart(pending.week) <= at ? weekStart(pending.week) : Infinity;
+      const weekBoundary = pending && weekStart(pending.week) <= at ? weekStart(pending.week) : Infinity;
+      const ended = endedEvent(at);
+      // An event ends before the week that begins at the same moment: the plague does not touch its table.
+      const eventBoundary = ended ? ended.endsAt : Infinity;
+      const boundary = Math.min(weekBoundary, eventBoundary);
       const march = store.nextDueMarch(Math.min(at, boundary - 1));
       if (march) {
         const due = march;
@@ -1185,7 +1234,19 @@ export function createGame(deps: GameDeps): Game {
         flushOutbox();
         continue;
       }
-      if (pending && boundary <= at) {
+      if (ended && eventBoundary <= weekBoundary) {
+        try {
+          endEvent(ended);
+        } catch (error) {
+          // Nothing later may happen before it, as with the beginning of a week.
+          outbox = [];
+          deps.onPlacesError?.(ended.id, error);
+          break;
+        }
+        flushOutbox();
+        continue;
+      }
+      if (pending && weekBoundary <= at) {
         try {
           beginWeek(pending.week, pending.kind);
         } catch (error) {
@@ -1253,7 +1314,7 @@ export function createGame(deps: GameDeps): Game {
     if (!player || !record) throw new GameError('unknown_player');
     const at = now();
     // The day's counters as they stood before anything of today: what the next save writes down too.
-    const city = rollDaily(record.city, advance(record.city, balance, at), baseBalance, utcDay(at));
+    const city = rollEvent(record.city, rollDaily(record.city, advance(record.city, balance, at), baseBalance, utcDay(at)), baseBalance, at);
     // A build that finished while the player was away is written down, so the map shows the new level.
     if (record.city.buildQueue && !city.buildQueue) {
       store.transaction(() => {
@@ -1937,6 +1998,27 @@ export function createGame(deps: GameDeps): Game {
       return act(() => {
         const view = loadView(playerId);
         const result = openChest(view.city, baseBalance, index, utcDay(view.now));
+        if (!result.ok) return { ok: false, reason: result.reason };
+        saveCity(playerId, result.city, view.now);
+        return { ok: true, view: { ...view, city: result.city }, reward: result.reward };
+      });
+    },
+
+    eventTable(playerId) {
+      seen(playerId);
+      processDue();
+      if (!store.getPlayer(playerId)) throw new GameError('unknown_player');
+      const event = lastEvent(baseBalance, now());
+      const row = ({ playerId: _id, ...rest }: { playerId: number; place: number; name: string; tag: string | null; points: number }) => rest;
+      const me = store.eventPlace(event.id, playerId);
+      return { id: event.id, top: store.eventTop(event.id, EVENT_TOP_SHOWN).map(row), me: me ? row(me) : null };
+    },
+
+    takeEventGoal(playerId, index) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const result = takeGoal(view.city, baseBalance, index, view.now);
         if (!result.ok) return { ok: false, reason: result.reason };
         saveCity(playerId, result.city, view.now);
         return { ok: true, view: { ...view, city: result.city }, reward: result.reward };

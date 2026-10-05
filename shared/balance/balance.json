@@ -7031,5 +7031,125 @@
       3,
       6
     ]
+  },
+  "events": {
+    "startDay": 4,
+    "days": 3,
+    "order": [
+      "hunt",
+      "fair",
+      "might"
+    ],
+    "list": {
+      "hunt": {
+        "name": "Великая охота",
+        "description": "Очки за разбитые лагеря чудовищ: 100 за каждый уровень лагеря.",
+        "points": {
+          "monsterLevels": 100
+        },
+        "goals": [
+          {
+            "points": 1000,
+            "hours": 1
+          },
+          {
+            "points": 3000,
+            "hours": 2
+          },
+          {
+            "points": 8000,
+            "hours": 3
+          },
+          {
+            "points": 20000,
+            "hours": 4
+          },
+          {
+            "points": 50000,
+            "hours": 6
+          }
+        ]
+      },
+      "fair": {
+        "name": "Ярмарка",
+        "description": "Очки за ресурсы, привезённые обозами: 1 за каждые 10.",
+        "points": {
+          "resourcesGathered": 0.1
+        },
+        "goals": [
+          {
+            "points": 1000,
+            "hours": 1
+          },
+          {
+            "points": 3000,
+            "hours": 2
+          },
+          {
+            "points": 8000,
+            "hours": 3
+          },
+          {
+            "points": 20000,
+            "hours": 4
+          },
+          {
+            "points": 50000,
+            "hours": 6
+          }
+        ]
+      },
+      "might": {
+        "name": "Мощь королевства",
+        "description": "Очки за обученных воинов: столько, сколько они прибавили силы.",
+        "points": {
+          "powerTrained": 1
+        },
+        "goals": [
+          {
+            "points": 500,
+            "hours": 1
+          },
+          {
+            "points": 1500,
+            "hours": 2
+          },
+          {
+            "points": 4000,
+            "hours": 3
+          },
+          {
+            "points": 10000,
+            "hours": 4
+          },
+          {
+            "points": 25000,
+            "hours": 6
+          }
+        ]
+      }
+    },
+    "places": [
+      {
+        "upTo": 1,
+        "hours": 24
+      },
+      {
+        "upTo": 3,
+        "hours": 16
+      },
+      {
+        "upTo": 10,
+        "hours": 10
+      },
+      {
+        "upTo": 50,
+        "hours": 6
+      },
+      {
+        "upTo": 100,
+        "hours": 3
+      }
+    ]
   }
 }

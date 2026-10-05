@@ -2,7 +2,7 @@ import { HERO_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS } from '../../../
 import type { Balance, ResourceId, TrainingBuilding, TroopBag, TroopId, TroopType } from '../../../shared/src/balance/types.ts';
 import { advance, buildingLevel } from '../../../shared/src/city.ts';
 import type { CityState } from '../../../shared/src/city.ts';
-import { counted, formatCompact, formatCoords, formatDuration } from '../../../shared/src/format.ts';
+import { counted, formatAmount, formatCompact, formatCoords, formatDuration } from '../../../shared/src/format.ts';
 import { heroCard } from '../../../shared/src/heroes.ts';
 import { checkHeal, hospitalCapacity, hospitalOccupied } from '../../../shared/src/hospital.ts';
 import { monsterOf } from '../../../shared/src/hunt.ts';
@@ -708,6 +708,15 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
         title: t('Чума'),
         tone: 'bad',
         lines: [t`Чума пришла без предупреждения и унесла ${counted(armySize(report.lost), SOLDIERS)} — ${troopsText(balance, report.lost)}.`, t('Учившиеся в казармах и герои не пострадали.')],
+      };
+    }
+
+    if (report.kind === 'event') {
+      const name = balance.events.list[report.event]?.name ?? report.event;
+      return {
+        title: t`${name}: ${report.place} место`,
+        tone: 'good',
+        lines: [t`Очков: ${formatAmount(report.points)}.`, t`Награда за место: ${bagText(balance, report.reward) || t('ничего')}.`],
       };
     }
 

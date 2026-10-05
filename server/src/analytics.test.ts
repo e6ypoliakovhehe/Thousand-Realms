@@ -185,6 +185,8 @@ test('players from before the analytics count as active on the day they came and
     const db = new DatabaseSync(path);
     const version = Number((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
     db.exec(`
+      DROP TABLE event_points;
+      DROP TABLE events_ended;
       DROP TABLE star_payments;
       DROP TABLE star_orders;
       DROP TABLE weeks;
@@ -200,7 +202,7 @@ test('players from before the analytics count as active on the day they came and
       DROP TABLE milestones;
       DROP TABLE activity;
       INSERT INTO players (id, name, created_at, last_seen_at) VALUES (3, 'Вера', ${at(0, 5)}, ${at(6, 1)});
-      PRAGMA user_version = ${version - 7};
+      PRAGMA user_version = ${version - 8};
     `);
     db.close();
     const store = openStore(path);

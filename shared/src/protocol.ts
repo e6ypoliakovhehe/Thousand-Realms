@@ -1,5 +1,5 @@
 import type { AllianceRank, AskHelpBlock, HelpKind } from './alliance.ts';
-import type { TroopBag } from './balance/types.ts';
+import type { ResourceBag, TroopBag } from './balance/types.ts';
 import type { CityState, DemolishBlock, UpgradeBlock } from './city.ts';
 import type { HeroBlock } from './heroes.ts';
 import type { Lang } from './i18n.ts';
@@ -204,7 +204,7 @@ export interface IncomingAttack {
 }
 
 /** Everything a player can find in the reports list. */
-export type Report = HuntReport | AttackReport | DefenseReport | ScoutReport | ScoutedReport | ReinforceReport | PlagueReport;
+export type Report = HuntReport | AttackReport | DefenseReport | ScoutReport | ScoutedReport | ReinforceReport | PlagueReport | EventReport;
 
 export interface StoredReport {
   id: number;
@@ -273,6 +273,16 @@ export interface WeekView {
 export interface PlagueReport {
   kind: 'plague';
   lost: TroopBag;
+}
+
+/** The event has ended and the player took a rewarded place in it. */
+export interface EventReport {
+  kind: 'event';
+  /** Id of the event in the balance tables. */
+  event: string;
+  place: number;
+  points: number;
+  reward: ResourceBag;
 }
 
 /** A reinforcement of an ally in the player's castle, or on its way there. Account ids never leave the server: the march id names it. */
@@ -487,4 +497,20 @@ export interface RankingsResponse {
   me: { rank: number; power: number } | null;
   /** The place of the viewer's alliance, or null without one. */
   myAlliance: { rank: number; power: number } | null;
+}
+
+/** A line of an event's table. Account ids never leave the server. */
+export interface EventRow {
+  place: number;
+  name: string;
+  tag: string | null;
+  points: number;
+}
+
+/** The last event that has begun: its best and the viewer's place. */
+export interface EventResponse {
+  /** The week of the event (see shared/src/events.ts). */
+  id: number;
+  top: EventRow[];
+  me: EventRow | null;
 }

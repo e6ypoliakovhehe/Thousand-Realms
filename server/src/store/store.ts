@@ -171,6 +171,14 @@ export interface RankingCity {
 }
 
 /** A week of the astrologers as the database keeps it. */
+export interface EventPlace {
+  playerId: number;
+  name: string;
+  tag: string | null;
+  place: number;
+  points: number;
+}
+
 export interface WeekRow {
   week: number;
   kind: string;
@@ -371,6 +379,15 @@ export interface Store {
   rankingCities(): RankingCity[];
   /** Every alliance with its members. */
   rankingAlliances(): { id: number; name: string; tag: string; members: number[] }[];
+  /** Writes the player's points in the event; the moment they were reached changes only with them. */
+  setEventPoints(event: number, playerId: number, points: number, at: number): void;
+  /** The best of the event: more points first, then who reached them first. */
+  eventTop(event: number, limit: number): EventPlace[];
+  /** The player's place in the event, if he has points in it. */
+  eventPlace(event: number, playerId: number): EventPlace | null;
+  /** The latest event whose places were given out. */
+  lastEndedEvent(): number | null;
+  markEventEnded(event: number, kind: string, at: number): void;
 
   /** Writes a whole, consistent copy of the database into a new file. The file must not exist. */
   backupTo(path: string): void;
@@ -607,6 +624,22 @@ export const MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX star_payments_paid ON star_payments (paid_at);
 `,
+  `
+  -- Points of the players in the events (see shared/src/events.ts), and the events whose places were given out.
+  CREATE TABLE event_points (
+    event INTEGER NOT NULL,
+    player_id INTEGER NOT NULL,
+    points INTEGER NOT NULL,
+    reached_at INTEGER NOT NULL,
+    PRIMARY KEY (event, player_id)
+  );
+  CREATE INDEX event_points_rank ON event_points (event, points DESC, reached_at, player_id);
+  CREATE TABLE events_ended (
+    event INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,
+    ended_at INTEGER NOT NULL
+  );
+`,
 ];
 
 /** A player keeps this many reports; older ones are deleted when a new one arrives. */
@@ -725,6 +758,7 @@ export function openStore(path: string): Store {
     'DELETE FROM alliance_bans WHERE player_id = ?',
     'DELETE FROM alliance_messages WHERE player_id = ?',
     'DELETE FROM alliance_members WHERE player_id = ?',
+    'DELETE FROM event_points WHERE player_id = ?',
     'DELETE FROM reports WHERE player_id = ?',
     'DELETE FROM marches WHERE player_id = ?',
     'DELETE FROM activity WHERE player_id = ?',
@@ -879,6 +913,22 @@ export function openStore(path: string): Store {
   const selectRankingAlliances = db.prepare(
     'SELECT a.id, a.name, a.tag, m.player_id FROM alliances a JOIN alliance_members m ON m.alliance_id = a.id ORDER BY a.id, m.player_id',
   );
+  const upsertEventPoints = db.prepare(
+    `INSERT INTO event_points (event, player_id, points, reached_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT (event, player_id) DO UPDATE SET points = excluded.points, reached_at = excluded.reached_at
+     WHERE points <> excluded.points`,
+  );
+  const EVENT_ROW = `SELECT e.player_id, e.points, e.reached_at, p.name, a.tag FROM event_points e
+     JOIN players p ON p.id = e.player_id
+     LEFT JOIN alliance_members m ON m.player_id = e.player_id LEFT JOIN alliances a ON a.id = m.alliance_id`;
+  const selectEventTop = db.prepare(`${EVENT_ROW} WHERE e.event = ? AND e.points > 0 ORDER BY e.points DESC, e.reached_at, e.player_id LIMIT ?`);
+  const selectEventOne = db.prepare(`${EVENT_ROW} WHERE e.event = ? AND e.player_id = ? AND e.points > 0`);
+  const countEventAhead = db.prepare(
+    `SELECT COUNT(*) AS n FROM event_points WHERE event = ?
+     AND (points > ? OR (points = ? AND (reached_at < ? OR (reached_at = ? AND player_id < ?))))`,
+  );
+  const selectLastEnded = db.prepare('SELECT MAX(event) AS event FROM events_ended');
+  const insertEventEnded = db.prepare('INSERT OR IGNORE INTO events_ended (event, kind, ended_at) VALUES (?, ?, ?)');
   const selectNode = db.prepare('SELECT remaining, busy_by, depleted_at FROM nodes WHERE x = ? AND y = ?');
   const upsertNode = db.prepare(
     `INSERT INTO nodes (x, y, remaining, busy_by, depleted_at) VALUES (?, ?, ?, ?, ?)
@@ -1493,6 +1543,38 @@ export function openStore(path: string): Store {
         castleLevel: Number(row.castle_level),
         troops: (JSON.parse(String(row.state)) as CityState).troops,
       }));
+    },
+
+    setEventPoints(event, playerId, points, at) {
+      upsertEventPoints.run(event, playerId, points, at);
+    },
+
+    eventTop(event, limit) {
+      return (selectEventTop.all(event, limit) as Row[]).map((row, i) => ({
+        playerId: Number(row.player_id),
+        name: String(row.name),
+        tag: row.tag === null || row.tag === undefined ? null : String(row.tag),
+        place: i + 1,
+        points: Number(row.points),
+      }));
+    },
+
+    eventPlace(event, playerId) {
+      const row = selectEventOne.get(event, playerId) as Row | undefined;
+      if (!row) return null;
+      const points = Number(row.points);
+      const reached = Number(row.reached_at);
+      const ahead = Number((countEventAhead.get(event, points, points, reached, reached, playerId) as Row).n);
+      return { playerId, name: String(row.name), tag: row.tag === null || row.tag === undefined ? null : String(row.tag), place: ahead + 1, points };
+    },
+
+    lastEndedEvent() {
+      const value = (selectLastEnded.get() as Row).event;
+      return value === null || value === undefined ? null : Number(value);
+    },
+
+    markEventEnded(event, kind, at) {
+      insertEventEnded.run(event, kind, at);
     },
 
     rankingAlliances() {

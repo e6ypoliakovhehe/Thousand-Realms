@@ -14,6 +14,8 @@ import { buildSpeedBonus, productionBonus } from './bonus.ts';
 import { defaultPlot, highestPlotLevel, plotCount, plotsOf, withPlots } from './plots.ts';
 import type { Plot } from './plots.ts';
 import type { DailyState } from './daily.ts';
+import type { EventState } from './events.ts';
+import { armyPower } from './troops.ts';
 
 /**
  * City rules as pure functions: (state, balance, time) -> new state.
@@ -121,6 +123,14 @@ export interface CityState {
   daily?: DailyState;
   /** The reward for coming to the game: how many days it was taken, and the last of them (see daily.ts). */
   login?: { count: number; lastDay: number };
+  /** Sum of the levels of the monster camps destroyed, since this counter appeared. */
+  monsterLevels?: number;
+  /** Resources the caravans brought home, since this counter appeared. */
+  resourcesGathered?: number;
+  /** Power of the soldiers trained, since this counter appeared. */
+  powerTrained?: number;
+  /** The event: where its counters stood when it began, and the goals taken (see events.ts). */
+  event?: EventState;
 }
 
 export type UpgradeBlock =
@@ -234,10 +244,11 @@ function finishResearch(city: CityState, order: ResearchOrder): CityState {
   return { ...city, research: { ...city.research, [order.research]: order.toLevel }, researchQueue: null };
 }
 
-function finishTraining(city: CityState, building: TrainingBuilding, order: TrainOrder): CityState {
+function finishTraining(city: CityState, balance: Balance, building: TrainingBuilding, order: TrainOrder): CityState {
   const { [building]: _done, ...training } = city.training ?? {};
   const troops = { ...city.troops, [order.troop]: (city.troops?.[order.troop] ?? 0) + order.count };
-  return { ...city, troops, training, troopsTrained: (city.troopsTrained ?? 0) + order.count };
+  const power = armyPower(balance, { [order.troop]: order.count });
+  return { ...city, troops, training, troopsTrained: (city.troopsTrained ?? 0) + order.count, powerTrained: (city.powerTrained ?? 0) + power };
 }
 
 function finishHealing(city: CityState, order: HealOrder): CityState {
@@ -327,7 +338,7 @@ export function advance(city: CityState, balance: Balance, now: number): CitySta
     } else if (research && researchAt === first) {
       next = finishResearch(accrue(next, balance, researchAt), research);
     } else if (training && trainingAt === first) {
-      next = finishTraining(accrue(next, balance, trainingAt), training.building, training.order);
+      next = finishTraining(accrue(next, balance, trainingAt), balance, training.building, training.order);
     } else if (healing && healingAt === first) {
       next = finishHealing(accrue(next, balance, healingAt), healing);
     } else {
