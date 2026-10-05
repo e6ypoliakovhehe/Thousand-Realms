@@ -23,6 +23,7 @@ const config: Config = {
   ownerTelegramId: 0,
   payments: false,
   appUrl: '',
+  channelUrl: '',
   sessionSecret: 'live-secret',
   devAuth: false,
   dbPath: ':memory:',

@@ -281,3 +281,27 @@ test('/start with a parameter hands it on (an invitation), and a broken hand-off
   assert.ok(broken.calls.some((c) => c.method === 'sendMessage'));
   assert.deepEqual(broken.logs, ['bot: a start parameter was not kept (database is locked)']);
 });
+
+test('the greeting and the help carry a News button to the channel; other answers do not', async () => {
+  const CHANNEL = 'https://t.me/ThousandRealms';
+  const { bot, calls } = harness(undefined, { channelUrl: CHANNEL, support: () => true });
+  await bot.handle(message('/start', 'ru'));
+  const hello = calls.find((c) => c.method === 'sendMessage');
+  assert.deepEqual(hello?.body.reply_markup, {
+    inline_keyboard: [[{ text: 'Играть', web_app: { url: APP } }, { text: 'Новости', url: CHANNEL }]],
+  });
+  await bot.handle(message('/help', 'en'));
+  assert.deepEqual(calls.at(-1)?.body.reply_markup, {
+    inline_keyboard: [[{ text: 'Play', web_app: { url: APP } }, { text: 'News', url: CHANNEL }]],
+  });
+  await bot.handle(message('/support Не приходит обоз', 'ru'));
+  assert.deepEqual(calls.at(-1)?.body.reply_markup, { inline_keyboard: [[{ text: 'Играть', web_app: { url: APP } }]] });
+
+  // Without the game's address the channel is still there; without both, no buttons at all.
+  const newsOnly = harness(undefined, { appUrl: '', channelUrl: CHANNEL });
+  await newsOnly.bot.handle(message('/start', 'ru'));
+  assert.deepEqual(newsOnly.calls[0]?.body.reply_markup, { inline_keyboard: [[{ text: 'Новости', url: CHANNEL }]] });
+  const none = harness(undefined, { appUrl: '', channelUrl: '' });
+  await none.bot.handle(message('/start', 'ru'));
+  assert.equal(none.calls[0]?.body.reply_markup, undefined);
+});

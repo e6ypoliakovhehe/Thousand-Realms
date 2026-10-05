@@ -107,6 +107,7 @@ const bot =
     ? createBot({
         botToken: config.botToken,
         appUrl: config.appUrl,
+        channelUrl: config.channelUrl,
         // Telegram holds a poll open for 25 seconds; a request still silent after 40 is dead.
         fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(40_000) }),
         playerLang: (id) => {
