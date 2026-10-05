@@ -106,6 +106,10 @@ export interface AllianceView {
         /** Those who asked to join. Shown to the leader and the officers only. */
         requests: AllianceApplicantView[];
         helps: HelpView[];
+        /** The alliance's banners on the map, the oldest first. */
+        flags: FlagView[];
+        /** How many banners the alliance may have with its members now. */
+        flagLimit: number;
         /** Level of the alliance centre, 0 until it is first raised. */
         centerLevel: number;
         /** Trophies from bosses in the treasury, not yet spent on the centre. */
@@ -167,7 +171,41 @@ export type AllianceError =
   | 'center_max'
   /** The treasury has fewer trophies than the next level of the centre costs. */
   | 'not_enough_trophies'
-  | AskHelpBlock;
+  | AskHelpBlock
+  /** Banners (Р-087): see FlagBlock in territory.ts. */
+  | 'bad_tile'
+  | 'occupied'
+  | 'foreign_land'
+  | 'too_far'
+  | 'too_many'
+  | 'not_enough_resources'
+  | 'no_such_flag';
+
+/** A banner of the player's alliance, as its members see it in the alliance. */
+export interface FlagView {
+  id: number;
+  x: number;
+  y: number;
+  /** When it is built and paints the land. */
+  readyAt: number;
+}
+
+/** A banner of an alliance as everybody sees it on the map (Р-087). */
+export interface FlagOnMap {
+  id: number;
+  /** Alliance ids are public: the map paints the land of one alliance in one piece. */
+  allianceId: number;
+  x: number;
+  y: number;
+  /** Tag of the alliance. */
+  tag: string;
+  /** Color index of the alliance: the same as on its castles. */
+  banner: number;
+  /** When it is built; until then it paints no land. */
+  readyAt: number;
+  /** The banner of the viewer's own alliance. */
+  ours: boolean;
+}
 
 /** A player's castle as other players see it on the map. Account ids never leave the server. */
 export interface CastleOnMap {
@@ -331,6 +369,8 @@ export interface MapMarchesResponse {
 /** Everything in a map chunk that changes over time. */
 export interface MapStateResponse {
   castles: CastleOnMap[];
+  /** Banners that paint any tile of the chunk: also those standing in the chunks next to it. */
+  flags: FlagOnMap[];
   nodes: NodeOnMap[];
   /** Monster camps that are destroyed right now. */
   deadMonsters: { x: number; y: number }[];

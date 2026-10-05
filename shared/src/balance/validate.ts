@@ -276,6 +276,14 @@ export function validateBalance(raw: unknown): Balance {
     if (i > 0 && (item as number) < (centerPct[i - 1] as number)) throw new Error('alliance.centerMarchPct: a level never gives less than the one below');
   });
 
+  const territory = asObject(root.territory, 'territory');
+  checkBag(territory.flagCost, 'territory.flagCost');
+  asInt(territory.flagBuildSec, 'territory.flagBuildSec', 0);
+  asInt(territory.flagRadius, 'territory.flagRadius', 0);
+  asInt(territory.flagsBase, 'territory.flagsBase', 1);
+  asInt(territory.membersPerFlag, 'territory.membersPerFlag', 1);
+  asInt(territory.speedBonusPct, 'territory.speedBonusPct', 0);
+
   const stamina = asObject(root.stamina, 'stamina');
   asInt(stamina.max, 'stamina.max', 1);
   asPositive(stamina.regenPerHour, 'stamina.regenPerHour');

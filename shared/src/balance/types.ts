@@ -307,6 +307,20 @@ export interface Balance {
     /** The bonus to the march size of every member, percent, by the level of the centre. Index = level - 1. */
     centerMarchPct: number[];
   };
+  /** Land of alliances: banners on the map paint the tiles around them. */
+  territory: {
+    /** What the officer who puts up a banner pays from his own city. */
+    flagCost: ResourceBag;
+    /** A banner is built this long; until then it paints nothing. */
+    flagBuildSec: number;
+    /** A banner paints the square this many tiles to each side of it. */
+    flagRadius: number;
+    /** Banners an alliance may have: the base, plus one for every this many members. */
+    flagsBase: number;
+    membersPerFlag: number;
+    /** Marches over their own alliance's land are this much faster, in percent. */
+    speedBonusPct: number;
+  };
   /** Attacks on other players' castles. */
   pvp: {
     /** A new castle cannot be attacked for this long... */
