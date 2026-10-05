@@ -179,10 +179,10 @@ test('a won hunt sends the survivors home with loot they can carry', () => {
   assert.deepEqual(arriveAtMonster(balance, march, true, 77), step, 'the same seed replays the same hunt');
 
   // Too few hands for a rich camp: every resource is cut by the same share.
-  const rich = { ...monsterOf(balance, 2), reward: { food: 3000, wood: 1000 } };
+  const rich = { ...monsterOf(balance, 2), reward: { food: 40, wood: 10 } };
   const loot = lootFor(balance, rich, { inf1: 10 });
-  assert.equal(armyLoad(balance, { inf1: 10 }), 500);
-  assert.deepEqual(loot, { food: 375, wood: 125 });
+  assert.equal(armyLoad(balance, { inf1: 10 }), 10);
+  assert.deepEqual(loot, { food: 8, wood: 2 });
   assert.deepEqual(lootFor(balance, rich, {}), {});
 });
 

@@ -43,7 +43,8 @@ interface ResourceMix {
 }
 
 const RESOURCE_MIX: Record<Exclude<ZoneId, 'throne'>, ResourceMix> = {
-  outskirts: { cumulative: [0.5, 1, 1, 1], minLevel: 1, maxLevel: 3 },
+  // Stone is what the young castle runs short of, so the Outskirts have it too (Р-103).
+  outskirts: { cumulative: [0.4, 0.8, 1, 1], minLevel: 1, maxLevel: 3 },
   midlands: { cumulative: [0.3, 0.6, 0.9, 1], minLevel: 3, maxLevel: 6 },
   heart: { cumulative: [0.2, 0.4, 0.7, 1], minLevel: 6, maxLevel: 10 },
 };

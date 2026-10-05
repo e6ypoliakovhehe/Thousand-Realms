@@ -3,6 +3,7 @@ import type { Balance, ResourceBag } from '../../shared/src/balance/types.ts';
 import { formatCompact } from '../../shared/src/format.ts';
 import { castleLevel } from '../../shared/src/city.ts';
 import { getLang, t } from '../../shared/src/i18n.ts';
+import { inviterReward } from '../../shared/src/invites.ts';
 import type { InvitesResponse } from '../../shared/src/protocol.ts';
 import type { Api } from './api.ts';
 import { el, setText } from './dom.ts';
@@ -53,7 +54,7 @@ export function createInvites(options: { balance: Balance; api: Api; store: Game
   const terms = el(
     'p',
     'hud-sheet-text',
-    t`Друг, пришедший по вашей ссылке, найдёт в замке подарок: ${rules.inviteeHours} ч добычи. Когда его замок дорастёт до ${rules.needCastle} уровня, вы получите ${rules.inviterHours} ч добычи своего замка.`,
+    t`Друг, пришедший по вашей ссылке, найдёт в замке подарок: ${rules.inviteeHours} ч добычи. Когда его замок дорастёт до ${rules.needCastle} уровня, вы получите: ${rewardWords(rules.inviterReward)}.`,
   );
   const link = el('p', 'invite-link hud-num');
   const actions = el('div', 'hud-sheet-row');
@@ -96,7 +97,7 @@ export function createInvites(options: { balance: Balance; api: Api; store: Game
     story.hidden = !can(telegram(), 'shareToStory', '7.8');
     share.disabled = sharing;
     rewardRow.hidden = data.ready === 0;
-    setText(rewardText, t`Друзей отстроили замок: ${data.ready}. Награда — ${data.ready * rules.inviterHours} ч добычи.`);
+    setText(rewardText, t`Друзей отстроили замок: ${data.ready}. Награда — ${rewardWords(inviterReward(balance, data.ready))}.`);
     claim.disabled = busy;
     friendsTitle.hidden = false;
     for (const friend of data.friends) {

@@ -7,8 +7,9 @@ import { productionReward } from './daily.ts';
  * Invitations. A player shares a link with his code; a friend who opens the game by it for the
  * first time finds a gift in his new castle, and the inviter gets a reward for each such friend
  * whose castle has grown to `invites.needCastle` (a castle that tall takes a day of real play,
- * which is what keeps a crowd of empty accounts from paying). Rewards are hours of the city's own
- * production, as everywhere else: the game prints no crystals.
+ * which is what keeps a crowd of empty accounts from paying). The newcomer's gift is hours of his
+ * own production; the inviter's reward is a fixed bag per friend (Р-103), so friends who have grown
+ * cannot be saved up and claimed by a richer castle. The game prints no crystals.
  */
 
 /** A start parameter of the game's link that carries an invitation: `inv_` and the code. */
@@ -35,9 +36,19 @@ export function rewardableFriends(balance: Balance, ready: number, rewarded: num
   return Math.max(0, Math.min(ready, balance.invites.maxRewarded - rewarded));
 }
 
-/** The inviter's reward for `friends` friends, added to his city. Call on a city advanced to now. */
+/** What the inviter gets for `friends` friends: the table's bag for each of them. */
+export function inviterReward(balance: Balance, friends: number): ResourceBag {
+  const reward: ResourceBag = {};
+  if (friends <= 0) return reward;
+  for (const [id, amount] of Object.entries(balance.invites.inviterReward) as [keyof ResourceBag, number][]) {
+    if (amount > 0) reward[id] = amount * friends;
+  }
+  return reward;
+}
+
+/** The inviter's reward for `friends` friends, added to his city. */
 export function friendsReward(city: CityState, balance: Balance, friends: number): { city: CityState; reward: ResourceBag } {
   if (friends <= 0) return { city, reward: {} };
-  const reward = productionReward(city, balance, balance.invites.inviterHours * friends);
+  const reward = inviterReward(balance, friends);
   return { city: { ...city, resources: addBag(city.resources, reward) }, reward };
 }

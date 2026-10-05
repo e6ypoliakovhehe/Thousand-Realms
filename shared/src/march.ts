@@ -124,7 +124,7 @@ export function caravanSlots(balance: Balance, castleLevel: number): number {
 
 /** Load of one caravan. `capacityBonus` is a fraction: 0.1 adds 10 %. */
 export function caravanCapacity(balance: Balance, castleLevel: number, capacityBonus = 0): number {
-  // Whole hundredths of a percent, so 1300 with +40 % is exactly 1820 and not one less.
+  // Whole hundredths of a percent, so 420 with +40 % is exactly 588 and not one less.
   const parts = 10_000 + Math.round(capacityBonus * 10_000);
   return Math.floor((byLevel(balance.caravan.capacityByCastleLevel, castleLevel) * parts) / 10_000);
 }

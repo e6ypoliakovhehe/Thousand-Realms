@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { Balance } from '../../shared/src/balance/types.ts';
 import type { CityState } from '../../shared/src/city.ts';
 import { productionReward } from '../../shared/src/daily.ts';
-import { inviteCodeOf } from '../../shared/src/invites.ts';
+import { inviteCodeOf, inviterReward } from '../../shared/src/invites.ts';
 import { createGame } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
 import type { NotifyEvent } from './notify/messages.ts';
@@ -119,7 +119,7 @@ test('a code the bot heard counts when its sender opens the game within a week',
   store.close();
 });
 
-test('a friend whose castle has grown brings his inviter hours of production, once', () => {
+test('a friend whose castle has grown brings his inviter a fixed reward, once', () => {
   const { store, clock, game } = world();
   game.ensurePlayer(1, 'Хозяин');
   const param = paramOf(game.invites(1).link);
@@ -132,7 +132,7 @@ test('a friend whose castle has grown brings his inviter hours of production, on
   const taken = game.claimInvites(1);
   assert.ok(taken.ok);
   assert.equal(taken.friends, 1);
-  assert.deepEqual(taken.reward, productionReward(before, base, base.invites.inviterHours));
+  assert.deepEqual(taken.reward, inviterReward(base, 1));
   assert.equal(taken.view.city.resources.food, before.resources.food + taken.reward.food!);
   assert.deepEqual(game.claimInvites(1), { ok: false, reason: 'nothing_ready' });
   assert.deepEqual(game.invites(1).friends, [

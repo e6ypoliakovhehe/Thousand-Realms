@@ -67,14 +67,14 @@ test('an army loads slower than a caravan and keeps the caravan rules on the nod
   // Richer nodes load faster.
   assert.ok(gatherRate(balance, 'gather', 10) > gatherRate(balance, 'gather', 1));
   const march = plan({ inf1: 100 });
-  const node = { remaining: 3_000, busyBy: null, depletedAt: null };
+  const node = { remaining: 30, busyBy: null, depletedAt: null };
   const step = arrive(balance, march, node);
   assert.equal(step.march.state, 'gathering');
-  assert.equal(step.march.amount, 3_000, 'no more than the node holds');
+  assert.equal(step.march.amount, 30, 'no more than the node holds');
   assert.equal(step.node.remaining, 0);
   assert.equal(step.node.busyBy, march.id);
-  assert.equal(step.march.gatherUntil, march.arriveAt + gatherMs(balance, 3_000, 'forage', march.nodeLevel));
-  assert.ok(gatherMs(balance, 3_000, 'forage', 2) > gatherMs(balance, 3_000, 'gather', 2));
+  assert.equal(step.march.gatherUntil, march.arriveAt + gatherMs(balance, 30, 'forage', march.nodeLevel));
+  assert.ok(gatherMs(balance, 30, 'forage', 2) > gatherMs(balance, 30, 'gather', 2));
 
   // Half way through the loading it has half the rate's worth on board.
   const halfHour = step.march.arriveAt + 1_800_000;
@@ -82,7 +82,7 @@ test('an army loads slower than a caravan and keeps the caravan rules on the nod
   assert.equal(loadedAt(balance, step.march, halfHour), Math.floor(rate / 2));
   const back = recall(balance, step.march, step.node, halfHour)!;
   assert.equal(back.march.amount, Math.floor(rate / 2));
-  assert.equal(back.node!.remaining, 3_000 - back.march.amount, 'the rest stays in the node');
+  assert.equal(back.node!.remaining, 30 - back.march.amount, 'the rest stays in the node');
   assert.deepEqual(back.march.troops, { inf1: 100 }, 'the soldiers walk home with it');
 
   const done = finishGathering(step.march, step.node);

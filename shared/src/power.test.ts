@@ -11,12 +11,15 @@ import { addVipPoints } from './vip.ts';
 const balance = loadBalance();
 const per = balance.power.resourcesPerPoint;
 const sum = (bag: ResourceBag): number => Object.values(bag).reduce((a, b) => a + (b ?? 0), 0);
-const spent = (levels: readonly { cost: ResourceBag }[], level: number): number => levels.slice(0, level).reduce((a, l) => a + sum(l.cost), 0);
+// A level counts its own power when the table gives one (Р-103), else what it cost.
+const points = (levels: readonly { cost: ResourceBag; power?: number }[], level: number): number =>
+  levels.slice(0, level).reduce((a, l) => a + (l.power ?? sum(l.cost) / per), 0);
+const whole = (n: number): number => Math.floor(n + 1e-9);
 
 test('a new castle has the power of what it was given, no more', () => {
   const city = createCity(balance, 0);
   const power = cityPower(balance, city);
-  assert.equal(power.buildings, Math.floor(spent(balance.buildings.castle.levels, 1) / per));
+  assert.equal(power.buildings, whole(points(balance.buildings.castle.levels, 1)));
   assert.deepEqual([power.research, power.troops, power.heroes, power.vip], [0, 0, 0, 0]);
   assert.equal(power.total, power.buildings);
 });
@@ -35,9 +38,9 @@ test('power counts everything: buildings and the yard, research, soldiers at hom
   const away = [{ cav1: 10 }, undefined];
   const power = cityPower(balance, vip, away);
   const b = balance.buildings;
-  const built = spent(b.castle.levels, 5) + spent(b.heroHall.levels, 2) + spent(b.barracks.levels, 3) + spent(b.farm.levels, 4) + spent(b.farm.levels, 2);
-  assert.equal(power.buildings, Math.floor(built / per));
-  assert.equal(power.research, Math.floor((spent(balance.research.farming.levels, 2) + spent(balance.research.roads.levels, 1)) / per));
+  const built = points(b.castle.levels, 5) + points(b.heroHall.levels, 2) + points(b.barracks.levels, 3) + points(b.farm.levels, 4) + points(b.farm.levels, 2);
+  assert.equal(power.buildings, whole(built));
+  assert.equal(power.research, whole(points(balance.research.farming.levels, 2) + points(balance.research.roads.levels, 1)));
   assert.equal(power.troops, armyPower(balance, { inf1: 100 }) + armyPower(balance, { cav1: 10 }), 'the wounded do not count');
   // Heroes count by the level the hall lets them have; the rider has not joined yet.
   assert.equal(power.heroes, (2 + 1) * balance.power.heroPerLevel);
@@ -48,5 +51,14 @@ test('power counts everything: buildings and the yard, research, soldiers at hom
 
 test('a production building saved before the yard counts once', () => {
   const legacy = { ...createCity(balance, 0), plots: undefined, buildings: { castle: 1, farm: 3 } } as CityState;
-  assert.equal(cityPower(balance, legacy).buildings, Math.floor((spent(balance.buildings.castle.levels, 1) + spent(balance.buildings.farm.levels, 3)) / per));
+  assert.equal(cityPower(balance, legacy).buildings, whole(points(balance.buildings.castle.levels, 1) + points(balance.buildings.farm.levels, 3)));
+});
+
+test('power keeps its numbers through the denomination: every level carries its own (Р-103)', () => {
+  for (const [id, def] of Object.entries(balance.buildings)) {
+    def.levels.forEach((level, i) => assert.ok(typeof level.power === 'number' && level.power >= 0, `${id} ${i + 1}`));
+  }
+  for (const [id, def] of Object.entries(balance.research)) {
+    def.levels.forEach((level, i) => assert.ok(typeof level.power === 'number' && level.power >= 0, `${id} ${i + 1}`));
+  }
 });
