@@ -332,6 +332,28 @@ body.probe .screen {
   vertical-align: middle;
 }
 
+.settings-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-card .b-effect {
+  margin: 0;
+}
+
+.settings-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.settings-button .icon {
+  width: 18px;
+  height: 18px;
+}
+
 .research-tabs.mail-tabs {
   grid-template-columns: repeat(4, 1fr);
 }
@@ -2057,12 +2079,6 @@ button.hud-player {
   font-size: 20px;
 }
 
-.hud-lang {
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
-
 .hud-quick #map-bar {
   position: static;
   display: flex;
@@ -2184,7 +2200,7 @@ body:not(.probe) #info {
   height: calc(var(--nav-h) + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom);
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) 76px;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) 72px;
   background: var(--hud-solid);
   border-top: 1px solid var(--hud-line);
 }

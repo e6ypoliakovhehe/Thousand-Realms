@@ -1,4 +1,4 @@
-import { emptyFog, revealCircle } from './fog.ts';
+import { emptyFog, revealCircle, revealRect } from './fog.ts';
 import type { Fog } from './fog.ts';
 import { RESOURCE_IDS, TROOP_IDS } from './balance/types.ts';
 import type { Balance, ResourceBag, Resources, TroopBag } from './balance/types.ts';
@@ -566,6 +566,8 @@ function revealRoad(fog: Fog, road: Pick<Route, 'points' | 'sweep'>, balance: Ba
     }
     walked += seg;
   }
+  // The square is combed: what is left in it, behind water and mountains, clears all the same.
+  if (sweep && upTo >= sweep.to - 1e-9) revealRect(fog, sweep.square.x0, sweep.square.y0, sweep.square.x1, sweep.square.y1);
   if (upTo >= walked) revealCircle(fog, Math.round(points[points.length - 2]!), Math.round(points[points.length - 1]!), radius(walked));
 }
 
