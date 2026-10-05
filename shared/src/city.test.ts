@@ -63,6 +63,14 @@ test('every table goes up to the top castle level, so progress has no early ceil
     const tiers = Object.values(balance.troops).filter((def) => def.building === building);
     assert.ok(Math.max(...tiers.map((def) => def.buildingLevel)) > 10, `${building} opens troops past level 10`);
   }
+
+  // A castle that stopped at the old ceiling goes on to 11 as it is saved: it needs a barracks, not a fix of the base.
+  const rich = { food: 1e9, wood: 1e9, stone: 1e9, gold: 1e9 };
+  const old = cityWith({ buildings: { castle: 10, wall: 10, warehouse: 10 }, resources: rich });
+  assert.deepEqual(checkUpgrade(old, balance, 'castle'), { ok: false, reason: 'requirements', missing: { barracks: 10 } });
+  const ready = cityWith({ buildings: { castle: 10, wall: 10, warehouse: 10, barracks: 10 }, resources: rich });
+  const check = checkUpgrade(ready, balance, 'castle');
+  assert.ok(check.ok && check.toLevel === 11);
 });
 
 test('no building asks for a resource the player cannot have yet', () => {
