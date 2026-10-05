@@ -1,4 +1,6 @@
-import { advance, castleLevel, checkUpgrade, createCity, startUpgrade, storageCap } from '../../shared/src/city.ts';
+import { addBag, advance, castleLevel, checkUpgrade, createCity, startUpgrade, storageCap } from '../../shared/src/city.ts';
+import { claimLogin, productionReward } from '../../shared/src/daily.ts';
+import { addVipPoints } from '../../shared/src/vip.ts';
 import type { CityState } from '../../shared/src/city.ts';
 import { PRODUCTION_BUILDINGS, RESEARCH_IDS, RESOURCE_IDS, isProductionBuilding } from '../../shared/src/balance/types.ts';
 import type { Balance, BuildingId, ProductionBuilding, ResearchId, ResourceId } from '../../shared/src/balance/types.ts';
@@ -31,18 +33,27 @@ export interface SimOptions {
   nodeDistance: number;
   /** Level of those nodes: the Outskirts hold food and wood of levels 1–3. */
   nodeLevel: number;
+  /**
+   * The player takes the reward for coming once a day (resources and VIP points) and opens the
+   * daily chests his day earned: points for the builds, research and caravans he really started.
+   */
+  dailyRewards: boolean;
+  /** VIP points the player has from the start: a paying player. Login points come on top. */
+  vipPoints: number;
 }
 
 export const DEFAULT_SIM_OPTIONS: SimOptions = {
   sessionHours: [8, 12, 16, 20, 23],
   firstSessionMin: 15,
   sessionMin: 5,
-  maxDays: 300,
+  maxDays: 600,
   targetCastleLevel: 30,
   caravans: true,
   research: true,
   nodeDistance: 12,
   nodeLevel: 2,
+  dailyRewards: true,
+  vipPoints: 0,
 };
 
 export interface SimMilestone {
@@ -161,7 +172,12 @@ interface SimCaravan {
 export function simulateEconomy(balance: Balance, options: Partial<SimOptions> = {}): SimResult {
   const opts = { ...DEFAULT_SIM_OPTIONS, ...options };
   const firstHour = opts.sessionHours[0] ?? 0;
-  let city = createCity(balance, 0);
+  let city = addVipPoints(createCity(balance, 0), opts.vipPoints);
+  /** What the player did today, by the counters of the daily tasks. */
+  let today: Record<string, number> = {};
+  const count = (counter: string, n = 1): void => {
+    today[counter] = (today[counter] ?? 0) + n;
+  };
   const milestones: SimMilestone[] = [{ castleLevel: castleLevel(city), atMs: 0 }];
   const orders: SimResult['orders'] = [];
   const researchOrders: SimResult['researchOrders'] = [];
@@ -205,6 +221,7 @@ export function simulateEconomy(balance: Balance, options: Partial<SimOptions> =
       const wood = city.resources.wood + onTheWay('wood');
       caravans.push({ returnAt: t + 2 * travel + gatherMs(balance, load), resource: food <= wood ? 'food' : 'wood', amount: load });
       caravansSent++;
+      count('caravansSent');
     }
   };
 
@@ -224,12 +241,22 @@ export function simulateEconomy(balance: Balance, options: Partial<SimOptions> =
     const result = startResearch(city, balance, pick, t);
     if (!result.ok) return;
     city = result.city;
+    count('researchStarted');
     researchOrders.push({ research: pick, toLevel: result.order.toLevel, startedAtMs: t });
+  };
+
+  /** The day's chests, opened at the last visit: rewards follow the production of that moment. */
+  const openChests = (): void => {
+    const points = balance.daily.tasks.reduce((sum, task) => sum + ((today[task.counter] ?? 0) >= task.need ? task.points : 0), 0);
+    for (const chest of balance.daily.chests) {
+      if (chest.points <= points) city = { ...city, resources: addBag(city.resources, productionReward(city, balance, chest.hours)) };
+    }
   };
 
   let first = true;
   outer: for (let day = 0; day < opts.maxDays; day++) {
-    for (const hour of opts.sessionHours) {
+    today = {};
+    for (const [visit, hour] of opts.sessionHours.entries()) {
       const start = (day * 24 + hour - firstHour) * HOUR;
       const end = start + (first ? opts.firstSessionMin : opts.sessionMin) * MIN;
       first = false;
@@ -237,6 +264,10 @@ export function simulateEconomy(balance: Balance, options: Partial<SimOptions> =
       for (;;) {
         step(t);
         if (castleLevel(city) >= opts.targetCastleLevel) break outer;
+        if (opts.dailyRewards && visit === 0 && t === start) {
+          const login = claimLogin(city, balance, day);
+          if (login.ok) city = login.city;
+        }
         sendCaravans(t);
         const order = city.buildQueue;
         if (order) {
@@ -254,8 +285,10 @@ export function simulateEconomy(balance: Balance, options: Partial<SimOptions> =
         const result = startUpgrade(city, balance, pick.building, t, pick.plot);
         if (!result.ok) break;
         city = result.city;
+        count('buildsStarted');
         orders.push({ ...pick, toLevel: result.order.toLevel, startedAtMs: t });
       }
+      if (opts.dailyRewards && visit === opts.sessionHours.length - 1) openChests();
     }
   }
 
