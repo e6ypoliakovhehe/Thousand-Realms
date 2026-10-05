@@ -24,7 +24,7 @@ export interface Route {
    * A sweep of an area (`areaRoute`): where along the road, in tiles from its start, the scout
    * combs the square and looks around wider than on the way there and back.
    */
-  sweep?: { from: number; to: number };
+  sweep?: { from: number; to: number; square: { x0: number; y0: number; x1: number; y1: number } };
 }
 
 /** Steps E, S, W, N: clockwise on the map, where y grows down. */
@@ -304,7 +304,7 @@ export function areaRoute(seed: number, fromX: number, fromY: number, x: number,
     });
     const sweepTo = length;
     leg([fromX, fromY]);
-    return { points, length, reached: true, sweep: { from: sweepFrom, to: sweepTo } };
+    return { points, length, reached: true, sweep: { from: sweepFrom, to: sweepTo, square: { x0, y0, x1, y1 } } };
   });
 }
 

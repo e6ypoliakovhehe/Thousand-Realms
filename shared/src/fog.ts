@@ -65,6 +65,13 @@ export function revealCircle(fog: Fog, x: number, y: number, radius: number): vo
   }
 }
 
+/** Opens every cell that touches the rectangle of tiles from (x0, y0) to (x1, y1). */
+export function revealRect(fog: Fog, x0: number, y0: number, x1: number, y1: number): void {
+  for (let cy = Math.floor(y0 / FOG_CELL); cy <= Math.floor(y1 / FOG_CELL); cy++) {
+    for (let cx = Math.floor(x0 / FOG_CELL); cx <= Math.floor(x1 / FOG_CELL); cx++) setCell(fog, cx, cy);
+  }
+}
+
 /** Opens a band `radius` tiles wide on each side of the straight road between two tiles. */
 export function revealPath(fog: Fog, fromX: number, fromY: number, toX: number, toY: number, radius: number): void {
   const length = Math.hypot(toX - fromX, toY - fromY);
