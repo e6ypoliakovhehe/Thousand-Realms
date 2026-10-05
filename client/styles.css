@@ -2081,6 +2081,8 @@ body:not(.probe) #info {
   padding-bottom: env(safe-area-inset-bottom);
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr)) 72px;
+  /* A cell the columns do not count still stays in the bar, never on a second row below the screen. */
+  grid-auto-flow: column;
   background: var(--hud-solid);
   border-top: 1px solid var(--hud-line);
 }
@@ -3011,7 +3013,7 @@ body:not(.probe) #info {
 
   /* The tab bar: the dark strip runs edge to edge, its cells gather in the middle. */
   #tabs {
-    grid-template-columns: repeat(4, minmax(0, 120px)) 96px;
+    grid-template-columns: repeat(5, minmax(0, 120px)) 96px;
     justify-content: center;
   }
 }
