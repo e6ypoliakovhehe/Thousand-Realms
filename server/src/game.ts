@@ -121,6 +121,7 @@ import type { AllianceActions } from './alliances.ts';
 import { ACCOUNT_ID_FROM } from './store/accountStore.ts';
 import { PENDING_INVITE_MS } from './store/store.ts';
 import type { InvitedFriend, Store } from './store/store.ts';
+import type { TransferRow } from './store/anticheatStore.ts';
 import { findCastleSpot, findSpotNear } from './world/placement.ts';
 import { landShare, landTravelMs, territoryOf } from '../../shared/src/territory.ts';
 
@@ -505,6 +506,24 @@ export function createGame(deps: GameDeps): Game {
     alarms.set(playerId, { count: (state?.count ?? 0) + 1, lastAt: at });
     return true;
   }
+  /**
+   * Writes down how one player made another stronger, for the search of second accounts (Р-101).
+   * Only written: nobody is punished by the server. The journal never stops the game.
+   */
+  function noteTransfer(row: TransferRow): void {
+    try {
+      store.anticheat.logTransfer(row);
+    } catch (error) {
+      console.error('anticheat journal', error);
+    }
+  }
+
+  /** A battle at a castle: what the attacker carried away and what each side lost. */
+  function noteBattle(defenderId: number, attackerId: number, loot: ResourceBag, defenderLost: TroopBag, attackerLost: TroopBag, army: TroopBag, at: number): void {
+    const amount = RESOURCE_IDS.reduce((sum, id) => sum + (loot[id] ?? 0), 0);
+    noteTransfer({ at, kind: 'battle', fromId: defenderId, toId: attackerId, amount, fromLost: armySize(defenderLost), toLost: armySize(attackerLost), army: armySize(army) });
+  }
+
   /** Notifications of the change being made. They leave only after the change is saved. */
   let outbox: { playerId: number; event: NotifyEvent }[] = [];
 
@@ -723,6 +742,9 @@ export function createGame(deps: GameDeps): Game {
     });
     store.addReport(march.playerId, at, step.attackerReport);
     defenceAfter(step, target, standing, guestHomes, attacker?.name ?? '', at);
+    if (target && step.defenderReport) {
+      noteBattle(target.playerId, march.playerId, step.attackerReport.loot, step.defenderReport.lost, step.attackerReport.lost, march.troops ?? {}, at);
+    }
     tell(march.playerId, {
       kind: 'attack',
       defenderName: step.attackerReport.defenderName,
@@ -1188,6 +1210,7 @@ export function createGame(deps: GameDeps): Game {
       const report: AttackReport = { ...step.attackerReport, lost: share.lost, wounded: share.wounded, loot: share.loot, rally: rallyInfo };
       store.addReport(march.playerId, at, report);
       tell(march.playerId, { kind: 'attack', defenderName: report.defenderName, outcome: report.outcome, loot: share.loot }, at);
+      if (target && step.defenderReport) noteBattle(target.playerId, march.playerId, share.loot, step.defenderReport.lost, share.lost, march.troops ?? {}, at);
       const lives = armySize(share.left) > 0;
       if (home) {
         let city = admitWounded(home.city, share.wounded);
@@ -2097,6 +2120,7 @@ export function createGame(deps: GameDeps): Game {
           saveCity(playerId, city, view.now);
           return store.insertMarch(plan);
         });
+        noteTransfer({ at: view.now, kind: 'reinforce', fromId: playerId, toId: target.playerId, amount: armySize(army) });
         return {
           ok: true,
           view: { ...view, city, marches: [...view.marches, { ...toMarchView(march), targetName: target.name }] },
