@@ -242,6 +242,8 @@ export function createAllianceStore(db: DatabaseSync): AllianceStore {
   const countMembersOf = db.prepare('SELECT COUNT(*) AS n FROM alliance_members WHERE alliance_id = ?');
   const insertMember = db.prepare('INSERT INTO alliance_members (player_id, alliance_id, rank, joined_at) VALUES (?, ?, ?, ?)');
   const deleteMember = db.prepare('DELETE FROM alliance_members WHERE player_id = ?');
+  // Launch analytics: the first time the player is in an alliance (see analytics.ts).
+  const firstAlliance = db.prepare("INSERT OR IGNORE INTO milestones (player_id, key, at) VALUES (?, 'alliance', ?)");
   const updateRank = db.prepare('UPDATE alliance_members SET rank = ? WHERE player_id = ?');
 
   const upsertBan = db.prepare('INSERT INTO alliance_bans (alliance_id, player_id, until) VALUES (?, ?, ?) ON CONFLICT (alliance_id, player_id) DO UPDATE SET until = excluded.until');
@@ -340,6 +342,7 @@ export function createAllianceStore(db: DatabaseSync): AllianceStore {
     countMembers: (allianceId) => Number((countMembersOf.get(allianceId) as Row).n),
     addMember(allianceId, playerId, rank, now) {
       insertMember.run(playerId, allianceId, rank, now);
+      firstAlliance.run(playerId, now);
     },
     removeMember(playerId) {
       deleteMember.run(playerId);
