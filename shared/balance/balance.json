@@ -9515,6 +9515,26 @@
         ]
       }
     ],
+    "drops": [
+      {
+        "fromLevel": 1,
+        "items": {
+          "speed_train_1m": 2
+        }
+      },
+      {
+        "fromLevel": 10,
+        "items": {
+          "speed_train_5m": 1
+        }
+      },
+      {
+        "fromLevel": 20,
+        "items": {
+          "speed_train_5m": 2
+        }
+      }
+    ],
     "levels": [
       {
         "count": 6,
@@ -9876,7 +9896,10 @@
           "wood": 400,
           "stone": 120
         },
-        "trophies": 3
+        "trophies": 3,
+        "items": {
+          "speed_any_5m": 3
+        }
       },
       {
         "name": "Вожак варгов",
@@ -9891,7 +9914,10 @@
           "stone": 300,
           "gold": 60
         },
-        "trophies": 6
+        "trophies": 6,
+        "items": {
+          "speed_any_5m": 6
+        }
       },
       {
         "name": "Тролль-великан",
@@ -9906,7 +9932,10 @@
           "stone": 600,
           "gold": 150
         },
-        "trophies": 10
+        "trophies": 10,
+        "items": {
+          "speed_any_1h": 1
+        }
       },
       {
         "name": "Владыка нежити",
@@ -9921,7 +9950,10 @@
           "stone": 1200,
           "gold": 350
         },
-        "trophies": 16
+        "trophies": 16,
+        "items": {
+          "speed_any_1h": 2
+        }
       },
       {
         "name": "Древний дракон",
@@ -9936,7 +9968,10 @@
           "stone": 2400,
           "gold": 800
         },
-        "trophies": 25
+        "trophies": 25,
+        "items": {
+          "speed_any_1h": 3
+        }
       }
     ]
   },
@@ -10030,6 +10065,152 @@
     "areaSide": 100,
     "areaLaneGap": 20,
     "areaSightRadius": 12
+  },
+  "items": {
+    "speed_any_1m": {
+      "speedup": "any",
+      "minutes": 1
+    },
+    "speed_any_5m": {
+      "speedup": "any",
+      "minutes": 5
+    },
+    "speed_any_1h": {
+      "speedup": "any",
+      "minutes": 60
+    },
+    "speed_any_8h": {
+      "speedup": "any",
+      "minutes": 480
+    },
+    "speed_any_24h": {
+      "speedup": "any",
+      "minutes": 1440
+    },
+    "speed_build_1m": {
+      "speedup": "build",
+      "minutes": 1
+    },
+    "speed_build_5m": {
+      "speedup": "build",
+      "minutes": 5
+    },
+    "speed_build_1h": {
+      "speedup": "build",
+      "minutes": 60
+    },
+    "speed_build_8h": {
+      "speedup": "build",
+      "minutes": 480
+    },
+    "speed_build_24h": {
+      "speedup": "build",
+      "minutes": 1440
+    },
+    "speed_research_1m": {
+      "speedup": "research",
+      "minutes": 1
+    },
+    "speed_research_5m": {
+      "speedup": "research",
+      "minutes": 5
+    },
+    "speed_research_1h": {
+      "speedup": "research",
+      "minutes": 60
+    },
+    "speed_research_8h": {
+      "speedup": "research",
+      "minutes": 480
+    },
+    "speed_research_24h": {
+      "speedup": "research",
+      "minutes": 1440
+    },
+    "speed_train_1m": {
+      "speedup": "train",
+      "minutes": 1
+    },
+    "speed_train_5m": {
+      "speedup": "train",
+      "minutes": 5
+    },
+    "speed_train_1h": {
+      "speedup": "train",
+      "minutes": 60
+    },
+    "speed_train_8h": {
+      "speedup": "train",
+      "minutes": 480
+    },
+    "speed_train_24h": {
+      "speedup": "train",
+      "minutes": 1440
+    },
+    "pack_food_10": {
+      "resource": "food",
+      "amount": 10
+    },
+    "pack_food_100": {
+      "resource": "food",
+      "amount": 100
+    },
+    "pack_food_1000": {
+      "resource": "food",
+      "amount": 1000
+    },
+    "pack_food_10000": {
+      "resource": "food",
+      "amount": 10000
+    },
+    "pack_wood_10": {
+      "resource": "wood",
+      "amount": 10
+    },
+    "pack_wood_100": {
+      "resource": "wood",
+      "amount": 100
+    },
+    "pack_wood_1000": {
+      "resource": "wood",
+      "amount": 1000
+    },
+    "pack_wood_10000": {
+      "resource": "wood",
+      "amount": 10000
+    },
+    "pack_stone_10": {
+      "resource": "stone",
+      "amount": 10
+    },
+    "pack_stone_100": {
+      "resource": "stone",
+      "amount": 100
+    },
+    "pack_stone_1000": {
+      "resource": "stone",
+      "amount": 1000
+    },
+    "pack_stone_10000": {
+      "resource": "stone",
+      "amount": 10000
+    },
+    "pack_gold_10": {
+      "resource": "gold",
+      "amount": 10
+    },
+    "pack_gold_100": {
+      "resource": "gold",
+      "amount": 100
+    },
+    "pack_gold_1000": {
+      "resource": "gold",
+      "amount": 1000
+    },
+    "pack_gold_10000": {
+      "resource": "gold",
+      "amount": 10000
+    }
   },
   "crystals": {
     "fundSharePct": 20,
@@ -10379,27 +10560,66 @@
     "chests": [
       {
         "points": 20,
-        "hours": 0.25
+        "hours": 0.25,
+        "items": {
+          "speed_any_1m": 3
+        }
       },
       {
         "points": 40,
-        "hours": 0.5
+        "hours": 0.5,
+        "items": {
+          "speed_build_5m": 1
+        }
       },
       {
         "points": 60,
-        "hours": 1
+        "hours": 1,
+        "items": {
+          "speed_research_5m": 1
+        }
       },
       {
         "points": 80,
-        "hours": 1.5
+        "hours": 1.5,
+        "items": {
+          "speed_train_5m": 2
+        }
       },
       {
         "points": 100,
-        "hours": 2
+        "hours": 2,
+        "items": {
+          "speed_any_5m": 2
+        }
       }
     ]
   },
   "login": {
+    "itemsByDay": [
+      {
+        "speed_any_5m": 2
+      },
+      {
+        "speed_build_5m": 3
+      },
+      {
+        "speed_research_5m": 3
+      },
+      {
+        "speed_train_5m": 3
+      },
+      {
+        "speed_any_5m": 3
+      },
+      {
+        "speed_build_1h": 1
+      },
+      {
+        "speed_any_1h": 1,
+        "speed_train_1h": 1
+      }
+    ],
     "hoursByDay": [
       1,
       1,
@@ -10453,23 +10673,38 @@
         "goals": [
           {
             "points": 1000,
-            "hours": 1
+            "hours": 1,
+            "items": {
+              "speed_any_5m": 2
+            }
           },
           {
             "points": 3000,
-            "hours": 2
+            "hours": 2,
+            "items": {
+              "speed_build_1h": 1
+            }
           },
           {
             "points": 8000,
-            "hours": 3
+            "hours": 3,
+            "items": {
+              "speed_research_1h": 1
+            }
           },
           {
             "points": 20000,
-            "hours": 4
+            "hours": 4,
+            "items": {
+              "speed_train_1h": 1
+            }
           },
           {
             "points": 50000,
-            "hours": 6
+            "hours": 6,
+            "items": {
+              "speed_any_1h": 1
+            }
           }
         ]
       },
@@ -10482,23 +10717,38 @@
         "goals": [
           {
             "points": 1000,
-            "hours": 1
+            "hours": 1,
+            "items": {
+              "speed_any_5m": 2
+            }
           },
           {
             "points": 3000,
-            "hours": 2
+            "hours": 2,
+            "items": {
+              "speed_build_1h": 1
+            }
           },
           {
             "points": 8000,
-            "hours": 3
+            "hours": 3,
+            "items": {
+              "speed_research_1h": 1
+            }
           },
           {
             "points": 20000,
-            "hours": 4
+            "hours": 4,
+            "items": {
+              "speed_train_1h": 1
+            }
           },
           {
             "points": 50000,
-            "hours": 6
+            "hours": 6,
+            "items": {
+              "speed_any_1h": 1
+            }
           }
         ]
       },
@@ -10511,23 +10761,38 @@
         "goals": [
           {
             "points": 500,
-            "hours": 1
+            "hours": 1,
+            "items": {
+              "speed_any_5m": 2
+            }
           },
           {
             "points": 1500,
-            "hours": 2
+            "hours": 2,
+            "items": {
+              "speed_build_1h": 1
+            }
           },
           {
             "points": 4000,
-            "hours": 3
+            "hours": 3,
+            "items": {
+              "speed_research_1h": 1
+            }
           },
           {
             "points": 10000,
-            "hours": 4
+            "hours": 4,
+            "items": {
+              "speed_train_1h": 1
+            }
           },
           {
             "points": 25000,
-            "hours": 6
+            "hours": 6,
+            "items": {
+              "speed_any_1h": 1
+            }
           }
         ]
       }
@@ -10535,23 +10800,39 @@
     "places": [
       {
         "upTo": 1,
-        "hours": 24
+        "hours": 24,
+        "items": {
+          "speed_any_8h": 1,
+          "speed_any_1h": 2
+        }
       },
       {
         "upTo": 3,
-        "hours": 16
+        "hours": 16,
+        "items": {
+          "speed_any_1h": 3
+        }
       },
       {
         "upTo": 10,
-        "hours": 10
+        "hours": 10,
+        "items": {
+          "speed_any_1h": 2
+        }
       },
       {
         "upTo": 50,
-        "hours": 6
+        "hours": 6,
+        "items": {
+          "speed_any_1h": 1
+        }
       },
       {
         "upTo": 100,
-        "hours": 3
+        "hours": 3,
+        "items": {
+          "speed_any_5m": 6
+        }
       }
     ]
   }

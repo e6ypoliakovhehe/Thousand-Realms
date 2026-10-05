@@ -1,5 +1,5 @@
 import type { AllianceRank, AskHelpBlock, HelpKind } from './alliance.ts';
-import type { ResourceBag, TroopBag } from './balance/types.ts';
+import type { ItemBag, ResourceBag, TroopBag } from './balance/types.ts';
 import type { CityState, DemolishBlock, UpgradeBlock } from './city.ts';
 import type { ForgeBlock, HeroBlock, HireBlock } from './heroes.ts';
 import type { Lang } from './i18n.ts';
@@ -398,7 +398,10 @@ export interface EventReport {
   event: string;
   place: number;
   points: number;
+  /** Resources: reports from before the inventory. Newer ones give `reward` empty and everything as items. */
   reward: ResourceBag;
+  /** Items into the inventory: resource packs and speedups (Р-113). */
+  items?: ItemBag;
 }
 
 /** A reinforcement of an ally in the player's castle, or on its way there. Account ids never leave the server: the march id names it. */

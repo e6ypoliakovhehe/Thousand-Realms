@@ -166,6 +166,11 @@ test('the rally that kills the boss shares its loot, gives the trophies to the a
     assert.equal(report.bossAfter, 0);
     assert.equal(report.trophies, boss.trophies);
     assert.equal(report.rally.members, 3);
+    assert.deepEqual(report.items, boss.items);
+  }
+  // Every member has the boss's items in his inventory at once.
+  for (const id of [1, 2, 3]) {
+    for (const [item, count] of Object.entries(boss.items ?? {})) assert.equal(store.getCity(id)!.city.items?.[item], count);
   }
   assert.ok(reports[0]!.hero === undefined);
   assert.equal(game.alliance.view(2).alliance!.trophies, boss.trophies);

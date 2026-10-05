@@ -1,5 +1,5 @@
 import { RESOURCE_IDS } from '../../../shared/src/balance/types.ts';
-import type { Balance, ResourceBag } from '../../../shared/src/balance/types.ts';
+import type { Balance, ItemBag, ResourceBag } from '../../../shared/src/balance/types.ts';
 import { advance } from '../../../shared/src/city.ts';
 import type { CityState } from '../../../shared/src/city.ts';
 import {
@@ -21,6 +21,7 @@ import { currentQuest, isQuestDone, questProgress } from '../../../shared/src/qu
 import type { Api } from '../api.ts';
 import { el, setText } from '../dom.ts';
 import { icon } from '../icons.ts';
+import { gainText, itemsText } from '../itemText.ts';
 import type { GameStore } from '../store.ts';
 
 /**
@@ -98,10 +99,11 @@ export function createQuestsScreen(options: QuestsScreenOptions): QuestsScreen {
   scroll.append(title, tabs, message, list);
   root.append(scroll);
 
-  function rewardText(bag: ResourceBag): string {
-    return RESOURCE_IDS.filter((id) => (bag[id] ?? 0) > 0)
+  function rewardText(bag: ResourceBag, items?: ItemBag): string {
+    const resources = RESOURCE_IDS.filter((id) => (bag[id] ?? 0) > 0)
       .map((id) => `${balance.resources[id].name.toLowerCase()} ${formatCompact(bag[id] ?? 0)}`)
       .join(', ');
+    return [resources, itemsText(balance, items)].filter(Boolean).join('; ');
   }
 
   function say(text: string): void {
@@ -113,15 +115,10 @@ export function createQuestsScreen(options: QuestsScreenOptions): QuestsScreen {
     if (busy) return;
     busy = true;
     message.hidden = true;
-    const before = store.view().city.resources;
+    const before = store.view().city;
     store
       .run(action)
-      .then(() => {
-        const after = store.view().city.resources;
-        const got: ResourceBag = {};
-        for (const id of RESOURCE_IDS) if (after[id] - before[id] >= 1) got[id] = Math.floor(after[id] - before[id]);
-        say(t`Получено: ${rewardText(got) || t('ничего')}.`);
-      })
+      .then(() => say(t`Получено: ${gainText(balance, before, store.view().city) || t('ничего')}.`))
       .catch(() => say(t('Не получилось. Попробуйте ещё раз.')))
       .finally(() => {
         busy = false;
@@ -160,7 +157,7 @@ export function createQuestsScreen(options: QuestsScreenOptions): QuestsScreen {
     const step = loginStep(city, balance);
     const ready = canClaimLogin(city, day);
     const login = card(t('Награда за вход'), t`День ${step + 1} из ${days}`);
-    const reward = rewardText(productionReward(city, balance, balance.login.hoursByDay[step] ?? 0));
+    const reward = rewardText(productionReward(city, balance, balance.login.hoursByDay[step] ?? 0), balance.login.itemsByDay[step]);
     const vip = balance.vip.loginPointsByDay[step] ?? 0;
     login.append(el('p', 'b-effect', reward + (vip > 0 ? `, +${vip} VIP` : '')));
     const loginAction = el('div', 'b-action');
@@ -186,7 +183,7 @@ export function createQuestsScreen(options: QuestsScreenOptions): QuestsScreen {
       button.classList.toggle('quests-chest-ready', isReady);
       button.classList.toggle('quests-chest-open', opened.includes(i));
       button.disabled = busy || !isReady;
-      button.title = rewardText(productionReward(city, balance, chest.hours));
+      button.title = rewardText(productionReward(city, balance, chest.hours), chest.items);
       button.addEventListener('click', () => run(() => api.openChest(i)));
       chests.append(button);
     });
@@ -217,7 +214,7 @@ export function createQuestsScreen(options: QuestsScreenOptions): QuestsScreen {
     const progress = questProgress(city, quest, balance);
     const number = balance.quests.indexOf(quest) + 1;
     const box = card(quest.title, done ? t('Выполнено') : `${formatCompact(progress.have)}/${formatCompact(progress.need)}`, done ? 'quests-ready' : '');
-    box.append(el('p', 'b-effect', t`Награда: ${rewardText(quest.reward)}.`));
+    box.append(el('p', 'b-effect', t`Награда: ${rewardText(quest.reward, quest.items)}.`));
     if (!done) box.append(bar(progress.have / progress.need));
     const action = el('div', 'b-action');
     if (done) action.append(claimButton(t('Забрать'), () => api.claimQuest()));

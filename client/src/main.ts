@@ -149,6 +149,7 @@ async function start(): Promise<void> {
     },
     onOpenAlliance: () => select('alliance'),
     onOpenShop: () => hud?.openShop(),
+    onOpenItems: () => hud?.openItems(),
     onWanted: (cost) => hud?.setWanted(cost),
   });
   const researchScreen = createResearchScreen({

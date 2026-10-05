@@ -1,6 +1,7 @@
 import { existsSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { itemCount } from '../shared/src/items.ts';
 import {
   AdminError,
   announce,
@@ -42,7 +43,7 @@ import { troopCount } from '../shared/src/troops.ts';
  * The owner's tool. Works on the database file directly; the server may keep running.
  *   npm run admin -- players [сколько]        список игроков, недавние первыми
  *   npm run admin -- player <номер>           карточка игрока
- *   npm run admin -- grant <номер> food=1000 inf1=20   выдать (с минусом — забрать)
+ *   npm run admin -- grant <номер> food=1000 inf1=20   выдать (с минусом — забрать); предметы — по id: speed_any_1h=2
  *   npm run admin -- shield <номер> <часы|off>         поставить или снять щит
  *   npm run admin -- crystals <номер>         кристаллы игрока, его журнал и фонд наград
  *   npm run admin -- crystals <номер> <+N|-N> <причина>   выдать или забрать кристаллы
@@ -108,6 +109,8 @@ function cityLines(balance: Balance, city: CityState): string[] {
     .filter((card) => card.unlocked)
     .map((card) => `${balance.heroes.list[card.id].name}, ур. ${card.level} (опыт ${fmt(card.xp)}${card.away ? ', в походе' : ''})`);
   if (heroes.length > 0) lines.push(`Герои: ${heroes.join('; ')}`);
+  const items = Object.keys(balance.items).filter((id) => itemCount(city, id) > 0).map((id) => `${id} ${itemCount(city, id)}`);
+  if (items.length > 0) lines.push(`Предметы: ${items.join(', ')}`);
   return lines;
 }
 
@@ -152,7 +155,7 @@ async function main(args: string[]): Promise<void> {
         console.log(`Марш: ${KINDS[m.kind] ?? m.kind}, ${STATES[m.state] ?? m.state}, цель ${formatCoords(m.toX, m.toY)}, ${next}`);
       }
     } else if (command === 'grant') {
-      const city = grant(store, balance, Number(rest[0]), parseGrant(rest.slice(1)), now);
+      const city = grant(store, balance, Number(rest[0]), parseGrant(rest.slice(1), Object.keys(balance.items)), now);
       console.log('Готово. Теперь у игрока (ниже нуля ничего не уходит):');
       for (const line of cityLines(balance, city)) console.log(line);
     } else if (command === 'shield') {

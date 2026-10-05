@@ -1,5 +1,6 @@
 import { addBag, advance, castleLevel, checkUpgrade, createCity, startUpgrade, storageCap } from '../../shared/src/city.ts';
 import { claimLogin, productionReward } from '../../shared/src/daily.ts';
+import { addItems, speedupPlan, useSpeedups } from '../../shared/src/items.ts';
 import { addVipPoints } from '../../shared/src/vip.ts';
 import type { CityState } from '../../shared/src/city.ts';
 import { PRODUCTION_BUILDINGS, RESEARCH_IDS, RESOURCE_IDS, isProductionBuilding } from '../../shared/src/balance/types.ts';
@@ -43,6 +44,12 @@ export interface SimOptions {
   /** VIP points the player has from the start: a paying player. Login points come on top. */
   vipPoints: number;
   /**
+   * The player spends the speedups of his rewards (the reward for coming and the day's chests) on
+   * the castle's own build and on the research, when they would not end during the visit. Monsters,
+   * events and bosses are not modelled.
+   */
+  useItems: boolean;
+  /**
    * The player takes the rewards of the newcomer's chain and of the feats at his first visit of the day.
    * The model builds no army, hospital or hall of heroes, so every quest but the castle ones counts as
    * done the moment the chain reaches it: the chain pays as fast as it ever could. Feats are taken for
@@ -63,6 +70,7 @@ export const DEFAULT_SIM_OPTIONS: SimOptions = {
   nodeLevel: 2,
   dailyRewards: true,
   vipPoints: 0,
+  useItems: true,
   quests: true,
 };
 
@@ -262,7 +270,20 @@ export function simulateEconomy(balance: Balance, options: Partial<SimOptions> =
   const openChests = (): void => {
     const points = balance.daily.tasks.reduce((sum, task) => sum + ((today[task.counter] ?? 0) >= task.need ? task.points : 0), 0);
     for (const chest of balance.daily.chests) {
-      if (chest.points <= points) city = { ...city, resources: addBag(city.resources, productionReward(city, balance, chest.hours)) };
+      if (chest.points <= points) city = addItems({ ...city, resources: addBag(city.resources, productionReward(city, balance, chest.hours)) }, chest.items);
+    }
+  };
+
+  /** Spends the speedups that fit the castle's build or the research, if it would not end before the visit does. */
+  const speedUp = (t: number, end: number): void => {
+    if (!opts.useItems) return;
+    for (const target of ['build', 'research'] as const) {
+      const order = target === 'build' ? city.buildQueue : city.researchQueue;
+      if (!order || order.finishAt <= end || (target === 'build' && city.buildQueue?.building !== 'castle')) continue;
+      const plan = speedupPlan(city, balance, target, order.finishAt - t);
+      if (plan.length === 0) continue;
+      const used = useSpeedups(city, balance, target, plan, t);
+      if (used.ok) city = used.city;
     }
   };
 
@@ -306,6 +327,9 @@ export function simulateEconomy(balance: Balance, options: Partial<SimOptions> =
           if (login.ok) city = login.city;
         }
         sendCaravans(t);
+        const before = castleLevel(city);
+        speedUp(t, end);
+        if (castleLevel(city) > before) milestones.push({ castleLevel: castleLevel(city), atMs: t });
         const order = city.buildQueue;
         if (order) {
           // The build queue is busy: the academy may take what is left.

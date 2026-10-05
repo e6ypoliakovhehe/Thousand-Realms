@@ -17,6 +17,7 @@ import type { IconId } from './icons.ts';
 import { createInvites } from './invites.ts';
 import { createPowerPanel } from './powerPanel.ts';
 import { createRankings } from './rankings.ts';
+import { createItems } from './items.ts';
 import { createShop } from './shop.ts';
 import { questsWaiting } from './screens/quests.ts';
 import { createEventSheet } from './eventSheet.ts';
@@ -64,6 +65,8 @@ export interface Hud {
   setNews(cell: NewsCell, value: number | boolean): void;
   /** Opens the crystal shop: speed-ups and shields. */
   openShop(): void;
+  /** Opens the inventory: the city's "speed up" does. */
+  openItems(): void;
   /** Opens the sheet "Сообщить о баге" (from the settings). */
   openFeedback(): void;
 }
@@ -148,6 +151,7 @@ export function createHud(options: HudOptions): Hud {
     api,
     store,
     onOpen: () => {
+      items.close();
       sheet.hidden = true;
       weekSheet.hidden = true;
       rankings.close();
@@ -161,6 +165,7 @@ export function createHud(options: HudOptions): Hud {
   const rankings = createRankings({
     api,
     onOpen: () => {
+      items.close();
       shop.close();
       invites.close();
       events.close();
@@ -170,12 +175,33 @@ export function createHud(options: HudOptions): Hud {
       player.setAttribute('aria-expanded', 'false');
     },
   });
+  // The inventory: its button stands under the rankings' and the invitations'.
+  const items = createItems({
+    balance,
+    api,
+    store,
+    onOpen: () => {
+      shop.close();
+      rankings.close();
+      invites.close();
+      events.close();
+      feedback.close();
+      sheet.hidden = true;
+      weekSheet.hidden = true;
+      player.setAttribute('aria-expanded', 'false');
+    },
+    onOpenShop: () => {
+      items.close();
+      if (shop.sheet.hidden) shop.plate.click();
+    },
+  });
   // Invitations: their button stands under the rankings'.
   const invites = createInvites({
     balance,
     api,
     store,
     onOpen: () => {
+      items.close();
       shop.close();
       rankings.close();
       events.close();
@@ -191,6 +217,7 @@ export function createHud(options: HudOptions): Hud {
     api,
     store,
     onOpen: () => {
+      items.close();
       shop.close();
       rankings.close();
       invites.close();
@@ -207,6 +234,7 @@ export function createHud(options: HudOptions): Hud {
     api,
     place: () => (screen === 'map' && center ? { view: screen, x: center.x, y: center.y } : { view: screen }),
     onOpen: () => {
+      items.close();
       shop.close();
       rankings.close();
       invites.close();
@@ -279,6 +307,7 @@ export function createHud(options: HudOptions): Hud {
   player.setAttribute('aria-expanded', 'false');
   player.addEventListener('click', () => {
     shop.close();
+    items.close();
     rankings.close();
     invites.close();
     events.close();
@@ -304,6 +333,7 @@ export function createHud(options: HudOptions): Hud {
     weekSheet.hidden = !weekSheet.hidden;
     if (!weekSheet.hidden) {
       shop.close();
+      items.close();
       rankings.close();
       invites.close();
       feedback.close();
@@ -345,7 +375,7 @@ export function createHud(options: HudOptions): Hud {
     if (shown) rememberClosed(shown.id);
     notice.hidden = true;
   });
-  top.append(row, resources, popup, sheet, weekSheet, shop.sheet, rankings.sheet, invites.sheet, events.sheet, feedback.sheet);
+  top.append(row, resources, popup, sheet, weekSheet, shop.sheet, items.sheet, rankings.sheet, invites.sheet, events.sheet, feedback.sheet);
 
   // ---- The left and right columns: the queues and the quick buttons
   const side = el('div', 'hud-side');
@@ -597,6 +627,7 @@ export function createHud(options: HudOptions): Hud {
     if (announcement) setText(noticeText, announcement.text);
     events.tick(now);
     shop.tick();
+    items.tick();
 
     if (screen === 'city' || screen === 'map') renderCards(cardsOf(view, now));
 
@@ -640,6 +671,8 @@ export function createHud(options: HudOptions): Hud {
       setText(toggleLabel, toCity ? t('Город') : t('Карта'));
       // The columns: over the city and the map, nowhere on the screens of lists.
       quick.textContent = '';
+      if (tab === 'city' || tab === 'map') quick.append(items.button);
+      else items.close();
       if (tab === 'city') quick.append(rankings.button, invites.button);
       else {
         rankings.close();
@@ -674,6 +707,9 @@ export function createHud(options: HudOptions): Hud {
     },
     openShop() {
       if (shop.sheet.hidden) shop.plate.click();
+    },
+    openItems() {
+      items.open();
     },
     openFeedback() {
       feedback.open();

@@ -1,5 +1,6 @@
 import { RESOURCE_IDS, TROOP_IDS } from '../../shared/src/balance/types.ts';
-import type { Balance, ResourceId, TroopId } from '../../shared/src/balance/types.ts';
+import type { Balance, ItemBag, ResourceId, TroopId } from '../../shared/src/balance/types.ts';
+import { itemCount } from '../../shared/src/items.ts';
 import { advance, castleLevel } from '../../shared/src/city.ts';
 import type { CityState } from '../../shared/src/city.ts';
 import { dropShield, shieldLeftMs } from '../../shared/src/siege.ts';
@@ -83,32 +84,37 @@ export function playerCard(store: Store, balance: Balance, playerId: number, now
   };
 }
 
-/** "food=1000", "inf1=-5": what to add (or, with a minus, to take away). */
-export function parseGrant(args: string[]): { resources: Partial<Record<ResourceId, number>>; troops: Partial<Record<TroopId, number>> } {
+/** "food=1000", "inf1=-5", "speed_any_1h=2": what to add (or, with a minus, to take away). `items` are the ids of the items table. */
+export function parseGrant(
+  args: string[],
+  items: readonly string[] = [],
+): { resources: Partial<Record<ResourceId, number>>; troops: Partial<Record<TroopId, number>>; items: ItemBag } {
   const resources: Partial<Record<ResourceId, number>> = {};
   const troops: Partial<Record<TroopId, number>> = {};
+  const bag: ItemBag = {};
   if (args.length === 0) throw new AdminError('Нечего выдавать. Пример: food=1000 inf1=20');
   for (const arg of args) {
-    const match = /^([a-zA-Z0-9]+)=(-?\d{1,12})$/.exec(arg);
+    const match = /^([a-zA-Z0-9_]+)=(-?\d{1,12})$/.exec(arg);
     if (!match) throw new AdminError(`Не понимаю «${arg}». Пример: food=1000 или inf1=-5`);
     const [, key, raw] = match as unknown as [string, string, string];
     const amount = Number(raw);
     if ((RESOURCE_IDS as readonly string[]).includes(key)) resources[key as ResourceId] = (resources[key as ResourceId] ?? 0) + amount;
     else if ((TROOP_IDS as readonly string[]).includes(key)) troops[key as TroopId] = (troops[key as TroopId] ?? 0) + amount;
-    else throw new AdminError(`Нет ни ресурса, ни воина с именем «${key}»`);
+    else if (items.includes(key)) bag[key] = (bag[key] ?? 0) + amount;
+    else throw new AdminError(`Нет ни ресурса, ни воина, ни предмета с именем «${key}»`);
   }
-  return { resources, troops };
+  return { resources, troops, items: bag };
 }
 
 /**
- * Adds resources and soldiers to the city (a minus takes away; nothing goes below zero).
+ * Adds resources, soldiers and items to the city (a minus takes away; nothing goes below zero).
  * Resources may go above the storage cap, like loot does.
  */
 export function grant(
   store: Store,
   balance: Balance,
   playerId: number,
-  what: { resources?: Partial<Record<ResourceId, number>>; troops?: Partial<Record<TroopId, number>> },
+  what: { resources?: Partial<Record<ResourceId, number>>; troops?: Partial<Record<TroopId, number>>; items?: ItemBag },
   now: number,
 ): CityState {
   return store.transaction(() => {
@@ -121,7 +127,13 @@ export function grant(
       if (count > 0) troops[id] = count;
       else delete troops[id];
     }
-    const next: CityState = { ...city, resources, troops };
+    const items: ItemBag = { ...city.items };
+    for (const [id, delta] of Object.entries(what.items ?? {})) {
+      const count = Math.max(0, itemCount(city, id) + delta);
+      if (count > 0) items[id] = count;
+      else delete items[id];
+    }
+    const next: CityState = { ...city, resources, troops, items };
     store.saveCity(playerId, next, now);
     return next;
   });

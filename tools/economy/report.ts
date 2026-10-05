@@ -98,7 +98,8 @@ function buildReport(balance: Balance): string {
       `дерева ${fmt(regular.gathered.wood)}) и заканчивает ${regular.researchOrders.length} исследований. ` +
       `Без обозов и науки тот же игрок доходит до замка 10 за ${reached(bare, 10)} вместо ${reached(regular, 10)}, ` +
       `до замка ${balance.maxLevel} — за ${reached(bare, balance.maxLevel)} вместо ${reached(regular, balance.maxLevel)}. ` +
-      `Без награды за вход и сундуков дня замок ${balance.maxLevel} приходит за ${reached(simulateEconomy(balance, { dailyRewards: false }), balance.maxLevel)}.`,
+      `Без награды за вход и сундуков дня замок ${balance.maxLevel} приходит за ${reached(simulateEconomy(balance, { dailyRewards: false }), balance.maxLevel)}, ` +
+      `а если не тратить ускорения из этих наград — за ${reached(simulateEconomy(balance, { useItems: false }), balance.maxLevel)}.`,
   );
   lines.push('');
 

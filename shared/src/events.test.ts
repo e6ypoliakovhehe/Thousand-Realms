@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { loadBalance } from '../../server/src/loadBalance.ts';
 import { advance, createCity } from './city.ts';
 import type { CityState } from './city.ts';
+import { packsWorth } from './items.ts';
 import { DAY_MS } from './daily.ts';
 import { activeEvent, eventOf, eventPoints, lastEvent, nextEvent, placeHours, rewardedPlaces, rollEvent, takeGoal, takeableGoals } from './events.ts';
 import { armyPower } from './troops.ts';
@@ -78,7 +79,10 @@ test('goals of the event: taken once each, while it goes on and after it, until 
   assert.deepEqual(takeGoal(city, balance, '0', at), { ok: false, reason: 'bad_goal' });
   const taken = takeGoal(city, balance, 0, at);
   assert.ok(taken.ok);
-  assert.ok((taken.reward.food ?? 0) >= balance.daily.minPerHour * event.def.goals[0]!.hours);
+  // Hours of production come as resource packs, the goal's items besides.
+  assert.ok((packsWorth(balance, taken.items).food ?? 0) >= balance.daily.minPerHour * event.def.goals[0]!.hours);
+  assert.equal(taken.city.resources.food, 0);
+  for (const [id, count] of Object.entries(event.def.goals[0]!.items ?? {})) assert.ok((taken.city.items?.[id] ?? 0) >= count);
   assert.deepEqual(taken.city.event?.goals, [0]);
   assert.deepEqual(takeGoal(taken.city, balance, 0, at), { ok: false, reason: 'taken' });
 

@@ -1953,6 +1953,43 @@ button.hud-player {
   color: var(--hud-fg);
 }
 
+/* The inventory (Р-111): the shop's rows; speedups as small tiles, two in a row. */
+.items-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.items-tile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 8px 5px 5px;
+  border: 1px solid var(--hud-line);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.items-tile-name {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.shop-row-icon.res-food,
+.shop-row-icon.res-wood,
+.shop-row-icon.res-stone,
+.shop-row-icon.res-gold {
+  color: var(--tone);
+}
+
+.shop-buy.items-gems,
+.shop-buy.items-all {
+  min-width: 0;
+  padding: 0 10px;
+}
+
 .hud-popup {
   align-self: stretch;
   background: var(--hud-solid);

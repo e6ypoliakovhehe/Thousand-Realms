@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { BUILDING_IDS, RESEARCH_IDS, RESOURCE_IDS, TROOP_IDS } from '../../shared/src/balance/types.ts';
-import type { Balance, BuildingId, ResearchId, ResourceBag, TroopBag, TroopId } from '../../shared/src/balance/types.ts';
+import type { Balance, BuildingId, ItemBag, ResearchId, ResourceBag, TroopBag, TroopId } from '../../shared/src/balance/types.ts';
 import { CALM_WEEK } from '../../shared/src/balance/validate.ts';
 import { applyWeek, drawWeek, plagueCity, plagueLossPct, thinOut, weekAnnounceAt, weekIndex, weekStart } from '../../shared/src/weeks.ts';
 import { addBag, advance, castleLevel, createCity, demolishPlot, finishedOrders, nextOrderEnd, startUpgrade } from '../../shared/src/city.ts';
@@ -80,8 +80,8 @@ import {
 import type { AttackReport, GuestInput, SiegeStep } from '../../shared/src/siege.ts';
 import { claimQuest } from '../../shared/src/quests.ts';
 import { claimFeat } from '../../shared/src/feats.ts';
-import { claimLogin, openChest, productionReward, rollDaily, utcDay } from '../../shared/src/daily.ts';
-import { activeEvent, eventOf, eventPoints, lastEvent, placeHours, rewardedPlaces, rollEvent, takeGoal } from '../../shared/src/events.ts';
+import { claimLogin, openChest, rollDaily, utcDay } from '../../shared/src/daily.ts';
+import { activeEvent, eventOf, eventPoints, lastEvent, placeReward, rewardedPlaces, rollEvent, takeGoal } from '../../shared/src/events.ts';
 import type { EventTime } from '../../shared/src/events.ts';
 import { startResearch } from '../../shared/src/research.ts';
 import {
@@ -122,6 +122,8 @@ import { NO_BOOST, armyBoost } from '../../shared/src/bonus.ts';
 import { isLang, langFromCode } from '../../shared/src/i18n.ts';
 import { DAY_MS, SHARE_MESSAGE, SHARE_STORY, dayOf, sourceOf } from './analytics.ts';
 import { buyShield, fundShare, isSpeedupTarget, speedUp } from '../../shared/src/crystals.ts';
+import { addItems, monsterDrop, openPacks, useSpeedups } from '../../shared/src/items.ts';
+import type { OpenPacksBlock, UseSpeedupsBlock } from '../../shared/src/items.ts';
 import { addVipPoints, vipPointsForCrystals } from '../../shared/src/vip.ts';
 import type { ShieldBlock, SpeedupBlock } from '../../shared/src/crystals.ts';
 import type { Lang } from '../../shared/src/i18n.ts';
@@ -226,7 +228,7 @@ export type ForgeOutcome = { ok: true; view: CityView } | { ok: false; reason: F
 export type GatherOutcome = { ok: true; view: CityView } | { ok: false; reason: GatherError };
 export type ForageOutcome = { ok: true; view: CityView } | { ok: false; reason: ForageError };
 export type ExploreOutcome = { ok: true; view: CityView } | { ok: false; reason: ExploreError };
-export type GoalOutcome = { ok: true; view: CityView; reward: ResourceBag } | { ok: false; reason: 'bad_goal' | 'taken' | 'not_enough_points' };
+export type GoalOutcome = { ok: true; view: CityView; items: ItemBag } | { ok: false; reason: 'bad_goal' | 'taken' | 'not_enough_points' };
 export type FeatOutcome = { ok: true; view: CityView; reward: ResourceBag } | { ok: false; reason: 'bad_feat' | 'climbed' | 'not_done' };
 export type ChestOutcome = { ok: true; view: CityView; reward: ResourceBag } | { ok: false; reason: 'bad_chest' | 'opened' | 'not_enough_points' };
 export type InvitesOutcome = { ok: true; view: CityView; reward: ResourceBag; friends: number } | { ok: false; reason: 'nothing_ready' };
@@ -235,6 +237,7 @@ export type ClaimOutcome = { ok: true; view: CityView } | { ok: false; reason: '
 /** Refusals of the shop: `bad_price` = the request named no price; `price_changed` = it is higher than the one named. */
 type ShopBlock = 'not_enough_crystals' | 'bad_price' | 'price_changed';
 export type SpeedupOutcome = { ok: true; view: CityView; price: number } | { ok: false; reason: SpeedupBlock | 'unknown_order' | ShopBlock };
+export type ItemOutcome = { ok: true; view: CityView } | { ok: false; reason: UseSpeedupsBlock | OpenPacksBlock | 'unknown_order' };
 export type ShieldOutcome =
   | { ok: true; view: CityView; price: number }
   | { ok: false; reason: ShieldBlock | 'under_attack' | 'army_out' | ShopBlock };
@@ -351,6 +354,10 @@ export interface Game {
   speedup(playerId: number, target: unknown, maxPrice: unknown): SpeedupOutcome;
   /** Puts up the shield the shop offers at index `offer`, for crystals, at no more than `maxPrice`. */
   buyShield(playerId: number, offer: unknown, maxPrice: unknown): ShieldOutcome;
+  /** Uses speedups of the inventory on a running order: `uses` is a list of `{ item, count }`. */
+  useSpeedups(playerId: number, target: unknown, uses: unknown): ItemOutcome;
+  /** Opens `count` resource packs of one kind from the inventory. */
+  openPacks(playerId: number, item: unknown, count: unknown): ItemOutcome;
   /** The player's latest reports, newest first. */
   reports(playerId: number): StoredReport[];
   /** Sends a caravan to the resource node on tile (x, y). */
@@ -780,13 +787,15 @@ export function createGame(deps: GameDeps): Game {
       // The camp's kind is the map's; a march sent before kinds existed meets the kind its tile has now.
       const kind = monsterAt(march.toX, march.toY)?.kind ?? 0;
       const step = arriveAtMonster(balance, march, campAlive(march.toX, march.toY, march.arriveAt), seed, beds, kind, home ? armyBoost(home, balance) : NO_BOOST);
-      store.addReport(march.playerId, march.arriveAt, step.report);
       // The camp is gone when its last fighter fell, even if nobody of the army lived to see it.
       const destroyed = step.report.outcome === 'won' || step.report.outcome === 'draw';
+      // Its items go to the inventory at once: nobody has to carry them.
+      const items = destroyed && home ? monsterDrop(balance, march.nodeLevel) : {};
+      store.addReport(march.playerId, march.arriveAt, Object.keys(items).length > 0 ? { ...step.report, items } : step.report);
       if (destroyed) store.markMonsterKilled(march.toX, march.toY, march.arriveAt);
       if (home) {
         let city = admitWounded(home, step.report.wounded ?? {});
-        if (destroyed) city = { ...city, monstersKilled: (city.monstersKilled ?? 0) + 1, monsterLevels: (city.monsterLevels ?? 0) + march.nodeLevel };
+        if (destroyed) city = addItems({ ...city, monstersKilled: (city.monstersKilled ?? 0) + 1, monsterLevels: (city.monsterLevels ?? 0) + march.nodeLevel }, items);
         city = heroAfterBattle(city, march, step.report.hero?.xp ?? 0, step.march !== null);
         if (city !== home) saveCity(march.playerId, city, march.arriveAt);
       }
@@ -1288,12 +1297,14 @@ export function createGame(deps: GameDeps): Game {
         rally: rallyInfo,
         // Only the caller's march has a hero: he led them all.
         ...(march.hero && fight ? { hero: { ...march.hero, xp: fight.xp } } : {}),
+        // Every member of the rally that killed it gets the boss's items, alive or not.
+        ...(fight?.killed && home && boss.items ? { items: boss.items } : {}),
       };
       store.addReport(march.playerId, at, report);
       tell(march.playerId, { kind: 'boss', boss: boss.name, outcome, loot: share.loot, trophies: report.trophies }, at);
       const lives = armySize(share.left) > 0;
       if (home) {
-        let city = admitWounded(home.city, share.wounded);
+        let city = addItems(admitWounded(home.city, share.wounded), report.items);
         city = heroAfterBattle(city, march, fight?.xp ?? 0, lives);
         if (city !== home.city) saveCity(march.playerId, city, at);
       }
@@ -1738,9 +1749,9 @@ export function createGame(deps: GameDeps): Game {
         const stored = store.getCity(row.playerId);
         if (!stored) continue;
         const city = advance(stored.city, baseBalance, Math.max(at, stored.city.resourcesAt));
-        const reward = productionReward(city, baseBalance, placeHours(baseBalance, row.place));
-        saveCity(row.playerId, { ...city, resources: addBag(city.resources, reward) }, at);
-        store.addReport(row.playerId, at, { kind: 'event', event: event.kind, place: row.place, points: row.points, reward });
+        const items = placeReward(city, baseBalance, row.place);
+        saveCity(row.playerId, addItems(city, items), at);
+        store.addReport(row.playerId, at, { kind: 'event', event: event.kind, place: row.place, points: row.points, reward: {}, items });
         tell(row.playerId, { kind: 'event_place', event: event.def.name, place: row.place }, at);
       }
       store.markEventEnded(event.id, event.kind, now());
@@ -2240,6 +2251,31 @@ export function createGame(deps: GameDeps): Game {
         if (target === 'build' || target === 'research') store.alliances.removeHelpOfOrder(playerId, target, result.startedAt);
         saveCity(playerId, withVipPoints(result.city, result.price), view.now);
         return { ok: true, view: loadView(playerId), price: result.price };
+      });
+    },
+
+    useSpeedups(playerId, target, uses) {
+      seen(playerId);
+      if (!isSpeedupTarget(target)) return { ok: false, reason: 'unknown_order' };
+      return act(() => {
+        const view = loadView(playerId);
+        const result = useSpeedups(view.city, balance, target, uses, view.now);
+        if (!result.ok) return { ok: false, reason: result.reason };
+        // Allies are no longer asked to help with an order that is over.
+        if (result.finished && (target === 'build' || target === 'research')) store.alliances.removeHelpOfOrder(playerId, target, result.startedAt);
+        saveCity(playerId, result.city, view.now);
+        return { ok: true, view: loadView(playerId) };
+      });
+    },
+
+    openPacks(playerId, item, count) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const result = openPacks(view.city, balance, item, count);
+        if (!result.ok) return { ok: false, reason: result.reason };
+        saveCity(playerId, result.city, view.now);
+        return { ok: true, view: { ...view, city: result.city } };
       });
     },
 
@@ -2834,7 +2870,7 @@ export function createGame(deps: GameDeps): Game {
         const result = takeGoal(view.city, baseBalance, index, view.now);
         if (!result.ok) return { ok: false, reason: result.reason };
         saveCity(playerId, result.city, view.now);
-        return { ok: true, view: { ...view, city: result.city }, reward: result.reward };
+        return { ok: true, view: { ...view, city: result.city }, items: result.items };
       });
     },
 
