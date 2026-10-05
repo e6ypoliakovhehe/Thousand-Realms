@@ -1,7 +1,8 @@
 import { existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AdminError, grant, parseGrant, playerCard, setShield } from '../server/src/admin.ts';
+import { AdminError, answerSupport, grant, parseGrant, playerCard, setShield, telegramSender } from '../server/src/admin.ts';
+import { createGame } from '../server/src/game.ts';
 import { buildReport, dayOf, formatReport } from '../server/src/analytics.ts';
 import { listBackups, makeBackup } from '../server/src/backup.ts';
 import { loadBalance } from '../server/src/loadBalance.ts';
@@ -10,6 +11,7 @@ import { BUILDING_IDS, HERO_IDS, RESOURCE_IDS, TROOP_IDS } from '../shared/src/b
 import type { Balance } from '../shared/src/balance/types.ts';
 import type { CityState } from '../shared/src/city.ts';
 import { formatAmount, formatCoords, formatDuration } from '../shared/src/format.ts';
+import { DEFAULT_WORLD_SEED } from '../shared/src/map/constants.ts';
 import { plotCount, plotsOf } from '../shared/src/plots.ts';
 import { heroCard } from '../shared/src/heroes.ts';
 import { troopCount } from '../shared/src/troops.ts';
@@ -22,6 +24,9 @@ import { troopCount } from '../shared/src/troops.ts';
  *   npm run admin -- shield <номер> <часы|off>         поставить или снять щит
  *   npm run admin -- stats                    сколько всего в базе
  *   npm run admin -- report [дней]            удержание и первые шаги новичков (за последние N дней прихода)
+ *   npm run admin -- support [all]            сообщения игроков в поддержку (/support и /paysupport в боте)
+ *   npm run admin -- answer <номер> <текст>   ответить на сообщение: ответ придёт игроку от бота
+ *   npm run admin -- delete <номер> yes       удалить аккаунт игрока навсегда (по его просьбе)
  *   npm run admin -- backup                   сделать резервную копию базы сейчас
  * The database is the one from DB_PATH (.env), by default data/thegame.db.
  */
@@ -57,10 +62,10 @@ function cityLines(balance: Balance, city: CityState): string[] {
   return lines;
 }
 
-function main(args: string[]): void {
+async function main(args: string[]): Promise<void> {
   const [command, ...rest] = args;
   if (!command || command === 'help') {
-    console.log('Команды: players [сколько] · player <номер> · grant <номер> food=1000 inf1=20 · shield <номер> <часы|off> · stats · report [дней] · backup');
+    console.log('Команды: players [сколько] · player <номер> · grant <номер> food=1000 inf1=20 · shield <номер> <часы|off> · stats · report [дней] · support [all] · answer <номер> <текст> · delete <номер> yes · backup');
     return;
   }
   const dbPath = resolve(rootDir, process.env.DB_PATH || 'data/thegame.db');
@@ -118,6 +123,31 @@ function main(args: string[]): void {
       if (!Number.isInteger(days) || days < 0 || days > 10_000) throw new AdminError('За сколько дней прихода: целое число, 0 — за всё время');
       const since = days === 0 ? 0 : dayOf(now) - days + 1;
       for (const line of formatReport(buildReport(store.analyticsRows(), now, since))) console.log(line);
+    } else if (command === 'support') {
+      const list = store.listSupport(50, rest[0] === 'all');
+      if (list.length === 0) console.log(rest[0] === 'all' ? 'Сообщений нет.' : 'Неотвеченных сообщений нет. Все: npm run admin -- support all');
+      for (const m of list.reverse()) {
+        console.log(`#${m.id} · ${when(m.at, now)} · ${m.kind === 'pay' ? 'о покупке · ' : ''}${m.name || 'без имени'} (Telegram ${m.telegramId})`);
+        console.log(`  ${m.text.replaceAll('\n', '\n  ')}`);
+        if (m.answer !== null) console.log(`  → ответ ${when(m.answeredAt ?? now, now)}: ${m.answer.replaceAll('\n', '\n    ')}`);
+      }
+    } else if (command === 'answer') {
+      const answered = await answerSupport(store, Number(rest[0]), rest.slice(1).join(' '), telegramSender(process.env.BOT_TOKEN ?? ''), now);
+      console.log(`Ответ отправлен: ${answered.name || answered.telegramId}.`);
+    } else if (command === 'delete') {
+      const id = Number(rest[0]);
+      if (!store.getPlayer(id)) throw new AdminError(`Игрока ${rest[0] ?? ''} нет`);
+      if (rest[1] !== 'yes') throw new AdminError(`Это навсегда. Чтобы удалить игрока ${id}, допишите yes: npm run admin -- delete ${id} yes`);
+      const seed = Number(process.env.WORLD_SEED || DEFAULT_WORLD_SEED);
+      const outcome = createGame({ store, balance, worldSeed: seed, now: () => now }).deleteAccount(id);
+      if (!outcome.ok) {
+        throw new AdminError(
+          outcome.reason === 'leader_must_transfer'
+            ? 'Игрок — глава альянса с участниками: сначала он (или вы, через игру) передаёт главенство.'
+            : 'Войско игрока идёт в сборе на чужой замок: удалить можно, когда сбор закончится.',
+        );
+      }
+      console.log(`Игрок ${id} удалён со всем, что у него было.`);
     } else {
       throw new AdminError(`Нет команды «${command}». Список: npm run admin -- help`);
     }
@@ -126,12 +156,10 @@ function main(args: string[]): void {
   }
 }
 
-try {
-  main(process.argv.slice(2));
-} catch (error) {
+main(process.argv.slice(2)).catch((error: unknown) => {
   if (error instanceof AdminError) {
     console.error(error.message);
     process.exit(1);
   }
   throw error;
-}
+});

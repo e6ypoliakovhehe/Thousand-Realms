@@ -22,7 +22,26 @@ export interface BotDeps {
   playerLang?: (telegramId: number) => Lang | null;
   /** Told what went wrong. Never gets the bot token. */
   log?: (message: string) => void;
+  /**
+   * Keeps a message for the owner, written with /support or /paysupport. Returns false when the
+   * sender has written too much lately. Absent = the bot takes no messages.
+   */
+  support?: (message: SupportMessage) => boolean;
+  /** Current time in milliseconds. */
+  now?: () => number;
 }
+
+export interface SupportMessage {
+  telegramId: number;
+  name: string;
+  /** "pay" for questions about purchases (Telegram asks every bot that sells for /paysupport). */
+  kind: 'support' | 'pay';
+  text: string;
+  at: number;
+}
+
+/** A message to the owner is cut to this length. */
+export const SUPPORT_MAX_CHARS = 2000;
 
 export interface Bot {
   /** Puts the commands, the descriptions and the menu button on the bot. Never throws. */
@@ -45,7 +64,11 @@ const CONFLICT_RETRY_MS = 30_000;
 const GREETING =
   'Добро пожаловать в Thousand Realms!\n\nОтстройте замок, соберите войско, найдите союзников и спорьте за земли на одной большой карте вместе с игроками со всего мира.\n\nНажмите «Играть», чтобы начать.';
 const HELP =
-  'Игра открывается кнопкой «Играть» под этим сообщением или кнопкой меню рядом с полем ввода.\n\nБот напишет, когда на ваш замок идёт войско, когда закончится стройка и когда войско вернётся домой.';
+  'Игра открывается кнопкой «Играть» под этим сообщением или кнопкой меню рядом с полем ввода.\n\nБот напишет, когда на ваш замок идёт войско, когда закончится стройка и когда войско вернётся домой.\n\nВопрос или ошибка в игре — команда /support.';
+const SUPPORT_HOW =
+  'Напишите вопрос одним сообщением после команды, например:\n/support Не приходит обоз\n\nОтвет придёт сюда, в этот чат.';
+const SUPPORT_TAKEN = 'Сообщение передано. Ответ придёт сюда, в этот чат.';
+const SUPPORT_TOO_MANY = 'Вы уже написали несколько сообщений подряд. Дождитесь ответа, пожалуйста.';
 const SHORT_DESCRIPTION = 'Средневековая стратегия: замок, войско, альянсы и одна карта на весь мир.';
 const DESCRIPTION =
   'Thousand Realms — средневековая стратегия прямо в Telegram. Отстройте замок, обучите войско, охотьтесь на чудовищ, вступайте в альянс и воюйте за земли на одной большой карте.';
@@ -111,6 +134,12 @@ export function createBot(deps: BotDeps): Bot {
             commands: withLang(lang, () => [
               { command: 'start', description: t('Открыть игру') },
               { command: 'help', description: t('Как играть и о чём пишет бот') },
+              ...(deps.support
+                ? [
+                    { command: 'support', description: t('Написать в поддержку') },
+                    { command: 'paysupport', description: t('Вопрос о покупке') },
+                  ]
+                : []),
             ]),
           }),
           call('setMyShortDescription', { ...scope, short_description: withLang(lang, () => t(SHORT_DESCRIPTION)) }),
@@ -128,7 +157,11 @@ export function createBot(deps: BotDeps): Bot {
 
     async handle(update) {
       const message = (update as { message?: unknown } | null)?.message as
-        | { chat?: { id?: unknown; type?: unknown }; from?: { id?: unknown; language_code?: unknown }; text?: unknown }
+        | {
+            chat?: { id?: unknown; type?: unknown };
+            from?: { id?: unknown; language_code?: unknown; first_name?: unknown; username?: unknown };
+            text?: unknown;
+          }
         | undefined;
       const chatId = message?.chat?.id;
       // The bot talks only in private chats: in a group it keeps quiet.
@@ -148,6 +181,17 @@ export function createBot(deps: BotDeps): Bot {
           });
         }
         return;
+      }
+      if ((command === 'support' || command === 'paysupport') && deps.support) {
+        const body = text.replace(/^\/\w+(?:@\w+)?\s*/, '').slice(0, SUPPORT_MAX_CHARS);
+        if (!body || typeof fromId !== 'number') return answer(chatId, lang, SUPPORT_HOW);
+        const from = message.from as { first_name?: unknown; username?: unknown };
+        const name = [from.first_name, from.username ? `@${String(from.username)}` : '']
+          .filter((part) => typeof part === 'string' && part)
+          .join(' ')
+          .slice(0, 100);
+        const taken = deps.support({ telegramId: fromId, name, kind: command === 'paysupport' ? 'pay' : 'support', text: body, at: deps.now?.() ?? Date.now() });
+        return answer(chatId, lang, taken ? SUPPORT_TAKEN : SUPPORT_TOO_MANY);
       }
       await answer(chatId, lang, HELP);
     },

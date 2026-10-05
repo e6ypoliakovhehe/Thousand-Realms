@@ -56,6 +56,12 @@ const bot =
           return isLang(lang) ? lang : null;
         },
         log: (message) => console.error(message),
+        support: (message) => {
+          const taken = store.addSupport(message);
+          if (taken) console.log(`Новое сообщение в поддержку (${message.kind}). Прочитать: npm run admin -- support`);
+          return taken;
+        },
+        now,
       })
     : null;
 if (bot) void bot.setup().then(() => bot.run());

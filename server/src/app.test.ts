@@ -205,6 +205,23 @@ test('If-None-Match is read the way browsers write it', () => {
   assert.equal(etagMatches('"ab"', '"a"'), false);
 });
 
+test('an account is deleted only on the word, and its session is dead after that', async () => {
+  const token = await loginAs(7070, 'Уходящий');
+  const unconfirmed = await fetch(`${base}/api/account/delete`, { method: 'POST', headers: authed(token), body: JSON.stringify({}) });
+  assert.deepEqual([unconfirmed.status, await unconfirmed.json()], [400, { error: 'not_confirmed' }]);
+  const nobody = await fetch(`${base}/api/account/delete`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ confirm: 'delete' }) });
+  assert.equal(nobody.status, 401);
+  await nobody.text();
+  assert.ok(store.getPlayer(7070));
+
+  const deleted = await fetch(`${base}/api/account/delete`, { method: 'POST', headers: authed(token), body: JSON.stringify({ confirm: 'delete' }) });
+  assert.deepEqual([deleted.status, await deleted.json()], [200, { deleted: true }]);
+  assert.equal(store.getPlayer(7070), null);
+  const city = await fetch(`${base}/api/city`, { headers: authed(token) });
+  assert.equal(city.status, 401);
+  await city.text();
+});
+
 test('an oversized body gets 413 and the server keeps answering', async () => {
   for (let i = 0; i < 5; i++) {
     const res = await fetch(`${base}/api/auth/telegram`, {

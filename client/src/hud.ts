@@ -8,7 +8,7 @@ import type { MarchKind } from '../../shared/src/march.ts';
 import type { MarchView } from '../../shared/src/protocol.ts';
 import { currentQuest, isQuestDone } from '../../shared/src/quests.ts';
 import { armyPower } from '../../shared/src/troops.ts';
-import { t } from '../../shared/src/i18n.ts';
+import { getLang, t } from '../../shared/src/i18n.ts';
 import type { Api } from './api.ts';
 import { el, setText } from './dom.ts';
 import { icon, setIcon } from './icons.ts';
@@ -40,6 +40,10 @@ export interface HudOptions {
   onQuest: () => void;
   /** The build card: the city with the place the builders work on. */
   onBuildOrder: () => void;
+  /** Opens an address outside the game (the rules, the privacy policy). */
+  onOpenLink: (url: string) => void;
+  /** Erases the account. Resolves when it is gone; rejects with the server's reason. */
+  onDeleteAccount: () => Promise<void>;
 }
 
 export interface Hud {
@@ -57,6 +61,11 @@ const RESOURCE_ICONS: Record<ResourceId, IconId> = { food: 'i-food', wood: 'i-wo
 /** Marches on the left: at most this many cards, the rest in "+N". */
 const MAX_MARCH_CARDS = 4;
 const POPUP_MS = 3000;
+/** Why the server would not delete the account, by its code. */
+const DELETE_REFUSALS: Record<string, string> = {
+  leader_must_transfer: 'Сначала передайте главенство в альянсе другому участнику.',
+  rally_marching: 'Ваше войско идёт в сборе альянса. Удалить аккаунт можно после боя.',
+};
 
 const MARCH_NAMES: Record<MarchKind, string> = {
   gather: 'Обоз',
@@ -104,7 +113,8 @@ export function createHud(options: HudOptions): Hud {
   // ---- Top: the player, then the four resources
   const top = el('header', 'hud-top');
   const row = el('div', 'hud-row');
-  const player = el('div', 'hud-plate hud-player');
+  const player = el('button', 'hud-plate hud-player');
+  player.type = 'button';
   const avatar = el('div', 'hud-avatar');
   const avatarLetter = el('span', 'hud-avatar-letter');
   const level = el('span', 'hud-level');
@@ -133,7 +143,54 @@ export function createHud(options: HudOptions): Hud {
   }
   const popup = el('div', 'hud-plate hud-popup');
   popup.hidden = true;
-  top.append(row, resources, popup);
+
+  // ---- The player's sheet: the rules, the privacy policy and leaving the game for good
+  const sheet = el('div', 'hud-plate hud-sheet');
+  sheet.hidden = true;
+  const sheetLinks = el('div', 'hud-sheet-row');
+  const rulesLink = el('button', 'hud-sheet-button', t('Правила'));
+  const privacyLink = el('button', 'hud-sheet-button', t('Конфиденциальность'));
+  sheetLinks.append(rulesLink, privacyLink);
+  const deleteButton = el('button', 'hud-sheet-button hud-sheet-quiet', t('Удалить аккаунт'));
+  const confirmBox = el('div', 'hud-sheet-confirm');
+  const confirmText = el('p', 'hud-sheet-text');
+  const confirmRow = el('div', 'hud-sheet-row');
+  const confirmYes = el('button', 'hud-sheet-button hud-sheet-danger', t('Удалить навсегда'));
+  const confirmNo = el('button', 'hud-sheet-button', t('Отмена'));
+  confirmRow.append(confirmYes, confirmNo);
+  confirmBox.append(confirmText, confirmRow);
+  confirmBox.hidden = true;
+  for (const button of [rulesLink, privacyLink, deleteButton, confirmYes, confirmNo]) button.type = 'button';
+  sheet.append(sheetLinks, deleteButton, confirmBox);
+  const legal = (page: string): string => `${location.origin}/client/legal/${page}.html${getLang() === 'ru' ? '' : '#en'}`;
+  rulesLink.addEventListener('click', () => options.onOpenLink(legal('terms')));
+  privacyLink.addEventListener('click', () => options.onOpenLink(legal('privacy')));
+  function openConfirm(open: boolean): void {
+    confirmBox.hidden = !open;
+    deleteButton.hidden = open;
+    confirmYes.disabled = false;
+    confirmYes.hidden = false;
+    setText(confirmText, t('Замок, войско, отчёты и весь прогресс удалятся навсегда. Вернуть их будет нельзя.'));
+  }
+  deleteButton.addEventListener('click', () => openConfirm(true));
+  confirmNo.addEventListener('click', () => openConfirm(false));
+  confirmYes.addEventListener('click', () => {
+    confirmYes.disabled = true;
+    options.onDeleteAccount().catch((error: unknown) => {
+      const code = (error as { code?: unknown } | null)?.code;
+      const refusal = typeof code === 'string' ? DELETE_REFUSALS[code] : undefined;
+      setText(confirmText, refusal ? t(refusal) : t('Не получилось. Попробуйте ещё раз.'));
+      confirmYes.disabled = false;
+      confirmYes.hidden = refusal !== undefined;
+    });
+  });
+  player.setAttribute('aria-expanded', 'false');
+  player.addEventListener('click', () => {
+    sheet.hidden = !sheet.hidden;
+    player.setAttribute('aria-expanded', String(!sheet.hidden));
+    openConfirm(false);
+  });
+  top.append(row, resources, popup, sheet);
 
   // ---- The left and right columns: the queues and the quick buttons
   const side = el('div', 'hud-side');

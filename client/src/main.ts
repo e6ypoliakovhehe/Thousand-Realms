@@ -145,6 +145,21 @@ async function start(): Promise<void> {
       select('city');
       cityScreen.focusBuild();
     },
+    onOpenLink: (url) => {
+      // Inside Telegram a link opens in its own browser over the game; elsewhere in a new tab.
+      const webApp = (globalThis as { Telegram?: { WebApp?: { openLink?: (url: string) => void } } }).Telegram?.WebApp;
+      if (webApp?.openLink && telegramInitData()) webApp.openLink(url);
+      else window.open(url, '_blank', 'noopener');
+    },
+    onDeleteAccount: async () => {
+      await api.deleteAccount();
+      // Nothing more is asked of the server: any request would log in again and found a new castle.
+      document.body.replaceChildren(splash);
+      splash.hidden = false;
+      splashText.textContent = t('Аккаунт удалён. Если вернётесь, игра начнётся с нового замка.');
+      const webApp = (globalThis as { Telegram?: { WebApp?: { close?: () => void } } }).Telegram?.WebApp;
+      setTimeout(() => webApp?.close?.(), 2500);
+    },
   });
   const screens = { city: cityScreen, research: researchScreen, army: armyScreen, alliance: allianceScreen, map: mapScreen };
   // A new battle report puts a mark on the army tab until the player opens it.
