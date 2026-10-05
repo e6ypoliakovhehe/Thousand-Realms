@@ -65,6 +65,12 @@ export const ICONS = {
   /** Install the game as an app. */
   'i-install': '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 17v3h14v-3"/>',
   /** Leave: log out on this device. */
+  /** What a building is and what each level gives. */
+  'i-info': '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.5v.5"/>',
+  /** Raise a building to the next level. */
+  'i-upgrade': '<path d="M12 20V5M6 11l6-6 6 6"/><path d="M6 20h12"/>',
+  /** Pull a building down: a pickaxe. */
+  'i-demolish': '<path d="M4 9.5C7 5.5 13 4 19 6"/><path d="M11.5 6.2 18 20"/>',
   'i-exit': '<path d="M14 4H6v16h8"/><path d="M11 12h9M17 8.5l3.5 3.5-3.5 3.5"/>',
 } as const;
 

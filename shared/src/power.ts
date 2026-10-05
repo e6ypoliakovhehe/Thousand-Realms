@@ -30,6 +30,11 @@ function bagTotal(bag: ResourceBag | undefined): number {
 
 type PoweredLevel = { cost: ResourceBag; power?: number };
 
+/** Power one level of a building or a research adds: its own `power`, or its cost by the rate. */
+export function levelPower(balance: Balance, row: PoweredLevel): number {
+  return row.power ?? bagTotal(row.cost) / balance.power.resourcesPerPoint;
+}
+
 /** Running totals of a table of levels: [0] = nothing built, [n] = levels 1..n. Counted once per table and rate. */
 const runningTotals = new WeakMap<readonly PoweredLevel[], Map<number, number[]>>();
 

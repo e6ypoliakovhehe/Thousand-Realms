@@ -7,7 +7,8 @@ import { heroCard, heroUnlocked, nextGear } from '../../../shared/src/heroes.ts'
 import { checkHeal, hospitalCapacity, hospitalOccupied } from '../../../shared/src/hospital.ts';
 import { monsterOf } from '../../../shared/src/hunt.ts';
 import { loadedAt } from '../../../shared/src/march.ts';
-import { STRONGHOLD_NAMES } from '../../../shared/src/map/tiles.ts';
+import { RESOURCE_NODE_NAMES, STRONGHOLD_NAMES } from '../../../shared/src/map/tiles.ts';
+import type { ResourceNodeType } from '../../../shared/src/map/tiles.ts';
 import { staminaAt, staminaWaitMs } from '../../../shared/src/stamina.ts';
 import type { MarchView, Report, StoredReport } from '../../../shared/src/protocol.ts';
 import { affordableBatch, armyPower, armySize, checkTrain, maxBatch, trainCost, troopCount } from '../../../shared/src/troops.ts';
@@ -39,6 +40,8 @@ export interface ArmyScreenOptions {
 export interface ArmyScreen {
   show(): void;
   hide(): void;
+  /** Brings a part of the tab into view: the training of a building, the hospital, the heroes. */
+  focus(part: TrainingBuilding | 'hospital' | 'heroes'): void;
 }
 
 const TYPE_NAMES: Record<TroopType, string> = { infantry: 'пехота', archers: 'лучники', cavalry: 'кавалерия' };
@@ -360,6 +363,17 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
         ? t`Разведчик → замок игрока ${march.targetName ?? ''} ${formatCoords(march.toX, march.toY)}, ещё ${left}`
         : t`Разведчик возвращается, ещё ${left}`;
     }
+    if (march.kind === 'gather') {
+      // A caravan: it was shown in the city before the city took the whole screen (Р-106).
+      const place = `${t(RESOURCE_NODE_NAMES[march.resource as ResourceNodeType])} ${formatCoords(march.toX, march.toY)}`;
+      const resource = balance.resources[march.resource].name.toLowerCase();
+      if (march.state === 'going') return t`${place} — в пути, ещё ${left}`;
+      if (march.state === 'gathering') {
+        const loaded = formatCompact(loadedAt(balance, march, now));
+        return t`${place} — погрузка: ${resource} ${loaded} из ${formatCompact(march.amount)}, ещё ${left}`;
+      }
+      return march.amount > 0 ? t`Везёт домой: ${`${resource} ${formatCompact(march.amount)}`}, ещё ${left}` : t`Возвращается пустым, ещё ${left}`;
+    }
     const soldiers = counted(armySize(march.troops ?? {}), SOLDIERS);
     if (march.kind === 'rally' && march.state !== 'returning') {
       const castle = march.targetBoss
@@ -408,7 +422,7 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
   }
 
   function renderMarches(now: number): void {
-    const marches = store.view().marches.filter((march) => march.kind !== 'gather');
+    const marches = store.view().marches;
     while (marchList.childElementCount > marches.length) marchList.lastElementChild!.remove();
     while (marchList.childElementCount < marches.length) {
       const line = el('div', 'caravans-line');
@@ -1032,6 +1046,10 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
       void store.refresh().then(tick);
       void loadReports();
       if (!timer) timer = setInterval(tick, 500);
+    },
+    focus(part) {
+      const target = part === 'hospital' ? hospital : part === 'heroes' ? heroesBox : buildings.get(part)?.head;
+      target?.scrollIntoView({ block: 'start' });
     },
     hide() {
       visible = false;

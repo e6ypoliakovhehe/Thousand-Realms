@@ -429,3 +429,70 @@ export function drawOpenGate(ctx: Ctx, x: number, y: number, s: number): void {
   rect(ctx, C.plankDark, x + s * 0.76, y + s * 0.34, s * 0.1, s * 0.52);
   rect(ctx, C.plank, x + s * 0.1, y + s * 0.3, s * 0.8, s * 0.08);
 }
+
+/** What lies around the castle: the part of the world the screen shows, in units of the picture. */
+export interface SurroundingsOptions {
+  /** The units the screen shows; the picture itself is the rectangle 0…width × 0…height. */
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+  unit: number;
+  /** The road leaves the yard here and goes on to the edge of the screen. */
+  roadX: number;
+  roadWidth: number;
+}
+
+/** A number in 0…1 that is always the same for a cell: the trees grow in the same places every time. */
+function cellNoise(x: number, y: number, salt: number): number {
+  let h = (x * 374761393 + y * 668265263 + salt * 2147483647) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+const TREE_CELL = 5;
+
+/**
+ * The land around the castle: grass, a forest that thickens away from the wall, and the
+ * road from the yard to the edge of the world. Drawn under the picture, wherever the screen looks.
+ */
+export function drawSurroundings(ctx: Ctx, o: SurroundingsOptions): void {
+  const u = o.unit;
+  const [grass, grassDark, grassLight] = GRASS.outskirts;
+  rect(ctx, grass, o.left * u, o.top * u, (o.right - o.left) * u, (o.bottom - o.top) * u);
+  // The road goes down from the yard as far as the eye reaches.
+  const roadLeft = o.roadX - o.roadWidth / 2;
+  if (o.bottom > o.height) rect(ctx, C.sand, roadLeft * u, (o.height - 1) * u, o.roadWidth * u, (o.bottom - o.height + 1) * u);
+  const fromX = Math.floor(o.left / TREE_CELL) - 1;
+  const toX = Math.ceil(o.right / TREE_CELL) + 1;
+  const fromY = Math.floor(o.top / TREE_CELL) - 1;
+  const toY = Math.ceil(o.bottom / TREE_CELL) + 1;
+  const trees: [number, number, number, number][] = [];
+  for (let cy = fromY; cy <= toY; cy++) {
+    for (let cx = fromX; cx <= toX; cx++) {
+      const x = (cx + 0.5) * TREE_CELL + (cellNoise(cx, cy, 1) - 0.5) * TREE_CELL * 0.8;
+      const y = (cy + 0.5) * TREE_CELL + (cellNoise(cx, cy, 2) - 0.5) * TREE_CELL * 0.8;
+      // How far the cell is from the picture: right at the wall there is grass, further on a forest.
+      const out = Math.max(-x, x - o.width, -y, y - o.height);
+      if (out < 1.5) continue;
+      if (y > o.height && Math.abs(x - o.roadX) < o.roadWidth / 2 + 3) continue;
+      const tuft = cellNoise(cx, cy, 3);
+      if (tuft < 0.5) rect(ctx, tuft < 0.25 ? grassDark : grassLight, (x - 0.8) * u, (y + 1.6) * u, u * 1.6, u * 0.5);
+      const chance = Math.min(0.85, (out - 1.5) / 9);
+      if (cellNoise(cx, cy, 5) < chance) trees.push([x, y, 1.6 + cellNoise(cx, cy, 6) * 1.2, cellNoise(cx, cy, 7)]);
+    }
+  }
+  // Trees further down the screen stand in front of the ones above them.
+  trees.sort((a, b) => a[1] - b[1]);
+  for (const [x, y, r, shade] of trees) {
+    ctx.beginPath();
+    ctx.ellipse(x * u, (y + r * 0.75) * u, r * 0.9 * u, r * 0.35 * u, 0, 0, Math.PI * 2);
+    ctx.fillStyle = C.shadow;
+    ctx.fill();
+    disc(ctx, shade < 0.5 ? C.wood : '#3a8a45', x * u, y * u, r * u);
+    disc(ctx, C.woodLight, (x - r * 0.25) * u, (y - r * 0.25) * u, r * 0.55 * u);
+  }
+}
