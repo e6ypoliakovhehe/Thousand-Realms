@@ -15,7 +15,7 @@ import { caravanSlots, cityCaravanCapacity, cityTravelMs, gatherRate, isArmyMarc
 import { forageCapacity } from '../../../shared/src/forage.ts';
 import type { LiveMapChange, PublicMarch } from '../../../shared/src/protocol.ts';
 import type { ScoutReport } from '../../../shared/src/siege.ts';
-import { forecastSiege, isShielded, raidCooldownLeftMs, revealRidden, scoutTravelMs, shieldLeftMs } from '../../../shared/src/siege.ts';
+import { forecastSiege, isShielded, raidCooldownLeftMs, revealRidden, scoutRoad, scoutTravelMs, shieldLeftMs } from '../../../shared/src/siege.ts';
 import { rallyCapacity } from '../../../shared/src/rally.ts';
 import { staminaAt, staminaWaitMs } from '../../../shared/src/stamina.ts';
 import { armyMarchSize, armyMarchSlots, armyPower, armySize, clampArmy, pickArmy, troopCount } from '../../../shared/src/troops.ts';
@@ -38,7 +38,7 @@ import type { GameStore } from '../store.ts';
 import { STRESS_DURATION_MS, stressCameraAt, summarize } from '../stressTest.ts';
 import { t } from '../../../shared/src/i18n.ts';
 import { decodeFog } from '../../../shared/src/fog.ts';
-import { scoutRoute } from '../../../shared/src/map/route.ts';
+import { areaRoute, scoutRoute } from '../../../shared/src/map/route.ts';
 import type { Fog } from '../../../shared/src/fog.ts';
 
 /** The world map screen: pan, zoom, tap a tile, send a caravan, find your castle. */
@@ -243,7 +243,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     if (shownFog) for (let i = 0; i < fog.length; i++) fog[i]! |= shownFog[i]!;
     const now = game.store.now();
     for (const march of game.store.view().marches) {
-      if (march.kind === 'scout') revealRidden(fog, game.balance, march, now, scoutRoute(options.seed, march.fromX, march.fromY, march.toX, march.toY));
+      if (march.kind === 'scout') revealRidden(fog, game.balance, march, now, scoutRoad(options.seed, game.balance, march));
     }
     renderer.setFog(fog);
     shownFog = fog;
@@ -1152,28 +1152,44 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       const end = route.points.slice(-2) as [number, number];
       lines.push(t`Дороги туда нет: горы и вода. Разведчик доедет до ${formatCoords(end[0], end[1])} и осмотрится оттуда.`);
     }
+    const side = balance.fog.areaSide;
+    // Or he combs the whole square around the tile, lane by lane, and comes home.
+    const sweep = areaRoute(options.seed, home.x, home.y, x, y, side, balance.fog.areaLaneGap);
+    lines.push(t`Область ${side}×${side}: разведчик прочешет её полосами, обходя горы и воду, и вернётся домой.`);
     const busy = view.marches.filter((m) => m.kind === 'scout').length >= balance.pvp.scoutSlots;
-    showInfo(lines.join('\n'), {
-      label: busy
-        ? t('Разведчик уже в пути')
-        : t`Разведать · дорога ${formatDuration(scoutTravelMs(balance, city, route.length))}`,
-      enabled: !busy,
-      run: () => {
-        infoAction.disabled = true;
-        store
-          .run(() => api.explore(x, y))
-          .then(() => {
-            showInfo(t`Разведчик выехал к ${formatCoords(x, y)}. Туман рассеивается по его пути.`);
-            renderer.setSelected(null);
-          })
-          .catch((error: unknown) => {
-            const code = error instanceof ApiError ? error.code : 'network';
-            showInfo(t(GATHER_ERRORS[code] ?? 'Не получилось отправить разведчика'));
-            void store.refresh();
-          })
-          .finally(requestDraw);
+    const send = (area: boolean) => (): void => {
+      infoAction.disabled = true;
+      infoSecond.disabled = true;
+      store
+        .run(() => api.explore(x, y, area))
+        .then(() => {
+          showInfo(
+            area
+              ? t`Разведчик выехал прочесать область у ${formatCoords(x, y)}. Туман рассеивается по его пути.`
+              : t`Разведчик выехал к ${formatCoords(x, y)}. Туман рассеивается по его пути.`,
+          );
+          renderer.setSelected(null);
+        })
+        .catch((error: unknown) => {
+          const code = error instanceof ApiError ? error.code : 'network';
+          showInfo(t(GATHER_ERRORS[code] ?? 'Не получилось отправить разведчика'));
+          void store.refresh();
+        })
+        .finally(requestDraw);
+    };
+    showInfo(
+      lines.join('\n'),
+      {
+        label: busy ? t('Разведчик уже в пути') : t`Разведать точку · дорога ${formatDuration(scoutTravelMs(balance, city, route.length))}`,
+        enabled: !busy,
+        run: send(false),
       },
-    });
+      {
+        label: busy ? t('Разведчик уже в пути') : t`Область ${side}×${side} · ${formatDuration(scoutTravelMs(balance, city, sweep.length))}`,
+        enabled: !busy,
+        run: send(true),
+      },
+    );
   }
 
   /** The panel for a castle: one's own shield, or an attack on someone else's. */

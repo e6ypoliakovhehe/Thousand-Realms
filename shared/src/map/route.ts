@@ -20,6 +20,11 @@ export interface Route {
   length: number;
   /** Did the scout get to the target, or next to it when the target itself is not open ground? */
   reached: boolean;
+  /**
+   * A sweep of an area (`areaRoute`): where along the road, in tiles from its start, the scout
+   * combs the square and looks around wider than on the way there and back.
+   */
+  sweep?: { from: number; to: number };
 }
 
 /** Steps E, S, W, N: clockwise on the map, where y grows down. */
@@ -237,23 +242,90 @@ export function isOpenGround(seed: number, x: number, y: number): boolean {
   return x >= 0 && y >= 0 && x < MAP_SIZE && y < MAP_SIZE && tileTerrain(tileAt(seed, x, y)) === TERRAIN.plain;
 }
 
+/**
+ * The road of a scout over the world of `seed`. A ride of n tiles walks at most 3n + 300 tiles
+ * looking for the way.
+ */
+export function scoutRoute(seed: number, fromX: number, fromY: number, toX: number, toY: number): Route {
+  return remembered(`${seed}:${fromX}:${fromY}:${toX}:${toY}`, () => {
+    const open = openOf(seed);
+    return findRoute(open, fromX, fromY, toX, toY, 3 * (Math.abs(toX - fromX) + Math.abs(toY - fromY)) + 300);
+  });
+}
+
+/** The square a sweep combs: `side` tiles around the tile, kept inside the map. */
+export function areaSquare(x: number, y: number, side: number): { x0: number; y0: number; x1: number; y1: number } {
+  const x0 = Math.min(Math.max(0, x - Math.floor(side / 2)), Math.max(0, MAP_SIZE - side));
+  const y0 = Math.min(Math.max(0, y - Math.floor(side / 2)), Math.max(0, MAP_SIZE - side));
+  return { x0, y0, x1: Math.min(MAP_SIZE, x0 + side) - 1, y1: Math.min(MAP_SIZE, y0 + side) - 1 };
+}
+
+/**
+ * The road of a scout who combs a square of `side` tiles around (x, y) and comes home (Р-106): he
+ * rides to the corner of the square nearest to his castle, goes along it in lanes `gap` tiles
+ * apart, back and forth like a snake, and rides home from the end of the last lane. Every leg keeps
+ * to open ground as `scoutRoute` does; a lane end he cannot reach he only rides as near to as he can.
+ */
+export function areaRoute(seed: number, fromX: number, fromY: number, x: number, y: number, side: number, gap: number): Route {
+  return remembered(`${seed}:${fromX}:${fromY}:${x}:${y}:area:${side}:${gap}`, () => {
+    const open = openOf(seed);
+    const { x0, y0, x1, y1 } = areaSquare(x, y, side);
+    const half = Math.floor(gap / 2);
+    const lanes: number[] = [];
+    for (let ly = y0 + half; ly <= y1; ly += gap) lanes.push(ly);
+    if (lanes.length === 0) lanes.push(Math.floor((y0 + y1) / 2));
+    // From the corner nearest to the castle.
+    if (Math.abs(fromY - y1) < Math.abs(fromY - y0)) lanes.reverse();
+    const left = Math.min(x0 + half, x1);
+    const right = Math.max(x1 - half, x0);
+    let westward = Math.abs(fromX - x1) < Math.abs(fromX - x0);
+    const stops: Array<[number, number]> = [];
+    for (const ly of lanes) {
+      stops.push(westward ? [right, ly] : [left, ly], westward ? [left, ly] : [right, ly]);
+      westward = !westward;
+    }
+    const points = [fromX, fromY];
+    let length = 0;
+    let sweepFrom = 0;
+    let at: [number, number] = [fromX, fromY];
+    const leg = (to: [number, number]): void => {
+      const cap = 3 * (Math.abs(to[0] - at[0]) + Math.abs(to[1] - at[1])) + 300;
+      const road = findRoute(open, at[0], at[1], to[0], to[1], cap);
+      points.push(...road.points.slice(2));
+      length += road.length;
+      at = [road.points[road.points.length - 2]!, road.points[road.points.length - 1]!];
+    };
+    stops.forEach((stop, i) => {
+      leg(stop);
+      if (i === 0) sweepFrom = length;
+    });
+    const sweepTo = length;
+    leg([fromX, fromY]);
+    return { points, length, reached: true, sweep: { from: sweepFrom, to: sweepTo } };
+  });
+}
+
 const cache = new Map<string, Route>();
 const CACHE_SIZE = 128;
 
-/**
- * The road of a scout over the world of `seed`. Remembered: the map and the page ask for the same
- * road every frame. A ride of n tiles walks at most 3n + 300 tiles looking for the way.
- */
-export function scoutRoute(seed: number, fromX: number, fromY: number, toX: number, toY: number): Route {
-  const key = `${seed}:${fromX}:${fromY}:${toX}:${toY}`;
+/** A road found once: the map and the page ask for the same road every frame. */
+function remembered(key: string, find: () => Route): Route {
   const known = cache.get(key);
   if (known) {
     cache.delete(key);
     cache.set(key, known);
     return known;
   }
+  const route = find();
+  cache.set(key, route);
+  if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value!);
+  return route;
+}
+
+/** Open ground of the world of `seed`, each tile worked out once per road. */
+function openOf(seed: number): (x: number, y: number) => boolean {
   const tiles = new Map<number, boolean>();
-  const open = (x: number, y: number): boolean => {
+  return (x, y) => {
     const k = y * MAP_SIZE * 2 + x;
     let v = tiles.get(k);
     if (v === undefined) {
@@ -262,8 +334,4 @@ export function scoutRoute(seed: number, fromX: number, fromY: number, toX: numb
     }
     return v;
   };
-  const route = findRoute(open, fromX, fromY, toX, toY, 3 * (Math.abs(toX - fromX) + Math.abs(toY - fromY)) + 300);
-  cache.set(key, route);
-  if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value!);
-  return route;
 }

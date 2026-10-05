@@ -420,6 +420,12 @@ export interface Balance {
     scoutRadius: number;
     /** On each side of the scout's road there. */
     pathRadius: number;
+    /** Side of the square a scout combs when sent to look over an area. */
+    areaSide: number;
+    /** Tiles between the lanes he combs it in. */
+    areaLaneGap: number;
+    /** On each side of his lanes while he combs the square. */
+    areaSightRadius: number;
   };
   /** The premium currency: what it buys and where a spent crystal goes. */
   crystals: {

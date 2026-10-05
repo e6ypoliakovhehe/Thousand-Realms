@@ -2,7 +2,8 @@ import { CHUNKS_PER_SIDE, CHUNK_SIZE, MAP_SIZE } from '../../../shared/src/map/c
 import { STRONGHOLDS, generateChunk } from '../../../shared/src/map/generator.ts';
 import { STRONGHOLD_TYPES } from '../../../shared/src/map/tiles.ts';
 import { isArmyMarch, marchPosition } from '../../../shared/src/march.ts';
-import { routeBehind, scoutRoute } from '../../../shared/src/map/route.ts';
+import { areaSquare, routeBehind, scoutRoute } from '../../../shared/src/map/route.ts';
+import { scoutRoad } from '../../../shared/src/siege.ts';
 import type { Route } from '../../../shared/src/map/route.ts';
 import type { MarchKind } from '../../../shared/src/march.ts';
 import type { Balance } from '../../../shared/src/balance/types.ts';
@@ -610,20 +611,28 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
     }
 
     // A scout's road bends round mountains and water (Р-106); every other march rides straight.
-    const routeOf = (march: { kind: MarchKind; fromX: number; fromY: number; toX: number; toY: number }): Route | undefined =>
-      march.kind === 'scout' ? scoutRoute(options.seed, march.fromX, march.fromY, march.toX, march.toY) : undefined;
+    type Road = { kind: MarchKind; nodeLevel?: number; fromX: number; fromY: number; toX: number; toY: number };
+    const routeOf = (march: Road): Route | undefined =>
+      march.kind !== 'scout'
+        ? undefined
+        : options.balance && march.nodeLevel !== undefined
+          ? scoutRoad(options.seed, options.balance, { ...march, nodeLevel: march.nodeLevel })
+          : scoutRoute(options.seed, march.fromX, march.fromY, march.toX, march.toY);
     /**
      * The line of a march. A scout on his way does not know his road ahead (Р-106): behind him the
      * road he rode, ahead a straight line to where he is going. Riding home, he knows it all.
      */
-    const road = (
-      march: { kind: MarchKind; state?: string; fromX: number; fromY: number; toX: number; toY: number; departAt: number; arriveAt: number },
-      clock: number,
-    ): void => {
+    const road = (march: Road & { state?: string; departAt: number; arriveAt: number }, clock: number): void => {
       const route = routeOf(march);
       let points = route?.points ?? [march.fromX, march.fromY, march.toX, march.toY];
       if (route && (march.state ?? 'going') === 'going') {
-        points = [...routeBehind(route, (clock - march.departAt) / Math.max(1, march.arriveAt - march.departAt)), march.toX, march.toY];
+        const behind = routeBehind(route, (clock - march.departAt) / Math.max(1, march.arriveAt - march.departAt));
+        // A scout combing an area: the square he combs stands for the road ahead.
+        points = route.sweep ? behind : [...behind, march.toX, march.toY];
+        if (route.sweep && options.balance) {
+          const square = areaSquare(march.toX, march.toY, options.balance.fog.areaSide);
+          ctx.rect(sx(square.x0), sy(square.y0), sx(square.x1 + 1) - sx(square.x0), sy(square.y1 + 1) - sy(square.y0));
+        }
       }
       ctx.moveTo(sx(points[0]! + 0.5), sy(points[1]! + 0.5));
       for (let j = 2; j < points.length; j += 2) ctx.lineTo(sx(points[j]! + 0.5), sy(points[j + 1]! + 0.5));

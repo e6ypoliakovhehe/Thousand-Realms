@@ -672,7 +672,7 @@ export function createApp(deps: AppDeps): Server {
       if (method === 'POST' && path === '/api/march/explore') {
         const session = requireSession(req);
         const body = await readJsonBody(req);
-        const outcome = game.sendExplore(session.playerId, numberOf(body.x), numberOf(body.y));
+        const outcome = game.sendExplore(session.playerId, numberOf(body.x), numberOf(body.y), body.area === true);
         if (!outcome.ok) throw new HttpError(outcome.reason === 'bad_tile' ? 400 : 409, outcome.reason);
         return sendJson(res, 200, outcome.view satisfies CityResponse);
       }

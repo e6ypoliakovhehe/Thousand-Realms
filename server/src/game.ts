@@ -7,7 +7,7 @@ import { addBag, advance, castleLevel, createCity, demolishPlot, finishedOrders,
 import type { CityState, DemolishBlock, UpgradeBlock } from '../../shared/src/city.ts';
 import { CHUNKS_PER_SIDE, CHUNK_SIZE } from '../../shared/src/map/constants.ts';
 import { tileAt } from '../../shared/src/map/generator.ts';
-import { scoutRoute } from '../../shared/src/map/route.ts';
+import { areaRoute, scoutRoute } from '../../shared/src/map/route.ts';
 import type { Route } from '../../shared/src/map/route.ts';
 import { OBJECT, RESOURCE_NODE_TYPES, STRONGHOLD_NAMES, tileLevel, tileObject, tileSubtype } from '../../shared/src/map/tiles.ts';
 import { checkHero, forgeGear, grantHeroXp, heroComesHome, hireHero, sendHero } from '../../shared/src/heroes.ts';
@@ -94,6 +94,9 @@ import {
   noticesScouts,
   planAttack,
   planExplore,
+  planExploreArea,
+  isAreaExplorer,
+  scoutRoad,
   planScout,
   revealRidden,
   scoutSight,
@@ -311,7 +314,8 @@ export interface Game {
   /** Sends a scout to look at the castle of another player on tile (x, y). */
   sendScout(playerId: number, x: number, y: number): AttackOutcome;
   /** Sends a scout into the fog of war to tile (x, y): he opens the land on his way and around it (Р-106). */
-  sendExplore(playerId: number, x: number, y: number): ExploreOutcome;
+  /** A scout into the fog: to the tile, or (`area`) through the square around it (Р-106). */
+  sendExplore(playerId: number, x: number, y: number, area?: boolean): ExploreOutcome;
   /** The fog of war as the player sees it: what he and his allies have seen (Р-106). */
   fog(playerId: number): FogResponse;
   /** Sends an army to stand in the castle of an ally on tile (x, y) and defend it. `troops` as in sendHunt. */
@@ -497,8 +501,8 @@ export function createGame(deps: GameDeps): Game {
    * and whatever his scouts and theirs have seen. Counted on every look: allies come and go.
    */
   /** The road of a scout round mountains and water (Р-106): the map and the march's ends decide it. */
-  function roadOf(march: Pick<March, 'fromX' | 'fromY' | 'toX' | 'toY'>): Route {
-    return scoutRoute(worldSeed, march.fromX, march.fromY, march.toX, march.toY);
+  function roadOf(march: Pick<March, 'kind' | 'nodeLevel' | 'fromX' | 'fromY' | 'toX' | 'toY'>): Route {
+    return scoutRoad(worldSeed, baseBalance, march);
   }
 
   function fogOf(playerId: number): Fog {
@@ -953,6 +957,11 @@ export function createGame(deps: GameDeps): Game {
     }
     // Whatever he was sent for, the scout has seen his road and the land around the tile (Р-106).
     store.exploreFog(march.playerId, chunkMasks(scoutSight(baseBalance, march, roadOf(march))));
+    // A scout who combed an area ends his road at home.
+    if (isAreaExplorer(march)) {
+      store.deleteMarch(march.id);
+      return;
+    }
     if (isExplorer(march)) {
       store.updateMarch(arriveExploring(march));
       return;
@@ -2142,6 +2151,12 @@ export function createGame(deps: GameDeps): Game {
         const step = leaving ? { march: leaving, node: null } : recall(balance, march, store.getNode(march.toX, march.toY), view.now);
         if (!step) return { ok: false, reason: 'already_returning' };
         store.transaction(() => {
+          // A scout called back keeps what he saw on the road so far (Р-106).
+          if (march.kind === 'scout' && march.state === 'going') {
+            const ridden = emptyFog();
+            revealRidden(ridden, baseBalance, march, view.now, roadOf(march));
+            store.exploreFog(playerId, chunkMasks(ridden));
+          }
           if (step.node) store.saveNode(march.toX, march.toY, step.node);
           store.updateMarch(step.march);
         });
@@ -2362,7 +2377,7 @@ export function createGame(deps: GameDeps): Game {
       });
     },
 
-    sendExplore(playerId, x, y) {
+    sendExplore(playerId, x, y, area = false) {
       seen(playerId);
       if (!Number.isInteger(x) || !Number.isInteger(y) || !inBounds(x, y)) return { ok: false, reason: 'bad_tile' };
       return act(() => {
@@ -2370,6 +2385,12 @@ export function createGame(deps: GameDeps): Game {
         // Scouts sent into the fog and at castles ride from the same camp.
         if (store.countMarches(playerId, 'scout') >= balance.pvp.scoutSlots) return { ok: false, reason: 'no_free_scout' };
         // He rides round mountains and water; where no way leads, as near as he can get (Р-106).
+        if (area) {
+          // He combs the square lane by lane and rides home: the time is that of the whole road.
+          const route = areaRoute(worldSeed, view.position.x, view.position.y, x, y, baseBalance.fog.areaSide, baseBalance.fog.areaLaneGap);
+          const march = store.insertMarch(planExploreArea(balance, { playerId, from: view.position, to: { x, y }, city: view.city, now: view.now, route }));
+          return { ok: true, view: { ...view, marches: [...view.marches, toMarchView(march)] } };
+        }
         const route = scoutRoute(worldSeed, view.position.x, view.position.y, x, y);
         const plan = overLand(planExplore(balance, { playerId, from: view.position, to: { x, y }, city: view.city, now: view.now, route }));
         const march = store.insertMarch(plan);
