@@ -30,7 +30,7 @@ export interface AccountSection {
 
 const NAMES: Record<LoginKind, string> = {
   telegram: 'Telegram',
-  email: 'Почта',
+  email: 'Эл. почта',
   guest: 'Гость на этом устройстве',
 };
 const ICONS: Record<LoginKind, IconId> = { telegram: 'i-telegram', email: 'i-mail', guest: 'i-phone' };
