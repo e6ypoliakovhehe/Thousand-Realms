@@ -45,13 +45,13 @@ test('points count what was done since the event began, by the weights of the ev
   // The first save in the event writes down the counters as they stood before the change.
   const done = rollEvent(before, { ...before, resourcesGathered: 5000 + 1234 }, balance, at);
   assert.deepEqual(done.event, { id: week, base: { monsterLevels: 40, resourcesGathered: 5000, powerTrained: 0 } });
-  assert.equal(eventPoints(done, balance, week), 123, 'one point for every 10, rounded down');
+  assert.equal(eventPoints(done, balance, week), 12_340, 'ten points for every resource');
   // Camps do not count at the fair.
-  assert.equal(eventPoints({ ...done, monsterLevels: 90 }, balance, week), 123);
+  assert.equal(eventPoints({ ...done, monsterLevels: 90 }, balance, week), 12_340);
   // A later save does not write the start again.
   const later = rollEvent(done, { ...done, resourcesGathered: 9000 }, balance, at + 3600_000);
   assert.equal(later.event, done.event);
-  assert.equal(eventPoints(later, balance, week), 400);
+  assert.equal(eventPoints(later, balance, week), 40_000);
   assert.equal(eventPoints(later, balance, week + 1), 0, 'points belong to their event');
 });
 

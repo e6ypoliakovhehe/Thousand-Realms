@@ -51,6 +51,11 @@ export interface BuildingLevel {
   capacity?: number;
   /** Warehouse: amount of each resource that cannot be looted. */
   protectedAmount?: number;
+  /**
+   * Power this level adds. Kept from the prices before the denomination (Р-103), so power does not
+   * shrink with the numbers; without it the level counts by its cost (power.resourcesPerPoint).
+   */
+  power?: number;
 }
 
 export interface BuildingDef {
@@ -80,6 +85,8 @@ export interface ResearchLevel {
   timeSec: number;
   /** Total bonus at this level, percent (not the step from the previous level). */
   bonusPct: number;
+  /** Power this level adds, as for buildings. */
+  power?: number;
 }
 
 export interface ResearchDef {
@@ -478,8 +485,8 @@ export interface Balance {
   invites: {
     /** The inviter's reward for a friend is his once the friend's castle reaches this level. */
     needCastle: number;
-    /** Hours of the inviter's production, for each such friend. */
-    inviterHours: number;
+    /** The inviter's reward for each such friend: a fixed bag, so it cannot be saved for a richer castle. */
+    inviterReward: ResourceBag;
     /** Hours of production the friend finds in his new castle. */
     inviteeHours: number;
     /** Friends one player is rewarded for, at most. */

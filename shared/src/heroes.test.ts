@@ -337,7 +337,7 @@ test('speed shortens the way, load makes the loot bigger, fewer losses brings th
   const load = armyLoad(balance, troops);
   assert.equal(armyLoad(balance, troops, { id: 'huntress', level: top }), Math.floor(load * (1 + heroSkillBonus(balance, { id: 'huntress', level: top }, 'load'))));
   const monster = monsterOf(balance, 10);
-  const few: TroopBag = { inf1: 3 };
+  const few: TroopBag = { inf1: 30 };
   const plainLoot = lootFor(balance, monster, few);
   const heavyLoot = lootFor(balance, monster, few, { id: 'huntress', level: top });
   assert.ok((heavyLoot.food ?? 0) + (heavyLoot.wood ?? 0) + (heavyLoot.gold ?? 0) + (heavyLoot.stone ?? 0) > (plainLoot.food ?? 0) + (plainLoot.wood ?? 0) + (plainLoot.gold ?? 0) + (plainLoot.stone ?? 0));
