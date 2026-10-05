@@ -178,8 +178,11 @@ export interface Api {
   /** Chat messages of the alliance newer than `afterId`. */
   chat(afterId: number): Promise<ChatMessageView[]>;
   say(text: string): Promise<void>;
-  /** Reports a message of the alliance chat to the owner of the game. */
+  /** Reports a message of the alliance chat or of the world chat to the owner of the game. */
   reportMessage(id: number): Promise<void>;
+  /** Messages of the world chat newer than `afterId`: every player reads it. */
+  worldChat(afterId: number): Promise<ChatMessageView[]>;
+  sayWorld(text: string): Promise<void>;
   /** Sends a bug report or an idea to the owner (Р-109); the release of the page is added here. */
   sendFeedback(report: FeedbackRequest): Promise<void>;
   /** The player's latest reports and the owner's answers. */
@@ -575,6 +578,12 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     },
     async reportMessage(id) {
       await authed<unknown>('/api/alliance/chat/report', { method: 'POST', body: JSON.stringify({ id }) });
+    },
+    async worldChat(afterId) {
+      return (await authed<{ messages: ChatMessageView[] }>(`/api/world/chat?after=${afterId}`, { method: 'GET' })).messages;
+    },
+    async sayWorld(text) {
+      await authed<{ id: number }>('/api/world/chat', { method: 'POST', body: JSON.stringify({ text }) });
     },
     mapState(cx, cy) {
       return authed<MapStateResponse>(`/api/map/state/${cx}/${cy}`, { method: 'GET' });

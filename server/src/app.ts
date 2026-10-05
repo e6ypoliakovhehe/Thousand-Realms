@@ -929,6 +929,21 @@ export function createApp(deps: AppDeps): Server {
         return sendJson(res, 200, { messages } satisfies ChatResponse);
       }
 
+      if (method === 'GET' && path === '/api/world/chat') {
+        const session = requireSession(req);
+        const raw = url.searchParams.get('after') ?? '0';
+        const messages = game.alliance.worldMessages(session.playerId, /^\d{1,15}$/.test(raw) ? Number(raw) : Number.NaN);
+        return sendJson(res, 200, { messages } satisfies ChatResponse);
+      }
+
+      if (method === 'POST' && path === '/api/world/chat') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const said = game.alliance.sayWorld(session.playerId, body.text);
+        if (!said.ok) throw new HttpError(said.reason.startsWith('bad_') ? 400 : 409, said.reason);
+        return sendJson(res, 200, { id: said.id });
+      }
+
       if (method === 'POST' && path.startsWith('/api/alliance/')) {
         const session = requireSession(req);
         const body = await readJsonBody(req);

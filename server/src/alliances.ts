@@ -24,6 +24,7 @@ import type { Flag } from '../../shared/src/territory.ts';
 import { fortSiteAt, holdPct } from '../../shared/src/forts.ts';
 import type { AllianceError, AllianceInfo, AllianceView, ChatMessageView, HelpView, MyAlliance } from '../../shared/src/protocol.ts';
 import type { NotifyEvent } from './notify/messages.ts';
+import { WORLD_CHAT } from './store/allianceStore.ts';
 import type { AllianceListRow, HelpRow } from './store/allianceStore.ts';
 import type { Store } from './store/store.ts';
 
@@ -98,9 +99,12 @@ export interface AllianceActions {
   /** Trophies of a killed boss go to the treasury of the alliance. */
   addTrophies(allianceId: number, trophies: number): void;
   say(playerId: number, text: unknown): ChatOutcome;
-  /** The player reports a message of his alliance's chat to the owner of the game. */
+  /** The player reports a message of his alliance's chat or of the world chat to the owner of the game. */
   report(playerId: number, messageId: unknown): { ok: true } | { ok: false; reason: AllianceError };
   messages(playerId: number, afterId: unknown): ChatMessageView[] | null;
+  /** The world chat: every player reads it and writes to it, alliance or not. */
+  sayWorld(playerId: number, text: unknown): ChatOutcome;
+  worldMessages(playerId: number, afterId: unknown): ChatMessageView[];
   /** A leader or an officer puts up a banner of the alliance on (x, y), paying from his own city (Р-087). */
   placeFlag(playerId: number, x: unknown, y: unknown): AllianceOutcome;
   /** A leader or an officer pulls down a banner of the alliance: at once, nothing is paid back. */
@@ -113,6 +117,8 @@ const MAX_WAITING = 100;
 const LIST_LIMIT = 30;
 /** A player writes to the chat no more often than this. */
 const CHAT_GAP_MS = 1500;
+/** The world chat is read by everybody: one player writes to it no more often than this. */
+const WORLD_GAP_MS = 5000;
 
 const isTile = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
 
@@ -188,6 +194,26 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
 
   const done = (playerId: number): AllianceOutcome => ({ ok: true, view: viewOf(playerId) });
   const refuse = (reason: AllianceError): { ok: false; reason: AllianceError } => ({ ok: false, reason });
+
+  /** Writes the player's words to a chat: its own alliance's or the world's. */
+  function write(playerId: number, chatId: number, rawText: unknown, gapMs: number): ChatOutcome {
+    const player = ctx.requirePlayer(playerId);
+    const text = cleanText(rawText, CHAT_MAX);
+    if (!text) return refuse('bad_text');
+    // The owner closed the chat to him for a while.
+    const muted = store.sanctions(playerId).mutedUntil;
+    if (muted !== null && muted > now()) return refuse('muted');
+    const last = db.lastMessageAt(chatId, playerId);
+    // A clock that stepped back must not silence a player for ever.
+    if (last !== null && now() >= last && now() - last < gapMs) return refuse('too_fast');
+    const id = db.addMessage(chatId, playerId, player.name, text, now(), balance.alliance.chatKeep);
+    return { ok: true, id };
+  }
+
+  function read(playerId: number, chatId: number, afterId: unknown): ChatMessageView[] {
+    const after = isTile(afterId) ? afterId : 0;
+    return db.messagesOf(chatId, after, balance.alliance.chatKeep).map((m) => ({ id: m.id, name: m.name, text: m.text, at: m.at, mine: m.playerId === playerId }));
+  }
 
   /** The forts the alliance holds, from the oldest capture. */
   function heldForts(allianceId: number): { x: number; y: number; type: 'fort' | 'fortress'; takenAt: number | null }[] {
@@ -539,30 +565,28 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
     say(playerId, rawText) {
       ctx.seen(playerId);
       return ctx.act(() => {
-        const player = ctx.requirePlayer(playerId);
         const membership = db.membership(playerId);
         if (!membership) return refuse('not_in_alliance');
-        const text = cleanText(rawText, CHAT_MAX);
-        if (!text) return refuse('bad_text');
-        // The owner closed the chat to him for a while.
-        const muted = store.sanctions(playerId).mutedUntil;
-        if (muted !== null && muted > now()) return refuse('muted');
-        const last = db.lastMessageAt(membership.allianceId, playerId);
-        // A clock that stepped back must not silence a player for ever.
-        if (last !== null && now() >= last && now() - last < CHAT_GAP_MS) return refuse('too_fast');
-        const id = db.addMessage(membership.allianceId, playerId, player.name, text, now(), balance.alliance.chatKeep);
-        return { ok: true, id };
+        return write(playerId, membership.allianceId, rawText, CHAT_GAP_MS);
       });
+    },
+
+    sayWorld(playerId, rawText) {
+      ctx.seen(playerId);
+      return ctx.act(() => write(playerId, WORLD_CHAT, rawText, WORLD_GAP_MS));
     },
 
     report(playerId, messageId) {
       ctx.seen(playerId);
       return ctx.act(() => {
-        const membership = db.membership(playerId);
-        if (!membership) return refuse('not_in_alliance');
         const message = isTile(messageId) ? store.chatMessage(messageId) : null;
-        // Only a message of his own alliance's chat: the others he has never seen.
-        if (!message || message.allianceId !== membership.allianceId) return refuse('no_message');
+        if (!message) return refuse('no_message');
+        // The world chat is open to all; an alliance's one only to its members: the others never saw it.
+        if (message.allianceId !== WORLD_CHAT) {
+          const membership = db.membership(playerId);
+          if (!membership) return refuse('not_in_alliance');
+          if (message.allianceId !== membership.allianceId) return refuse('no_message');
+        }
         if (message.playerId === playerId) return refuse('own_message');
         const kept = store.addComplaint({
           messageId: message.id,
@@ -581,8 +605,12 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
       ctx.seen(playerId);
       const membership = db.membership(playerId);
       if (!membership) return null;
-      const after = isTile(afterId) ? afterId : 0;
-      return db.messagesOf(membership.allianceId, after, balance.alliance.chatKeep).map((m) => ({ id: m.id, name: m.name, text: m.text, at: m.at, mine: m.playerId === playerId }));
+      return read(playerId, membership.allianceId, afterId);
+    },
+
+    worldMessages(playerId, afterId) {
+      ctx.seen(playerId);
+      return read(playerId, WORLD_CHAT, afterId);
     },
 
     placeFlag(playerId, x, y) {

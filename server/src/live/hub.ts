@@ -1,6 +1,7 @@
 import type { ServerResponse } from 'node:http';
 import { CHUNKS_PER_SIDE, CHUNK_SIZE } from '../../../shared/src/map/constants.ts';
 import type { LiveKind } from '../../../shared/src/protocol.ts';
+import { WORLD_CHAT } from '../store/allianceStore.ts';
 
 /**
  * The live channel (decision Р-091): an open page keeps one long answer of the server
@@ -44,7 +45,7 @@ export interface Live {
   player(playerId: number): void;
   /** Something of the alliance changed: members, requests, help, rallies. */
   alliance(allianceId: number): void;
-  /** A new message in the chat of the alliance. */
+  /** A new message in the chat of the alliance; alliance 0 is the world chat, heard by everybody. */
   chat(allianceId: number): void;
   /** The player's scouts opened the fog (Р-106): his allies see it too. */
   fog(playerId: number, allianceId: number | null): void;
@@ -106,12 +107,13 @@ export function createLive(options: LiveOptions): Live {
 
   const streams = new Map<number, Stream[]>();
   let streamCount = 0;
-  const sent: Record<LiveKind, number> = { city: 0, alliance: 0, chat: 0, map: 0, marches: 0, fog: 0 };
+  const sent: Record<LiveKind, number> = { city: 0, alliance: 0, chat: 0, world: 0, map: 0, marches: 0, fog: 0 };
 
   // Changes gathered since the last flush.
   const players = new Set<number>();
   const alliances = new Set<number>();
   const chats = new Set<number>();
+  let worldSaid = false;
   const fogPlayers = new Set<number>();
   const fogAlliances = new Set<number>();
   const chunks = new Set<number>();
@@ -210,6 +212,7 @@ export function createLive(options: LiveOptions): Live {
     }
     for (const allianceId of alliances) for (const member of membersOf(allianceId)) tell(member, 'alliance');
     for (const allianceId of chats) for (const member of membersOf(allianceId)) tell(member, 'chat');
+    if (worldSaid) for (const playerId of streams.keys()) tell(playerId, 'world');
     for (const playerId of fogPlayers) tell(playerId, 'fog');
     for (const allianceId of fogAlliances) for (const member of membersOf(allianceId)) tell(member, 'fog');
     const chunksOf = new Map<number, number[]>();
@@ -232,6 +235,7 @@ export function createLive(options: LiveOptions): Live {
     players.clear();
     alliances.clear();
     chats.clear();
+    worldSaid = false;
     fogPlayers.clear();
     fogAlliances.clear();
     chunks.clear();
@@ -285,7 +289,8 @@ export function createLive(options: LiveOptions): Live {
     },
 
     chat(allianceId) {
-      chats.add(allianceId);
+      if (allianceId === WORLD_CHAT) worldSaid = true;
+      else chats.add(allianceId);
       soon();
     },
 

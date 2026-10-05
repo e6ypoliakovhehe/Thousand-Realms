@@ -91,6 +91,20 @@ test('changes are joined per flush, and only players with a stream hear them', (
   assert.deepEqual(a.kinds(), ['hello', 'city', 'alliance', 'chat', 'city']);
 });
 
+test('a word in the world chat is heard by every open page, once per flush', () => {
+  const clock = { now: 0 };
+  const live = hub(clock, { 7: [1] });
+  const a = open(live, 1);
+  const b = open(live, 2);
+  live.chat(0);
+  live.chat(0);
+  live.flush();
+  assert.deepEqual(a.kinds(), ['hello', 'world']);
+  assert.deepEqual(b.kinds(), ['hello', 'world']);
+  live.flush();
+  assert.deepEqual(b.kinds(), ['hello', 'world'], 'nothing new, nothing said');
+});
+
 test('chunks go to those who looked at them, the latest few per player', () => {
   const clock = { now: 0 };
   const live = hub(clock);
@@ -170,7 +184,7 @@ function recorder(): Live & { calls: string[] } {
     tick: () => undefined,
     flush: () => undefined,
     closeAll: () => undefined,
-    stats: () => ({ streams: 0, players: 0, sent: { city: 0, alliance: 0, chat: 0, map: 0, marches: 0, fog: 0 } }),
+    stats: () => ({ streams: 0, players: 0, sent: { city: 0, alliance: 0, chat: 0, world: 0, map: 0, marches: 0, fog: 0 } }),
   };
 }
 

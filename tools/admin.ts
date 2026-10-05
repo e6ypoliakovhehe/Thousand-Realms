@@ -30,6 +30,7 @@ import { markChecked, scanFeeders, suspectLines, twinsOf } from '../server/src/a
 import { listBackups, makeBackup } from '../server/src/backup.ts';
 import { loadBalance } from '../server/src/loadBalance.ts';
 import { openStore } from '../server/src/store/store.ts';
+import { WORLD_CHAT } from '../server/src/store/allianceStore.ts';
 import { BUILDING_IDS, HERO_IDS, RESOURCE_IDS, TROOP_IDS } from '../shared/src/balance/types.ts';
 import type { Balance } from '../shared/src/balance/types.ts';
 import type { CityState } from '../shared/src/city.ts';
@@ -56,11 +57,11 @@ import { troopCount } from '../shared/src/troops.ts';
  *   npm run admin -- bug-answer <номер> <текст>   ответить: ответ виден в игре, игроку с Telegram его пришлёт бот
  *   npm run admin -- delete <номер> yes       удалить аккаунт игрока навсегда (по его просьбе)
  *   npm run admin -- ban <номер> <часы|forever|off>    закрыть игроку игру (или открыть)
- *   npm run admin -- mute <номер> <часы|forever|off>   закрыть игроку чат альянса (или открыть)
+ *   npm run admin -- mute <номер> <часы|forever|off>   закрыть игроку чаты: мира и альянса (или открыть)
  *   npm run admin -- rename <номер> <имя>     дать игроку другое имя (Telegram его больше не меняет)
  *   npm run admin -- alliance-rename <номер> <тег> <название>   переименовать альянс
- *   npm run admin -- complaints [all]         жалобы на сообщения в чатах альянсов
- *   npm run admin -- chat <номер альянса> [сколько]   последние сообщения чата альянса
+ *   npm run admin -- complaints [all]         жалобы на сообщения в чате мира и чатах альянсов
+ *   npm run admin -- chat <номер альянса|world> [сколько]   последние сообщения чата альянса или мира
  *   npm run admin -- delmsg <номер>           удалить сообщение чата (жалобы на него закрываются)
  *   npm run admin -- dismiss <номер>          закрыть жалобы на сообщение, не удаляя его
  *   npm run admin -- week                     недели астрологов: сейчас, следующая, прошлые
@@ -381,15 +382,15 @@ async function main(args: string[]): Promise<void> {
       const list = store.listComplaints(50, rest[0] === 'all');
       if (list.length === 0) console.log('Жалоб нет.');
       for (const c of list.reverse()) {
-        console.log(`сообщение #${c.messageId} · альянс ${c.allianceId} · ${when(c.at, now)}${c.resolvedAt !== null ? ' · закрыта' : ''}`);
+        console.log(`сообщение #${c.messageId} · ${c.allianceId === WORLD_CHAT ? 'чат мира' : `альянс ${c.allianceId}`} · ${when(c.at, now)}${c.resolvedAt !== null ? ' · закрыта' : ''}`);
         console.log(`  ${c.authorName} (${c.authorId}): ${c.text}`);
         console.log(`  пожаловался игрок ${c.reporterId}`);
       }
       if (list.some((c) => c.resolvedAt === null)) console.log('Удалить: delmsg <номер> · оставить: dismiss <номер> · закрыть чат автору: mute <игрок> <часы>');
     } else if (command === 'chat') {
-      const allianceId = Number(rest[0]);
+      const allianceId = rest[0] === 'world' ? WORLD_CHAT : Number(rest[0]);
       const limit = rest[1] === undefined ? 30 : Number(rest[1]);
-      if (!Number.isSafeInteger(allianceId) || !store.alliances.byId(allianceId)) throw new AdminError(`Альянса ${rest[0] ?? ''} нет`);
+      if (allianceId !== WORLD_CHAT && (!Number.isSafeInteger(allianceId) || !store.alliances.byId(allianceId))) throw new AdminError(`Альянса ${rest[0] ?? ''} нет`);
       if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new AdminError('Сколько сообщений: число от 1 до 1000');
       for (const m of store.alliances.messagesOf(allianceId, 0, limit)) console.log(`#${m.id} ${when(m.at, now)} · ${m.name} (${m.playerId}): ${m.text}`);
     } else if (command === 'delmsg') {

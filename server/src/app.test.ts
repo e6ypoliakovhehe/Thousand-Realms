@@ -264,9 +264,21 @@ test('a banned player is turned away at login and with a session he already has,
   await again.text();
 });
 
-test('a chat message is reported over HTTP', async () => {
-  const reported = await fetch(`${base}/api/alliance/chat/report`, { method: 'POST', headers: authed(await loginAs(7272, 'Одиночка')), body: JSON.stringify({ id: 1 }) });
-  assert.deepEqual([reported.status, await reported.json()], [409, { error: 'not_in_alliance' }]);
+test('a chat message is reported over HTTP; the world chat is read and written without an alliance', async () => {
+  const lonely = await loginAs(7272, 'Одиночка');
+  const missing = await fetch(`${base}/api/alliance/chat/report`, { method: 'POST', headers: authed(lonely), body: JSON.stringify({ id: 999_999 }) });
+  assert.deepEqual([missing.status, await missing.json()], [404, { error: 'no_message' }]);
+
+  const said = await fetch(`${base}/api/world/chat`, { method: 'POST', headers: authed(await loginAs(7171, 'Глашатай')), body: JSON.stringify({ text: 'Всем привет' }) });
+  assert.equal(said.status, 200);
+  const { id } = (await said.json()) as { id: number };
+  const read = await fetch(`${base}/api/world/chat?after=0`, { headers: authed(lonely) });
+  const { messages } = (await read.json()) as ChatResponse;
+  assert.deepEqual(messages.map((m) => [m.text, m.mine]), [['Всем привет', false]]);
+  const reported = await fetch(`${base}/api/alliance/chat/report`, { method: 'POST', headers: authed(lonely), body: JSON.stringify({ id }) });
+  assert.deepEqual([reported.status, await reported.json()], [200, { reported: true }]);
+  const empty = await fetch(`${base}/api/world/chat`, { method: 'POST', headers: authed(lonely), body: JSON.stringify({ text: '   ' }) });
+  assert.deepEqual([empty.status, await empty.json()], [400, { error: 'bad_text' }]);
 });
 
 test('an oversized body gets 413 and the server keeps answering', async () => {

@@ -477,9 +477,10 @@ export interface BossOnMap {
 
 /**
  * What the live channel (`GET /api/live`, decision Р-091) says. It carries no state, only which
- * part of it to ask for again: the city, the alliance, its chat, chunks of the map, other players' marches.
+ * part of it to ask for again: the city, the alliance, its chat, the world chat, chunks of the map,
+ * other players' marches.
  */
-export type LiveKind = 'city' | 'alliance' | 'chat' | 'map' | 'marches' | 'fog';
+export type LiveKind = 'city' | 'alliance' | 'chat' | 'world' | 'map' | 'marches' | 'fog';
 
 /** The first message of the live channel. */
 export interface LiveHello {

@@ -6,6 +6,11 @@
  * entry is no longer used.
  */
 export const EN: Record<string, string> = {
+  'Чат': 'Chat',
+  'Мир': 'World',
+  'Сообщение всем игрокам': 'Message to all players',
+  'Сообщение альянсу': 'Message to the alliance',
+  'Чат мира: напишите первым': 'World chat: say the first word',
   'пехоте': 'infantry',
   'лучникам': 'archers',
   'кавалерии': 'cavalry',

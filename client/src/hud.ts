@@ -21,12 +21,13 @@ import { createShop } from './shop.ts';
 import { questsWaiting } from './screens/quests.ts';
 import { createEventSheet } from './eventSheet.ts';
 import { createFeedback } from './feedback.ts';
+import { createChatSheet } from './chatSheet.ts';
 import type { GameStore } from './store.ts';
 
 /**
  * The HUD: everything that stays on screen whatever tab is open. The player and the four
  * resources at the top, the queues on the left, quick buttons on the right, the last word of
- * the alliance chat and the tab bar at the bottom, and on the map the tile in the middle of the
+ * the chats (world and alliance) and the tab bar at the bottom, and on the map the tile in the middle of the
  * screen. It is always dark glass (Р-063). It shows the state and leads to the screens; it
  * changes nothing in the game by itself.
  */
@@ -52,6 +53,8 @@ export interface HudOptions {
   onDeleteAccount: () => Promise<void>;
   /** The player logged out on this device (Р-092): the page starts over at the way in. */
   onLoggedOut: () => void;
+  /** The player has read the alliance chat up to this message (in the chat sheet). */
+  onChatSeen: (allianceId: number, messageId: number) => void;
 }
 
 export interface Hud {
@@ -155,6 +158,7 @@ export function createHud(options: HudOptions): Hud {
       invites.close();
       events.close();
       feedback.close();
+      chats.close();
       player.setAttribute('aria-expanded', 'false');
     },
   });
@@ -168,6 +172,7 @@ export function createHud(options: HudOptions): Hud {
       sheet.hidden = true;
       weekSheet.hidden = true;
       feedback.close();
+      chats.close();
       player.setAttribute('aria-expanded', 'false');
     },
   });
@@ -183,6 +188,7 @@ export function createHud(options: HudOptions): Hud {
       sheet.hidden = true;
       weekSheet.hidden = true;
       feedback.close();
+      chats.close();
       player.setAttribute('aria-expanded', 'false');
     },
   });
@@ -199,6 +205,7 @@ export function createHud(options: HudOptions): Hud {
       sheet.hidden = true;
       weekSheet.hidden = true;
       feedback.close();
+      chats.close();
       player.setAttribute('aria-expanded', 'false');
     },
   });
@@ -214,6 +221,7 @@ export function createHud(options: HudOptions): Hud {
       events.close();
       sheet.hidden = true;
       weekSheet.hidden = true;
+      chats.close();
       player.setAttribute('aria-expanded', 'false');
     },
   });
@@ -284,6 +292,7 @@ export function createHud(options: HudOptions): Hud {
     invites.close();
     events.close();
     feedback.close();
+    chats.close();
     weekSheet.hidden = true;
     sheet.hidden = !sheet.hidden;
     player.setAttribute('aria-expanded', String(!sheet.hidden));
@@ -308,6 +317,7 @@ export function createHud(options: HudOptions): Hud {
       rankings.close();
       invites.close();
       feedback.close();
+      chats.close();
       sheet.hidden = true;
       player.setAttribute('aria-expanded', 'false');
     }
@@ -363,14 +373,26 @@ export function createHud(options: HudOptions): Hud {
   const coordsText = el('span', 'hud-coords-text hud-num');
   coords.append(icon('i-pin', 'hud-coords-pin'), coordsText);
   coords.hidden = true;
-  const chat = el('button', 'hud-chat');
-  chat.type = 'button';
-  const chatText = el('span', 'hud-chat-text');
-  chat.append(icon('i-chat', 'hud-chat-icon'), chatText);
-  chat.hidden = true;
-  chat.addEventListener('click', () => options.onSelect('alliance'));
+  // The chats: the strip with the last word, and the sheet it opens. Opening it closes the other sheets.
+  const chats = createChatSheet({
+    balance,
+    api,
+    store,
+    onChatSeen: options.onChatSeen,
+    onOpen: () => {
+      shop.close();
+      rankings.close();
+      invites.close();
+      events.close();
+      feedback.close();
+      sheet.hidden = true;
+      weekSheet.hidden = true;
+      player.setAttribute('aria-expanded', 'false');
+    },
+  });
+  document.body.classList.add('hud-has-chat');
 
-  document.body.append(top, float, coords, chat);
+  document.body.append(top, float, coords, chats.strip, chats.sheet);
 
   // ---- The tab bar is written in the page; here it gets its marks and its moves.
   const nav = byId('tabs');
@@ -532,41 +554,6 @@ export function createHud(options: HudOptions): Hud {
     });
   }
 
-  // ---- The last word of the alliance chat
-  let chatShownId = 0;
-  let chatOf = 0;
-  let chatBusy = false;
-  function loadChat(): void {
-    const alliance = store.view().alliance;
-    if (!alliance || alliance.lastMessageId === 0) {
-      chat.hidden = true;
-      document.body.classList.remove('hud-has-chat');
-      chatShownId = 0;
-      return;
-    }
-    if (chatBusy || (alliance.id === chatOf && alliance.lastMessageId === chatShownId)) return;
-    chatBusy = true;
-    const wantedId = alliance.lastMessageId;
-    const of = alliance.id;
-    api
-      .chat(wantedId - 1)
-      .then((messages) => {
-        const last = messages[messages.length - 1];
-        chatOf = of;
-        chatShownId = wantedId;
-        if (!last) return;
-        setText(chatText, `${last.name}: ${last.text}`);
-        chat.hidden = false;
-        document.body.classList.add('hud-has-chat');
-      })
-      .catch(() => {
-        // The line keeps its old words; the next answer of the server tries again.
-      })
-      .finally(() => {
-        chatBusy = false;
-      });
-  }
-
   // ---- Every half second: numbers and timers
   function tick(): void {
     const now = api.now();
@@ -623,11 +610,7 @@ export function createHud(options: HudOptions): Hud {
     }
   }
 
-  store.subscribe(() => {
-    loadChat();
-    tick();
-  });
-  loadChat();
+  store.subscribe(tick);
   setInterval(tick, 500);
 
   return {

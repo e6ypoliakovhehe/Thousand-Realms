@@ -246,6 +246,7 @@ async function start(): Promise<void> {
       setTimeout(() => webApp?.close?.(), 2500);
     },
     onLoggedOut: () => location.reload(),
+    onChatSeen: (allianceId, messageId) => onChatSeen(allianceId, messageId),
   });
   const screens = { city: cityScreen, research: researchScreen, army: armyScreen, items: itemsScreen, mail: mailScreen, alliance: allianceScreen, quests: questsScreen, settings: settingsScreen, map: mapScreen };
   let current: TabName = 'city';

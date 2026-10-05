@@ -65,6 +65,9 @@ export interface HelpRow {
   level: number;
 }
 
+/** The world chat keeps its messages beside the alliances' ones under this alliance id: no alliance has it. */
+export const WORLD_CHAT = 0;
+
 export interface MessageRow {
   id: number;
   playerId: number;
