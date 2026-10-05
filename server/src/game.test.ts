@@ -374,7 +374,7 @@ test('the map shows touched nodes and hides them again once they are back to ful
   assert.deepEqual(game.mapState(cx, cy, 1).nodes, [
     { x: node.x, y: node.y, remaining: capacity - 600, busy: false, depleted: false },
   ]);
-  assert.deepEqual(game.mapState(99, 0, 1), { castles: [], nodes: [], deadMonsters: [] });
+  assert.deepEqual(game.mapState(99, 0, 1), { castles: [], flags: [], nodes: [], deadMonsters: [] });
   store.close();
 });
 
@@ -1420,6 +1420,7 @@ test('a database from the previous version is upgraded in place', async () => {
     fresh.close();
     const v2 = new DatabaseSync(v2path);
     v2.exec(`
+      DROP TABLE alliance_flags;
       DROP TABLE asleep;
       DROP TABLE announcements;
       DROP TABLE bot_outbox;
@@ -1490,6 +1491,7 @@ test('a database from the previous version is upgraded in place', async () => {
     openStore(v3path).close();
     const v3 = new DatabaseSync(v3path);
     v3.exec(`
+      DROP TABLE alliance_flags;
       DROP TABLE asleep;
       DROP TABLE announcements;
       DROP TABLE bot_outbox;
@@ -1564,6 +1566,7 @@ test('a database from the previous version is upgraded in place', async () => {
     };
     const idle = { resources: { food: 0, wood: 0, stone: 0, gold: 0 }, resourcesAt: 5000, buildings: { castle: 1 }, buildQueue: null };
     v4.exec(`
+      DROP TABLE alliance_flags;
       DROP TABLE asleep;
       DROP TABLE announcements;
       DROP TABLE bot_outbox;
@@ -1625,6 +1628,7 @@ test('a database from the previous version is upgraded in place', async () => {
     openStore(v5path).close();
     const v5 = new DatabaseSync(v5path);
     v5.exec(`
+      DROP TABLE alliance_flags;
       DROP TABLE asleep;
       DROP TABLE announcements;
       DROP TABLE bot_outbox;

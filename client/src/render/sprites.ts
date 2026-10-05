@@ -158,6 +158,20 @@ export function drawCastle(ctx: Ctx, x: number, y: number, s: number, banner: st
   poly(ctx, banner, [x + s * 0.52, y + s * 0.14, x + s * 0.8, y + s * 0.22, x + s * 0.52, y + s * 0.3]);
 }
 
+/** A banner of an alliance (Р-087): a tall pole on a stone foot with a swallow-tailed flag. */
+export function drawFlag(ctx: Ctx, x: number, y: number, s: number, color: string): void {
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
+  ctx.fillRect(x + s * 0.3, y + s * 0.82, s * 0.4, s * 0.1);
+  ctx.fillStyle = COLORS.wallDark;
+  ctx.fillRect(x + s * 0.36, y + s * 0.74, s * 0.28, s * 0.12);
+  ctx.fillStyle = '#3a2a1a';
+  ctx.fillRect(x + s * 0.47, y + s * 0.1, s * 0.05, s * 0.66);
+  poly(ctx, color, [x + s * 0.52, y + s * 0.12, x + s * 0.86, y + s * 0.12, x + s * 0.74, y + s * 0.26, x + s * 0.86, y + s * 0.4, x + s * 0.52, y + s * 0.4]);
+  ctx.lineWidth = Math.max(1, s * 0.03);
+  ctx.strokeStyle = COLORS.outline;
+  ctx.stroke();
+}
+
 function drawStronghold(ctx: Ctx, x: number, y: number, s: number, type: number): void {
   const color = STRONGHOLD_COLORS[type] ?? STRONGHOLD_COLORS[0];
   ctx.fillStyle = 'rgba(0, 0, 0, 0.12)';
