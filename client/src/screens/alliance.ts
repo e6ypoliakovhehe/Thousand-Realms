@@ -88,6 +88,8 @@ const ERROR_TEXT: Record<string, string> = {
 /** How often the open screen asks for the alliance and for new messages, and how long it waits after a failure. */
 const VIEW_REFRESH_MS = 8000;
 const CHAT_REFRESH_MS = 4000;
+/** With the live channel open the server says when the alliance or its chat changed (Р-087). */
+const LIVE_REFRESH_MS = 60_000;
 const RETRY_MS = 20_000;
 const SEARCH_DELAY_MS = 400;
 /** A press on a button that cannot be undone asks once more; the question stays this long. */
@@ -245,10 +247,18 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
     });
   }
 
+  // Told by the live channel: look at once. A reopened channel may have missed both.
+  store.live.on('alliance', () => (nextViewAt = 0));
+  store.live.on('chat', () => (nextChatAt = 0));
+  store.live.on('open', () => {
+    nextViewAt = 0;
+    nextChatAt = 0;
+  });
+
   function apply(next: AllianceView): void {
     view = next;
     viewAt = performance.now();
-    nextViewAt = viewAt + VIEW_REFRESH_MS;
+    nextViewAt = viewAt + (store.live.connected() ? LIVE_REFRESH_MS : VIEW_REFRESH_MS);
     render();
   }
 
@@ -355,7 +365,7 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
     api
       .chat(messages.length > 0 ? messages[messages.length - 1]!.id : 0)
       .then((fresh) => {
-        nextChatAt = performance.now() + CHAT_REFRESH_MS;
+        nextChatAt = performance.now() + (store.live.connected() ? LIVE_REFRESH_MS : CHAT_REFRESH_MS);
         if (of !== chatOf || fresh.length === 0) return;
         const known = new Set(messages.map((m) => m.id));
         messages = [...messages, ...fresh.filter((m) => !known.has(m.id))].slice(-options.balance.alliance.chatKeep);
@@ -706,13 +716,14 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
     // A window nobody looks at asks for nothing.
     if (document.visibilityState === 'hidden') return;
     const nowMs = performance.now();
+    const live = store.live.connected();
     if (nowMs >= nextViewAt) {
-      nextViewAt = nowMs + VIEW_REFRESH_MS;
+      nextViewAt = nowMs + (live ? LIVE_REFRESH_MS : VIEW_REFRESH_MS);
       loadView();
     }
     if (view && !view.alliance) loadList();
     if (view?.alliance && nowMs >= nextChatAt) {
-      nextChatAt = nowMs + CHAT_REFRESH_MS;
+      nextChatAt = nowMs + (live ? LIVE_REFRESH_MS : CHAT_REFRESH_MS);
       loadChat();
     }
     render();

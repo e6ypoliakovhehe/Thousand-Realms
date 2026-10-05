@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CHUNKS_PER_SIDE, CHUNK_SIZE, DEFAULT_WORLD_SEED, MAP_SIZE, TILES_PER_CHUNK } from './constants.ts';
+import { CHUNKS_PER_SIDE, CHUNK_SIZE, DEFAULT_WORLD_SEED, MAP_SIZE, MAP_VERSION, TILES_PER_CHUNK, mapEdition } from './constants.ts';
 import { STRONGHOLDS, chunkFromBytes, chunkToBytes, generateChunk, tileAt } from './generator.ts';
 import {
   OBJECT,
@@ -129,4 +129,18 @@ test('strongholds stand in their zones with clear ground around', () => {
   }
   assert.deepEqual(byType, { fort: 16, fortress: 8, citadel: 4, throne: 1 });
   assert.equal(new Set(STRONGHOLDS.map((s) => `${s.x}:${s.y}`)).size, STRONGHOLDS.length);
+});
+
+test('the generator makes the map of its version: a change of the map raises MAP_VERSION', () => {
+  // Pages and browsers keep chunks under the version (Р-087). If this fails, the generator now
+  // makes another map: raise MAP_VERSION in constants.ts and write the new pair here.
+  const pinned: Record<number, string> = { 1: '23458f52' };
+  let hash = 0x811c9dc5;
+  for (let cy = 0; cy < CHUNKS_PER_SIDE; cy++) {
+    for (let cx = 0; cx < CHUNKS_PER_SIDE; cx++) {
+      for (const tile of generateChunk(SEED, cx, cy)) hash = Math.imul(hash ^ tile, 0x01000193) >>> 0;
+    }
+  }
+  assert.equal(hash.toString(16), pinned[MAP_VERSION]);
+  assert.equal(mapEdition(SEED), `${SEED}-${MAP_VERSION}`);
 });
