@@ -38,12 +38,10 @@ export interface HudOptions {
   balance: Balance;
   api: Api;
   store: GameStore;
-  /** Where the queues and the quick buttons stand on the city screen: in its flow, above the castle. */
-  citySlot: HTMLElement;
   /** Quick buttons of a screen: the right column. */
   quick: Partial<Record<TabName, HTMLElement>>;
   onSelect: (tab: TabName) => void;
-  /** The quest cell: the city with its quest card. */
+  /** The quest cell: the city with the place the quest asks for. */
   onQuest: () => void;
   /** The build card: the city with the place the builders work on. */
   onBuildOrder: () => void;
@@ -64,6 +62,8 @@ export interface Hud {
   setCenter(x: number, y: number, zone: string): void;
   /** A mark on a cell: a number, a dot (true) or nothing. */
   setNews(cell: NewsCell, value: number | boolean): void;
+  /** Opens the crystal shop: speed-ups and shields. */
+  openShop(): void;
 }
 
 const RESOURCE_ICONS: Record<ResourceId, IconId> = { food: 'i-food', wood: 'i-wood', stone: 'i-stone', gold: 'i-gold' };
@@ -634,7 +634,7 @@ export function createHud(options: HudOptions): Hud {
       const toCity = tab !== 'city';
       setIcon(toggleIcon, toCity ? 'i-city' : 'i-map');
       setText(toggleLabel, toCity ? t('Город') : t('Карта'));
-      // The columns: in the flow of the city, over the map, nowhere on the screens of lists.
+      // The columns: over the city and the map, nowhere on the screens of lists.
       quick.textContent = '';
       if (tab === 'city') quick.append(rankings.button, invites.button);
       else {
@@ -643,8 +643,7 @@ export function createHud(options: HudOptions): Hud {
       }
       const buttons = options.quick[tab];
       if (buttons) quick.append(buttons);
-      if (tab === 'city') options.citySlot.append(sideBox);
-      else if (tab === 'map') float.append(sideBox);
+      if (tab === 'city' || tab === 'map') float.append(sideBox);
       else sideBox.remove();
       coords.hidden = tab !== 'map';
       document.body.dataset.screen = tab;
@@ -667,6 +666,9 @@ export function createHud(options: HudOptions): Hud {
     setNews(cell, value) {
       news[cell] = value;
       renderNews();
+    },
+    openShop() {
+      if (shop.sheet.hidden) shop.plate.click();
     },
   };
 }

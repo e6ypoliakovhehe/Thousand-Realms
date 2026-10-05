@@ -1,14 +1,23 @@
 import type { BuildingId } from '../../../shared/src/balance/types.ts';
+import { cityToScreen, clampCity, fitCamera, focusTarget, panCity, screenToCity, zoomCity } from '../cityCamera.ts';
+import type { CityCamera } from '../cityCamera.ts';
 import { FIXED_BUILDINGS, FIXED_SPOTS, SCENE_WIDTH, WALL, sceneHeight, spotId, spotOf } from '../cityLayout.ts';
 import type { SpotKey } from '../cityLayout.ts';
 import { el, setText } from '../dom.ts';
-import { drawBuilding, drawEmptyPlot, drawGround, drawLockedPlot, drawLockedSite, drawOpenGate, drawSite } from '../render/citySprites.ts';
+import { icon, setIcon } from '../icons.ts';
+import type { IconId } from '../icons.ts';
+import { attachInput } from '../input.ts';
+import { drawBuilding, drawEmptyPlot, drawGround, drawLockedPlot, drawLockedSite, drawOpenGate, drawSite, drawSurroundings } from '../render/citySprites.ts';
 
 /**
- * The castle seen from inside: one picture with every place on it. The ground and the
- * buildings are drawn on a canvas; over each place lies a plain button, so a tap, a screen
- * reader and a test all find a place the same way. What stands where is decided by the
- * city screen and handed over as a list of places; this file only shows it.
+ * The castle seen from inside, from edge to edge of the screen, as in Rise of Kingdoms: one
+ * finger moves the picture, two fingers or the wheel zoom it. The ground and the buildings are
+ * drawn on a canvas; over each place lies a plain button, so a screen reader and a test find a
+ * place the same way, and a tap is matched to the place under it.
+ *
+ * A tapped place gets its menu: its name over it and round buttons under it (what they do is
+ * decided by the city screen). What stands where is decided by the city screen too and handed
+ * over as a list of places; this file only shows it.
  */
 
 /** What is drawn on a place. */
@@ -37,24 +46,65 @@ export interface SceneSpot {
   title: string;
 }
 
+/** A round button of the menu under the tapped place. */
+export interface SceneAction {
+  id: string;
+  icon: IconId;
+  label: string;
+  /** `main`: the step the place waits for (build, upgrade); `free`: something to take; `danger`: cannot be undone. */
+  tone?: 'main' | 'free' | 'danger';
+  disabled?: boolean;
+  run: () => void;
+}
+
+export interface SceneMenu {
+  title: string;
+  /** A second line under the name: a timer, what the place waits for. */
+  note: string;
+  actions: SceneAction[];
+}
+
 export interface CityScene {
   element: HTMLElement;
-  /** Shows the places as they are now. `selected` is the id of the place whose card is open. */
+  /** Shows the places as they are now. `selected` is the id of the tapped place, '' for none. */
   update(spots: readonly SceneSpot[], wallLevel: number, selected: string): void;
+  /** The menu of the tapped place, or null to close it. */
+  setMenu(menu: SceneMenu | null): void;
+  /** Moves the picture so the place is well in view. */
+  focus(key: SpotKey): void;
+  /** The screen became visible: measure it and draw. */
+  shown(): void;
 }
 
 interface SpotRefs {
+  key: SpotKey;
   button: HTMLButtonElement;
   badge: HTMLElement;
   bar: HTMLElement;
 }
 
-export function createCityScene(options: { plots: number; onSelect: (key: SpotKey) => void }): CityScene {
+/** How long the picture glides to a tapped place. */
+const GLIDE_MS = 260;
+
+export function createCityScene(options: { plots: number; onSelect: (key: SpotKey | null) => void }): CityScene {
   const height = sceneHeight(options.plots);
+  const picture = { width: SCENE_WIDTH, height };
   const element = el('section', 'scene');
-  element.style.aspectRatio = `${SCENE_WIDTH} / ${height}`;
+  // Gestures belong to the stage; the menu lies beside it, so its buttons take ordinary clicks.
+  const stage = el('div', 'scene-stage');
   const canvas = el('canvas', 'scene-canvas');
-  element.append(canvas);
+  // The HUD covers the top of the screen; this invisible block tells how much.
+  const inset = el('div', 'scene-inset');
+  stage.append(canvas, inset);
+  const menuBox = el('div', 'scene-menu');
+  menuBox.hidden = true;
+  const menuHead = el('div', 'scene-menu-head');
+  const menuTitle = el('b', 'scene-menu-title');
+  const menuNote = el('span', 'scene-menu-note');
+  menuHead.append(menuTitle, menuNote);
+  const menuRing = el('div', 'scene-menu-ring');
+  menuBox.append(menuHead, menuRing);
+  element.append(stage, menuBox);
 
   const keys: SpotKey[] = [
     ...FIXED_BUILDINGS.map((building) => ({ kind: 'building' as const, building })),
@@ -62,13 +112,8 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
   ];
   const refs = new Map<string, SpotRefs>();
   for (const key of keys) {
-    const spot = spotOf(key);
     const button = el('button', 'spot');
     button.type = 'button';
-    button.style.left = `${spot.x - spot.size / 2}%`;
-    button.style.top = `${((spot.y - spot.size / 2) / height) * 100}%`;
-    button.style.width = `${spot.size}%`;
-    button.style.height = `${(spot.size / height) * 100}%`;
     if (key.kind === 'building') button.dataset.building = key.building;
     else button.dataset.plot = String(key.plot);
     const badge = el('span', 'spot-badge');
@@ -76,38 +121,84 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
     const bar = el('span', 'spot-bar');
     track.append(bar);
     button.append(badge, track);
+    // A tap is matched to the place by the stage; a click comes here from the keyboard only.
     button.addEventListener('click', () => options.onSelect(key));
-    element.append(button);
-    refs.set(spotId(key), { button, badge, bar });
+    stage.append(button);
+    refs.set(spotId(key), { key, button, badge, bar });
   }
 
-  /** What the canvas shows now; a different string means it must be drawn again. */
-  let drawn = '';
+  const cam: CityCamera = { x: picture.width / 2, y: picture.height / 2, zoom: 1, viewW: 0, viewH: 0, insetTop: 0, insetBottom: 0 };
+  /** The camera has not been fitted to a screen yet. */
+  let fresh = true;
   let last: { spots: readonly SceneSpot[]; wallLevel: number } | null = null;
+  let selectedId = '';
+  let frame = 0;
+  let glide: { from: { x: number; y: number }; to: { x: number; y: number }; start: number } | null = null;
 
-  function draw(spots: readonly SceneSpot[], wallLevel: number): void {
-    const width = element.clientWidth;
+  function measure(): boolean {
+    const width = stage.clientWidth;
+    const viewH = stage.clientHeight;
     // A hidden screen has no size: the picture is drawn when it is shown.
-    if (width <= 0) return;
-    const ratio = Math.min(3, globalThis.devicePixelRatio || 1);
-    const pixels = Math.round(width * ratio);
-    const signature = `${pixels}|${wallLevel > 0}|${spots.map((spot) => `${spotId(spot.key)}=${spot.art.kind}${'id' in spot.art ? spot.art.id : ''}`).join(',')}`;
-    if (signature === drawn) return;
+    if (width <= 0 || viewH <= 0) return false;
+    const changed = width !== cam.viewW || viewH !== cam.viewH;
+    cam.viewW = width;
+    cam.viewH = viewH;
+    cam.insetTop = Math.min(viewH / 2, inset.offsetHeight);
+    cam.insetBottom = 8;
+    if (fresh) {
+      fresh = false;
+      fitCamera(cam, picture);
+    } else if (changed) {
+      clampCity(cam, picture);
+    }
+    return true;
+  }
+
+  function draw(): void {
+    frame = 0;
+    if (!measure() || !last) return;
+    if (glide) {
+      const k = Math.min(1, (performance.now() - glide.start) / GLIDE_MS);
+      const ease = 1 - (1 - k) * (1 - k);
+      cam.x = glide.from.x + (glide.to.x - glide.from.x) * ease;
+      cam.y = glide.from.y + (glide.to.y - glide.from.y) * ease;
+      if (k < 1) requestDraw();
+      else glide = null;
+    }
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    drawn = signature;
-    const unit = pixels / SCENE_WIDTH;
-    canvas.width = pixels;
-    canvas.height = Math.round(height * unit);
+    const ratio = Math.min(3, globalThis.devicePixelRatio || 1);
+    const pw = Math.round(cam.viewW * ratio);
+    const ph = Math.round(cam.viewH * ratio);
+    if (canvas.width !== pw || canvas.height !== ph) {
+      canvas.width = pw;
+      canvas.height = ph;
+    }
+    const origin = cityToScreen(cam, 0, 0);
+    const u = cam.zoom;
+    ctx.setTransform(ratio, 0, 0, ratio, origin.x * ratio, origin.y * ratio);
+    const { spots, wallLevel } = last;
     const gate = FIXED_SPOTS.wall;
-    // The road leaves the gate and ends where the yard begins.
-    const yardTop = Math.min(...spots.filter((spot) => spot.key.kind === 'plot').map((spot) => spotOf(spot.key).y - spotOf(spot.key).size / 2), height);
-    drawGround(ctx, { width: SCENE_WIDTH, height, unit, wall: WALL, gateX: gate.x, gateWidth: gate.size, roadBottom: yardTop - 1, wallLevel });
+    const corner = screenToCity(cam, 0, 0);
+    const far = screenToCity(cam, cam.viewW, cam.viewH);
+    drawSurroundings(ctx, {
+      left: corner.x,
+      top: corner.y,
+      right: far.x,
+      bottom: far.y,
+      width: picture.width,
+      height: picture.height,
+      unit: u,
+      roadX: gate.x,
+      roadWidth: gate.size * 0.44,
+    });
+    // The road leaves the gate and goes through the yard.
+    drawGround(ctx, { width: SCENE_WIDTH, height, unit: u, wall: WALL, gateX: gate.x, gateWidth: gate.size, roadBottom: height, wallLevel });
     for (const spot of spots) {
       const place = spotOf(spot.key);
-      const x = (place.x - place.size / 2) * unit;
-      const y = (place.y - place.size / 2) * unit;
-      const s = place.size * unit;
+      const x = (place.x - place.size / 2) * u;
+      const y = (place.y - place.size / 2) * u;
+      const s = place.size * u;
       const isGate = spot.key.kind === 'building' && spot.key.building === 'wall';
       if (spot.art.kind === 'building') drawBuilding(ctx, spot.art.id, x, y, s);
       else if (isGate) drawOpenGate(ctx, x, y, s);
@@ -116,20 +207,70 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
       else if (spot.art.kind === 'emptyPlot') drawEmptyPlot(ctx, x, y, s);
       else drawLockedPlot(ctx, x, y, s);
     }
+    place();
   }
 
-  // The picture follows the width of the screen: a turned phone, a resized window.
-  if (typeof ResizeObserver !== 'undefined') {
-    new ResizeObserver(() => {
-      if (last) draw(last.spots, last.wallLevel);
-    }).observe(element);
+  /** Puts every button over its place and the menu under the tapped one. */
+  function place(): void {
+    for (const ref of refs.values()) {
+      const spot = spotOf(ref.key);
+      const at = cityToScreen(cam, spot.x - spot.size / 2, spot.y - spot.size / 2);
+      const side = spot.size * cam.zoom;
+      const style = ref.button.style;
+      style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
+      style.width = style.height = `${side.toFixed(1)}px`;
+    }
+    const ref = refs.get(selectedId);
+    if (!ref || menuBox.hidden) return;
+    const spot = spotOf(ref.key);
+    const top = cityToScreen(cam, spot.x, spot.y - spot.size / 2);
+    const bottom = cityToScreen(cam, spot.x, spot.y + spot.size / 2);
+    // The menu stays on the screen even when its place is at the edge.
+    const half = menuBox.offsetWidth / 2;
+    const x = Math.min(cam.viewW - half - 6, Math.max(half + 6, top.x));
+    menuBox.style.transform = `translate(${(x - half).toFixed(1)}px, ${(top.y - menuHead.offsetHeight - 6).toFixed(1)}px)`;
+    menuRing.style.marginTop = `${(bottom.y - top.y + 12).toFixed(1)}px`;
   }
+
+  function requestDraw(): void {
+    if (!frame) frame = requestAnimationFrame(draw);
+  }
+
+  attachInput(
+    stage,
+    null,
+    {
+      onChange: () => {
+        glide = null;
+        requestDraw();
+      },
+      onTap: (sx, sy) => {
+        const p = screenToCity(cam, sx, sy);
+        // The place under the finger; the castle is big, the rest are equal squares.
+        const hit = keys.find((key) => {
+          const spot = spotOf(key);
+          return Math.abs(p.x - spot.x) <= spot.size / 2 && Math.abs(p.y - spot.y) <= spot.size / 2;
+        });
+        options.onSelect(hit ?? null);
+      },
+    },
+    {
+      pan: (dx, dy) => panCity(cam, picture, dx, dy),
+      zoom: (sx, sy, factor) => zoomCity(cam, picture, sx, sy, factor),
+    },
+  );
+
+  // A turned phone, a resized window: the picture follows the screen.
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(requestDraw).observe(stage);
+
+  let menuSignature = '';
+  let menuActions: SceneAction[] = [];
 
   return {
     element,
     update(spots, wallLevel, selected) {
       last = { spots, wallLevel };
-      draw(spots, wallLevel);
+      selectedId = selected;
       for (const spot of spots) {
         const ref = refs.get(spotId(spot.key));
         if (!ref) continue;
@@ -147,6 +288,53 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
         const width = spot.progress === null ? '0%' : `${(Math.min(1, Math.max(0, spot.progress)) * 100).toFixed(1)}%`;
         if (ref.bar.style.width !== width) ref.bar.style.width = width;
       }
+      requestDraw();
+    },
+    setMenu(menu) {
+      menuBox.hidden = menu === null;
+      if (!menu) {
+        menuSignature = '';
+        return;
+      }
+      menuActions = menu.actions;
+      setText(menuTitle, menu.title);
+      setText(menuNote, menu.note);
+      menuNote.hidden = menu.note === '';
+      const signature = menu.actions.map((action) => `${action.id}|${action.icon}|${action.label}|${action.tone ?? ''}`).join(',');
+      if (signature !== menuSignature) {
+        menuSignature = signature;
+        menuRing.textContent = '';
+        menu.actions.forEach((action, i) => {
+          const button = el('button', 'scene-action');
+          button.type = 'button';
+          button.dataset.action = action.id;
+          const face = el('span', 'scene-action-face');
+          face.append(icon(action.icon));
+          button.append(face, el('span', 'scene-action-label', action.label));
+          button.addEventListener('click', () => menuActions[i]?.run());
+          menuRing.append(button);
+        });
+      }
+      menu.actions.forEach((action, i) => {
+        const button = menuRing.children[i] as HTMLButtonElement | undefined;
+        if (!button) return;
+        button.disabled = action.disabled === true;
+        button.className = `scene-action${action.tone ? ` scene-action-${action.tone}` : ''}`;
+        const svg = button.querySelector('svg');
+        if (svg) setIcon(svg, action.icon);
+      });
+      place();
+    },
+    focus(key) {
+      if (!measure()) return;
+      const spot = spotOf(key);
+      const to = focusTarget(cam, picture, spot.x, spot.y);
+      if (Math.abs(to.x - cam.x) < 0.01 && Math.abs(to.y - cam.y) < 0.01) return;
+      glide = { from: { x: cam.x, y: cam.y }, to, start: performance.now() };
+      requestDraw();
+    },
+    shown() {
+      requestDraw();
     },
   };
 }

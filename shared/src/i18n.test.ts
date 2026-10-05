@@ -89,8 +89,8 @@ test('Russian is the default: a text goes through `t` unchanged', () => {
 
 test('in English a text is found by its Russian words, a template by its parts', () => {
   withLang('en', () => {
-    assert.equal(t('Очередь стройки свободна'), EN['Очередь стройки свободна']);
-    assert.equal(t`Строится: ${'Farm'} → ур. ${3} · осталось ${'5 s'}${''}`, 'Building: Farm → lvl 3 · 5 s left');
+    assert.equal(t('Сведения'), EN['Сведения']);
+    assert.equal(t`Строится ур. ${3} · ${'5 s'}`, 'Building lvl 3 · 5 s');
     // A translation may put the values in another order: here the count comes first.
     assert.equal(t`Замок никто не защищал. Пришло ${'12 soldiers'}.`, 'Nobody defended the castle. 12 soldiers came.');
     // A text the dictionary lacks is shown in Russian rather than breaking the screen.
@@ -99,7 +99,8 @@ test('in English a text is found by its Russian words, a template by its parts',
     // Words every object answers to are not translations.
     for (const word of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) assert.equal(t(word), word);
     // What a player typed goes into a text as it is, whatever it looks like.
-    assert.equal(t`Строится: ${'{1}'} → ур. ${'$&'} · осталось ${'{0}'}${''}`, 'Building: {1} → lvl $& · {0} left');
+    assert.equal(t`Строится ур. ${'{1}'} · ${'$&'}`, 'Building lvl {1} · $&');
+    assert.equal(t`${'{1}'} · ур. ${'$&'}`, '{1} · lvl $&');
   });
   // A name missing from a table of texts shows as nothing, in any language, and breaks nothing.
   const missing = ({} as Record<string, string>).none as string;

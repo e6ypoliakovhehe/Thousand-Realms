@@ -140,6 +140,12 @@ async function start(): Promise<void> {
     store,
     onOpenMap: () => select('map'),
     onOpenResearch: () => select('research'),
+    onOpenArmy: (part) => {
+      select('army');
+      armyScreen.focus(part);
+    },
+    onOpenAlliance: () => select('alliance'),
+    onOpenShop: () => hud?.openShop(),
     onWanted: (cost) => hud?.setWanted(cost),
   });
   const researchScreen = createResearchScreen({
@@ -192,7 +198,6 @@ async function start(): Promise<void> {
     balance,
     api,
     store,
-    citySlot: cityScreen.hudSlot,
     quick: { city: langButton, map: byId('map-bar') },
     onSelect: (tab) => select(tab),
     onQuest: () => {

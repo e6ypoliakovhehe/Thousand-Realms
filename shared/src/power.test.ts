@@ -4,7 +4,7 @@ import { loadBalance } from '../../server/src/loadBalance.ts';
 import type { ResourceBag } from './balance/types.ts';
 import { createCity } from './city.ts';
 import type { CityState } from './city.ts';
-import { cityPower } from './power.ts';
+import { cityPower, levelPower } from './power.ts';
 import { armyPower } from './troops.ts';
 import { addVipPoints } from './vip.ts';
 
@@ -61,4 +61,12 @@ test('power keeps its numbers through the denomination: every level carries its 
   for (const [id, def] of Object.entries(balance.research)) {
     def.levels.forEach((level, i) => assert.ok(typeof level.power === 'number' && level.power >= 0, `${id} ${i + 1}`));
   }
+});
+
+test('a level of a building adds its own power, or its cost by the rate', () => {
+  const balance = loadBalance();
+  const row = balance.buildings.castle.levels[1]!;
+  const cost = Object.values(row.cost).reduce((sum, value) => sum + (value ?? 0), 0);
+  assert.equal(levelPower(balance, row), row.power ?? cost / balance.power.resourcesPerPoint);
+  assert.equal(levelPower(balance, { cost: { food: 10 }, power: 7 }), 7);
 });
