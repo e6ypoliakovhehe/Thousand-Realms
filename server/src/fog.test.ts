@@ -309,10 +309,13 @@ test('a scout sent over an area combs the square around the tile, clearing it as
   w.clock.now = scout.departAt + ((scout.arriveAt - scout.departAt) * (route.sweep!.from + route.sweep!.to)) / 2 / route.length;
   const half = share(fogOf(w, 1));
   assert.ok(half > 0.2 && half < 0.8, `half way: ${half}`);
+  // The last lane done, the whole square clears at once, before he is home.
+  w.clock.now = scout.departAt + Math.ceil(((scout.arriveAt - scout.departAt) * route.sweep!.to) / route.length) + 1000;
+  assert.equal(share(fogOf(w, 1)), 1, 'right after the sweep');
   // Home again: the whole square is open, and he is not on the road any more.
   w.clock.now = scout.arriveAt;
   w.game.processDue();
-  assert.ok(share(fogOf(w, 1)) > 0.95, `at the end: ${share(fogOf(w, 1))}`);
+  assert.equal(share(fogOf(w, 1)), 1, 'the whole square, even behind water and mountains');
   assert.deepEqual(w.game.getCity(1).marches, []);
   assert.deepEqual(w.game.sendExplore(1, 10, 10).ok, true, 'the scout is free again');
 });
