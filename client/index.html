@@ -6,14 +6,23 @@
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
-    <title>TheGame</title>
+    <title>Thousand Realms</title>
+    <meta name="theme-color" content="#151a21" />
+    <link rel="icon" href="/client/brand/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/client/brand/favicon.ico" sizes="any" />
+    <link rel="icon" href="/client/brand/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/client/brand/apple-touch-icon-180.png" />
+    <link rel="manifest" href="/client/manifest.json" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" />
     <link rel="stylesheet" href="/client/styles.css" />
   </head>
   <body>
-    <div id="splash">Загрузка…</div>
+    <div id="splash">
+      <img class="splash-logo" src="/client/brand/wordmark-stacked-light.svg" alt="Thousand Realms" width="564" height="218" />
+      <span id="splash-text">Загрузка…</span>
+    </div>
     <div id="screen-city" class="screen" hidden></div>
     <div id="screen-research" class="screen" hidden></div>
     <div id="screen-army" class="screen" hidden></div>

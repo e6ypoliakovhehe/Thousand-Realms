@@ -43,13 +43,14 @@ function loadTelegramSdk(): void {
 
 async function start(): Promise<void> {
   const splash = byId('splash');
+  const splashText = byId('splash-text');
   const api = createApi();
 
   loadTelegramSdk();
   installIcons();
 
   initLang();
-  splash.textContent = t('Вход…');
+  splashText.textContent = t('Вход…');
   try {
     await api.login();
   } catch (error) {
@@ -205,8 +206,9 @@ async function start(): Promise<void> {
 start().catch((error: unknown) => {
   console.error(error);
   const splash = document.getElementById('splash');
-  if (!splash) return;
+  const splashText = document.getElementById('splash-text');
+  if (!splash || !splashText) return;
   const code = error instanceof ApiError ? error.code : '';
-  splash.textContent = t(START_ERRORS[code] ?? 'Не удалось запустить игру. Откройте её заново.');
+  splashText.textContent = t(START_ERRORS[code] ?? 'Не удалось запустить игру. Откройте её заново.');
   splash.hidden = false;
 });

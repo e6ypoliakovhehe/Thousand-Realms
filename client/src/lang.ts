@@ -105,7 +105,7 @@ export function otherLang(): Lang {
 
 /** Texts written in index.html: the page is served in Russian and renamed here. */
 const STATIC_TEXTS: Record<string, string> = {
-  splash: 'Загрузка…',
+  'splash-text': 'Загрузка…',
   'btn-home-label': 'Мой замок',
   'btn-center-label': 'Трон',
   'btn-all-label': 'Вся карта',
