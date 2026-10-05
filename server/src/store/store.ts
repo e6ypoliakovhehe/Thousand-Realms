@@ -217,6 +217,8 @@ export interface Store {
   /** Creates the player and the city in one transaction. Throws if the tile or the id is taken. */
   createPlayerWithCity(id: number, name: string, city: CityState, x: number, y: number, now: number): void;
   touchPlayer(id: number, name: string, now: number): void;
+  /** Notes that the player was in the game at `at` (without a new login). */
+  touchSeen(id: number, at: number): void;
   /** The language the player chose, or null while he has chosen none. */
   playerLang(id: number): string | null;
   setPlayerLang(id: number, lang: string): void;
@@ -423,6 +425,23 @@ export interface Store {
   markAnnouncementBroadcast(id: number, at: number): void;
   /** Players seen in the game since `since`, with their language. */
   playersSeenSince(since: number): { id: number; lang: string | null }[];
+
+  /**
+   * Castles on the map of levels `fromLevel`…`toLevel` whose owners were last seen before
+   * `seenBefore`, have no march out and are in no alliance; the longest gone first.
+   */
+  sleepCandidates(fromLevel: number, toLevel: number, seenBefore: number, limit: number): number[];
+  /**
+   * Takes the castle off the map, keeping the city whole: the row moves off the map (x = -id, y = -1),
+   * so nothing that reads a city by player changes, and the tile it stood on is remembered.
+   */
+  putToSleep(playerId: number, at: number): void;
+  /** Where the castle stood before it went to sleep; null when it is on the map. */
+  asleepAt(playerId: number): { x: number; y: number; since: number } | null;
+  /** Puts a sleeping castle back on the map at a free tile. */
+  wake(playerId: number, x: number, y: number): void;
+  /** How many castles are asleep. */
+  countAsleep(): number;
 
   /** Writes a whole, consistent copy of the database into a new file. The file must not exist. */
   backupTo(path: string): void;
@@ -717,6 +736,16 @@ export const MIGRATIONS: readonly string[] = [
     broadcast_at INTEGER
   );
 `,
+  `
+  -- Castles taken off the map while their owners are away, with the tile each stood on.
+  -- The city row stays, moved off the map: see putToSleep.
+  CREATE TABLE asleep (
+    player_id INTEGER PRIMARY KEY REFERENCES players(id),
+    x INTEGER NOT NULL,
+    y INTEGER NOT NULL,
+    since INTEGER NOT NULL
+  );
+`,
 ];
 
 /** An announcement of the owner, in both languages of the game. */
@@ -841,6 +870,20 @@ export function openStore(path: string): Store {
   const selectAnnouncement = db.prepare('SELECT * FROM announcements WHERE id = ?');
   const updateAnnouncementEnd = db.prepare('UPDATE announcements SET ends_at = MIN(ends_at, ?) WHERE id = ?');
   const updateAnnouncementBroadcast = db.prepare('UPDATE announcements SET broadcast_at = ? WHERE id = ?');
+  const selectSleepCandidates = db.prepare(
+    `SELECT p.id
+       FROM players p JOIN cities c ON c.player_id = p.id
+      WHERE c.castle_level BETWEEN ? AND ? AND p.last_seen_at < ? AND c.x >= 0
+        AND NOT EXISTS (SELECT 1 FROM marches m WHERE m.player_id = p.id)
+        AND NOT EXISTS (SELECT 1 FROM alliance_members a WHERE a.player_id = p.id)
+      ORDER BY p.last_seen_at, p.id LIMIT ?`,
+  );
+  const insertAsleep = db.prepare('INSERT INTO asleep (player_id, x, y, since) VALUES (?, ?, ?, ?)');
+  const selectAsleep = db.prepare('SELECT x, y, since FROM asleep WHERE player_id = ?');
+  const deleteAsleep = db.prepare('DELETE FROM asleep WHERE player_id = ?');
+  const countAsleepRows = db.prepare('SELECT COUNT(*) AS n FROM asleep');
+  const updateSeen = db.prepare('UPDATE players SET last_seen_at = MAX(last_seen_at, ?) WHERE id = ?');
+  const moveCity = db.prepare('UPDATE cities SET x = ?, y = ? WHERE player_id = ?');
   const selectPlayersSeen = db.prepare('SELECT id, lang FROM players WHERE last_seen_at >= ? ORDER BY id');
   const announcementOf = (row: Row | undefined): Announcement | null =>
     row
@@ -916,6 +959,7 @@ export function openStore(path: string): Store {
     'DELETE FROM milestones WHERE player_id = ?',
     'DELETE FROM support_messages WHERE telegram_id = ?',
     'DELETE FROM chat_complaints WHERE reporter_id = ? AND resolved_at IS NOT NULL',
+    'DELETE FROM asleep WHERE player_id = ?',
     'DELETE FROM cities WHERE player_id = ?',
     'DELETE FROM players WHERE id = ?',
   ].map((sql) => db.prepare(sql));
@@ -1184,6 +1228,10 @@ export function openStore(path: string): Store {
 
     touchPlayer(id, name, now) {
       updatePlayer.run(name, now, id);
+    },
+
+    touchSeen(id, at) {
+      updateSeen.run(at, id);
     },
 
     playerLang(id) {
@@ -1852,6 +1900,35 @@ export function openStore(path: string): Store {
 
     playersSeenSince(since) {
       return (selectPlayersSeen.all(since) as Row[]).map((row) => ({ id: Number(row.id), lang: row.lang === null ? null : String(row.lang) }));
+    },
+
+    sleepCandidates(fromLevel, toLevel, seenBefore, limit) {
+      return (selectSleepCandidates.all(fromLevel, toLevel, seenBefore, limit) as Row[]).map((row) => Number(row.id));
+    },
+
+    putToSleep(playerId, at) {
+      transaction(() => {
+        const row = selectCity.get(playerId) as Row | undefined;
+        if (!row || Number(row.x) < 0) return;
+        insertAsleep.run(playerId, Number(row.x), Number(row.y), at);
+        moveCity.run(-playerId, -1, playerId);
+      });
+    },
+
+    asleepAt(playerId) {
+      const row = selectAsleep.get(playerId) as Row | undefined;
+      return row ? { x: Number(row.x), y: Number(row.y), since: Number(row.since) } : null;
+    },
+
+    wake(playerId, x, y) {
+      transaction(() => {
+        deleteAsleep.run(playerId);
+        moveCity.run(x, y, playerId);
+      });
+    },
+
+    countAsleep() {
+      return Number((countAsleepRows.get() as Row).n);
     },
 
     backupTo(path) {

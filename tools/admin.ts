@@ -118,12 +118,12 @@ async function main(args: string[]): Promise<void> {
       const limit = rest[0] === undefined ? 30 : Number(rest[0]);
       if (!Number.isInteger(limit) || limit < 1 || limit > 10_000) throw new AdminError('Сколько игроков показать: число от 1 до 10000');
       for (const p of store.listPlayers(limit)) {
-        console.log(`${String(p.id).padStart(12)}  замок ${String(p.castleLevel).padStart(2)}  ${formatCoords(p.x, p.y).padEnd(13)} был ${when(p.lastSeenAt, now).padEnd(16)} ${p.name}`);
+        console.log(`${String(p.id).padStart(12)}  замок ${String(p.castleLevel).padStart(2)}  ${(p.x < 0 ? 'спит' : formatCoords(p.x, p.y)).padEnd(13)} был ${when(p.lastSeenAt, now).padEnd(16)} ${p.name}`);
       }
       console.log(`Всего игроков: ${store.totalCastles()}`);
     } else if (command === 'player') {
       const card = playerCard(store, balance, Number(rest[0]), now);
-      console.log(`${card.name} (номер ${card.id}) · замок ${card.castleLevel} ур. на клетке ${formatCoords(card.x, card.y)}`);
+      console.log(`${card.name} (номер ${card.id}) · замок ${card.castleLevel} ур. ${card.x < 0 ? 'убран с карты, пока хозяин не вернётся' : `на клетке ${formatCoords(card.x, card.y)}`}`);
       console.log(`Пришёл ${when(card.createdAt, now)}, входил ${when(card.lastSeenAt, now)}`);
       console.log(card.alliance ? `Альянс: [${card.alliance.tag}] ${card.alliance.name}, ${RANKS[card.alliance.rank] ?? card.alliance.rank}` : 'Не в альянсе');
       console.log(`Кристаллов: ${fmt(store.crystals(card.id))}`);
@@ -251,7 +251,7 @@ async function main(args: string[]): Promise<void> {
       }
     } else if (command === 'stats') {
       const counts = store.counts();
-      console.log(`Игроков: ${counts.players}`);
+      console.log(`Игроков: ${counts.players}, из них замков убрано с карты, пока хозяин не вернётся: ${store.countAsleep()}`);
       console.log(`Маршей в пути: ${Object.entries(counts.marches).map(([kind, n]) => `${KINDS[kind] ?? kind} — ${n}`).join(', ') || 'нет'}`);
       console.log(`Отчётов: ${counts.reports} · тронутых ресурсных точек: ${counts.nodes}`);
       console.log(`Альянсов: ${counts.alliances}, в них игроков: ${counts.allianceMembers} · сообщений в чатах: ${counts.chatMessages}`);

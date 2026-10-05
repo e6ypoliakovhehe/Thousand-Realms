@@ -201,6 +201,17 @@ const ticker = setInterval(() => {
   }
 }, 1000);
 
+// Castles of players long away leave the map once an hour (Р-085); they come back with their owners.
+function sleepAbandoned(): void {
+  try {
+    const slept = game.sleepAbandoned();
+    if (slept > 0) console.log(`Брошенных замков убрано с карты: ${slept}`);
+  } catch (error) {
+    console.error('Брошенные замки не убраны:', error);
+  }
+}
+const sleepTimer = setInterval(sleepAbandoned, 3_600_000);
+
 // A copy of the database is put aside on a schedule: a broken disk or a bad update costs hours, not the world.
 const backupDir = resolve(rootDir, config.backupDir);
 function backup(): void {
@@ -226,6 +237,7 @@ if (backupTimer && store.totalCastles() > 0) {
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
     clearInterval(ticker);
+    clearInterval(sleepTimer);
     bot?.stop();
     if (backupTimer) clearInterval(backupTimer);
     app.close();

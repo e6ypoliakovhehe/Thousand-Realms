@@ -356,6 +356,11 @@ export interface Balance {
     /** The friend's castle is put at most this many tiles from the inviter's, when there is room. */
     nearTiles: number;
   };
+  /**
+   * A castle leaves the map after its owner has been away this many days, by castle level:
+   * a row holds from its castle level up to the next row's. It comes back when he does.
+   */
+  asleep: { castle: number; days: number }[];
   /** Events of several days with points and places (see events.ts). */
   events: {
     /** An event begins this many days after the week begins (Monday 00:00 UTC)... */

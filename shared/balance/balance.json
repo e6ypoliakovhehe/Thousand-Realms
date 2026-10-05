@@ -1,5 +1,5 @@
 {
-  "version": 18,
+  "version": 19,
   "maxLevel": 30,
   "resources": {
     "food": {
@@ -7039,6 +7039,11 @@
     "maxRewarded": 20,
     "nearTiles": 8
   },
+  "asleep": [
+    { "castle": 1, "days": 3 },
+    { "castle": 6, "days": 14 },
+    { "castle": 15, "days": 30 }
+  ],
   "events": {
     "startDay": 4,
     "days": 3,
