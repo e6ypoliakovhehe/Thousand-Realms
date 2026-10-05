@@ -351,7 +351,7 @@ export const EN: Record<string, string> = {
   'Туман войны · {0} · {1}': 'Fog of war · {0} · {1}',
   'Что здесь, неизвестно. Разведчик откроет землю по дороге и вокруг места, куда приедет.':
     'Nobody knows what is here. A scout uncovers the land along his road and around the place he rides to.',
-  'Разведчик выехал к {0}. Туман рассеется, когда он доберётся до места.': 'The scout rode out to {0}. The fog lifts when he gets there.',
+  'Разведчик выехал к {0}. Туман рассеивается по его пути.': 'The scout rode out to {0}. The fog lifts along his way.',
   'Этот герой уже в походе. Выберите другого или отправьте войско без героя': 'This hero is already on a march. Choose another one or send the army without a hero',
   'Этот герой ещё не пришёл в зал героев': 'This hero has not come to the Hall of Heroes yet',
   'Такого героя нет': 'There is no such hero',

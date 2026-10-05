@@ -13,7 +13,7 @@ import { armyLoad, armyTravelMs, forecastBattle } from './hunt.ts';
 import type { HuntForecast, ReportHero } from './hunt.ts';
 import { marchSpeedBonus } from './bonus.ts';
 import { shareSurvivors } from './reinforce.ts';
-import { tileDistance, travelMs } from './march.ts';
+import { marchPosition, tileDistance, travelMs } from './march.ts';
 import type { March } from './march.ts';
 import { addTroops, armySize, troopCount } from './troops.ts';
 
@@ -488,6 +488,17 @@ export function scoutSight(balance: Balance, march: March): Fog {
   revealPath(fog, march.fromX, march.fromY, march.toX, march.toY, balance.fog.pathRadius);
   revealCircle(fog, march.toX, march.toY, balance.fog.scoutRadius);
   return fog;
+}
+
+/**
+ * What a scout on his way has seen by `now`: the band along the part of his road behind him
+ * (Р-106). The fog clears as he rides, not only when he arrives. Nothing for a scout riding home:
+ * he comes back by the road he has seen already.
+ */
+export function revealRidden(fog: Fog, balance: Balance, march: Pick<March, 'kind' | 'state' | 'fromX' | 'fromY' | 'toX' | 'toY' | 'departAt' | 'arriveAt' | 'returnAt'>, now: number): void {
+  if (march.kind !== 'scout' || march.state !== 'going') return;
+  const at = marchPosition(march, now);
+  revealPath(fog, march.fromX, march.fromY, at.x, at.y, balance.fog.pathRadius);
 }
 
 /** What the scout brings back. */

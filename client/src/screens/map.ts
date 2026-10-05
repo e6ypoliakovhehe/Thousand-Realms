@@ -15,7 +15,7 @@ import { caravanSlots, cityCaravanCapacity, cityTravelMs, gatherRate, isArmyMarc
 import { forageCapacity } from '../../../shared/src/forage.ts';
 import type { LiveMapChange, PublicMarch } from '../../../shared/src/protocol.ts';
 import type { ScoutReport } from '../../../shared/src/siege.ts';
-import { forecastSiege, isShielded, raidCooldownLeftMs, scoutTravelMs, shieldLeftMs } from '../../../shared/src/siege.ts';
+import { forecastSiege, isShielded, raidCooldownLeftMs, revealRidden, scoutTravelMs, shieldLeftMs } from '../../../shared/src/siege.ts';
 import { rallyCapacity } from '../../../shared/src/rally.ts';
 import { staminaAt, staminaWaitMs } from '../../../shared/src/stamina.ts';
 import { armyMarchSize, armyMarchSlots, armyPower, armySize, clampArmy, pickArmy, troopCount } from '../../../shared/src/troops.ts';
@@ -38,6 +38,7 @@ import type { GameStore } from '../store.ts';
 import { STRESS_DURATION_MS, stressCameraAt, summarize } from '../stressTest.ts';
 import { t } from '../../../shared/src/i18n.ts';
 import { decodeFog } from '../../../shared/src/fog.ts';
+import type { Fog } from '../../../shared/src/fog.ts';
 
 /** The world map screen: pan, zoom, tap a tile, send a caravan, find your castle. */
 
@@ -61,6 +62,8 @@ export interface MapScreen {
   hide(): void;
 }
 
+/** How often the fog behind a riding scout is redrawn. */
+const FOG_STEP_MS = 1000;
 const HOME_ZOOM = 28;
 const SOLDIERS = ['воин', 'воина', 'воинов'] as const;
 /** How many soldiers the − and + buttons of the army picker change a troop by. */
@@ -222,6 +225,18 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
   // ---- The fog of war (Р-106): the server says what the player and his allies have seen.
   let fogBusy = false;
   let fogAgain = false;
+  /** The fog as the server last told it; the player's own scouts on the road open more of it meanwhile. */
+  let serverFog: Fog | null = null;
+  let fogShownAt = -Infinity;
+  /** Shows the server's fog with the road the player's scouts have ridden since: it clears as they go. */
+  function showFogNow(): void {
+    if (!game || !serverFog) return;
+    const fog = serverFog.slice();
+    const now = game.store.now();
+    for (const march of game.store.view().marches) revealRidden(fog, game.balance, march, now);
+    renderer.setFog(fog);
+    fogShownAt = performance.now();
+  }
   function loadFog(): void {
     if (!game) return;
     if (fogBusy) {
@@ -232,7 +247,8 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     game.api
       .fog()
       .then((answer) => {
-        renderer.setFog(decodeFog(answer.cells));
+        serverFog = decodeFog(answer.cells);
+        showFogNow();
         // A tapped tile may have come out of the fog, or gone under it with an ally who left.
         requestDraw();
       })
@@ -1126,7 +1142,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
         store
           .run(() => api.explore(x, y))
           .then(() => {
-            showInfo(t`Разведчик выехал к ${formatCoords(x, y)}. Туман рассеется, когда он доберётся до места.`);
+            showInfo(t`Разведчик выехал к ${formatCoords(x, y)}. Туман рассеивается по его пути.`);
             renderer.setSelected(null);
           })
           .catch((error: unknown) => {
@@ -1534,6 +1550,8 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
 
     if (game) {
       game.store.poll();
+      // A scout on the road clears the fog behind him: once a second is smooth enough.
+      if (nowMs - fogShownAt > FOG_STEP_MS && game.store.view().marches.some((m) => m.kind === 'scout' && m.state === 'going')) showFogNow();
       // Other players empty and free nodes too: look again from time to time.
       if (nowMs - lastStateRefreshAt > (game.store.live.connected() ? LIVE_STATE_REFRESH_MS : STATE_REFRESH_MS)) {
         lastStateRefreshAt = nowMs;

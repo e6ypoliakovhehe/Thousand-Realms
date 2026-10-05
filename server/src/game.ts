@@ -93,6 +93,7 @@ import {
   planAttack,
   planExplore,
   planScout,
+  revealRidden,
   scoutSight,
   raidCooldownLeftMs,
 } from '../../shared/src/siege.ts';
@@ -498,7 +499,11 @@ export function createGame(deps: GameDeps): Game {
     const membership = store.alliances.membership(playerId);
     const members = membership ? store.alliances.members(membership.allianceId) : [];
     const homes = membership ? members : [store.getCity(playerId)].filter((record) => record !== null);
-    for (const row of store.fogRows(membership ? members.map((m) => m.playerId) : [playerId])) addChunkMask(fog, row.chunk, row.mask);
+    const ids = membership ? members.map((m) => m.playerId) : [playerId];
+    for (const row of store.fogRows(ids)) addChunkMask(fog, row.chunk, row.mask);
+    // Scouts on their way have opened the road behind them already.
+    const at = now();
+    for (const id of ids) for (const march of store.marchesOf(id)) revealRidden(fog, baseBalance, march, at);
     // A castle asleep off the map opens nothing.
     for (const home of homes) if (inBounds(home.x, home.y)) revealCircle(fog, home.x, home.y, baseBalance.fog.homeRadius);
     // The alliance sees its own land: around its banners and the forts it holds.
