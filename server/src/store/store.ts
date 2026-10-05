@@ -170,7 +170,7 @@ export interface RankingCity {
   playerId: number;
   name: string;
   castleLevel: number;
-  troops: TroopBag | undefined;
+  city: CityState;
 }
 
 /** A week of the astrologers as the database keeps it. */
@@ -213,7 +213,7 @@ export interface StoredNode extends NodeState {
 export interface Store {
   /** Alliances: members, requests, help, chat. */
   alliances: AllianceStore;
-  /** Ways into accounts, e-mail codes, browsers that take notifications (Р-090, Р-091). */
+  /** Ways into accounts, e-mail codes, browsers that take notifications (Р-091, Р-092). */
   accounts: AccountStore;
   /** Runs the function as one transaction: everything it writes is saved together or not at all. */
   transaction<T>(fn: () => T): T;
@@ -1478,7 +1478,7 @@ export function openStore(path: string): Store {
         if (selectStarPayment.get(chargeId) || selectLedgerRef.get('stars', chargeId)) return { ok: false, reason: 'duplicate' };
         const order = orderId === null ? null : starOrderOf(selectStarOrder.get(orderId) as Row | undefined);
         // Telegram checked the amount against the order before taking it; a payment that does not match is not ours.
-        // The payer is a Telegram user; the crystals go to the account his Telegram is linked to (Р-090).
+        // The payer is a Telegram user; the crystals go to the account his Telegram is linked to (Р-091).
         const account = store.accounts.playerOfTelegram(payerId);
         const why = !order || order.stars !== stars ? 'no_order' : account === null || order.playerId !== account ? 'not_his' : null;
         const credited =
@@ -1769,7 +1769,7 @@ export function openStore(path: string): Store {
         playerId: Number(row.player_id),
         name: String(row.name),
         castleLevel: Number(row.castle_level),
-        troops: (JSON.parse(String(row.state)) as CityState).troops,
+        city: JSON.parse(String(row.state)) as CityState,
       }));
     },
 

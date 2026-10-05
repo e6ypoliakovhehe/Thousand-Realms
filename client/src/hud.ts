@@ -7,13 +7,15 @@ import { formatAmount, formatCompact, formatCoords, formatDuration, formatHud } 
 import { NEVER } from '../../shared/src/march.ts';
 import type { MarchKind } from '../../shared/src/march.ts';
 import type { MarchView } from '../../shared/src/protocol.ts';
-import { armyPower } from '../../shared/src/troops.ts';
+import { cityPower } from '../../shared/src/power.ts';
+import { vipLevel } from '../../shared/src/vip.ts';
 import { getLang, t } from '../../shared/src/i18n.ts';
 import type { Api } from './api.ts';
 import { el, setText } from './dom.ts';
 import { icon, setIcon } from './icons.ts';
 import type { IconId } from './icons.ts';
 import { createInvites } from './invites.ts';
+import { createPowerPanel } from './powerPanel.ts';
 import { createRankings } from './rankings.ts';
 import { createShop } from './shop.ts';
 import { createTasks } from './tasks.ts';
@@ -49,7 +51,7 @@ export interface HudOptions {
   onOpenLink: (url: string) => void;
   /** Erases the account. Resolves when it is gone; rejects with the server's reason. */
   onDeleteAccount: () => Promise<void>;
-  /** The player logged out on this device (Р-090): the page starts over at the way in. */
+  /** The player logged out on this device (Р-091): the page starts over at the way in. */
   onLoggedOut: () => void;
 }
 
@@ -132,7 +134,8 @@ export function createHud(options: HudOptions): Hud {
   const name = el('b', 'hud-name');
   const power = el('span', 'hud-power');
   const powerValue = el('span', 'hud-num');
-  power.append(icon('i-power', 'hud-power-icon'), powerValue);
+  const vipChip = el('b', 'vip-badge hud-vip');
+  power.append(icon('i-power', 'hud-power-icon'), powerValue, vipChip);
   playerText.append(name, power);
   player.append(avatar, playerText);
   // The crystals and their shop. Opening one sheet closes the other.
@@ -228,8 +231,9 @@ export function createHud(options: HudOptions): Hud {
   popup.hidden = true;
 
   // ---- The player's sheet: the rules, the privacy policy and leaving the game for good
-  const sheet = el('div', 'hud-plate hud-sheet hud-player-sheet');
+  const sheet = el('div', 'hud-plate hud-sheet hud-me');
   sheet.hidden = true;
+  const powerPanel = createPowerPanel(balance);
   const sheetLinks = el('div', 'hud-sheet-row');
   const rulesLink = el('button', 'hud-sheet-button', t('Правила'));
   const privacyLink = el('button', 'hud-sheet-button', t('Конфиденциальность'));
@@ -244,9 +248,9 @@ export function createHud(options: HudOptions): Hud {
   confirmBox.append(confirmText, confirmRow);
   confirmBox.hidden = true;
   for (const button of [rulesLink, privacyLink, deleteButton, confirmYes, confirmNo]) button.type = 'button';
-  // The account: ways in, notifications of the browser, installing the game (Р-090, Р-091).
+  // The account: ways in, notifications of the browser, installing the game (Р-091, Р-092).
   const account = createAccountSection({ api, onOpenLink: options.onOpenLink, onLoggedOut: options.onLoggedOut });
-  sheet.append(account.root, sheetLinks, deleteButton, confirmBox);
+  sheet.append(powerPanel.element, account.root, sheetLinks, deleteButton, confirmBox);
   const legal = (page: string): string => `${location.origin}/client/legal/${page}.html${getLang() === 'ru' ? '' : '#en'}`;
   rulesLink.addEventListener('click', () => options.onOpenLink(legal('terms')));
   privacyLink.addEventListener('click', () => options.onOpenLink(legal('privacy')));
@@ -281,6 +285,7 @@ export function createHud(options: HudOptions): Hud {
     player.setAttribute('aria-expanded', String(!sheet.hidden));
     openConfirm(false);
     if (!sheet.hidden) account.refresh();
+    tick();
   });
   // ---- The week of the astrologers: what it gives, how long it lasts, what comes next
   const weekSheet = el('div', 'hud-plate hud-sheet hud-week');
@@ -566,9 +571,12 @@ export function createHud(options: HudOptions): Hud {
     setText(name, playerName);
     setText(avatarLetter, (Array.from(playerName.trim())[0] ?? '?').toUpperCase());
     setText(level, String(castleLevel(view)));
-    let total = armyPower(balance, view.troops);
-    for (const march of response.marches) if (march.troops) total += armyPower(balance, march.troops);
-    setText(powerValue, formatHud(total));
+    const away = response.marches.map((march) => march.troops ?? undefined);
+    setText(powerValue, formatHud(cityPower(balance, view, away).total));
+    const vip = vipLevel(view, balance);
+    setText(vipChip, `VIP ${vip}`);
+    vipChip.hidden = vip === 0;
+    if (!sheet.hidden) powerPanel.render(view, away);
 
     const castle = castleLevel(view);
     for (const id of RESOURCE_IDS) {

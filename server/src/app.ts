@@ -56,7 +56,7 @@ export interface AppDeps {
   onClientError?: (error: ClientErrorReport) => void;
   /** Sales of crystals for Stars. Absent = the shop sells none. */
   payments?: Pick<Payments, 'invoice'>;
-  /** The public key of Web Push (Р-091). Absent = the server sends nothing to browsers. */
+  /** The public key of Web Push (Р-092). Absent = the server sends nothing to browsers. */
   pushKey?: string;
 }
 
@@ -795,7 +795,7 @@ export function createApp(deps: AppDeps): Server {
     }
 
     if (method !== 'GET' && method !== 'HEAD') throw new HttpError(405, 'method_not_allowed');
-    // The service worker (Р-091) lives at the root so that it serves the whole game; the browser checks it for changes itself.
+    // The service worker (Р-092) lives at the root so that it serves the whole game; the browser checks it for changes itself.
     if (path === '/sw.js') {
       const worker = await statics.resolve('/client/sw.js');
       if (!worker) throw new HttpError(404, 'not_found');

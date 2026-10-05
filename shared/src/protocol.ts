@@ -30,7 +30,7 @@ export interface LoginResponse {
 }
 
 /**
- * A Telegram login that came by somebody's link to tie this Telegram to his account (Р-090): no
+ * A Telegram login that came by somebody's link to tie this Telegram to his account (Р-091): no
  * session yet. The page names the account, and logs in again with `link: 'yes'` or `'no'`.
  */
 export interface LinkOfferResponse {
@@ -38,12 +38,12 @@ export interface LinkOfferResponse {
 }
 
 /**
- * What came of a link into the bot that ties Telegram to an account (Р-090). `telegram_taken`:
+ * What came of a link into the bot that ties Telegram to an account (Р-091). `telegram_taken`:
  * this Telegram has a castle of its own, and the player came into it. `link_expired`: the link was old.
  */
 export type LoginNotice = 'telegram_linked' | 'telegram_taken' | 'link_expired';
 
-/** Ways into an account (Р-090). */
+/** Ways into an account (Р-091). */
 export type LoginKind = 'telegram' | 'email' | 'guest';
 
 /** The ways into the player's account, and what this server can do about them. */
@@ -59,7 +59,7 @@ export interface AccountView {
   emailLogin: boolean;
   /** A link into the bot can be made to tie Telegram to this account. */
   telegramLink: boolean;
-  /** The public key of Web Push (Р-091); null when the server sends no notifications to browsers. */
+  /** The public key of Web Push (Р-092); null when the server sends no notifications to browsers. */
   push: string | null;
 }
 
@@ -318,7 +318,7 @@ export interface NodeOnMap {
 export interface ShopStatusResponse {
   /** Crystals are sold for Telegram Stars. */
   payments: boolean;
-  /** The account has Telegram linked: only then can Stars be paid (Р-090). */
+  /** The account has Telegram linked: only then can Stars be paid (Р-091). */
   telegram: boolean;
 }
 

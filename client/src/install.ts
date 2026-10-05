@@ -1,5 +1,5 @@
 /**
- * The game as an app (Р-091): the service worker, and the browser's offer to install the game.
+ * The game as an app (Р-092): the service worker, and the browser's offer to install the game.
  * Inside Telegram none of it is needed: Telegram is the app there.
  */
 

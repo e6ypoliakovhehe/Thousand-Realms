@@ -2,7 +2,7 @@ import type { Balance, TrainingBuilding } from '../../shared/src/balance/types.t
 import { TRAINING_BUILDINGS } from '../../shared/src/balance/types.ts';
 import { advance } from '../../shared/src/city.ts';
 import type { CityState } from '../../shared/src/city.ts';
-import { speedupPrice } from '../../shared/src/crystals.ts';
+import { orderSpeedupPrice } from '../../shared/src/crystals.ts';
 import type { SpeedupTarget } from '../../shared/src/crystals.ts';
 import { formatAmount, formatDuration, formatHud, plural } from '../../shared/src/format.ts';
 import { t } from '../../shared/src/i18n.ts';
@@ -119,7 +119,7 @@ export function createShop(options: ShopOptions): Shop {
   /** Whether the server sells crystals: asked once, when the shop first opens. */
   let selling: boolean | null = null;
   let asking = false;
-  /** The account has Telegram linked: outside Telegram the bill then opens in the Telegram app (Р-090). */
+  /** The account has Telegram linked: outside Telegram the bill then opens in the Telegram app (Р-091). */
   let linkedTelegram = false;
   const rows = new Map<string, Row>();
 
@@ -155,7 +155,7 @@ export function createShop(options: ShopOptions): Shop {
     const add = (target: SpeedupTarget, iconId: IconId, name: string, finishAt: number): void => {
       const left = finishAt - now;
       if (left <= 0) return;
-      const price = speedupPrice(balance, left);
+      const price = orderSpeedupPrice(city, balance, target, left);
       offers.push({
         key: `speed:${target}`,
         icon: iconId,
@@ -271,14 +271,17 @@ export function createShop(options: ShopOptions): Shop {
       const asking = pending?.key === offer.key && pending.until > now;
       row.button.disabled = busy || offer.blocked !== null;
       row.button.classList.toggle('shop-confirm', asking && offer.blocked === null);
-      setText(row.price, offer.blocked ?? (asking ? t`Да, ${formatAmount(offer.price)}` : formatAmount(offer.price)));
+      // VIP finishes a short build or research for nothing: no price, no second tap.
+      const free = offer.currency === 'gem' && offer.price === 0;
+      (row.button.firstElementChild as SVGElement).style.display = free && offer.blocked === null ? 'none' : '';
+      setText(row.price, offer.blocked ?? (free ? t('Бесплатно') : asking ? t`Да, ${formatAmount(offer.price)}` : formatAmount(offer.price)));
     }
   }
 
   function press(row: Row): void {
     if (busy || row.offer.blocked) return;
     const now = api.now();
-    if (row.offer.currency === 'gem' && (pending?.key !== row.offer.key || pending.until <= now)) {
+    if (row.offer.currency === 'gem' && row.offer.price > 0 && (pending?.key !== row.offer.key || pending.until <= now)) {
       pending = { key: row.offer.key, until: now + CONFIRM_MS };
       message.hidden = true;
       tick();

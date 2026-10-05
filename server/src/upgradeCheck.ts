@@ -86,12 +86,24 @@ export function checkUpgrade(livePath: string, copyPath: string, balance: Balanc
           // Heroes saved by the old code read with the new rules: levels, gear, hiring.
           for (const id of HERO_IDS) heroCard(view.city, balance, id);
           game.alliance.view(player.id);
-          // Every account has a way in (Р-090): a player nobody can log into is a lost player.
+          // Every account has a way in (Р-091): a player nobody can log into is a lost player.
           if (store.accounts.loginsOf(player.id).length === 0 && store.accounts.telegramOf(player.id) === null) {
             throw new Error('у аккаунта нет ни одного способа входа');
           }
         } catch (error) {
           note(`игрок ${player.id}`, error);
+        }
+      }
+      // Power counts every city as the new code reads it: a city saved long ago must give a number, not NaN.
+      const first = store.listPlayers(1)[0];
+      if (first) {
+        try {
+          const ranked = game.rankings(first.id);
+          for (const row of [...ranked.players, ...ranked.alliances]) {
+            if (!Number.isSafeInteger(row.power) || row.power < 0) note('рейтинг', new Error(`могущество «${row.name}»: ${row.power}`));
+          }
+        } catch (error) {
+          note('рейтинг', error);
         }
       }
       // The beginning of the next week, the plague included, as the new code would carry it out on this world.

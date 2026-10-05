@@ -160,7 +160,7 @@ export interface Api {
 }
 
 const TOKEN_KEY = 'thegame.token';
-/** The secret that brings a guest back to his account on this device (Р-090). */
+/** The secret that brings a guest back to his account on this device (Р-091). */
 const GUEST_KEY = 'thegame.guest';
 
 function readStored(key: string): string | null {
@@ -190,9 +190,9 @@ export function telegramInitData(): string {
 /**
  * @param onNewRelease told once when the server answers from a newer release than the one this
  *   page was loaded from: the page should reload itself (decision Р-069).
- * @param onLoggedOut told when the session is over and this device cannot log in by itself (Р-090).
+ * @param onLoggedOut told when the session is over and this device cannot log in by itself (Р-091).
  * @param askLink asks the player whether to tie this Telegram to the named account: the game was
- *   opened by a link made for that (Р-090). Without it the answer is no.
+ *   opened by a link made for that (Р-091). Without it the answer is no.
  */
 export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?: () => void, askLink?: (name: string) => Promise<boolean>): Api {
   let token = readStored(TOKEN_KEY) ?? '';

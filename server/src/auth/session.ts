@@ -11,7 +11,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 export type SessionVia = 'telegram' | 'email' | 'guest' | 'dev';
 
 export interface Session {
-  /** Player id. For players who came from Telegram before accounts (Р-090) this is the Telegram user id. */
+  /** Player id. For players who came from Telegram before accounts (Р-091) this is the Telegram user id. */
   playerId: number;
   /** Expiry, seconds since epoch. */
   exp: number;

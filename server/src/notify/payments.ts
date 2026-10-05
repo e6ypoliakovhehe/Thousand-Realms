@@ -136,7 +136,7 @@ export function createPayments(deps: PaymentsDeps): Payments {
       const payerId = query.from?.id;
       const orderId = orderIdOf(query.invoice_payload);
       const order = orderId === null ? null : store.starOrder(orderId);
-      // The payer is a Telegram user; his account is the one his Telegram is linked to (Р-090).
+      // The payer is a Telegram user; his account is the one his Telegram is linked to (Р-091).
       const account = typeof payerId === 'number' ? store.accounts.playerOfTelegram(payerId) : null;
       const refuse = (text: string): PreCheckoutAnswer => ({
         queryId,

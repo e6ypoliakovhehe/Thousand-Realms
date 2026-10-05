@@ -1,7 +1,7 @@
 import type { Api } from './api.ts';
 
 /**
- * Notifications of the browser (Web Push, Р-091): the same news the bot writes, for a player who
+ * Notifications of the browser (Web Push, Р-092): the same news the bot writes, for a player who
  * plays outside Telegram. The service worker (`/sw.js`) shows them; this module asks the browser
  * for permission and tells the server where to send.
  */

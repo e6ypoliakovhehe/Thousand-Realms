@@ -46,6 +46,11 @@ export interface TasksOptions {
   onQuest: () => void;
 }
 
+/** The VIP points of the login reward: ", +10 VIP". */
+function vipText(points: number): string {
+  return points > 0 ? `, +${points} VIP` : '';
+}
+
 export function createTasks(options: TasksOptions): TasksSheet {
   const { balance, api, store } = options;
   const sheet = el('div', 'hud-plate hud-sheet tasks');
@@ -153,7 +158,7 @@ export function createTasks(options: TasksOptions): TasksSheet {
     setText(
       loginText,
       loginReady
-        ? t`День ${step + 1} из ${days}: ${rewardText(productionReward(city, balance, hours))}`
+        ? t`День ${step + 1} из ${days}: ${rewardText(productionReward(city, balance, hours))}` + vipText(balance.vip.loginPointsByDay[step] ?? 0)
         : t`Взято сегодня. Завтра — день ${step + 1} из ${days}.`,
     );
     loginButton.hidden = !loginReady;
