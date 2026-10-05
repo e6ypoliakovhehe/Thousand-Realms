@@ -638,6 +638,23 @@ body.probe #map-bar {
   opacity: 0.6;
 }
 
+.hero-forge {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.hero-row > .b-action {
+  margin-top: 6px;
+}
+
+.hero-row + .hero-row {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hud-line);
+}
+
 .info-links {
   display: flex;
   flex-wrap: wrap;

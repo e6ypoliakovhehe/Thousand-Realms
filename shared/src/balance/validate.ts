@@ -1,4 +1,4 @@
-import { BUILDING_IDS, HERO_IDS, RESEARCH_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS, TROOP_TYPES, WEEK_SCALES, DAILY_COUNTERS, EVENT_COUNTERS, isProductionBuilding } from './types.ts';
+import { BUILDING_IDS, GEAR_SLOTS, HERO_IDS, HERO_SKILLS, RESEARCH_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS, TROOP_TYPES, WEEK_SCALES, DAILY_COUNTERS, EVENT_COUNTERS, isProductionBuilding } from './types.ts';
 import type { Balance, BuildingId, ResearchId, ResourceBag, ResourceId, TroopType } from './types.ts';
 
 /**
@@ -244,7 +244,30 @@ export function validateBalance(raw: unknown): Balance {
     if (typeof pct !== 'number' || !(pct >= 0) || pct * heroes.xpByLevel.length > 200) {
       throw new Error(`${path}.bonusPctPerLevel: expected 0 or more, and no more than 200 % at the top level`);
     }
+    if (!(HERO_SKILLS as readonly string[]).includes(def.skill)) throw new Error(`${path}.skill: unknown skill`);
+    const skillPct = def.skillPctPerLevel;
+    // "Fewer losses" past 100 % would bring back more soldiers than fell.
+    if (typeof skillPct !== 'number' || !(skillPct >= 0) || skillPct * heroes.xpByLevel.length > (def.skill === 'losses' ? 80 : 200)) {
+      throw new Error(`${path}.skillPctPerLevel: expected 0 or more, and at the top level no more than 200 % (80 % for losses)`);
+    }
+    if (def.hireCost !== undefined) checkBag(def.hireCost, `${path}.hireCost`);
   }
+  asInt(heroes.skillFromLevel, 'heroes.skillFromLevel', 1);
+  const gear = asObject(heroes.gear, 'heroes.gear');
+  const gearSlots = asObject(gear.slots, 'heroes.gear.slots');
+  for (const slot of GEAR_SLOTS) asString(asObject(gearSlots[slot], `heroes.gear.slots.${slot}`).name, `heroes.gear.slots.${slot}.name`);
+  if (!Array.isArray(gear.levels) || gear.levels.length < 1) throw new Error('heroes.gear.levels: expected at least one level');
+  (gear.levels as unknown[]).forEach((raw, i) => {
+    const path = `heroes.gear.levels[${i}]`;
+    const level = asObject(raw, path);
+    checkBag(level.cost, `${path}.cost`);
+    const hall = asInt(level.hallLevel, `${path}.hallLevel`, 1);
+    if (hall > maxLevel) throw new Error(`${path}.hallLevel: level above maxLevel`);
+    const pct = asPositive(level.pct, `${path}.pct`);
+    if (pct > 100) throw new Error(`${path}.pct: no more than 100 %`);
+    const before = i > 0 ? (gear.levels as { pct: number; hallLevel: number }[])[i - 1]! : null;
+    if (before && (pct <= before.pct || hall < before.hallLevel)) throw new Error(`${path}: the bonus must grow and the hall level must not fall`);
+  });
 
   const alliance = asObject(root.alliance, 'alliance');
   asInt(alliance.maxMembers, 'alliance.maxMembers', 2);

@@ -568,11 +568,12 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       label = t('Выберите воинов');
     } else {
       canPick = true;
-      const travel = armyTravelMs(balance, city, army, tileDistance(home.x, home.y, x, y));
-      const power = armyPower(balance, army);
-      lines.push(t`Ваше войско: ${counted(soldiers, SOLDIERS)}, сила ${formatCompact(power)} · дорога ${formatDuration(travel)}`);
       const leader = leaderOf(balance, city, army);
       led = leader.led;
+      // A hero with the speed skill shortens the way.
+      const travel = armyTravelMs(balance, city, army, tileDistance(home.x, home.y, x, y), led);
+      const power = armyPower(balance, army);
+      lines.push(t`Ваше войско: ${counted(soldiers, SOLDIERS)}, сила ${formatCompact(power)} · дорога ${formatDuration(travel)}`);
       heroesHome = leader.home.length;
       if (heroesHome > 0) lines.push(led ? t`Во главе: ${heroLine(balance, led)}` : t('Войско идёт без героя'));
       // The forecast plays the real battle rules, so it knows that archers cut infantry down.
@@ -786,10 +787,10 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       label = t('Выберите воинов');
     } else {
       canPick = true;
-      const travel = armyTravelMs(balance, city, army, tileDistance(home.x, home.y, x, y));
-      lines.push(t`Ваше войско: ${counted(soldiers, SOLDIERS)}, сила ${formatCompact(armyPower(balance, army))} · дорога ${formatDuration(travel)}`);
       const leader = leaderOf(balance, city, army);
       led = leader.led;
+      const travel = armyTravelMs(balance, city, army, tileDistance(home.x, home.y, x, y), led);
+      lines.push(t`Ваше войско: ${counted(soldiers, SOLDIERS)}, сила ${formatCompact(armyPower(balance, army))} · дорога ${formatDuration(travel)}`);
       heroesHome = leader.home.length;
       if (heroesHome > 0) lines.push(led ? t`Во главе: ${heroLine(balance, led)}` : t('Войско идёт без героя'));
       const seen = scouted.get(`${x}:${y}`);

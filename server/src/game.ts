@@ -8,8 +8,8 @@ import type { CityState, DemolishBlock, UpgradeBlock } from '../../shared/src/ci
 import { CHUNKS_PER_SIDE, CHUNK_SIZE } from '../../shared/src/map/constants.ts';
 import { tileAt } from '../../shared/src/map/generator.ts';
 import { OBJECT, RESOURCE_NODE_TYPES, tileLevel, tileObject, tileSubtype } from '../../shared/src/map/tiles.ts';
-import { checkHero, grantHeroXp, heroComesHome, sendHero } from '../../shared/src/heroes.ts';
-import type { BattleHero, HeroBlock } from '../../shared/src/heroes.ts';
+import { checkHero, forgeGear, grantHeroXp, heroComesHome, hireHero, sendHero } from '../../shared/src/heroes.ts';
+import type { BattleHero, ForgeBlock, HeroBlock, HireBlock } from '../../shared/src/heroes.ts';
 import { admitWounded, hospitalFree, splitLosses, startHealing } from '../../shared/src/hospital.ts';
 import type { HealBlock } from '../../shared/src/hospital.ts';
 import { arriveAtMonster, planHunt } from '../../shared/src/hunt.ts';
@@ -181,6 +181,8 @@ export type DismissOutcome = { ok: true; view: CityView } | { ok: false; reason:
 export type CallRallyOutcome = { ok: true; view: CityView } | { ok: false; reason: CallRallyError };
 export type JoinRallyOutcome = { ok: true; view: CityView } | { ok: false; reason: JoinRallyError };
 export type HealOutcome = { ok: true; view: CityView } | { ok: false; reason: HealBlock };
+export type HireOutcome = { ok: true; view: CityView } | { ok: false; reason: HireBlock };
+export type ForgeOutcome = { ok: true; view: CityView } | { ok: false; reason: ForgeBlock };
 export type GatherOutcome = { ok: true; view: CityView } | { ok: false; reason: GatherError };
 export type GoalOutcome = { ok: true; view: CityView; reward: ResourceBag } | { ok: false; reason: 'bad_goal' | 'taken' | 'not_enough_points' };
 export type ChestOutcome = { ok: true; view: CityView; reward: ResourceBag } | { ok: false; reason: 'bad_chest' | 'opened' | 'not_enough_points' };
@@ -285,6 +287,10 @@ export interface Game {
   mapMarches(viewerId: number, x0: number, y0: number, x1: number, y1: number): PublicMarch[];
   /** Starts healing every wounded soldier waiting in the hospital. */
   heal(playerId: number): HealOutcome;
+  /** Hires a hero for hire in the hall of heroes, for resources. */
+  hireHero(playerId: number, hero: unknown): HireOutcome;
+  /** Forges the next level of a hero's weapon or armour, for resources. */
+  forgeGear(playerId: number, hero: unknown, slot: unknown): ForgeOutcome;
   /**
    * Finishes a running order at once for crystals: the build, the research, the healing, or the
    * training in one building (its id). The price is that of the moment, never above `maxPrice`:
@@ -1666,6 +1672,28 @@ export function createGame(deps: GameDeps): Game {
       return act(() => {
         const view = loadView(playerId);
         const result = startHealing(view.city, balance, view.now);
+        if (!result.ok) return { ok: false, reason: result.reason };
+        saveCity(playerId, result.city, view.now);
+        return { ok: true, view: { ...view, city: result.city } };
+      });
+    },
+
+    hireHero(playerId, heroId) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const result = hireHero(view.city, balance, heroId);
+        if (!result.ok) return { ok: false, reason: result.reason };
+        saveCity(playerId, result.city, view.now);
+        return { ok: true, view: { ...view, city: result.city } };
+      });
+    },
+
+    forgeGear(playerId, heroId, slot) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const result = forgeGear(view.city, balance, heroId, slot);
         if (!result.ok) return { ok: false, reason: result.reason };
         saveCity(playerId, result.city, view.now);
         return { ok: true, view: { ...view, city: result.city } };
