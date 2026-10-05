@@ -177,7 +177,7 @@ export async function answerSupport(store: Store, id: number, text: string, send
 }
 
 /**
- * The owner answers a report sent from the game (Р-108). The answer is kept and shown in the game;
+ * The owner answers a report sent from the game (Р-109). The answer is kept and shown in the game;
  * when the player has Telegram and the bot can write, the bot sends it too. `send` is null without a bot.
  */
 export async function answerFeedback(store: Store, id: number, text: string, send: SendText | null, now: number): Promise<{ row: FeedbackRow; delivered: boolean }> {

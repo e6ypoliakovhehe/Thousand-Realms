@@ -7,7 +7,7 @@ import { recentErrors } from './errorReport.ts';
 import { icon } from './icons.ts';
 
 /**
- * "Report a bug" (Р-108): the sheet the player's sheet opens. The player picks what it is, writes
+ * "Report a bug" (Р-109): the sheet the player's sheet opens. The player picks what it is, writes
  * what happened and may add a screenshot; the page adds what it knows (device, screen, the tab and
  * the tile it looks at, its last errors). Below are the player's latest reports and the answers.
  */

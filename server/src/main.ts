@@ -221,7 +221,7 @@ const inviteShare =
       })
     : null;
 
-// A player's report is kept, then forwarded to the owner by the bot (Р-108): read and answered with npm run admin -- bugs.
+// A player's report is kept, then forwarded to the owner by the bot (Р-109): read and answered with npm run admin -- bugs.
 const feedback = createFeedback({
   store,
   now,

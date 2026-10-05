@@ -110,7 +110,8 @@ export interface Api {
   /** Sends a scout to look at another player's castle. */
   scout(x: number, y: number): Promise<CityResponse>;
   /** Sends a scout into the fog of war to the tile (Р-106). */
-  explore(x: number, y: number): Promise<CityResponse>;
+  /** A scout into the fog: to the tile, or (`area`) through the square around it. */
+  explore(x: number, y: number, area?: boolean): Promise<CityResponse>;
   /** What the player and his allies have seen of the map (Р-106). */
   fog(): Promise<FogResponse>;
   /** Sends an army to stand in the castle of an ally. */
@@ -172,7 +173,7 @@ export interface Api {
   say(text: string): Promise<void>;
   /** Reports a message of the alliance chat to the owner of the game. */
   reportMessage(id: number): Promise<void>;
-  /** Sends a bug report or an idea to the owner (Р-108); the release of the page is added here. */
+  /** Sends a bug report or an idea to the owner (Р-109); the release of the page is added here. */
   sendFeedback(report: FeedbackRequest): Promise<void>;
   /** The player's latest reports and the owner's answers. */
   feedback(): Promise<FeedbackListResponse>;
@@ -454,8 +455,8 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     async scout(x, y) {
       return track(await authed<CityResponse>('/api/march/scout', { method: 'POST', body: JSON.stringify({ x, y }) }));
     },
-    async explore(x, y) {
-      return track(await authed<CityResponse>('/api/march/explore', { method: 'POST', body: JSON.stringify({ x, y }) }));
+    async explore(x, y, area = false) {
+      return track(await authed<CityResponse>('/api/march/explore', { method: 'POST', body: JSON.stringify({ x, y, area }) }));
     },
     fog() {
       return authed<FogResponse>('/api/map/fog', { method: 'GET' });

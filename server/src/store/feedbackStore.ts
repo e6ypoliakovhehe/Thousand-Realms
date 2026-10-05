@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 
 /**
- * Reports players send from the game (Р-108): a bug, an idea or anything else, with what the page
+ * Reports players send from the game (Р-109): a bug, an idea or anything else, with what the page
  * knew at that moment and, if the player added one, a picture. The owner reads them with the admin
  * tool and answers; the answer is shown in the game and, when the player has Telegram, sent by the bot.
  */
@@ -64,7 +64,7 @@ export interface FeedbackStore {
 }
 
 export const FEEDBACK_SCHEMA = `
-  -- Reports players send from the game (Р-108): a bug, an idea or anything else.
+  -- Reports players send from the game (Р-109): a bug, an idea or anything else.
   CREATE TABLE feedback (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     player_id INTEGER NOT NULL,

@@ -2,6 +2,7 @@ import { GEAR_SLOTS, HERO_IDS, RESOURCE_IDS, TROOP_IDS } from './balance/types.t
 import type { Balance, GearSlot, HeroId, HeroSkill, ResourceBag, TroopBag } from './balance/types.ts';
 import type { BattleGroup, GroupOutcome } from './battle.ts';
 import { troopGroups } from './battle.ts';
+import type { TroopBoost } from './bonus.ts';
 import { buildingLevel } from './city.ts';
 import type { CityState } from './city.ts';
 import { armySize, troopCount } from './troops.ts';
@@ -193,9 +194,27 @@ export function withHeroes(balance: Balance, groups: BattleGroup[], heroes: read
   });
 }
 
-/** An army on the march as it fights: its soldiers, led by its hero if it has one. */
-export function armyGroups(balance: Balance, troops: TroopBag, hero: BattleHero | null | undefined): BattleGroup[] {
-  return withHeroes(balance, troopGroups(balance, troops), hero ? [hero] : []);
+/** The groups as the research of their city makes them fight (Р-108). Heroes come on top of it. */
+export function withResearch(groups: BattleGroup[], boost: TroopBoost | undefined): BattleGroup[] {
+  if (!boost) return groups;
+  return groups.map((group) => {
+    const own = boost[group.type];
+    if (!own || (own.attack <= 0 && own.defense <= 0 && own.health <= 0)) return group;
+    return {
+      ...group,
+      attack: group.attack * (1 + Math.max(0, own.attack)),
+      defense: group.defense * (1 + Math.max(0, own.defense)),
+      health: group.health * (1 + Math.max(0, own.health)),
+    };
+  });
+}
+
+/**
+ * An army on the march as it fights: its soldiers as the research of its owner makes them, led by
+ * its hero if it has one.
+ */
+export function armyGroups(balance: Balance, troops: TroopBag, hero: BattleHero | null | undefined, boost?: TroopBoost): BattleGroup[] {
+  return withHeroes(balance, withResearch(troopGroups(balance, troops), boost), hero ? [hero] : []);
 }
 
 /** The hero as a battle sees him right now: his level and his gear. */

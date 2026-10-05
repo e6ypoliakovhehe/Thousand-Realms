@@ -224,7 +224,7 @@ export interface Store {
   accounts: AccountStore;
   /** The journal of actions, transfers between players and the pairs the search found (Р-101). */
   anticheat: AnticheatStore;
-  /** Reports players send from the game (Р-108). */
+  /** Reports players send from the game (Р-109). */
   feedback: FeedbackStore;
   /** Runs the function as one transaction: everything it writes is saved together or not at all. */
   transaction<T>(fn: () => T): T;

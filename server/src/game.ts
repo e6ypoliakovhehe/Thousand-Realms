@@ -7,7 +7,7 @@ import { addBag, advance, castleLevel, createCity, demolishPlot, finishedOrders,
 import type { CityState, DemolishBlock, UpgradeBlock } from '../../shared/src/city.ts';
 import { CHUNKS_PER_SIDE, CHUNK_SIZE } from '../../shared/src/map/constants.ts';
 import { tileAt } from '../../shared/src/map/generator.ts';
-import { scoutRoute } from '../../shared/src/map/route.ts';
+import { areaRoute, scoutRoute } from '../../shared/src/map/route.ts';
 import type { Route } from '../../shared/src/map/route.ts';
 import { OBJECT, RESOURCE_NODE_TYPES, STRONGHOLD_NAMES, tileLevel, tileObject, tileSubtype } from '../../shared/src/map/tiles.ts';
 import { checkHero, forgeGear, grantHeroXp, heroComesHome, hireHero, sendHero } from '../../shared/src/heroes.ts';
@@ -94,6 +94,9 @@ import {
   noticesScouts,
   planAttack,
   planExplore,
+  planExploreArea,
+  isAreaExplorer,
+  scoutRoad,
   planScout,
   revealRidden,
   scoutSight,
@@ -105,7 +108,7 @@ import { spendStamina } from '../../shared/src/stamina.ts';
 import { friendsReward, inviteCodeOf, inviteGift, inviteParam, rewardableFriends } from '../../shared/src/invites.ts';
 import {
   addTroops,
-  armyMarchSize,
+  marchSizeOf,
   armyMarchSlots,
   armySize,
   parseArmy,
@@ -114,6 +117,7 @@ import {
   takeTroops,
 } from '../../shared/src/troops.ts';
 import type { TrainBlock } from '../../shared/src/troops.ts';
+import { NO_BOOST, armyBoost } from '../../shared/src/bonus.ts';
 import { isLang, langFromCode } from '../../shared/src/i18n.ts';
 import { DAY_MS, SHARE_MESSAGE, SHARE_STORY, dayOf, sourceOf } from './analytics.ts';
 import { buyShield, fundShare, isSpeedupTarget, speedUp } from '../../shared/src/crystals.ts';
@@ -311,7 +315,8 @@ export interface Game {
   /** Sends a scout to look at the castle of another player on tile (x, y). */
   sendScout(playerId: number, x: number, y: number): AttackOutcome;
   /** Sends a scout into the fog of war to tile (x, y): he opens the land on his way and around it (Р-106). */
-  sendExplore(playerId: number, x: number, y: number): ExploreOutcome;
+  /** A scout into the fog: to the tile, or (`area`) through the square around it (Р-106). */
+  sendExplore(playerId: number, x: number, y: number, area?: boolean): ExploreOutcome;
   /** The fog of war as the player sees it: what he and his allies have seen (Р-106). */
   fog(playerId: number): FogResponse;
   /** Sends an army to stand in the castle of an ally on tile (x, y) and defend it. `troops` as in sendHunt. */
@@ -497,8 +502,8 @@ export function createGame(deps: GameDeps): Game {
    * and whatever his scouts and theirs have seen. Counted on every look: allies come and go.
    */
   /** The road of a scout round mountains and water (Р-106): the map and the march's ends decide it. */
-  function roadOf(march: Pick<March, 'fromX' | 'fromY' | 'toX' | 'toY'>): Route {
-    return scoutRoute(worldSeed, march.fromX, march.fromY, march.toX, march.toY);
+  function roadOf(march: Pick<March, 'kind' | 'nodeLevel' | 'fromX' | 'fromY' | 'toX' | 'toY'>): Route {
+    return scoutRoad(worldSeed, baseBalance, march);
   }
 
   function fogOf(playerId: number): Fog {
@@ -770,7 +775,7 @@ export function createGame(deps: GameDeps): Game {
       const beds = home ? hospitalFree(home, balance) : 0;
       // The camp's kind is the map's; a march sent before kinds existed meets the kind its tile has now.
       const kind = monsterAt(march.toX, march.toY)?.kind ?? 0;
-      const step = arriveAtMonster(balance, march, campAlive(march.toX, march.toY, march.arriveAt), seed, beds, kind);
+      const step = arriveAtMonster(balance, march, campAlive(march.toX, march.toY, march.arriveAt), seed, beds, kind, home ? armyBoost(home, balance) : NO_BOOST);
       store.addReport(march.playerId, march.arriveAt, step.report);
       // The camp is gone when its last fighter fell, even if nobody of the army lived to see it.
       const destroyed = step.report.outcome === 'won' || step.report.outcome === 'draw';
@@ -834,6 +839,7 @@ export function createGame(deps: GameDeps): Game {
       // Another army of his looted the castle while this one was on the road.
       cooldown: home !== null && raidCooldownLeftMs(home, march.toX, march.toY, at) > 0,
       guests: guestInputs(standing, guestHomes, target?.playerId ?? 0),
+      attackerBoost: home ? armyBoost(home, balance) : NO_BOOST,
     });
     store.addReport(march.playerId, at, step.attackerReport);
     defenceAfter(step, target, standing, guestHomes, attacker?.name ?? '', at);
@@ -953,6 +959,11 @@ export function createGame(deps: GameDeps): Game {
     }
     // Whatever he was sent for, the scout has seen his road and the land around the tile (Р-106).
     store.exploreFog(march.playerId, chunkMasks(scoutSight(baseBalance, march, roadOf(march))));
+    // A scout who combed an area ends his road at home.
+    if (isAreaExplorer(march)) {
+      store.deleteMarch(march.id);
+      return;
+    }
     if (isExplorer(march)) {
       store.updateMarch(arriveExploring(march));
       return;
@@ -1233,7 +1244,7 @@ export function createGame(deps: GameDeps): Game {
     });
     const everybody = rallyTroops(rally, marches.slice(1));
     const before = bossNow(balance, bossLevel, store.bossRecord(rally.toX, rally.toY), at);
-    const fight = before.alive ? fightBoss(balance, bossLevel, before.left, everybody, rally.hero, battleSeedOf(rally)) : null;
+    const fight = before.alive ? fightBoss(balance, bossLevel, before.left, everybody, rally.hero, battleSeedOf(rally), homes[0] ? armyBoost(homes[0].city, balance).troops : undefined) : null;
     if (fight) {
       store.saveBoss(rally.toX, rally.toY, { left: fight.bossLeft, hitAt: at, killedAt: fight.killed ? at : null });
     }
@@ -1348,6 +1359,8 @@ export function createGame(deps: GameDeps): Game {
       allied: target !== null && alliance.turnsBack(rally.playerId, target.playerId, rally.departAt),
       cooldown: homes[0] !== null && raidCooldownLeftMs(homes[0]!.city, rally.toX, rally.toY, at) > 0,
       guests: guestInputs(standing, guestHomes, target?.playerId ?? 0),
+      // The rally fights as the research of its caller makes it, as it fights under his hero.
+      attackerBoost: homes[0] ? armyBoost(homes[0].city, balance) : NO_BOOST,
     });
     const told = step.defenderReport ? { ...step, defenderReport: { ...step.defenderReport, rally: { members: marches.length } } } : step;
     defenceAfter(told, target, standing, guestHomes, leaderName, at);
@@ -1418,7 +1431,7 @@ export function createGame(deps: GameDeps): Game {
     const idle = allianceId === null || holderId === allianceId || fortPeaceUntil(balance, fort, at) !== null;
     const standing = holderId !== null && !idle ? guestsIn(site.x, site.y).filter((guest) => !owners.includes(guest.playerId)) : [];
     const defenders = holderId === null ? [fortGuards(balance, site.type, fort)] : standing.map((guest) => guest.troops ?? {});
-    const fight = idle ? null : fightFort(balance, everybody, rally.hero, defenders, battleSeedOf(rally));
+    const fight = idle ? null : fightFort(balance, everybody, rally.hero, defenders, battleSeedOf(rally), homes[0] ? armyBoost(homes[0].city, balance).troops : undefined);
     const taken = fight?.taken ?? false;
     const nobodyLeft = fight !== null && fight.defendersLeft.every((part) => armySize(part) === 0);
     if (fight && taken) store.saveFort(site.x, site.y, { allianceId, takenAt: at, guards: null });
@@ -2142,6 +2155,12 @@ export function createGame(deps: GameDeps): Game {
         const step = leaving ? { march: leaving, node: null } : recall(balance, march, store.getNode(march.toX, march.toY), view.now);
         if (!step) return { ok: false, reason: 'already_returning' };
         store.transaction(() => {
+          // A scout called back keeps what he saw on the road so far (Р-106).
+          if (march.kind === 'scout' && march.state === 'going') {
+            const ridden = emptyFog();
+            revealRidden(ridden, baseBalance, march, view.now, roadOf(march));
+            store.exploreFog(playerId, chunkMasks(ridden));
+          }
           if (step.node) store.saveNode(march.toX, march.toY, step.node);
           store.updateMarch(step.march);
         });
@@ -2247,7 +2266,7 @@ export function createGame(deps: GameDeps): Game {
         const army = troops === undefined ? pickArmy(view.city, balance, view.alliance?.centerLevel ?? 0) : parseArmy(troops);
         if (!army) return { ok: false, reason: 'bad_army' };
         if (armySize(army) === 0) return { ok: false, reason: 'no_troops' };
-        if (armySize(army) > armyMarchSize(balance, castleLevel(view.city), view.alliance?.centerLevel ?? 0)) return { ok: false, reason: 'march_size' };
+        if (armySize(army) > marchSizeOf(view.city, balance, view.alliance?.centerLevel ?? 0)) return { ok: false, reason: 'march_size' };
         const left = takeTroops(view.city.troops, army);
         if (!left) return { ok: false, reason: 'no_troops' };
         if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, castleLevel(view.city))) {
@@ -2296,7 +2315,7 @@ export function createGame(deps: GameDeps): Game {
         const army = troops === undefined ? pickArmy(view.city, balance, view.alliance?.centerLevel ?? 0) : parseArmy(troops);
         if (!army) return { ok: false, reason: 'bad_army' };
         if (armySize(army) === 0) return { ok: false, reason: 'no_troops' };
-        if (armySize(army) > armyMarchSize(balance, castleLevel(view.city), view.alliance?.centerLevel ?? 0)) return { ok: false, reason: 'march_size' };
+        if (armySize(army) > marchSizeOf(view.city, balance, view.alliance?.centerLevel ?? 0)) return { ok: false, reason: 'march_size' };
         const left = takeTroops(view.city.troops, army);
         if (!left) return { ok: false, reason: 'no_troops' };
         if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, castleLevel(view.city))) {
@@ -2362,7 +2381,7 @@ export function createGame(deps: GameDeps): Game {
       });
     },
 
-    sendExplore(playerId, x, y) {
+    sendExplore(playerId, x, y, area = false) {
       seen(playerId);
       if (!Number.isInteger(x) || !Number.isInteger(y) || !inBounds(x, y)) return { ok: false, reason: 'bad_tile' };
       return act(() => {
@@ -2370,6 +2389,12 @@ export function createGame(deps: GameDeps): Game {
         // Scouts sent into the fog and at castles ride from the same camp.
         if (store.countMarches(playerId, 'scout') >= balance.pvp.scoutSlots) return { ok: false, reason: 'no_free_scout' };
         // He rides round mountains and water; where no way leads, as near as he can get (Р-106).
+        if (area) {
+          // He combs the square lane by lane and rides home: the time is that of the whole road.
+          const route = areaRoute(worldSeed, view.position.x, view.position.y, x, y, baseBalance.fog.areaSide, baseBalance.fog.areaLaneGap);
+          const march = store.insertMarch(planExploreArea(balance, { playerId, from: view.position, to: { x, y }, city: view.city, now: view.now, route }));
+          return { ok: true, view: { ...view, marches: [...view.marches, toMarchView(march)] } };
+        }
         const route = scoutRoute(worldSeed, view.position.x, view.position.y, x, y);
         const plan = overLand(planExplore(balance, { playerId, from: view.position, to: { x, y }, city: view.city, now: view.now, route }));
         const march = store.insertMarch(plan);
@@ -2399,7 +2424,7 @@ export function createGame(deps: GameDeps): Game {
         const army = troops === undefined ? pickArmy(view.city, balance, view.alliance?.centerLevel ?? 0) : parseArmy(troops);
         if (!army) return { ok: false, reason: 'bad_army' };
         if (armySize(army) === 0) return { ok: false, reason: 'no_troops' };
-        if (armySize(army) > armyMarchSize(balance, castleLevel(view.city), view.alliance?.centerLevel ?? 0)) return { ok: false, reason: 'march_size' };
+        if (armySize(army) > marchSizeOf(view.city, balance, view.alliance?.centerLevel ?? 0)) return { ok: false, reason: 'march_size' };
         const left = takeTroops(view.city.troops, army);
         if (!left) return { ok: false, reason: 'no_troops' };
         if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, castleLevel(view.city))) {
@@ -2519,7 +2544,7 @@ export function createGame(deps: GameDeps): Game {
         const army = troops === undefined ? pickArmy(view.city, balance, view.alliance?.centerLevel ?? 0) : parseArmy(troops);
         if (!army) return { ok: false, reason: 'bad_army' };
         if (armySize(army) === 0) return { ok: false, reason: 'no_troops' };
-        if (armySize(army) > Math.min(armyMarchSize(balance, castleLevel(view.city), view.alliance?.centerLevel ?? 0), capacity)) return { ok: false, reason: 'march_size' };
+        if (armySize(army) > Math.min(marchSizeOf(view.city, balance, view.alliance?.centerLevel ?? 0), capacity)) return { ok: false, reason: 'march_size' };
         const left = takeTroops(view.city.troops, army);
         if (!left) return { ok: false, reason: 'no_troops' };
         if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, castleLevel(view.city))) {
@@ -2569,7 +2594,7 @@ export function createGame(deps: GameDeps): Game {
         const army = troops === undefined ? pickArmy(view.city, balance, view.alliance?.centerLevel ?? 0) : parseArmy(troops);
         if (!army) return { ok: false, reason: 'bad_army' };
         if (armySize(army) === 0) return { ok: false, reason: 'no_troops' };
-        if (armySize(army) > armyMarchSize(balance, castleLevel(view.city), view.alliance?.centerLevel ?? 0)) return { ok: false, reason: 'march_size' };
+        if (armySize(army) > marchSizeOf(view.city, balance, view.alliance?.centerLevel ?? 0)) return { ok: false, reason: 'march_size' };
         const left = takeTroops(view.city.troops, army);
         if (!left) return { ok: false, reason: 'no_troops' };
         if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, castleLevel(view.city))) {
@@ -2710,7 +2735,7 @@ export function createGame(deps: GameDeps): Game {
         const army = troops === undefined ? pickArmy(view.city, balance, center) : parseArmy(troops);
         if (!army) return { ok: false, reason: 'bad_army' };
         if (armySize(army) === 0) return { ok: false, reason: 'no_troops' };
-        if (armySize(army) > armyMarchSize(balance, castleLevel(view.city), center)) return { ok: false, reason: 'march_size' };
+        if (armySize(army) > marchSizeOf(view.city, balance, center)) return { ok: false, reason: 'march_size' };
         const left = takeTroops(view.city.troops, army);
         if (!left) return { ok: false, reason: 'no_troops' };
         if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, castleLevel(view.city))) {

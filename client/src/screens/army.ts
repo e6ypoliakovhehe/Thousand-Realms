@@ -11,7 +11,7 @@ import { RESOURCE_NODE_NAMES, STRONGHOLD_NAMES } from '../../../shared/src/map/t
 import type { ResourceNodeType } from '../../../shared/src/map/tiles.ts';
 import { staminaAt, staminaWaitMs } from '../../../shared/src/stamina.ts';
 import type { MarchView, Report, StoredReport } from '../../../shared/src/protocol.ts';
-import { affordableBatch, armyPower, armySize, checkTrain, maxBatch, trainCost, troopCount } from '../../../shared/src/troops.ts';
+import { affordableBatch, armyPower, armySize, checkTrain, maxBatch, trainCost, trainTimeSec, troopCount } from '../../../shared/src/troops.ts';
 import type { TrainCheck } from '../../../shared/src/troops.ts';
 import { ApiError } from '../api.ts';
 import type { Api } from '../api.ts';
@@ -19,7 +19,7 @@ import { el, setText } from '../dom.ts';
 import type { GameStore } from '../store.ts';
 import { SKILL_NAMES, TYPE_DATIVE, heroLine, heroNames, skillText } from '../heroText.ts';
 import { t } from '../../../shared/src/i18n.ts';
-import { isExplorer } from '../../../shared/src/siege.ts';
+import { isAreaExplorer, isExplorer } from '../../../shared/src/siege.ts';
 
 /**
  * The army screen: soldiers in the castle, armies on the march, training in the three
@@ -51,6 +51,7 @@ const TYPE_TARGETS: Record<TroopType, string> = { infantry: 'пехоты', arch
 const ERROR_TEXT: Record<string, string> = {
   no_building: 'Сначала постройте здание',
   building_level: 'Нужен уровень здания выше',
+  research: 'Сначала изучите этот ранг в академии',
   queue_busy: 'Здесь уже идёт обучение',
   no_wounded: 'Лечить некого',
   bad_count: 'Выберите, сколько воинов обучить',
@@ -329,6 +330,8 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
         return t('Не хватает ресурсов');
       case 'batch_size':
         return t`Не больше ${check.maxCount} за раз`;
+      case 'research':
+        return check.needResearch ? t`Изучите «${balance.research[check.needResearch].name}» в академии` : '';
       default:
         return '';
     }
@@ -336,7 +339,7 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
 
   function renderCost(row: TroopRow, id: TroopId, amount: number, view: CityState): void {
     const cost = trainCost(balance, id, amount);
-    const time = formatDuration(balance.troops[id].trainSec * amount * 1000);
+    const time = formatDuration(trainTimeSec(view, balance, id, amount) * 1000);
     const parts = RESOURCE_IDS.filter((res) => (cost[res] ?? 0) > 0);
     const signature = `${parts.map((res) => `${res}:${cost[res]}`).join(',')}|${time}`;
     if (row.cost.dataset.signature !== signature) {
@@ -359,6 +362,7 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
   // ---- Armies on the march
   function marchLine(march: MarchView, now: number): string {
     const left = formatDuration(Math.max(0, march.nextEventAt - now));
+    if (isAreaExplorer(march)) return t`Разведчик прочёсывает область у ${formatCoords(march.toX, march.toY)}, ещё ${left}`;
     if (isExplorer(march)) {
       return march.state === 'going'
         ? t`Разведчик → туман у ${formatCoords(march.toX, march.toY)}, ещё ${left}`

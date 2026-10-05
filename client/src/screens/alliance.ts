@@ -8,7 +8,7 @@ import { STRONGHOLD_NAMES } from '../../../shared/src/map/tiles.ts';
 import { armyTravelMs } from '../../../shared/src/hunt.ts';
 import { isArmyMarch, tileDistance } from '../../../shared/src/march.ts';
 import type { AllianceInfo, AllianceView, ChatMessageView, CityResponse, RallyView } from '../../../shared/src/protocol.ts';
-import { armyMarchSize, armyMarchSlots, armySize, clampArmy } from '../../../shared/src/troops.ts';
+import { marchSizeOf, armyMarchSlots, armySize, clampArmy } from '../../../shared/src/troops.ts';
 import { ApiError } from '../api.ts';
 import type { Api } from '../api.ts';
 import { el, setText } from '../dom.ts';
@@ -647,7 +647,7 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
   function joinPlan(rally: RallyView, now: number): { label: string; enabled: boolean; troops: Record<string, number> } {
     const { balance } = options;
     const city = advance(store.view().city, balance, now);
-    const room = Math.min(armyMarchSize(balance, castleLevel(city), store.view().alliance?.centerLevel ?? 0), rally.capacity - rally.soldiers);
+    const room = Math.min(marchSizeOf(city, balance, store.view().alliance?.centerLevel ?? 0), rally.capacity - rally.soldiers);
     const army = clampArmy(balance, city.troops ?? {}, city.troops, room);
     const soldiers = armySize(army);
     const busySlots = store.view().marches.filter(isArmyMarch).length;

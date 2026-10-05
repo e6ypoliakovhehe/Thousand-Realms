@@ -6,15 +6,17 @@ import { resolveBattle, survivors, troopGroups } from './battle.ts';
 import type { BattleGroup, BattleResult } from './battle.ts';
 import { buildingLevel, castleLevel } from './city.ts';
 import type { CityState } from './city.ts';
-import { armyGroups, battleXp, defenceHeroes, defenceTeachers, grantHeroXp, sparedOf, withHeroes } from './heroes.ts';
+import { armyGroups, battleXp, defenceHeroes, defenceTeachers, grantHeroXp, sparedOf, withHeroes, withResearch } from './heroes.ts';
 import type { BattleHero } from './heroes.ts';
 import { admitWounded, hospitalFree, splitLosses } from './hospital.ts';
 import { armyLoad, armyTravelMs, forecastBattle } from './hunt.ts';
 import type { HuntForecast, ReportHero } from './hunt.ts';
-import { marchSpeedBonus } from './bonus.ts';
+import { armyBoost, marchSpeedBonus } from './bonus.ts';
+import type { ArmyBoost, TroopBoost } from './bonus.ts';
 import { shareSurvivors } from './reinforce.ts';
 import { tileDistance, travelMs } from './march.ts';
 import type { March } from './march.ts';
+import { areaRoute, scoutRoute } from './map/route.ts';
 import type { Route } from './map/route.ts';
 import { addTroops, armySize, troopCount } from './troops.ts';
 
@@ -81,10 +83,19 @@ export function wallBonusAt(balance: Balance, level: number): number {
   return (table[Math.min(Math.floor(level), table.length) - 1] ?? 0) / 100;
 }
 
-/** The soldiers at home as they fight: behind a wall of the given level, led by the heroes who are in the castle. */
-export function garrisonGroups(balance: Balance, garrison: TroopBag, wallLevel: number, heroes: readonly BattleHero[] = []): BattleGroup[] {
+/**
+ * The soldiers at home as they fight: as the research of the castle makes them, behind a wall of
+ * the given level, led by the heroes who are in the castle.
+ */
+export function garrisonGroups(
+  balance: Balance,
+  garrison: TroopBag,
+  wallLevel: number,
+  heroes: readonly BattleHero[] = [],
+  boost?: TroopBoost,
+): BattleGroup[] {
   const wall = 1 + wallBonusAt(balance, wallLevel);
-  const walled = troopGroups(balance, garrison).map((group) => ({ ...group, defense: group.defense * wall }));
+  const walled = withResearch(troopGroups(balance, garrison), boost).map((group) => ({ ...group, defense: group.defense * wall }));
   return withHeroes(balance, walled, heroes);
 }
 
@@ -99,8 +110,9 @@ export function forecastSiege(
   wallLevel: number,
   hero?: BattleHero | null,
   defenders: readonly BattleHero[] = [],
+  boost?: TroopBoost,
 ): HuntForecast {
-  return forecastBattle(balance, troops, garrisonGroups(balance, garrison, wallLevel, defenders), hero);
+  return forecastBattle(balance, troops, garrisonGroups(balance, garrison, wallLevel, defenders), hero, boost);
 }
 
 /** Amount of each resource an attacker cannot take. */
@@ -309,6 +321,8 @@ export function arriveAtCastle(
     cooldown?: boolean;
     /** Reinforcements standing in the castle: they fight together with the garrison. */
     guests?: readonly GuestInput[];
+    /** The research of the attacker (of the caller, for a rally). The garrison and its guests fight with the host's. */
+    attackerBoost?: ArmyBoost;
   },
 ): SiegeStep {
   const at = march.arriveAt;
@@ -341,8 +355,8 @@ export function arriveAtCastle(
   let everybody = garrison;
   for (const guest of guestsIn) everybody = addTroops(everybody, guest.troops);
   const homeHeroes = defenceHeroes(defender, balance);
-  const defenders = garrisonGroups(balance, everybody, buildingLevel(defender, 'wall'), homeHeroes);
-  const battle = resolveBattle(balance.battle, armyGroups(balance, troops, march.hero), defenders, seed);
+  const defenders = garrisonGroups(balance, everybody, buildingLevel(defender, 'wall'), homeHeroes, armyBoost(defender, balance).troops);
+  const battle = resolveBattle(balance.battle, armyGroups(balance, troops, march.hero, info.attackerBoost?.troops), defenders, seed);
 
   const attackersLeft = survivors(battle.attacker);
   // The hero's skill brings some of the fallen attackers back: they walk home, but carry nothing.
@@ -362,7 +376,7 @@ export function arriveAtCastle(
   const defenderWounded = splitLosses(balance, defenderLost, hospitalFree(defender, balance), balance.pvp.defenderWoundedPct).wounded;
 
   const won = battle.winner === 'attacker';
-  const loot = won ? plunder(balance, defender, armyLoad(balance, attackersLeft, march.hero)) : {};
+  const loot = won ? plunder(balance, defender, armyLoad(balance, attackersLeft, march.hero, info.attackerBoost?.load)) : {};
 
   let city: CityState = admitWounded({ ...defender, troops: defendersLeft }, defenderWounded);
   // The heroes who led somebody on the wall share what the fight taught. Shared, not multiplied:
@@ -475,9 +489,36 @@ export function planExplore(
   return planScout(balance, { ...input, targetLevel: 0 });
 }
 
+/** Target level of a scout who combs an area: no castle has it. */
+const AREA_LEVEL = -1;
+
+/**
+ * A scout sent to comb a square of the fog around a tile (Р-106). His road (`areaRoute`) leads
+ * there, through the square lane by lane and home again, all of it one ride: he is home when it
+ * ends. His march is a scout's with the target level -1.
+ */
+export function planExploreArea(
+  balance: Balance,
+  input: { playerId: number; from: { x: number; y: number }; to: { x: number; y: number }; city: CityState; now: number; route: Route },
+): Omit<March, 'id'> {
+  return planScout(balance, { ...input, targetLevel: AREA_LEVEL });
+}
+
 /** Was the scout sent into the fog, not at a castle? */
 export function isExplorer(march: Pick<March, 'kind' | 'nodeLevel'>): boolean {
-  return march.kind === 'scout' && march.nodeLevel === 0;
+  return march.kind === 'scout' && march.nodeLevel <= 0;
+}
+
+/** Is the scout combing an area, coming home at the end of his road? */
+export function isAreaExplorer(march: Pick<March, 'kind' | 'nodeLevel'>): boolean {
+  return march.kind === 'scout' && march.nodeLevel === AREA_LEVEL;
+}
+
+/** The road of a scout: round mountains and water to his target, or through the square he combs. */
+export function scoutRoad(seed: number, balance: Balance, march: Pick<March, 'kind' | 'nodeLevel' | 'fromX' | 'fromY' | 'toX' | 'toY'>): Route {
+  return isAreaExplorer(march)
+    ? areaRoute(seed, march.fromX, march.fromY, march.toX, march.toY, balance.fog.areaSide, balance.fog.areaLaneGap)
+    : scoutRoute(seed, march.fromX, march.fromY, march.toX, march.toY);
 }
 
 /** The scout sent into the fog has arrived: he turns home with nothing. */
@@ -487,13 +528,14 @@ export function arriveExploring(march: March): March {
 
 /**
  * What a scout saw on his way: the band along his road and the land around the place where it
- * ended. That is the target, or the nearest place to it he could reach (Р-106).
+ * ended. That is the target, or the nearest place to it he could reach (Р-106). A scout who combed
+ * an area saw the wide band along his lanes and is home at the end of his road.
  */
 export function scoutSight(balance: Balance, march: March, route?: Route): Fog {
   const fog = emptyFog();
-  const road = route?.points ?? [march.fromX, march.fromY, march.toX, march.toY];
-  revealRoad(fog, road, balance.fog.pathRadius);
-  revealCircle(fog, road[road.length - 2]!, road[road.length - 1]!, balance.fog.scoutRadius);
+  const road = route ?? { points: [march.fromX, march.fromY, march.toX, march.toY] };
+  revealRoad(fog, road, balance);
+  if (!isAreaExplorer(march)) revealCircle(fog, road.points[road.points.length - 2]!, road.points[road.points.length - 1]!, balance.fog.scoutRadius);
   return fog;
 }
 
@@ -501,26 +543,30 @@ export function scoutSight(balance: Balance, march: March, route?: Route): Fog {
 const LOOK_STEP = 2.5;
 
 /**
- * Opens the band along the road up to `upTo` tiles from its start. The scout looks around at fixed
- * places along the road, counted from its start, so a longer part of the road opens all a shorter
- * part did: what cleared behind him never closes again as he rides on.
+ * Opens the band along the road up to `upTo` tiles from its start: `pathRadius` on each side, and
+ * `areaSightRadius` along the part where he combs a square. The scout looks around at fixed places
+ * along the road, counted from its start, so a longer part of the road opens all a shorter part
+ * did: what cleared behind him never closes again as he rides on.
  */
-function revealRoad(fog: Fog, points: number[], radius: number, upTo = Infinity): void {
+function revealRoad(fog: Fog, road: Pick<Route, 'points' | 'sweep'>, balance: Balance, upTo = Infinity): void {
+  const { points, sweep } = road;
+  const radius = (at: number): number =>
+    sweep && at >= sweep.from - 1e-9 && at <= sweep.to + 1e-9 ? balance.fog.areaSightRadius : balance.fog.pathRadius;
   let next = 0;
   let walked = 0;
-  revealCircle(fog, points[0]!, points[1]!, radius);
+  revealCircle(fog, points[0]!, points[1]!, radius(0));
   for (let j = 2; j < points.length; j += 2) {
     const ax = points[j - 2]!;
     const ay = points[j - 1]!;
     const seg = Math.hypot(points[j]! - ax, points[j + 1]! - ay);
     while (next <= walked + seg && next <= upTo) {
       const k = seg > 0 ? (next - walked) / seg : 0;
-      revealCircle(fog, Math.round(ax + (points[j]! - ax) * k), Math.round(ay + (points[j + 1]! - ay) * k), radius);
+      revealCircle(fog, Math.round(ax + (points[j]! - ax) * k), Math.round(ay + (points[j + 1]! - ay) * k), radius(next));
       next += LOOK_STEP;
     }
     walked += seg;
   }
-  if (upTo >= walked) revealCircle(fog, Math.round(points[points.length - 2]!), Math.round(points[points.length - 1]!), radius);
+  if (upTo >= walked) revealCircle(fog, Math.round(points[points.length - 2]!), Math.round(points[points.length - 1]!), radius(walked));
 }
 
 /**
@@ -536,10 +582,10 @@ export function revealRidden(
   route?: Route,
 ): void {
   if (march.kind !== 'scout' || march.state !== 'going') return;
-  const points = route?.points ?? [march.fromX, march.fromY, march.toX, march.toY];
+  const road = route ?? { points: [march.fromX, march.fromY, march.toX, march.toY] };
   const length = route?.length ?? tileDistance(march.fromX, march.fromY, march.toX, march.toY);
   const share = Math.min(1, Math.max(0, (now - march.departAt) / Math.max(1, march.arriveAt - march.departAt)));
-  revealRoad(fog, points, balance.fog.pathRadius, share * length);
+  revealRoad(fog, road, balance, share * length);
 }
 
 /** What the scout brings back. */

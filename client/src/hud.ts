@@ -221,7 +221,7 @@ export function createHud(options: HudOptions): Hud {
       player.setAttribute('aria-expanded', 'false');
     },
   });
-  // "Report a bug" (Р-108): opened from the player's sheet; it tells where the player was.
+  // "Report a bug" (Р-109): opened from the player's sheet; it tells where the player was.
   let center: { x: number; y: number } | null = null;
   const feedback = createFeedback({
     api,

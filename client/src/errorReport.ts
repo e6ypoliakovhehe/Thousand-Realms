@@ -46,7 +46,7 @@ export function createErrorReporter(send: (report: ErrorReport) => void, origin:
   };
 }
 
-/** The last errors of this page, newest last: a bug report carries them (Р-108). */
+/** The last errors of this page, newest last: a bug report carries them (Р-109). */
 const recent: string[] = [];
 const RECENT_KEPT = 3;
 

@@ -6,7 +6,7 @@ import { FEEDBACK_KINDS } from './store/feedbackStore.ts';
 import type { FeedbackContext, FeedbackImage, FeedbackKind, FeedbackRow } from './store/feedbackStore.ts';
 
 /**
- * "Report a bug" (Р-108): the player writes what happened, the page adds what it knew (release,
+ * "Report a bug" (Р-109): the player writes what happened, the page adds what it knew (release,
  * device, screen, the tile it looked at, its last errors) and maybe a picture. The server checks
  * every field, keeps the report and tells the owner through the bot, after the report is saved.
  */

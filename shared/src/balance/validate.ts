@@ -1,4 +1,4 @@
-import { BUILDING_IDS, GEAR_SLOTS, HERO_IDS, HERO_SKILLS, RESEARCH_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS, TROOP_TYPES, WEEK_SCALES, DAILY_COUNTERS, EVENT_COUNTERS, isProductionBuilding } from './types.ts';
+import { BUILDING_IDS, GEAR_SLOTS, HERO_IDS, HERO_SKILLS, RESEARCH_BRANCHES, RESEARCH_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS, TROOP_STATS, TROOP_TYPES, WEEK_SCALES, DAILY_COUNTERS, EVENT_COUNTERS, isProductionBuilding } from './types.ts';
 import type { Balance, BuildingId, ResearchId, ResourceBag, ResourceId, TroopType } from './types.ts';
 import { BOSS_LEVELS, MONSTER_KINDS } from '../map/tiles.ts';
 
@@ -110,10 +110,20 @@ export function validateBalance(raw: unknown): Balance {
     const def = asObject(research[id], path);
     asString(def.name, `${path}.name`);
     asString(def.description, `${path}.description`);
+    if (!(RESEARCH_BRANCHES as readonly unknown[]).includes(def.branch)) throw new Error(`${path}.branch: unknown branch`);
     const effect = asObject(def.effect, `${path}.effect`);
     if (effect.kind === 'production') {
       if (!isResourceId(effect.resource)) throw new Error(`${path}.effect.resource: unknown resource`);
-    } else if (effect.kind !== 'buildSpeed' && effect.kind !== 'caravanCapacity' && effect.kind !== 'marchSpeed') {
+    } else if (effect.kind === 'troopStat') {
+      if (!isTroopType(effect.troop)) throw new Error(`${path}.effect.troop: unknown troop type`);
+      if (!(TROOP_STATS as readonly unknown[]).includes(effect.stat)) throw new Error(`${path}.effect.stat: unknown stat`);
+    } else if (effect.kind === 'troopTier') {
+      const tier = asInt(effect.tier, `${path}.effect.tier`, 2);
+      if (!TROOP_IDS.some((troop) => (root.troops as Record<string, { tier?: unknown }>)?.[troop]?.tier === tier)) {
+        throw new Error(`${path}.effect.tier: no troops of this tier`);
+      }
+      if (!Array.isArray(def.levels) || def.levels.length !== 1) throw new Error(`${path}.levels: a tier opens with one level`);
+    } else if (!['buildSpeed', 'caravanCapacity', 'marchSpeed', 'trainSpeed', 'hospitalCapacity', 'marchSize', 'armyLoad'].includes(String(effect.kind))) {
       throw new Error(`${path}.effect.kind: unknown effect`);
     }
     if (!Array.isArray(def.levels) || def.levels.length === 0) throw new Error(`${path}.levels: expected levels`);
@@ -215,6 +225,9 @@ export function validateBalance(raw: unknown): Balance {
   asPositive(fog.homeRadius, 'fog.homeRadius');
   asPositive(fog.scoutRadius, 'fog.scoutRadius');
   asPositive(fog.pathRadius, 'fog.pathRadius');
+  asPositive(fog.areaSide, 'fog.areaSide');
+  asPositive(fog.areaLaneGap, 'fog.areaLaneGap');
+  asPositive(fog.areaSightRadius, 'fog.areaSightRadius');
 
   const crystals = asObject(root.crystals, 'crystals');
   const fund = crystals.fundSharePct;

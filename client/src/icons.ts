@@ -72,7 +72,7 @@ export const ICONS = {
   /** Pull a building down: a pickaxe. */
   'i-demolish': '<path d="M4 9.5C7 5.5 13 4 19 6"/><path d="M11.5 6.2 18 20"/>',
   'i-exit': '<path d="M14 4H6v16h8"/><path d="M11 12h9M17 8.5l3.5 3.5-3.5 3.5"/>',
-  // A report to the owner (Р-108): a beetle, and a picture attached to it.
+  // A report to the owner (Р-109): a beetle, and a picture attached to it.
   'i-bug': '<ellipse cx="12" cy="14.5" rx="5" ry="5.5"/><path d="M9.5 9.5a2.5 2.5 0 0 1 5 0M12 11v9M7 13H4M20 13h-3M7.3 17.3 5 19M16.7 17.3 19 19M8 10.5 5.5 8M16 10.5 18.5 8"/>',
   'i-image': '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m4 17.5 5-4.5 4 3.5 2.5-2 4.5 3.5"/>',
 } as const;

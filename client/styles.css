@@ -338,6 +338,33 @@ body.probe .screen {
   gap: 8px;
 }
 
+/* The two tabs of the academy (Р-108): the economy and the art of war. */
+.research-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 13px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+
+.research-tab {
+  min-height: 34px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-dim);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.research-tab.research-tab-on {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.12);
+}
+
 .b-row {
   padding: 10px 12px;
   border-radius: 10px;
@@ -2748,7 +2775,7 @@ body:not(.probe) #info {
   overscroll-behavior: contain;
 }
 
-/* "Report a bug" (Р-108): what it is, the words, a screenshot, and the player's latest reports with answers. */
+/* "Report a bug" (Р-109): what it is, the words, a screenshot, and the player's latest reports with answers. */
 .feedback {
   max-height: 72vh;
   overflow-y: auto;

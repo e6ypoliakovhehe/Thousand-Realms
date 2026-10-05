@@ -1,5 +1,6 @@
 import { RESOURCE_IDS, TROOP_IDS } from './balance/types.ts';
 import type { Balance, ResourceBag, TroopBag } from './balance/types.ts';
+import { hospitalBonus } from './bonus.ts';
 import { advance, buildingLevel } from './city.ts';
 import type { CityState, HealOrder } from './city.ts';
 import { armySize, troopCount } from './troops.ts';
@@ -10,12 +11,14 @@ import { armySize, troopCount } from './troops.ts';
  * them to the army. A finished healing is applied by `advance` in city.ts.
  */
 
-/** How many wounded the hospital holds. Zero without the building. */
+/** How many wounded the hospital holds: its level and the research of field medics. Zero without the building. */
 export function hospitalCapacity(city: CityState, balance: Balance): number {
   const level = buildingLevel(city, 'hospital');
   if (level < 1) return 0;
   const table = balance.hospital.capacityByLevel;
-  return table[Math.min(level, table.length) - 1] ?? 0;
+  // Whole percent in whole numbers, as for the march size.
+  const pct = Math.round(hospitalBonus(city, balance) * 100);
+  return Math.floor(((table[Math.min(level, table.length) - 1] ?? 0) * (100 + pct)) / 100);
 }
 
 /** Beds taken: the wounded who wait and those being healed. */

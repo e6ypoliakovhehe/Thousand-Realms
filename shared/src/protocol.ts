@@ -773,7 +773,7 @@ export interface InvitesClaimResponse extends CityResponse {
   friends: number;
 }
 
-/** Kinds of a report sent from the game (Р-108). */
+/** Kinds of a report sent from the game (Р-109). */
 export type FeedbackKindView = 'bug' | 'idea' | 'other';
 
 /** What the page knew when the player wrote: the server checks and cuts every field. */
