@@ -24,6 +24,7 @@ import type { AllianceOutcome, HelpAllOutcome } from './alliances.ts';
 import { GameError } from './game.ts';
 import type { Game } from './game.ts';
 import { createRateLimiter } from './http/rateLimit.ts';
+import { releaseId } from './http/release.ts';
 import { createStaticServer } from './http/static.ts';
 
 export interface AppDeps {
@@ -126,6 +127,7 @@ export function createApp(deps: AppDeps): Server {
   const balanceJson = Buffer.from(JSON.stringify(deps.balance), 'utf8');
   const balanceGzip = gzipSync(balanceJson);
   const statics = createStaticServer(deps.rootDir, ['client', 'shared']);
+  const release = releaseId(deps.rootDir, ['client', 'shared'], balanceJson.toString('utf8'));
   const nowSec = (): number => Math.floor(now() / 1000);
   // The static world never changes while the server runs: a chunk is generated and packed once.
   const chunks = new Map<number, { raw: Buffer; gzip: Buffer }>();
@@ -182,6 +184,7 @@ export function createApp(deps: AppDeps): Server {
     if (ipLimiter && !ipLimiter.take(callerOf(req), now())) throw new HttpError(429, 'rate_limited');
 
     if (path.startsWith('/api/')) {
+      res.setHeader('x-release', release);
       if (method === 'GET' && path === '/api/health') {
         return sendJson(res, 200, { ok: true, time: now() });
       }

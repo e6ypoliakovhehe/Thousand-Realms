@@ -212,7 +212,7 @@ export interface Store {
 }
 
 /** Schema changes in order. A database at version N has had the first N entries applied. */
-const MIGRATIONS: string[] = [
+export const MIGRATIONS: readonly string[] = [
   `
   CREATE TABLE players (
     id INTEGER PRIMARY KEY,

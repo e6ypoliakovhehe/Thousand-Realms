@@ -1,0 +1,90 @@
+import { existsSync, rmSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import type { Balance } from '../../shared/src/balance/types.ts';
+import { createGame } from './game.ts';
+import { openStore } from './store/store.ts';
+
+/**
+ * The rehearsal of an update on the live world (decision Р-069). Before the running game is
+ * stopped, the new code takes a copy of its database, brings the copy to its own schema, opens
+ * every city and settles every world event that is due. If any of that fails, the update is
+ * called off and the game keeps running on the old code: the live database is never touched.
+ */
+
+export interface UpgradeCheckResult {
+  ok: boolean;
+  players: number;
+  marches: number;
+  /** Schema version of the live database and the one the new code brought the copy to. */
+  fromVersion: number;
+  toVersion: number;
+  /** What went wrong, for people: the first few problems. */
+  problems: string[];
+}
+
+const MAX_PROBLEMS = 10;
+
+function schemaVersion(db: DatabaseSync): number {
+  return Number((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
+}
+
+/**
+ * Rehearses the update of the database at `livePath` in the file `copyPath`, which must not exist
+ * and is removed afterwards. The live file is only read, while the game may keep writing to it.
+ */
+export function checkUpgrade(livePath: string, copyPath: string, balance: Balance, worldSeed: number, now: number): UpgradeCheckResult {
+  if (existsSync(copyPath)) throw new Error(`the rehearsal copy already exists: ${copyPath}`);
+  const live = new DatabaseSync(livePath, { readOnly: true });
+  let fromVersion: number;
+  try {
+    fromVersion = schemaVersion(live);
+    // A whole, consistent snapshot, however busy the live file is.
+    live.exec(`VACUUM INTO '${copyPath.replaceAll("'", "''")}'`);
+  } finally {
+    live.close();
+  }
+
+  const problems: string[] = [];
+  const note = (what: string, error: unknown): void => {
+    if (problems.length < MAX_PROBLEMS) problems.push(`${what}: ${error instanceof Error ? error.message : String(error)}`);
+  };
+  let players = 0;
+  let marches = 0;
+  let toVersion = fromVersion;
+  try {
+    let store;
+    try {
+      store = openStore(copyPath);
+    } catch (error) {
+      note('схема базы', error);
+      return { ok: false, players, marches, fromVersion, toVersion, problems };
+    }
+    try {
+      const copy = new DatabaseSync(copyPath, { readOnly: true });
+      toVersion = schemaVersion(copy);
+      copy.close();
+      const game = createGame({
+        store,
+        balance,
+        worldSeed,
+        now: () => now,
+        onEventError: (march, error) => note(`событие марша ${march.id}`, error),
+      });
+      game.processDue();
+      for (const player of store.listPlayers(Number.MAX_SAFE_INTEGER)) {
+        players++;
+        try {
+          marches += game.getCity(player.id).marches.length;
+          game.alliance.view(player.id);
+        } catch (error) {
+          note(`игрок ${player.id}`, error);
+        }
+      }
+    } finally {
+      store.close();
+    }
+  } finally {
+    for (const suffix of ['', '-wal', '-shm']) rmSync(copyPath + suffix, { force: true });
+  }
+  return { ok: problems.length === 0, players, marches, fromVersion, toVersion, problems };
+}

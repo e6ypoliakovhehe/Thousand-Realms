@@ -123,7 +123,11 @@ function devPlayerId(): number {
   return rememberedDevId;
 }
 
-export function createApi(baseUrl = ''): Api {
+/**
+ * @param onNewRelease told once when the server answers from a newer release than the one this
+ *   page was loaded from: the page should reload itself (decision Р-069).
+ */
+export function createApi(baseUrl = '', onNewRelease?: () => void): Api {
   let token = readStored(TOKEN_KEY) ?? '';
   let serverLang: Lang | null = null;
   let deleted = false;
@@ -131,14 +135,26 @@ export function createApi(baseUrl = ''): Api {
   let syncedServerNow = Date.now();
   let syncedAt = performance.now();
 
+  let release: string | null = null;
+  let releaseTold = false;
   async function send(path: string, init: RequestInit, withAuth: boolean): Promise<Response> {
     const headers: Record<string, string> = { 'content-type': 'application/json' };
     if (withAuth && token) headers.authorization = `Bearer ${token}`;
+    let res: Response;
     try {
-      return await fetch(baseUrl + path, { ...init, headers });
+      res = await fetch(baseUrl + path, { ...init, headers });
     } catch {
       throw new ApiError(0, 'network');
     }
+    const named = res.headers.get('x-release');
+    if (named) {
+      release ??= named;
+      if (named !== release && !releaseTold) {
+        releaseTold = true;
+        onNewRelease?.();
+      }
+    }
+    return res;
   }
 
   async function parse<T>(res: Response): Promise<T> {

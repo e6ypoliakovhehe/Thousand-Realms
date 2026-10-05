@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { test } from 'node:test';
+import { MIGRATIONS } from './store.ts';
+
+/**
+ * Fingerprints of the migrations that have shipped. The owner's world has been built by them, so
+ * none of them may ever change (decision Р-069): a change of the schema is a new entry at the end.
+ * A new migration adds its fingerprint here, the one the failing test prints.
+ */
+const SHIPPED = [
+  '34c8db983f7a4f4a',
+  'd70721538880f3b6',
+  'e801f50b5b7767fc',
+  '494f9e63369d97a2',
+  'e97a94079a59db3e',
+  '318c15df87c274f1',
+  'dc7cd037990ebf6a',
+  '20966878fb849b8c',
+  '2c6e73aa3695ab33',
+  '25a2dd40d7deb1a6',
+  '52e89d5d14a12e9d',
+  '1c96a1816ab96820',
+];
+
+const fingerprint = (sql: string): string => createHash('sha256').update(sql).digest('hex').slice(0, 16);
+
+test('a migration that has shipped is never changed, removed or moved', () => {
+  assert.ok(MIGRATIONS.length >= SHIPPED.length, 'a shipped migration was removed');
+  SHIPPED.forEach((expected, i) => {
+    assert.equal(fingerprint(MIGRATIONS[i]!), expected, `migration ${i + 1} was edited: change the schema with a new migration at the end instead`);
+  });
+});
+
+test('every migration has its fingerprint written down', () => {
+  const missing = MIGRATIONS.slice(SHIPPED.length).map(fingerprint);
+  assert.deepEqual(missing, [], `add these fingerprints to SHIPPED in migrations.test.ts: ${missing.map((f) => `'${f}'`).join(', ')}`);
+});

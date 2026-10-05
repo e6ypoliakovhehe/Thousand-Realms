@@ -728,6 +728,7 @@ export const EN: Record<string, string> = {
   'Ваше войско идёт в сборе альянса. Удалить аккаунт можно после боя.': 'Your army is marching in an alliance rally. You can delete the account after the battle.',
   'Замок, войско, отчёты и весь прогресс удалятся навсегда. Вернуть их будет нельзя.': 'Your castle, army, reports and all progress will be erased for good. They cannot be brought back.',
   'Не получилось. Попробуйте ещё раз.': 'That did not work. Please try again.',
+  'Игра обновилась. Загружаем новую версию…': 'The game has been updated. Loading the new version…',
   'Аккаунт удалён. Если вернётесь, игра начнётся с нового замка.': 'Account deleted. If you come back, the game starts afresh with a new castle.',
   'Чат для вас закрыт за нарушение правил. Вопросы — боту командой /support': 'The chat is closed to you for breaking the rules. Questions: write /support to the bot',
   'Этого сообщения уже нет': 'This message is gone',
