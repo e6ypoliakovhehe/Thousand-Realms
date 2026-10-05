@@ -84,10 +84,20 @@ export function validateBalance(raw: unknown): Balance {
   asIntArray(caravan.slotsByCastleLevel, 'caravan.slotsByCastleLevel', maxLevel, 1);
   asIntArray(caravan.capacityByCastleLevel, 'caravan.capacityByCastleLevel', maxLevel, 1);
   asPositive(caravan.gatherPerHour, 'caravan.gatherPerHour');
+  const forage = asObject(root.forage, 'forage');
+  asPositive(forage.gatherPct, 'forage.gatherPct');
+  if ((forage.gatherPct as number) >= 100) {
+    // The owner's decision: caravans stay the more efficient way to gather.
+    throw new Error('forage.gatherPct must be below 100');
+  }
 
   const nodes = asObject(root.nodes, 'nodes');
   asIntArray(nodes.capacityByLevel, 'nodes.capacityByLevel', 10, 1);
   asInt(nodes.respawnSec, 'nodes.respawnSec', 0);
+  asIntArray(nodes.gatherPctByLevel, 'nodes.gatherPctByLevel', 10, 1);
+  (nodes.gatherPctByLevel as number[]).forEach((pct, i, all) => {
+    if (i > 0 && pct < all[i - 1]!) throw new Error(`nodes.gatherPctByLevel[${i}]: must not go down`);
+  });
 
   const research = asObject(root.research, 'research');
   for (const key of Object.keys(research)) {

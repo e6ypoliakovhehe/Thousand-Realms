@@ -240,12 +240,22 @@ export interface Balance {
   caravan: {
     slotsByCastleLevel: number[];
     capacityByCastleLevel: number[];
-    /** Units a caravan loads per hour while it stands on a resource node. */
+    /** Units a caravan loads per hour on a node of level 1; richer nodes load faster (nodes.gatherPctByLevel). */
     gatherPerHour: number;
+  };
+  /**
+   * Troops gather on the map too, as a second way next to caravans (А-10, Р-099): they carry
+   * what their load allows, but load slower than a caravan, so caravans stay the better way.
+   */
+  forage: {
+    /** An army loads this share of what a caravan loads per hour on the same node, in percent; below 100. */
+    gatherPct: number;
   };
   nodes: {
     /** Amount a fresh resource node holds. Index = node level - 1. */
     capacityByLevel: number[];
+    /** How fast a node of this level is loaded from, in percent of caravan.gatherPerHour. Index = node level - 1. */
+    gatherPctByLevel: number[];
     /** A depleted node comes back full after this time. */
     respawnSec: number;
   };

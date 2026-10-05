@@ -6,8 +6,8 @@ import type { BattleHero } from './heroes.ts';
 
 /**
  * Marches on the world map as pure rules. A march moves in a straight line through any tile.
- * Six kinds share the same stages: a caravan that gathers resources (this file), an army
- * that hunts monsters (hunt.ts), an army that attacks a castle and a scout who looks at one
+ * Seven kinds share the same stages: a caravan that gathers resources (this file), an army that
+ * gathers them the same way, only slower (forage.ts), an army that hunts monsters (hunt.ts), an army that attacks a castle and a scout who looks at one
  * (siege.ts), an army that goes to stand in an ally's castle (reinforce.ts), and the armies
  * of a rally that attack a castle together (rally.ts).
  *
@@ -15,21 +15,36 @@ import type { BattleHero } from './heroes.ts';
  *   going      -> arriveAt:    a caravan reaches the node and starts loading (or finds it taken);
  *                              an army fights the monsters and turns home
  *   waiting    -> departAt:    a rally sets out from the castle of its caller (rallies only)
- *   gathering  -> gatherUntil: the caravan is loaded and turns home (caravans only)
+ *   gathering  -> gatherUntil: the caravan (or the gathering army) is loaded and turns home
  *   stationed  -> never:       a reinforcement stands in the ally's castle until somebody sends it home;
  *                              an ally's army waits in the castle of the rally's caller
  *   returning  -> returnAt:    the load, the loot and the soldiers are back in the city
  */
 
 export type MarchState = 'going' | 'waiting' | 'gathering' | 'stationed' | 'returning';
-export type MarchKind = 'gather' | 'hunt' | 'attack' | 'scout' | 'reinforce' | 'rally';
+export type MarchKind = 'gather' | 'forage' | 'hunt' | 'attack' | 'scout' | 'reinforce' | 'rally';
 
 /** The time of an event that no clock brings: a stage that ends only when somebody ends it. */
 export const NEVER = 8_640_000_000_000_000;
 
-/** An army: a march of soldiers that takes an army slot. Caravans and scouts are not. */
+/** An army: a march of soldiers that takes an army slot. Caravans and scouts are not; an army that gathers is. */
 export function isArmyMarch(march: { kind: MarchKind }): boolean {
-  return march.kind === 'hunt' || march.kind === 'attack' || march.kind === 'reinforce' || march.kind === 'rally';
+  return march.kind === 'hunt' || march.kind === 'attack' || march.kind === 'reinforce' || march.kind === 'rally' || march.kind === 'forage';
+}
+
+/** A march that loads at a resource node: a caravan or an army sent to gather (А-10). */
+export function isGatherMarch(march: { kind: MarchKind }): boolean {
+  return march.kind === 'gather' || march.kind === 'forage';
+}
+
+/**
+ * Units per hour a march of this kind loads on a node of this level. Richer nodes load faster, so
+ * bigger caravans of a grown castle bring more per hour, not only less often. An army loads a share
+ * of the caravan's speed on the same node: caravans stay the better way.
+ */
+export function gatherRate(balance: Balance, kind: MarchKind, nodeLevel = 1): number {
+  const caravan = (balance.caravan.gatherPerHour * byLevel(balance.nodes.gatherPctByLevel, nodeLevel)) / 100;
+  return kind === 'forage' ? (caravan * balance.forage.gatherPct) / 100 : caravan;
 }
 
 export interface March {
@@ -41,11 +56,11 @@ export interface March {
   fromY: number;
   toX: number;
   toY: number;
-  /** Caravans: what the node gives. Unused by armies. */
+  /** Caravans and gathering armies: what the node gives. Unused by other armies. */
   resource: ResourceId;
   /** Level of the target: the resource node or the monster camp. */
   nodeLevel: number;
-  /** How much the caravan can carry. Fixed when it leaves. Zero for armies. */
+  /** How much the caravan (or the gathering army) can carry. Fixed when it leaves. Zero for other armies. */
   capacity: number;
   /** How much the caravan actually carries: known from the moment it starts loading. */
   amount: number;
@@ -128,8 +143,9 @@ export function nodeCapacity(balance: Balance, nodeLevel: number): number {
   return byLevel(balance.nodes.capacityByLevel, nodeLevel);
 }
 
-export function gatherMs(balance: Balance, amount: number): number {
-  return Math.ceil((amount / balance.caravan.gatherPerHour) * 3_600_000);
+/** How long loading this amount takes on a node of this level; caravans by default, an army that gathers is slower. */
+export function gatherMs(balance: Balance, amount: number, kind: MarchKind = 'gather', nodeLevel = 1): number {
+  return Math.ceil((amount / gatherRate(balance, kind, nodeLevel)) * 3_600_000);
 }
 
 /** The node as it is at `now`: untouched nodes are full, depleted nodes come back after the respawn time. */
@@ -166,7 +182,7 @@ export function arrive(balance: Balance, march: March, node: NodeState): MarchSt
     };
   }
   const amount = Math.min(march.capacity, node.remaining);
-  const gatherUntil = at + gatherMs(balance, amount);
+  const gatherUntil = at + gatherMs(balance, amount, march.kind, march.nodeLevel);
   return {
     node: { remaining: node.remaining - amount, busyBy: march.id, depletedAt: null },
     march: { ...march, state: 'gathering', amount, gatherUntil, nextEventAt: gatherUntil },
@@ -184,11 +200,15 @@ export function finishGathering(march: March, node: NodeState): MarchStep {
 }
 
 /** How much a loading caravan has on board at `now`: it fills at the gathering speed up to its load. */
-export function loadedAt(balance: Balance, march: Pick<March, 'state' | 'amount' | 'arriveAt'>, now: number): number {
+export function loadedAt(
+  balance: Balance,
+  march: Pick<March, 'state' | 'amount' | 'arriveAt'> & { kind?: MarchKind; nodeLevel?: number },
+  now: number,
+): number {
   if (march.state === 'going') return 0;
   if (march.state === 'returning') return march.amount;
   const hours = Math.max(now - march.arriveAt, 0) / 3_600_000;
-  return Math.min(march.amount, Math.floor(balance.caravan.gatherPerHour * hours));
+  return Math.min(march.amount, Math.floor(gatherRate(balance, march.kind ?? 'gather', march.nodeLevel ?? 1) * hours));
 }
 
 /**

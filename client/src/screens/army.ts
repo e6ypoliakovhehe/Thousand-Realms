@@ -6,6 +6,7 @@ import { counted, formatAmount, formatCompact, formatCoords, formatDuration } fr
 import { heroCard, heroUnlocked, nextGear } from '../../../shared/src/heroes.ts';
 import { checkHeal, hospitalCapacity, hospitalOccupied } from '../../../shared/src/hospital.ts';
 import { monsterOf } from '../../../shared/src/hunt.ts';
+import { loadedAt } from '../../../shared/src/march.ts';
 import { staminaAt, staminaWaitMs } from '../../../shared/src/stamina.ts';
 import type { MarchView, Report, StoredReport } from '../../../shared/src/protocol.ts';
 import { affordableBatch, armyPower, armySize, checkTrain, maxBatch, trainCost, troopCount } from '../../../shared/src/troops.ts';
@@ -370,6 +371,19 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
         ? t`Сбор игрока ${march.rallyLeader} → ${castle} — ${soldiers} в пути, удар через ${strike}`
         : t`К сбору игрока ${march.rallyLeader} на ${castle}: ${soldiers} в пути, ещё ${left}`;
     }
+    if (march.kind === 'forage') {
+      // An army that gathers: where, what, and how much is on board.
+      const resource = balance.resources[march.resource].name.toLowerCase();
+      const place = t`${resource} ${formatCoords(march.toX, march.toY)}`;
+      if (march.state === 'going') return t`Сборщики → ${place} — ${soldiers} в пути, ещё ${left}`;
+      if (march.state === 'gathering') {
+        const loaded = formatCompact(loadedAt(balance, march, now));
+        return t`Сборщики на точке ${place}: ${loaded} из ${formatCompact(march.amount)}, ещё ${left}`;
+      }
+      return march.amount > 0
+        ? t`Домой: ${soldiers}, ${resource} ${formatCompact(march.amount)}, ещё ${left}`
+        : t`Домой: ${soldiers}, ещё ${left}`;
+    }
     if (march.kind === 'reinforce' && march.state !== 'returning') {
       const castle = t`замок игрока ${march.targetName ?? ''} ${formatCoords(march.toX, march.toY)}`;
       return march.state === 'stationed' ? t`На страже: ${castle} — ${soldiers}` : t`Подкрепление → ${castle} — ${soldiers} в пути, ещё ${left}`;
@@ -407,7 +421,9 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
       // An army on the road turns around; one that stands guard in an ally's castle is called out of it.
       // A rally is called off before it sets out; on its way to the battle nobody turns back.
       const riding = march.kind === 'rally' && march.state === 'going' && (march.rallyLeader === undefined || (march.toX === march.rallyX && march.toY === march.rallyY));
-      recall.hidden = riding || (march.state !== 'going' && march.state !== 'stationed' && march.state !== 'waiting');
+      // Gatherers leave the node with what they have loaded, as a caravan does.
+      const recallable = march.state === 'going' || march.state === 'stationed' || march.state === 'waiting' || march.state === 'gathering';
+      recall.hidden = riding || !recallable;
       setText(recall, march.state === 'waiting' ? t('Отменить сбор') : t('Вернуть'));
       recall.disabled = busy;
       recall.dataset.march = String(march.id);
