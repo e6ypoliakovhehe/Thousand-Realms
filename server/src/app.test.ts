@@ -35,6 +35,7 @@ const config: Config = {
   worldSeed: 777,
   botToken: BOT_TOKEN,
   ownerTelegramId: 0,
+  payments: false,
   appUrl: '',
   sessionSecret: 'test-secret',
   devAuth: false,
@@ -1057,4 +1058,51 @@ test('a page reports its errors without a session; the report is checked and cut
   assert.deepEqual(clientErrors[0], { message: 'TypeError: x is undefined', source: 'hud.ts:10:5', release: 'abc123def456' });
   assert.deepEqual([clientErrors[1]!.message.length, clientErrors[1]!.source.length, clientErrors[1]!.release], [300, 600, '']);
   assert.equal(clientErrors.length, 2);
+});
+
+test('the shop says whether it sells for Stars, and hands out an invoice only when it does', async () => {
+  const token = await loginAs(7474, 'Покупатель');
+  const status = await fetch(`${base}/api/shop/status`, { headers: authed(token) });
+  assert.deepEqual(await status.json(), { payments: false });
+  const off = await fetch(`${base}/api/shop/invoice`, { method: 'POST', headers: authed(token), body: JSON.stringify({ pack: 0, price: 50 }) });
+  assert.deepEqual([off.status, await off.json()], [503, { error: 'payments_off' }]);
+  assert.equal((await fetch(`${base}/api/shop/status`)).status, 401);
+
+  const asked: unknown[][] = [];
+  const selling = createApp({
+    config,
+    game,
+    balance,
+    now,
+    rootDir,
+    payments: {
+      invoice: async (playerId, pack, price) => {
+        asked.push([playerId, pack, price]);
+        if (pack === 9) return { ok: false, reason: 'bad_pack' };
+        if (price === 1) return { ok: false, reason: 'price_changed' };
+        if (price === 2) return { ok: false, reason: 'too_many' };
+        if (price === 3) return { ok: false, reason: 'telegram' };
+        return { ok: true, link: 'https://t.me/$abc', order: 1 };
+      },
+    },
+  });
+  await new Promise<void>((resolve) => selling.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${(selling.address() as AddressInfo).port}`;
+  try {
+    const post = async (body: unknown) => {
+      const res = await fetch(`${url}/api/shop/invoice`, { method: 'POST', headers: authed(token), body: JSON.stringify(body) });
+      return [res.status, await res.json()];
+    };
+    assert.deepEqual(await (await fetch(`${url}/api/shop/status`, { headers: authed(token) })).json(), { payments: true });
+    assert.deepEqual(await post({ pack: 0, price: 50 }), [200, { link: 'https://t.me/$abc' }]);
+    assert.deepEqual(await post({ pack: 9, price: 50 }), [400, { error: 'bad_pack' }]);
+    assert.deepEqual(await post({ pack: 0, price: 1 }), [409, { error: 'price_changed' }]);
+    assert.deepEqual(await post({ pack: 0, price: 2 }), [429, { error: 'too_many' }]);
+    assert.deepEqual(await post({ pack: 0, price: 3 }), [502, { error: 'telegram' }]);
+    // The player is the one of the session, whatever the body says.
+    assert.deepEqual(await post({ pack: 0, price: 50, playerId: 1 }), [200, { link: 'https://t.me/$abc' }]);
+    assert.ok(asked.every(([id]) => id === 7474));
+  } finally {
+    await new Promise<void>((resolve) => selling.close(() => resolve()));
+  }
 });

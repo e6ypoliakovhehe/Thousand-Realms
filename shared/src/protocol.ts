@@ -226,6 +226,17 @@ export interface NodeOnMap {
   depleted: boolean;
 }
 
+/** GET /api/shop/status: what the shop can do on this server. */
+export interface ShopStatusResponse {
+  /** Crystals are sold for Telegram Stars. */
+  payments: boolean;
+}
+
+/** POST /api/shop/invoice: the link Telegram opens to pay for a pack. */
+export interface InvoiceResponse {
+  link: string;
+}
+
 export interface CityResponse {
   /** Server time in milliseconds: the moment `city` is valid for. */
   now: number;

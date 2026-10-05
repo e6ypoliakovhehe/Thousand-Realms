@@ -1088,7 +1088,7 @@ export function createGame(deps: GameDeps): Game {
             store.setWeek(week, kind, at, false, late);
             row = store.getWeek(week)!;
           }
-          // The plague is not proclaimed (Р-075): the astrologers name another week in its place.
+          // The plague is not proclaimed (Р-078): the astrologers name another week in its place.
           if (row.announcedAt === null) store.markWeekAnnounced(week, at);
         });
       } catch (error) {

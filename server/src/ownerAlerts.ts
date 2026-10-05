@@ -112,3 +112,23 @@ export function createOwnerAlerts(deps: OwnerAlertsDeps): OwnerAlerts {
     },
   };
 }
+
+/** A payment that needs the owner: Stars taken, crystals not given. */
+export type PaymentProblem =
+  | { kind: 'unrecognized'; payerId: number; payment: unknown }
+  | { kind: 'not_credited'; payerId: number; stars: number; orderId: number; chargeId: string; reason: 'no_player' | 'no_order' | 'not_his' }
+  | { kind: 'crashed'; payerId: number | null; payment: unknown; error: string };
+
+/** What the owner reads about a payment problem, with the command that sets it right. */
+export function paymentProblemText(problem: PaymentProblem): string {
+  if (problem.kind === 'unrecognized') {
+    return `Оплата без номера или не в Stars от ${problem.payerId}: ${JSON.stringify(problem.payment).slice(0, 300)}`;
+  }
+  if (problem.kind === 'crashed') {
+    const charge = (problem.payment as { telegram_payment_charge_id?: unknown } | null)?.telegram_payment_charge_id;
+    const how = typeof charge === 'string' && problem.payerId !== null ? ` Вернуть Stars: npm run admin -- refund ${charge} ${problem.payerId}` : '';
+    return `Оплата от ${problem.payerId ?? '?'} не обработана из-за ошибки сервера: ${JSON.stringify(problem.payment).slice(0, 400)} — ${problem.error.slice(0, 300)}.${how}`;
+  }
+  const why = problem.reason === 'no_player' ? 'аккаунта больше нет' : problem.reason === 'not_his' ? 'заказ другого игрока' : 'заказ не найден';
+  return `Оплата ${problem.stars} Stars от ${problem.payerId} не зачислена: ${why} (заказ ${problem.orderId}). Вернуть Stars: npm run admin -- refund ${problem.chargeId}`;
+}

@@ -210,6 +210,15 @@ export function validateBalance(raw: unknown): Balance {
     asInt(shield.price, `crystals.shields[${i}].price`, 1);
     if (i > 0 && hours <= (crystals.shields as { hours: number }[])[i - 1]!.hours) throw new Error(`crystals.shields[${i}].hours: must grow`);
   });
+  if (!Array.isArray(crystals.packs) || crystals.packs.length === 0) throw new Error('crystals.packs: expected at least one pack');
+  (crystals.packs as unknown[]).forEach((item, i) => {
+    const pack = asObject(item, `crystals.packs[${i}]`);
+    // Telegram takes from 1 to 10 000 Stars in one payment.
+    const stars = asInt(pack.stars, `crystals.packs[${i}].stars`, 1);
+    if (stars > 10_000) throw new Error(`crystals.packs[${i}].stars: Telegram takes at most 10000 Stars at once`);
+    asInt(pack.crystals, `crystals.packs[${i}].crystals`, 1);
+    if (i > 0 && stars <= (crystals.packs as { stars: number }[])[i - 1]!.stars) throw new Error(`crystals.packs[${i}].stars: must grow`);
+  });
 
   const heroes = asObject(root.heroes, 'heroes');
   asPositive(heroes.xpPerKill, 'heroes.xpPerKill');

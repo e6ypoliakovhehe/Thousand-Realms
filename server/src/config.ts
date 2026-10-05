@@ -17,6 +17,8 @@ export interface Config {
   botToken: string;
   /** The owner's Telegram id: the bot sends him backup copies and tells him about trouble. 0 = nobody. */
   ownerTelegramId: number;
+  /** Crystals are sold for Telegram Stars. Off until the owner turns it on (PAYMENTS=1). */
+  payments: boolean;
   /** Public https address of the game: the bot puts it on the button under its messages. Empty = no button. */
   appUrl: string;
   /** Secret for signing sessions. */
@@ -88,6 +90,7 @@ export function configFromEnv(env: Record<string, string | undefined> = process.
     worldSeed: intFromEnv(env.WORLD_SEED, DEFAULT_WORLD_SEED, 'WORLD_SEED'),
     botToken: env.BOT_TOKEN ?? '',
     ownerTelegramId: ownerTelegramId(env.OWNER_TELEGRAM_ID),
+    payments: env.PAYMENTS === '1',
     appUrl,
     sessionSecret: sessionSecret || 'dev-only-session-secret',
     devAuth,

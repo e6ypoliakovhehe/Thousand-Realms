@@ -9,7 +9,7 @@ import { addTroops, armySize, troopCount } from './troops.ts';
  * Weeks of the astrologers, after Heroes of Might and Magic III: every week of the world has a name
  * and an effect that holds for every player at once. A week begins on Monday at 00:00 UTC; the
  * next one is drawn and proclaimed `weeks.announceHours` before it begins. The plague is the
- * exception: it comes unannounced, the astrologers name another week in its place (Р-075).
+ * exception: it comes unannounced, the astrologers name another week in its place (Р-078).
  *
  * A week changes the balance tables for its time (`applyWeek`): a rule asked at a moment of the
  * week reads the week's tables. So every action and every event of a march takes the rules of the

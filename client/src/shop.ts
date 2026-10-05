@@ -4,7 +4,7 @@ import { advance } from '../../shared/src/city.ts';
 import type { CityState } from '../../shared/src/city.ts';
 import { speedupPrice } from '../../shared/src/crystals.ts';
 import type { SpeedupTarget } from '../../shared/src/crystals.ts';
-import { formatAmount, formatDuration, formatHud } from '../../shared/src/format.ts';
+import { formatAmount, formatDuration, formatHud, plural } from '../../shared/src/format.ts';
 import { t } from '../../shared/src/i18n.ts';
 import { shieldLeftMs } from '../../shared/src/siege.ts';
 import type { Api } from './api.ts';
@@ -38,6 +38,15 @@ export interface ShopOptions {
 
 /** A second tap confirms a purchase only this soon after the first. */
 const CONFIRM_MS = 4000;
+/** After a payment the crystals come with Telegram's word to the bot: the page asks again a few times. */
+const AFTER_PAYMENT_MS = [1500, 4000, 10_000];
+const CRYSTAL = ['кристалл', 'кристалла', 'кристаллов'] as const;
+
+type InvoiceStatus = 'paid' | 'cancelled' | 'failed' | 'pending';
+interface TelegramPay {
+  openInvoice?: (url: string, callback: (status: InvoiceStatus) => void) => void;
+}
+const telegramPay = (): TelegramPay | undefined => (globalThis as { Telegram?: { WebApp?: TelegramPay } }).Telegram?.WebApp;
 
 /** Why the server would not sell, by its code. */
 const REFUSALS: Record<string, string> = {
@@ -47,6 +56,9 @@ const REFUSALS: Record<string, string> = {
   army_out: 'Ваше войско в походе или стоит у союзника: щит можно, когда оно повернёт домой.',
   shield_longer: 'Уже стоит щит не короче этого.',
   price_changed: 'Цена изменилась. Посмотрите новую и нажмите ещё раз.',
+  too_many: 'Открыто много неоплаченных счетов. Попробуйте через час.',
+  payments_off: 'Покупка кристаллов сейчас выключена.',
+  telegram: 'Telegram не ответил. Попробуйте ещё раз.',
 };
 
 interface Offer {
@@ -58,6 +70,8 @@ interface Offer {
   price: number;
   /** Why it cannot be bought now, if it cannot. */
   blocked: string | null;
+  /** What the price is in: crystals, or Telegram Stars (Telegram asks the player itself, so no second tap). */
+  currency: 'gem' | 'star';
   buy: () => Promise<unknown>;
 }
 
@@ -90,16 +104,20 @@ export function createShop(options: ShopOptions): Shop {
   const speedTitle = el('h3', 'shop-title');
   const speedList = el('div', 'shop-list');
   const speedEmpty = el('p', 'hud-sheet-text shop-empty');
+  const packList = el('div', 'shop-list');
   const shieldTitle = el('h3', 'shop-title');
   const shieldState = el('p', 'hud-sheet-text shop-shield-state');
   const shieldNote = el('p', 'hud-sheet-text shop-note');
   const shieldList = el('div', 'shop-list');
   const message = el('p', 'hud-sheet-text shop-message');
   message.hidden = true;
-  sheet.append(head, buyNote, speedTitle, speedList, speedEmpty, shieldTitle, shieldState, shieldNote, shieldList, message);
+  sheet.append(head, message, buyNote, packList, speedTitle, speedList, speedEmpty, shieldTitle, shieldState, shieldNote, shieldList);
 
   let pending: { key: string; until: number } | null = null;
   let busy = false;
+  /** Whether the server sells crystals: asked once, when the shop first opens. */
+  let selling: boolean | null = null;
+  let asking = false;
   const rows = new Map<string, Row>();
 
   plate.addEventListener('click', () => {
@@ -107,6 +125,19 @@ export function createShop(options: ShopOptions): Shop {
     sheet.hidden = !sheet.hidden;
     pending = null;
     message.hidden = true;
+    if (!sheet.hidden && selling === null && !asking) {
+      asking = true;
+      api
+        .shopStatus()
+        .then((status) => {
+          selling = status.payments;
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          asking = false;
+          tick();
+        });
+    }
     tick();
   });
 
@@ -128,6 +159,7 @@ export function createShop(options: ShopOptions): Shop {
         detail: formatDuration(left),
         price,
         blocked: crystals < price ? t('Не хватает') : null,
+        currency: 'gem',
         buy: () => store.run(() => api.speedup(target, price)),
       });
     };
@@ -158,9 +190,39 @@ export function createShop(options: ShopOptions): Shop {
         detail: '',
         price: shield.price,
         blocked,
+        currency: 'gem' as const,
         buy: () => store.run(() => api.buyShield(index, shield.price)),
       };
     });
+  }
+
+  function packOffers(canPay: boolean): Offer[] {
+    return balance.crystals.packs.map((pack, index) => ({
+      key: `pack:${index}`,
+      icon: 'i-gem' as const,
+      name: `${formatAmount(pack.crystals)} ${plural(pack.crystals, CRYSTAL)}`,
+      detail: '',
+      price: pack.stars,
+      blocked: canPay ? null : t('В Telegram'),
+      currency: 'star' as const,
+      buy: () => pay(index, pack.stars),
+    }));
+  }
+
+  /** Opens Telegram's own payment sheet; the crystals come when Telegram tells the server. */
+  async function pay(index: number, stars: number): Promise<string> {
+    const link = await api.invoice(index, stars);
+    const status = await new Promise<InvoiceStatus>((done) => {
+      const open = telegramPay()?.openInvoice;
+      if (!open) return done('failed');
+      open(link, done);
+    });
+    if (status === 'paid') {
+      for (const ms of AFTER_PAYMENT_MS) setTimeout(() => void store.refresh(), ms);
+      return t('Оплата прошла. Кристаллы появятся через несколько секунд.');
+    }
+    if (status === 'cancelled') return '';
+    return t('Оплата не прошла. Stars не списаны.');
   }
 
   function renderList(list: HTMLElement, offers: Offer[], now: number): void {
@@ -184,7 +246,7 @@ export function createShop(options: ShopOptions): Shop {
         const button = el('button', 'shop-buy');
         button.type = 'button';
         const price = el('span', 'hud-num');
-        button.append(icon('i-gem', 'hud-gems-icon'), price);
+        button.append(offer.currency === 'star' ? icon('i-star', 'shop-star-icon') : icon('i-gem', 'hud-gems-icon'), price);
         root.append(square, text, button);
         list.append(root);
         const made: Row = { root, name, detail, button, price, offer };
@@ -206,7 +268,7 @@ export function createShop(options: ShopOptions): Shop {
   function press(row: Row): void {
     if (busy || row.offer.blocked) return;
     const now = api.now();
-    if (pending?.key !== row.offer.key || pending.until <= now) {
+    if (row.offer.currency === 'gem' && (pending?.key !== row.offer.key || pending.until <= now)) {
       pending = { key: row.offer.key, until: now + CONFIRM_MS };
       message.hidden = true;
       tick();
@@ -217,7 +279,12 @@ export function createShop(options: ShopOptions): Shop {
     tick();
     row.offer
       .buy()
-      .then(() => say(t('Готово.')))
+      .then((done) => {
+        if (typeof done === 'string') {
+          if (done) say(done);
+          else message.hidden = true;
+        } else say(t('Готово.'));
+      })
       .catch((error: unknown) => {
         const code = error instanceof ApiError ? error.code : '';
         say(t(REFUSALS[code] ?? 'Не получилось. Попробуйте ещё раз.'));
@@ -237,7 +304,13 @@ export function createShop(options: ShopOptions): Shop {
     const now = api.now();
     const city = advance(response.city, balance, now);
     setText(balanceLine, formatAmount(crystals));
-    setText(buyNote, t('Купить кристаллы можно будет скоро.'));
+    const canPay = typeof telegramPay()?.openInvoice === 'function';
+    setText(
+      buyNote,
+      selling === null ? '' : !selling ? t('Купить кристаллы можно будет скоро.') : canPay ? t('Купить кристаллы за Telegram Stars:') : t('Купить кристаллы можно в игре внутри Telegram.'),
+    );
+    buyNote.hidden = selling === null;
+    renderList(packList, selling ? packOffers(canPay) : [], now);
     setText(speedTitle, t('Закончить сейчас'));
     setText(shieldTitle, t('Щит'));
     const left = shieldLeftMs(city, balance, now);

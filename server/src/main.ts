@@ -9,7 +9,9 @@ import { createGame } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
 import { createBot } from './notify/bot.ts';
 import { createTelegramNotifier } from './notify/telegram.ts';
-import { createOwnerAlerts } from './ownerAlerts.ts';
+import { createOwnerAlerts, paymentProblemText } from './ownerAlerts.ts';
+import type { PaymentProblem } from './ownerAlerts.ts';
+import { createPayments, telegramCall } from './notify/payments.ts';
 import { openStore } from './store/store.ts';
 import { isLang } from '../../shared/src/i18n.ts';
 import type { Lang } from '../../shared/src/i18n.ts';
@@ -57,6 +59,29 @@ const owner =
     : null;
 /** First line of an error, for a message to the owner: the full one is in the log. */
 const firstLine = (error: unknown): string => (error instanceof Error ? error.message : String(error)).split('\n')[0]!.slice(0, 300);
+const playerLang = (id: number): Lang => {
+  const lang = store.playerLang(id);
+  return isLang(lang) ? lang : 'ru';
+};
+// Crystals for Stars: only on a real server. The bot always takes a payment Telegram tells about
+// (the Stars are taken); the shop sells only when the owner has turned it on (PAYMENTS=1).
+const payments =
+  config.botToken && !config.devAuth
+    ? createPayments({
+        store,
+        balance,
+        call: telegramCall(config.botToken, (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(15_000) })),
+        now,
+        langOf: playerLang,
+        selling: config.payments,
+      })
+    : undefined;
+/** Money is never kept quiet: every message about a payment reaches the owner, and the log. */
+const moneyAlert = (problem: PaymentProblem): void => {
+  const text = paymentProblemText(problem);
+  console.error(`ОПЛАТА: ${text}`);
+  owner?.alert(`pay:${text}`, text);
+};
 // The bot answers /start with the button that opens the game. Same condition as the notifier.
 const bot =
   config.botToken && !config.devAuth
@@ -76,6 +101,8 @@ const bot =
           return taken;
         },
         now,
+        payments,
+        alert: moneyAlert,
       })
     : null;
 if (bot) void bot.setup().then(() => bot.run());
@@ -100,7 +127,7 @@ const game = createGame({
   weekSeed: (week) => createHmac('sha256', config.sessionSecret).update(`week:${week}`).digest().readUInt32BE(0),
   onWeekError: (week, error) => console.error(`week ${week} could not be drawn or begun and will be tried again:`, error),
   // The bot writes to each player in the language he plays in.
-  notify: notifier ? (playerId, event) => notifier.notify(playerId, event, isLang(store.playerLang(playerId)) ? (store.playerLang(playerId) as Lang) : 'ru') : undefined,
+  notify: notifier ? (playerId, event) => notifier.notify(playerId, event, playerLang(playerId)) : undefined,
 });
 
 const app = createApp({
@@ -109,6 +136,7 @@ const app = createApp({
   balance,
   now,
   rootDir,
+  payments: config.payments ? payments : undefined,
   // Counted in the database; the owner hears of a new kind at once (npm run admin -- errors lists them).
   onClientError: (error) => {
     const seen = store.recordClientError({ ...error, at: now() });
@@ -125,6 +153,8 @@ app.listen(config.port, config.host, () => {
   console.log(owner ? 'Владелец получает от бота копии базы и сообщения о сбоях.' : 'OWNER_TELEGRAM_ID не задан: копии базы лежат только на этом сервере.');
   // A restart nobody asked for (a crash, a reboot) is worth knowing about.
   owner?.alert('started', `Игра запущена. Замков на карте: ${store.totalCastles()}.`);
+  console.log(payments && config.payments ? 'Покупка кристаллов за Stars включена.' : 'Покупка кристаллов за Stars выключена (PAYMENTS=1 включает).');
+  if (payments && config.payments && !owner) console.warn('ВНИМАНИЕ: покупка включена, а OWNER_TELEGRAM_ID не задан — о сбоях с оплатой вы узнаете только из журнала.');
   if (bot) console.log(config.appUrl ? 'Бот отвечает на /start кнопкой «Играть».' : 'Бот отвечает на /start, но без кнопки: задайте APP_URL.');
   console.log(`База данных: ${config.dbPath}. Замков на карте: ${store.totalCastles()}.`);
   console.log(

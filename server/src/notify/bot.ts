@@ -1,5 +1,7 @@
 import { langFromCode, t, withLang } from '../../../shared/src/i18n.ts';
 import type { Lang } from '../../../shared/src/i18n.ts';
+import type { PaymentProblem } from '../ownerAlerts.ts';
+import type { Payments } from './payments.ts';
 
 /**
  * The bot's own side: it greets a player who writes /start and hands him the button that opens
@@ -29,6 +31,10 @@ export interface BotDeps {
   support?: (message: SupportMessage) => boolean;
   /** Current time in milliseconds. */
   now?: () => number;
+  /** Sales of crystals for Stars. Absent = the bot takes no payments. */
+  payments?: Pick<Payments, 'preCheckout' | 'paid'>;
+  /** Something about money the owner must see. */
+  alert?: (problem: PaymentProblem) => void;
 }
 
 export interface SupportMessage {
@@ -57,6 +63,9 @@ export interface Bot {
 /** Telegram holds a getUpdates request open this long when there is nothing new. */
 export const POLL_TIMEOUT_SEC = 25;
 const RETRY_MS = 5_000;
+/** A payment the database could not take is tried this many times, this far apart. */
+const PAYMENT_ATTEMPTS = 3;
+const PAYMENT_RETRY_MS = 2_000;
 /** Another copy of the server reads the same bot: wait for it to go rather than fight it. */
 const CONFLICT_RETRY_MS = 30_000;
 
@@ -156,6 +165,45 @@ export function createBot(deps: BotDeps): Bot {
     },
 
     async handle(update) {
+      const query = (update as { pre_checkout_query?: unknown } | null)?.pre_checkout_query;
+      if (query !== undefined) {
+        // Telegram waits ten seconds for this answer, then refuses the payment itself.
+        const said = deps.payments?.preCheckout(query);
+        if (!said) return;
+        const sent = await call('answerPreCheckoutQuery', said.ok ? { pre_checkout_query_id: said.queryId, ok: true } : { pre_checkout_query_id: said.queryId, ok: false, error_message: said.error });
+        if (!sent || sent.status !== 200) log(`bot: a pre-checkout query was not answered (${sent ? `http_${sent.status}` : 'network'})`);
+        return;
+      }
+      const paid = (update as { message?: { successful_payment?: unknown; from?: { id?: unknown }; refunded_payment?: unknown } } | null)?.message;
+      // Telegram's own note that the owner gave the Stars back: nothing to answer.
+      if (paid?.refunded_payment !== undefined) return;
+      if (paid?.successful_payment !== undefined && deps.payments) {
+        let said;
+        // The Stars are taken: a busy database is waited out (crediting twice is impossible), and
+        // whatever still breaks reaches the owner with the payer, so the Stars can go back.
+        for (let attempt = 1; ; attempt++) {
+          try {
+            said = deps.payments.paid(paid);
+            break;
+          } catch (error) {
+            if (attempt < PAYMENT_ATTEMPTS) {
+              await sleep(PAYMENT_RETRY_MS);
+              continue;
+            }
+            const payerId = typeof paid.from?.id === 'number' ? paid.from.id : null;
+            deps.alert?.({ kind: 'crashed', payerId, payment: paid.successful_payment, error: error instanceof Error ? error.message : String(error) });
+            throw error;
+          }
+        }
+        if (!said) return;
+        if (said.problem) deps.alert?.(said.problem);
+        if (said.text) {
+          const params: Record<string, unknown> = { chat_id: said.chatId, text: said.text, link_preview_options: { is_disabled: true } };
+          const sent = await call('sendMessage', params);
+          if (!sent || sent.status !== 200) log('bot: the receipt of a payment was not sent');
+        }
+        return;
+      }
       const message = (update as { message?: unknown } | null)?.message as
         | {
             chat?: { id?: unknown; type?: unknown };
@@ -198,7 +246,7 @@ export function createBot(deps: BotDeps): Bot {
 
     async run() {
       while (!stopped) {
-        const got = await call('getUpdates', { offset, timeout: POLL_TIMEOUT_SEC, allowed_updates: ['message'] });
+        const got = await call('getUpdates', { offset, timeout: POLL_TIMEOUT_SEC, allowed_updates: deps.payments ? ['message', 'pre_checkout_query'] : ['message'] });
         if (stopped) return;
         if (!got || got.status !== 200 || !Array.isArray(got.result)) {
           if (got?.status === 409) log('bot: another server reads this bot; waiting');
@@ -207,7 +255,10 @@ export function createBot(deps: BotDeps): Bot {
           await sleep(got?.status === 409 || got?.status === 401 ? CONFLICT_RETRY_MS : RETRY_MS);
           continue;
         }
-        for (const update of got.result as { update_id?: unknown }[]) {
+        const updates = got.result as { update_id?: unknown; pre_checkout_query?: unknown }[];
+        // Telegram waits ten seconds for a pre-checkout answer: those go first, before slower replies.
+        const ordered = [...updates.filter((u) => u?.pre_checkout_query !== undefined), ...updates.filter((u) => u?.pre_checkout_query === undefined)];
+        for (const update of ordered) {
           if (typeof update?.update_id === 'number') offset = Math.max(offset, update.update_id + 1);
           try {
             await bot.handle(update);
