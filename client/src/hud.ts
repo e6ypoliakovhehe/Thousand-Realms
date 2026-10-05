@@ -32,7 +32,7 @@ import type { GameStore } from './store.ts';
  */
 
 /** `research` has no cell of its own: it opens from the academy and from its queue card. */
-export type TabName = 'city' | 'research' | 'army' | 'mail' | 'alliance' | 'map';
+export type TabName = 'city' | 'research' | 'army' | 'mail' | 'alliance' | 'settings' | 'map';
 /** Cells of the tab bar that can carry a mark. `city` is the big button while it leads to the city. */
 export type NewsCell = 'city' | 'army' | 'mail' | 'alliance' | 'quests';
 
@@ -66,6 +66,8 @@ export interface Hud {
   setNews(cell: NewsCell, value: number | boolean): void;
   /** Opens the crystal shop: speed-ups and shields. */
   openShop(): void;
+  /** Opens the sheet "Сообщить о баге" (from the settings). */
+  openFeedback(): void;
 }
 
 const RESOURCE_ICONS: Record<ResourceId, IconId> = { food: 'i-food', wood: 'i-wood', stone: 'i-stone', gold: 'i-gold' };
@@ -263,9 +265,6 @@ export function createHud(options: HudOptions): Hud {
   const rulesLink = el('button', 'hud-sheet-button', t('Правила'));
   const privacyLink = el('button', 'hud-sheet-button', t('Конфиденциальность'));
   sheetLinks.append(rulesLink, privacyLink);
-  const bugButton = el('button', 'hud-sheet-button account-wide');
-  bugButton.append(icon('i-bug'), el('span', '', t('Сообщить о баге')));
-  bugButton.addEventListener('click', () => feedback.open());
   const deleteButton = el('button', 'hud-sheet-button hud-sheet-quiet', t('Удалить аккаунт'));
   const confirmBox = el('div', 'hud-sheet-confirm');
   const confirmText = el('p', 'hud-sheet-text');
@@ -275,10 +274,10 @@ export function createHud(options: HudOptions): Hud {
   confirmRow.append(confirmYes, confirmNo);
   confirmBox.append(confirmText, confirmRow);
   confirmBox.hidden = true;
-  for (const button of [bugButton, rulesLink, privacyLink, deleteButton, confirmYes, confirmNo]) button.type = 'button';
+  for (const button of [rulesLink, privacyLink, deleteButton, confirmYes, confirmNo]) button.type = 'button';
   // The account: ways in, notifications of the browser, installing the game (Р-092, Р-093).
   const account = createAccountSection({ api, onOpenLink: options.onOpenLink, onLoggedOut: options.onLoggedOut });
-  sheet.append(powerPanel.element, account.root, bugButton, sheetLinks, deleteButton, confirmBox);
+  sheet.append(powerPanel.element, account.root, sheetLinks, deleteButton, confirmBox);
   const legal = (page: string): string => `${location.origin}/client/legal/${page}.html${getLang() === 'ru' ? '' : '#en'}`;
   rulesLink.addEventListener('click', () => options.onOpenLink(legal('terms')));
   privacyLink.addEventListener('click', () => options.onOpenLink(legal('privacy')));
@@ -415,6 +414,8 @@ export function createHud(options: HudOptions): Hud {
     button.append(dot);
     dots.set(button, dot);
   }
+  const settingsCell = byId<HTMLButtonElement>('tab-settings-button');
+  settingsCell.addEventListener('click', () => options.onSelect('settings'));
   const toggleIcon = cells.toggle.querySelector('svg') as SVGSVGElement;
   const toggleLabel = byId('tab-toggle');
   for (const tab of ['army', 'mail', 'alliance'] as const) cells[tab].addEventListener('click', () => options.onSelect(tab));
@@ -659,6 +660,7 @@ export function createHud(options: HudOptions): Hud {
       screen = tab;
       if (tab !== 'city') wanted = null;
       for (const cell of ['army', 'mail', 'alliance'] as const) cells[cell].classList.toggle('active', cell === tab);
+      settingsCell.classList.toggle('active', tab === 'settings');
       const toCity = tab !== 'city';
       setIcon(toggleIcon, toCity ? 'i-city' : 'i-map');
       setText(toggleLabel, toCity ? t('Город') : t('Карта'));
@@ -698,6 +700,9 @@ export function createHud(options: HudOptions): Hud {
     },
     openShop() {
       if (shop.sheet.hidden) shop.plate.click();
+    },
+    openFeedback() {
+      feedback.open();
     },
   };
 }

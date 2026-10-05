@@ -7,12 +7,10 @@ import { icon } from './icons.ts';
 import type { IconId } from './icons.ts';
 import { canInstall, install, isInstalled, isIos, onInstallChange } from './install.ts';
 import { refusalText } from './login.ts';
-import { disablePush, enablePush, pushState, pushSupported } from './push.ts';
-import type { PushState } from './push.ts';
 
 /**
  * The account in the player's sheet (Р-092, Р-093): the ways into it, linking an address and
- * Telegram, unlinking, browser notifications, installing the game, logging out.
+ * Telegram, unlinking, installing the game, logging out. Notifications are in the settings.
  */
 
 export interface AccountOptions {
@@ -79,22 +77,19 @@ export function createAccountSection(options: AccountOptions): AccountSection {
   emailForm.append(emailInput, codeInput, emailSubmit);
   emailForm.hidden = true;
 
-  // The browser as an app: notifications and installing.
-  const notifications = el('button', 'hud-sheet-button account-wide');
+  // The browser as an app: installing.
   const installButton = el('button', 'hud-sheet-button account-wide');
   installButton.append(icon('i-install'), el('span', '', t('Установить игру')));
   const installNote = el('p', 'hud-sheet-text account-note');
   const outEverywhere = el('button', 'hud-sheet-button hud-sheet-quiet account-wide', t('Выйти на других устройствах'));
   const logout = el('button', 'hud-sheet-button hud-sheet-quiet account-wide');
   logout.append(icon('i-exit'), el('span', '', t('Выйти')));
-  for (const button of [linkEmail, linkTelegram, notifications, installButton, outEverywhere, logout]) button.type = 'button';
+  for (const button of [linkEmail, linkTelegram, installButton, outEverywhere, logout]) button.type = 'button';
 
-  root.append(title, list, links, emailForm, message, notifications, installButton, installNote, logout, outEverywhere);
+  root.append(title, list, links, emailForm, message, installButton, installNote, logout, outEverywhere);
   logout.hidden = !browser;
-  notifications.hidden = true;
 
   let view: AccountView | null = null;
-  let push: PushState = 'unsupported';
   let codeSentTo = '';
 
   function say(text: string): void {
@@ -139,13 +134,6 @@ export function createAccountSection(options: AccountOptions): AccountSection {
     linkTelegram.hidden = has('telegram') || !account.telegramLink || !browser;
     links.hidden = linkEmail.hidden && linkTelegram.hidden;
     if (has('email')) emailForm.hidden = true;
-    // Notifications of the browser are for a game played in the browser; Telegram has the bot.
-    notifications.hidden = !browser || account.push === null || push === 'unsupported';
-    notifications.replaceChildren(
-      icon('i-bell'),
-      el('span', '', push === 'on' ? t('Уведомления: включены') : push === 'denied' ? t('Уведомления запрещены в браузере') : t('Включить уведомления')),
-    );
-    notifications.disabled = push === 'denied';
     installButton.hidden = !browser || !canInstall();
     const iosHint = browser && isIos() && !isInstalled();
     installNote.hidden = !iosHint;
@@ -209,23 +197,6 @@ export function createAccountSection(options: AccountOptions): AccountSection {
       },
     );
   });
-  notifications.addEventListener('click', () => {
-    const key = view?.push;
-    if (!key) return;
-    notifications.disabled = true;
-    (push === 'on' ? disablePush(api) : enablePush(api, key))
-      .then(
-        (state) => {
-          push = state;
-          say(state === 'on' ? t('Уведомления включены на этом устройстве.') : state === 'denied' ? t('Браузер запретил уведомления. Разрешите их в настройках сайта.') : '');
-        },
-        () => say(t('Не получилось. Попробуйте ещё раз.')),
-      )
-      .finally(() => {
-        notifications.disabled = false;
-        render();
-      });
-  });
   installButton.addEventListener('click', () => {
     void install().then(render);
   });
@@ -262,11 +233,9 @@ export function createAccountSection(options: AccountOptions): AccountSection {
     refresh() {
       say('');
       delete logout.dataset.sure;
-      const state = browser && pushSupported() ? pushState().catch((): PushState => 'unsupported') : Promise.resolve<PushState>('unsupported');
-      Promise.all([api.account(), state]).then(
-        ([next, pushNow]) => {
+      api.account().then(
+        (next) => {
           view = next;
-          push = pushNow;
           render();
         },
         (error: unknown) => say(refusal(error)),
