@@ -81,6 +81,10 @@ export function checkUpgrade(livePath: string, copyPath: string, balance: Balanc
         try {
           marches += game.getCity(player.id).marches.length;
           game.alliance.view(player.id);
+          // Every account has a way in (Р-087): a player nobody can log into is a lost player.
+          if (store.accounts.loginsOf(player.id).length === 0 && store.accounts.telegramOf(player.id) === null) {
+            throw new Error('у аккаунта нет ни одного способа входа');
+          }
         } catch (error) {
           note(`игрок ${player.id}`, error);
         }

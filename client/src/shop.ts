@@ -59,6 +59,7 @@ const REFUSALS: Record<string, string> = {
   too_many: 'Открыто много неоплаченных счетов. Попробуйте через час.',
   payments_off: 'Покупка кристаллов сейчас выключена.',
   telegram: 'Telegram не ответил. Попробуйте ещё раз.',
+  no_telegram: 'Сначала привяжите Telegram к аккаунту: кристаллы продаются за Stars.',
 };
 
 interface Offer {
@@ -118,6 +119,8 @@ export function createShop(options: ShopOptions): Shop {
   /** Whether the server sells crystals: asked once, when the shop first opens. */
   let selling: boolean | null = null;
   let asking = false;
+  /** The account has Telegram linked: outside Telegram the bill then opens in the Telegram app (Р-087). */
+  let linkedTelegram = false;
   const rows = new Map<string, Row>();
 
   plate.addEventListener('click', () => {
@@ -131,6 +134,7 @@ export function createShop(options: ShopOptions): Shop {
         .shopStatus()
         .then((status) => {
           selling = status.payments;
+          linkedTelegram = status.telegram;
         })
         .catch(() => undefined)
         .finally(() => {
@@ -212,6 +216,12 @@ export function createShop(options: ShopOptions): Shop {
   /** Opens Telegram's own payment sheet; the crystals come when Telegram tells the server. */
   async function pay(index: number, stars: number): Promise<string> {
     const link = await api.invoice(index, stars);
+    if (!telegramPay()?.openInvoice) {
+      // In the browser the bill opens in the Telegram app; the crystals come when Telegram tells the server.
+      window.open(link, '_blank', 'noopener');
+      for (const ms of [...AFTER_PAYMENT_MS, 30_000, 60_000]) setTimeout(() => void store.refresh(), ms);
+      return t('Счёт открыт в Telegram. Кристаллы придут после оплаты.');
+    }
     const status = await new Promise<InvoiceStatus>((done) => {
       const open = telegramPay()?.openInvoice;
       if (!open) return done('failed');
@@ -304,10 +314,19 @@ export function createShop(options: ShopOptions): Shop {
     const now = api.now();
     const city = advance(response.city, balance, now);
     setText(balanceLine, formatAmount(crystals));
-    const canPay = typeof telegramPay()?.openInvoice === 'function';
+    const inTelegram = api.inTelegram();
+    const canPay = typeof telegramPay()?.openInvoice === 'function' || (!inTelegram && linkedTelegram);
     setText(
       buyNote,
-      selling === null ? '' : !selling ? t('Купить кристаллы можно будет скоро.') : canPay ? t('Купить кристаллы за Telegram Stars:') : t('Купить кристаллы можно в игре внутри Telegram.'),
+      selling === null
+        ? ''
+        : !selling
+          ? t('Купить кристаллы можно будет скоро.')
+          : canPay
+            ? t('Купить кристаллы за Telegram Stars:')
+            : inTelegram
+              ? t('Купить кристаллы можно в игре внутри Telegram.')
+              : t('Кристаллы продаются за Telegram Stars. Привяжите Telegram к аккаунту (кнопка с вашим именем), и покупка откроется.'),
     );
     buyNote.hidden = selling === null;
     renderList(packList, selling ? packOffers(canPay) : [], now);

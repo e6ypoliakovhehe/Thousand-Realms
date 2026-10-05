@@ -11,6 +11,9 @@ import type {
   CityResponse,
   InvoiceResponse,
   ShopStatusResponse,
+  AccountResponse,
+  AccountView,
+  AuthMethodsResponse,
   LangResponse,
   LoginResponse,
   MapMarchesResponse,
@@ -23,7 +26,9 @@ import type {
   ReportsResponse,
 } from '../../shared/src/protocol.ts';
 import { issueSession, verifySession } from './auth/session.ts';
-import type { Session } from './auth/session.ts';
+import type { Session, SessionVia } from './auth/session.ts';
+import type { Entered, EmailSendOutcome } from './accounts.ts';
+import { checkSubscription } from './notify/webpush.ts';
 import { verifyInitData } from './auth/telegram.ts';
 import type { Config } from './config.ts';
 import type { AllianceOutcome, HelpAllOutcome } from './alliances.ts';
@@ -33,6 +38,7 @@ import { createRateLimiter } from './http/rateLimit.ts';
 import type { Payments } from './notify/payments.ts';
 import type { RateLimit } from './http/rateLimit.ts';
 import { RELEASE_PARAM, moduleGraph, pinImports, pinPage } from './http/modules.ts';
+import { isLang } from '../../shared/src/i18n.ts';
 import { releaseId } from './http/release.ts';
 import { createStaticServer } from './http/static.ts';
 import type { StaticFile } from './http/static.ts';
@@ -49,6 +55,8 @@ export interface AppDeps {
   onClientError?: (error: ClientErrorReport) => void;
   /** Sales of crystals for Stars. Absent = the shop sells none. */
   payments?: Pick<Payments, 'invoice'>;
+  /** The public key of Web Push (Р-088). Absent = the server sends nothing to browsers. */
+  pushKey?: string;
 }
 
 export interface ClientErrorReport {
@@ -63,6 +71,27 @@ const CLIENT_ERROR_MESSAGE = 300;
 const CLIENT_ERROR_SOURCE = 600;
 /** A page that keeps failing reports a few times a minute from one address, no more. */
 const CLIENT_ERROR_LIMIT: RateLimit = { burst: 10, perSec: 0.2 };
+/** New guest accounts from one address: a family or a dormitory, not a farm of castles. */
+const GUEST_LIMIT: RateLimit = { burst: 10, perSec: 1 / 120 };
+/** Codes by e-mail from one address: a few tries, then one a minute. */
+const EMAIL_LIMIT: RateLimit = { burst: 5, perSec: 1 / 60 };
+/** Statuses of the refusals of accounts. */
+const ACCOUNT_STATUS: Record<string, number> = {
+  bad_email: 400,
+  bad_code: 400,
+  code_expired: 400,
+  too_many_tries: 400,
+  email_off: 503,
+  too_soon: 429,
+  mail_failed: 502,
+  has_email: 409,
+  email_taken: 409,
+  has_telegram: 409,
+  no_bot: 503,
+  current_login: 409,
+  last_login: 409,
+  no_login: 409,
+};
 
 const MAX_BODY_BYTES = 64 * 1024;
 /** The widest area one request for other players' marches may cover, tiles per side. */
@@ -198,6 +227,9 @@ export function createApp(deps: AppDeps): Server {
   const ipLimiter = config.limits.ip.burst > 0 ? createRateLimiter(config.limits.ip) : null;
   const playerLimiter = config.limits.player.burst > 0 ? createRateLimiter(config.limits.player) : null;
   const errorLimiter = config.limits.ip.burst > 0 ? createRateLimiter(CLIENT_ERROR_LIMIT) : null;
+  const guestLimiter = config.limits.ip.burst > 0 ? createRateLimiter(GUEST_LIMIT) : null;
+  const emailLimiter = config.limits.ip.burst > 0 ? createRateLimiter(EMAIL_LIMIT) : null;
+  const accounts = game.accounts;
 
   /** What a player may ask of his alliance, by the last part of the address. A Map: no name finds anything but these. */
   const allianceActions = new Map<string, (playerId: number, body: Record<string, unknown>) => AllianceOutcome | HelpAllOutcome>([
@@ -230,11 +262,36 @@ export function createApp(deps: AppDeps): Server {
     const header = req.headers.authorization ?? '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : '';
     const session = verifySession(token, config.sessionSecret, nowSec());
-    if (!session) throw new HttpError(401, 'unauthorized');
+    // A session of an account that has logged out everywhere, or unlinked a way in, is over.
+    if (!session || !accounts.sessionValid(session.playerId, session.iat)) throw new HttpError(401, 'unauthorized');
     if (game.bannedUntil(session.playerId) !== null) throw new HttpError(403, 'banned');
     // One player is one phone: whatever address he comes from, he asks no faster than a person plays.
     if (playerLimiter && !playerLimiter.take(String(session.playerId), now())) throw new HttpError(429, 'rate_limited');
     return session;
+  }
+
+  /** The answer to a login: a session for the player, in the language the server keeps for him. */
+  function loggedIn(res: ServerResponse, entered: Entered): void {
+    if (game.bannedUntil(entered.player.id) !== null) throw new HttpError(403, 'banned');
+    const token = issueSession(entered.player.id, config.sessionSecret, nowSec(), config.sessionTtlSec, entered.via);
+    const body: LoginResponse = { token, player: entered.player, lang: game.lang(entered.player.id) };
+    if (entered.guestSecret) body.guestSecret = entered.guestSecret;
+    if (entered.notice) body.notice = entered.notice;
+    sendJson(res, 200, body);
+  }
+
+  function accountView(playerId: number, via: SessionVia | undefined): AccountView {
+    return { ...accounts.view(playerId, via), push: deps.pushKey ?? null };
+  }
+
+  /** A fresh session for the device that just ended all the others. */
+  function renewed(session: Session): string {
+    return issueSession(session.playerId, config.sessionSecret, nowSec(), config.sessionTtlSec, session.via);
+  }
+
+  function sentCode(res: ServerResponse, outcome: EmailSendOutcome): void {
+    if (!outcome.ok) throw new HttpError(ACCOUNT_STATUS[outcome.reason] ?? 400, outcome.reason);
+    sendJson(res, 200, outcome.devCode ? { ok: true, devCode: outcome.devCode } : { ok: true });
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -297,10 +354,92 @@ export function createApp(deps: AppDeps): Server {
         const result = verifyInitData(initData, config.botToken, nowSec(), config.initDataMaxAgeSec);
         if (!result.ok) throw new HttpError(401, `init_data_${result.reason}`);
         // An account with no language set starts in English, like any that is not Russian.
-        const player = game.ensurePlayer(result.user.id, result.user.firstName, result.user.languageCode ?? '', result.startParam);
-        if (game.bannedUntil(player.id) !== null) throw new HttpError(403, 'banned');
-        const token = issueSession(player.id, config.sessionSecret, nowSec(), config.sessionTtlSec);
-        return sendJson(res, 200, { token, player, lang: game.lang(player.id) } satisfies LoginResponse);
+        return loggedIn(res, accounts.telegram(result.user, result.startParam));
+      }
+
+      if (method === 'GET' && path === '/api/auth/methods') {
+        return sendJson(res, 200, { guest: true, email: accounts.emailLogin() } satisfies AuthMethodsResponse);
+      }
+
+      if (method === 'POST' && path === '/api/auth/guest') {
+        const body = await readJsonBody(req);
+        const fresh = body.secret === undefined || body.secret === null || body.secret === '';
+        if (fresh && guestLimiter && !guestLimiter.take(callerOf(req), now())) throw new HttpError(429, 'rate_limited');
+        const entered = accounts.guest(body.secret, body.lang, body.startParam);
+        // The device forgot nothing, but the account no longer knows it: the guest login was unlinked.
+        if (!entered) throw new HttpError(401, 'unknown_guest');
+        return loggedIn(res, entered);
+      }
+
+      if (method === 'POST' && path === '/api/auth/email/send') {
+        if (emailLimiter && !emailLimiter.take(callerOf(req), now())) throw new HttpError(429, 'rate_limited');
+        const body = await readJsonBody(req);
+        return sentCode(res, await accounts.sendEmailCode(body.email, isLang(body.lang) ? body.lang : 'ru', null));
+      }
+
+      if (method === 'POST' && path === '/api/auth/email/login') {
+        const body = await readJsonBody(req);
+        const entered = accounts.loginByEmail(body.email, body.code, body.lang, body.startParam);
+        if ('error' in entered) throw new HttpError(ACCOUNT_STATUS[entered.error] ?? 400, entered.error);
+        return loggedIn(res, entered);
+      }
+
+      if (method === 'GET' && path === '/api/account') {
+        const session = requireSession(req);
+        return sendJson(res, 200, { account: accountView(session.playerId, session.via) } satisfies AccountResponse);
+      }
+
+      if (method === 'POST' && path === '/api/account/email/send') {
+        const session = requireSession(req);
+        if (emailLimiter && !emailLimiter.take(callerOf(req), now())) throw new HttpError(429, 'rate_limited');
+        const body = await readJsonBody(req);
+        return sentCode(res, await accounts.sendEmailCode(body.email, game.lang(session.playerId), session.playerId));
+      }
+
+      if (method === 'POST' && path === '/api/account/email/link') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = accounts.linkEmail(session.playerId, body.email, body.code);
+        if (!outcome.ok) throw new HttpError(ACCOUNT_STATUS[outcome.reason] ?? 400, outcome.reason);
+        return sendJson(res, 200, { account: accountView(session.playerId, session.via) } satisfies AccountResponse);
+      }
+
+      if (method === 'POST' && path === '/api/account/telegram/link') {
+        const session = requireSession(req);
+        const outcome = accounts.telegramLink(session.playerId);
+        if (!outcome.ok) throw new HttpError(ACCOUNT_STATUS[outcome.reason] ?? 400, outcome.reason);
+        return sendJson(res, 200, { link: outcome.link });
+      }
+
+      if (method === 'POST' && path === '/api/account/unlink') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = accounts.unlink(session.playerId, session.via, body.kind);
+        if (!outcome.ok) throw new HttpError(ACCOUNT_STATUS[outcome.reason] ?? 400, outcome.reason);
+        return sendJson(res, 200, { account: accountView(session.playerId, session.via), token: renewed(session) } satisfies AccountResponse);
+      }
+
+      if (method === 'POST' && path === '/api/account/logout-all') {
+        const session = requireSession(req);
+        accounts.logoutEverywhere(session.playerId);
+        return sendJson(res, 200, { account: accountView(session.playerId, session.via), token: renewed(session) } satisfies AccountResponse);
+      }
+
+      if (method === 'POST' && path === '/api/push/subscribe') {
+        const session = requireSession(req);
+        if (!deps.pushKey) throw new HttpError(503, 'push_off');
+        const body = await readJsonBody(req);
+        const sub = checkSubscription(body.subscription);
+        if (!sub) throw new HttpError(400, 'bad_subscription');
+        accounts.subscribePush(session.playerId, sub);
+        return sendJson(res, 200, { ok: true });
+      }
+
+      if (method === 'POST' && path === '/api/push/unsubscribe') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        accounts.unsubscribePush(session.playerId, body.endpoint);
+        return sendJson(res, 200, { ok: true });
       }
 
       if (method === 'POST' && path === '/api/auth/dev') {
@@ -309,9 +448,7 @@ export function createApp(deps: AppDeps): Server {
         const playerId = Number(body.playerId);
         if (!Number.isSafeInteger(playerId) || playerId <= 0) throw new HttpError(400, 'bad_player_id');
         const player = game.ensurePlayer(playerId, typeof body.name === 'string' ? body.name : '', typeof body.lang === 'string' ? body.lang : undefined, body.startParam);
-        if (game.bannedUntil(player.id) !== null) throw new HttpError(403, 'banned');
-        const token = issueSession(player.id, config.sessionSecret, nowSec(), config.sessionTtlSec);
-        return sendJson(res, 200, { token, player, lang: game.lang(player.id) } satisfies LoginResponse);
+        return loggedIn(res, { player, via: 'dev' });
       }
 
       if (method === 'GET' && path === '/api/me') {
@@ -514,13 +651,15 @@ export function createApp(deps: AppDeps): Server {
       }
 
       if (method === 'GET' && path === '/api/shop/status') {
-        requireSession(req);
-        return sendJson(res, 200, { payments: deps.payments !== undefined } satisfies ShopStatusResponse);
+        const session = requireSession(req);
+        return sendJson(res, 200, { payments: deps.payments !== undefined, telegram: accounts.hasTelegram(session.playerId) } satisfies ShopStatusResponse);
       }
 
       if (method === 'POST' && path === '/api/shop/invoice') {
         const session = requireSession(req);
         if (!deps.payments) throw new HttpError(503, 'payments_off');
+        // Stars are paid in Telegram: an account without it is told so before an order is made.
+        if (!accounts.hasTelegram(session.playerId)) throw new HttpError(409, 'no_telegram');
         const body = await readJsonBody(req);
         const outcome = await deps.payments.invoice(session.playerId, body.pack, body.price);
         if (!outcome.ok) {
@@ -628,6 +767,18 @@ export function createApp(deps: AppDeps): Server {
     }
 
     if (method !== 'GET' && method !== 'HEAD') throw new HttpError(405, 'method_not_allowed');
+    // The service worker (Р-088) lives at the root so that it serves the whole game; the browser checks it for changes itself.
+    if (path === '/sw.js') {
+      const worker = await statics.resolve('/client/sw.js');
+      if (!worker) throw new HttpError(404, 'not_found');
+      const headers = { 'content-type': worker.contentType, 'cache-control': 'no-cache', etag: worker.etag, 'service-worker-allowed': '/' };
+      if (etagMatches(req.headers['if-none-match'], worker.etag)) {
+        res.writeHead(304, headers);
+        res.end();
+        return;
+      }
+      return sendBody(res, 200, headers, method === 'HEAD' ? '' : worker.body);
+    }
     const isPage = path === '/' || path === '/client/index.html';
     // A module of the current release never changes: the browser keeps it without asking again.
     const forGood = pinned && path.endsWith('.ts') && url.searchParams.get(RELEASE_PARAM) === release;

@@ -103,10 +103,14 @@ import { buyShield, fundShare, isSpeedupTarget, speedUp } from '../../shared/src
 import type { ShieldBlock, SpeedupBlock } from '../../shared/src/crystals.ts';
 import type { Lang } from '../../shared/src/i18n.ts';
 import { createRng, hashCoords } from '../../shared/src/rng.ts';
+import { createAccounts } from './accounts.ts';
+import type { Accounts } from './accounts.ts';
 import { createAllianceActions } from './alliances.ts';
+import type { Mailer } from './notify/mail.ts';
 import { RANKED_ALLIANCES, RANKED_PLAYERS, buildRankings } from './rankings.ts';
 import type { Rankings } from './rankings.ts';
 import type { AllianceActions } from './alliances.ts';
+import { ACCOUNT_ID_FROM } from './store/accountStore.ts';
 import { PENDING_INVITE_MS } from './store/store.ts';
 import type { InvitedFriend, Store } from './store/store.ts';
 import { findCastleSpot, findSpotNear } from './world/placement.ts';
@@ -149,6 +153,14 @@ export interface GameDeps {
   onNoticeError?: (playerId: number, error: unknown) => void;
   /** The link that opens the game with a start parameter; absent or null while the bot is unknown. */
   gameLink?: (startParam: string) => string | null;
+  /** Sends the codes of e-mail login (Р-087). Absent = no mail. */
+  mailer?: Mailer | null;
+  /** Local development: with no mailer an e-mail code goes to the log and back to the page. */
+  devCodes?: boolean;
+  /** Keys the hashes of e-mail codes. Tests may leave it out: a random one is made. */
+  codeSecret?: string;
+  /** Lines for the server's log (development e-mail codes). */
+  log?: (line: string) => void;
 }
 
 export interface CityView {
@@ -204,6 +216,8 @@ export class GameError extends Error {
 export interface Game {
   /** Alliances: founding, joining, ranks, help, chat. */
   alliance: AllianceActions;
+  /** Accounts: the ways into an account, e-mail codes, links to Telegram (Р-087). */
+  accounts: Accounts;
   /**
    * The player leaves the game for good: his castle, army, reports, chat messages and every
    * trace of his account are erased. A leader of allies must hand the alliance over first, and an
@@ -348,8 +362,10 @@ const EVENT_TOP_SHOWN = 20;
 function cleanName(name: string, id: number, lang: Lang): string {
   const visible = name.replace(/\p{C}/gu, ' ').replace(/\s+/g, ' ').trim();
   const cut = Array.from(visible).slice(0, MAX_NAME_LENGTH).join('').trim();
-  // A player who gave no name is named by his number, in his own language.
-  return cut || (lang === 'en' ? `Player ${id}` : `Игрок ${id}`);
+  // A player who gave no name is named by his number, in his own language; accounts made
+  // without Telegram count from one (their ids start at ACCOUNT_ID_FROM).
+  const number = id > ACCOUNT_ID_FROM ? id - ACCOUNT_ID_FROM : id;
+  return cut || (lang === 'en' ? `Player ${number}` : `Игрок ${number}`);
 }
 
 function isBuildingId(value: string): value is BuildingId {
@@ -1484,8 +1500,22 @@ export function createGame(deps: GameDeps): Game {
     },
   });
 
-  return {
+  // Accounts let players in through game.ensurePlayer, which is made just below.
+  let self: Game | null = null;
+  const accounts = createAccounts({
+    store,
+    now,
+    enter: (id, name, langCode, startParam) => self!.ensurePlayer(id, name, langCode, startParam),
+    mailer: deps.mailer ?? null,
+    devCodes: deps.devCodes ?? false,
+    secret: deps.codeSecret ?? randomBytes(32).toString('hex'),
+    gameLink: (startParam) => deps.gameLink?.(startParam) ?? null,
+    ...(deps.log ? { log: deps.log } : {}),
+  });
+
+  self = {
     alliance,
+    accounts,
     processDue,
 
     lang(playerId) {
@@ -2131,7 +2161,7 @@ export function createGame(deps: GameDeps): Game {
     heardStart(telegramId, startParam) {
       const code = inviteCodeOf(startParam);
       // Only somebody new can be invited: a player already in the game came by his own way.
-      if (code === null || store.getPlayer(telegramId)) return;
+      if (code === null || store.accounts.playerOfTelegram(telegramId) !== null || store.getPlayer(telegramId)) return;
       const inviter = store.inviterOfCode(code);
       if (inviter !== null && inviter !== telegramId) store.setPendingInvite(telegramId, inviter, now());
     },
@@ -2228,4 +2258,5 @@ export function createGame(deps: GameDeps): Game {
       return { castles, nodes, deadMonsters: store.killedMonstersIn(x0, y0, x1, y1, deadSince) };
     },
   };
+  return self;
 }

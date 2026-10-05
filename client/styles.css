@@ -2013,3 +2013,221 @@ body:not(.probe) #info {
 .hud-side-box > .hud-notice {
   pointer-events: auto;
 }
+
+/* The way into the game outside Telegram (Р-087): under the logo of the loading screen. */
+.login {
+  width: min(100%, 340px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--hud-fg);
+}
+
+.login-lead {
+  margin: 0;
+  font-size: 15px;
+  color: var(--hud-dim);
+}
+
+.login-step {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.login-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 1px solid var(--hud-line);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--hud-fg);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.login-button .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.login-primary {
+  background: var(--hud-fg);
+  border-color: var(--hud-fg);
+  color: var(--hud-solid);
+  font-weight: 600;
+}
+
+.login-quiet {
+  background: transparent;
+  color: var(--hud-dim);
+}
+
+.login-button:disabled {
+  opacity: 0.6;
+}
+
+.login .text-input,
+.account .text-input {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--hud-line);
+  border-radius: 13px;
+  color: var(--hud-fg);
+}
+
+.login-code,
+.account-code {
+  text-align: center;
+  letter-spacing: 0.3em;
+  font-variant-numeric: tabular-nums;
+}
+
+.login-note {
+  margin: 4px 2px 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--hud-dim);
+}
+
+.login-error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--alert);
+}
+
+.login-legal {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 8px;
+}
+
+.login-link {
+  border: 0;
+  background: none;
+  padding: 4px;
+  font-size: 13px;
+  color: var(--hud-dim);
+  text-decoration: underline;
+}
+
+.splash-retry {
+  width: min(100%, 340px);
+}
+
+/* The account in the player's sheet (Р-087, Р-088). */
+.account {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--hud-line);
+}
+
+.account-title {
+  margin: 2px 2px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--hud-dim);
+}
+
+.account-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.account-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--hud-line);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.account-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.account-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+}
+
+.account-name b {
+  font-weight: 500;
+}
+
+.account-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--hud-dim);
+}
+
+.account-unlink {
+  flex: none;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--hud-line);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--hud-dim);
+  font-size: 13px;
+}
+
+.account-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.account-wide {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.account-wide .icon,
+.account .hud-sheet-button .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.account .hud-sheet-row .hud-sheet-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.account-note,
+.account-message {
+  color: var(--hud-dim);
+}
+
+.account-wide {
+  flex: none;
+  min-height: 40px;
+}
+
+/* The player's sheet grew with the account: on a short screen it scrolls. */
+.hud-player-sheet {
+  max-height: calc(100dvh - var(--hud-top-h) - 20px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

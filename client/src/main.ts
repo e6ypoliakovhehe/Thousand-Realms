@@ -13,6 +13,9 @@ import type { Hud, TabName } from './hud.ts';
 import { installIcons } from './icons.ts';
 import { el } from './dom.ts';
 import { installErrorReporting } from './errorReport.ts';
+import { setUpApp } from './install.ts';
+import { showLogin } from './login.ts';
+import { syncPush } from './push.ts';
 import { t } from '../../shared/src/i18n.ts';
 
 /** Game entry point: log in, load the city, wire the screens to the HUD and its tab bar. */
@@ -20,10 +23,9 @@ import { t } from '../../shared/src/i18n.ts';
 const byId = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 const START_ERRORS: Record<string, string> = {
-  telegram_required: 'Откройте игру через бота в Telegram.',
   telegram_auth_disabled: 'Вход через Telegram ещё не настроен на сервере.',
   map_full: 'Карта заполнена. Попробуйте позже.',
-  network: 'Нет связи с сервером. Проверьте интернет и откройте игру заново.',
+  network: 'Нет связи с сервером. Игра войдёт сама, когда интернет вернётся.',
   rate_limited: 'Сервер просит подождать. Откройте игру заново через минуту.',
   banned: 'Аккаунт заблокирован за нарушение правил. Вопросы — боту командой /support.',
 };
@@ -44,30 +46,52 @@ function loadTelegramSdk(): void {
   document.head.append(script);
 }
 
+/** What the player is told about a link that ties Telegram to his account (Р-087). */
+const LOGIN_NOTICES: Record<string, string> = {
+  telegram_linked: 'Telegram привязан к аккаунту: теперь бот пишет сюда, а кристаллы можно покупать за Stars.',
+  telegram_taken: 'У этого Telegram уже есть свой замок, поэтому он не привязан. Вы вошли в замок этого Telegram.',
+  link_expired: 'Ссылка для привязки устарела. Получите новую в листе игрока в браузере.',
+};
+
 async function start(): Promise<void> {
   const splash = byId('splash');
   const splashText = byId('splash-text');
   // After an update of the server the page reloads itself: an old client never plays against new rules.
-  const api = createApi('', () => {
-    document.body.replaceChildren(splash);
-    splash.hidden = false;
-    splashText.textContent = t('Игра обновилась. Загружаем новую версию…');
-    setTimeout(() => location.reload(), 1200);
-  });
+  const api = createApi(
+    '',
+    () => {
+      document.body.replaceChildren(splash);
+      splash.hidden = false;
+      splashText.textContent = t('Игра обновилась. Загружаем новую версию…');
+      setTimeout(() => location.reload(), 1200);
+    },
+    // The session ended (logged out on another device, a way in unlinked): the page starts over at the way in.
+    () => location.reload(),
+  );
 
   installErrorReporting((report) => api.reportError(report.message, report.source));
   loadTelegramSdk();
   installIcons();
+  // Outside Telegram the game is an app of the browser: it opens without a network and takes notifications (Р-088).
+  if (!api.inTelegram()) setUpApp();
 
   initLang();
   splashText.textContent = t('Вход…');
-  try {
-    await api.login();
-  } catch (error) {
-    // Launch data goes stale in a day, and a page reloaded after that cannot log in with it;
-    // the session this device already holds may still be good.
-    if (!(error instanceof ApiError && error.status === 401 && api.hasSession())) throw error;
+  if (!api.canLogIn()) {
+    // Outside Telegram with nothing on this device: the player chooses how to come in (Р-087).
+    await showLogin({ splash, api, onOpenLink: (url) => window.open(url, '_blank', 'noopener') });
+  } else if (api.inTelegram() || !api.hasSession()) {
+    try {
+      await api.login();
+    } catch (error) {
+      // Launch data goes stale in a day, and a page reloaded after that cannot log in with it;
+      // the session this device already holds may still be good.
+      if (error instanceof ApiError && error.code === 'login_required') await showLogin({ splash, api, onOpenLink: (url) => window.open(url, '_blank', 'noopener') });
+      else if (!(error instanceof ApiError && error.status === 401 && api.hasSession())) throw error;
+    }
   }
+  splashText.textContent = t('Загрузка…');
+  const notice = api.takeNotice();
   // From here on the language is settled: every screen below is built in it.
   const tell = settleLang(api.serverLang());
   if (tell) void api.setLang(tell).then(confirmLang, () => {});
@@ -171,6 +195,7 @@ async function start(): Promise<void> {
       const webApp = (globalThis as { Telegram?: { WebApp?: { close?: () => void } } }).Telegram?.WebApp;
       setTimeout(() => webApp?.close?.(), 2500);
     },
+    onLoggedOut: () => location.reload(),
   });
   const screens = { city: cityScreen, research: researchScreen, army: armyScreen, alliance: allianceScreen, map: mapScreen };
   // A new battle report puts a mark on the army tab until the player opens it.
@@ -227,6 +252,9 @@ async function start(): Promise<void> {
 
   splash.hidden = true;
   select('city');
+  if (notice) window.alert(t(LOGIN_NOTICES[notice] ?? ''));
+  // A browser that takes notifications keeps taking them for the account that plays in it now.
+  if (!api.inTelegram()) void syncPush(api).catch(() => undefined);
 }
 
 start().catch((error: unknown) => {
@@ -237,4 +265,15 @@ start().catch((error: unknown) => {
   const code = error instanceof ApiError ? error.code : '';
   splashText.textContent = t(START_ERRORS[code] ?? 'Не удалось запустить игру. Откройте её заново.');
   splash.hidden = false;
+  // The game opened from the browser's cache without a network (Р-088): it tries again by itself
+  // when the network is back, and the player can try at once.
+  if (code === 'network' || code === 'rate_limited') {
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'login-button login-primary splash-retry';
+    retry.textContent = t('Повторить');
+    retry.addEventListener('click', () => location.reload());
+    splash.append(retry);
+    window.addEventListener('online', () => location.reload(), { once: true });
+  }
 });

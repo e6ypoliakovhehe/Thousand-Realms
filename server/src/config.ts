@@ -1,5 +1,7 @@
 import { DEFAULT_WORLD_SEED } from '../../shared/src/map/constants.ts';
 import type { RateLimit } from './http/rateLimit.ts';
+import { smtpFromEnv } from './notify/mail.ts';
+import type { SmtpConfig } from './notify/mail.ts';
 
 /**
  * One address may be many players (a mobile network puts thousands behind one), so its limit
@@ -46,6 +48,8 @@ export interface Config {
   initDataMaxAgeSec: number;
   /** Session lifetime, seconds. */
   sessionTtlSec: number;
+  /** The SMTP server that sends e-mail codes (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM). Null = no mail. */
+  smtp: SmtpConfig | null;
 }
 
 function intFromEnv(value: string | undefined, fallback: number, name: string): number {
@@ -104,5 +108,6 @@ export function configFromEnv(env: Record<string, string | undefined> = process.
     backupDir: env.BACKUP_DIR || 'data/backups',
     initDataMaxAgeSec: 24 * 3600,
     sessionTtlSec: 7 * 24 * 3600,
+    smtp: smtpFromEnv(env),
   };
 }

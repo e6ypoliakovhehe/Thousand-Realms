@@ -61,7 +61,12 @@ test('a world of the previous version is brought up to date in the copy only', (
     // The last migration is undone: this is the world as the previous release left it.
     const db = new DatabaseSync(live);
     db.exec(`
-      DROP TABLE asleep;
+      DROP TABLE server_keys;
+      DROP TABLE push_subs;
+      DROP TABLE link_codes;
+      DROP TABLE email_codes;
+      DROP TABLE logins;
+      ALTER TABLE players DROP COLUMN sessions_from;
       PRAGMA user_version = ${MIGRATIONS.length - 1};
     `);
     db.close();
@@ -84,6 +89,24 @@ test('a city the new code cannot read calls the update off', () => {
     assert.equal(result.ok, false);
     assert.equal(result.players, 2);
     assert.match(result.problems[0] ?? '', /^игрок 2:/);
+  });
+});
+
+test('a player nobody can log into calls the update off; players of the days before accounts are fine', () => {
+  withDir((dir) => {
+    const live = join(dir, 'live.db');
+    liveWorld(live);
+    // An account made in the browser whose only way in is gone: nobody could ever come back to it.
+    const store = openStore(live);
+    const game = createGame({ store, balance, worldSeed: SEED, now: () => NOW });
+    const guest = game.accounts.guest(undefined, 'ru', undefined)!;
+    store.close();
+    const db = new DatabaseSync(live);
+    db.exec(`DELETE FROM logins WHERE player_id = ${guest.player.id}`);
+    db.close();
+    const result = checkUpgrade(live, join(dir, 'copy.db'), balance, SEED, NOW);
+    assert.equal(result.ok, false);
+    assert.deepEqual(result.problems, [`игрок ${guest.player.id}: у аккаунта нет ни одного способа входа`]);
   });
 });
 
