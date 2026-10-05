@@ -1,29 +1,30 @@
 import { GEAR_SLOTS, HERO_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS } from '../../../shared/src/balance/types.ts';
-import type { Balance, ResourceId, TrainingBuilding, TroopBag, TroopId, TroopType } from '../../../shared/src/balance/types.ts';
+import type { Balance, ResourceId, TrainingBuilding, TroopId, TroopType } from '../../../shared/src/balance/types.ts';
 import { advance, buildingLevel } from '../../../shared/src/city.ts';
 import type { CityState } from '../../../shared/src/city.ts';
-import { counted, formatAmount, formatCompact, formatCoords, formatDuration } from '../../../shared/src/format.ts';
+import { counted, formatCompact, formatCoords, formatDuration } from '../../../shared/src/format.ts';
 import { heroCard, heroUnlocked, nextGear } from '../../../shared/src/heroes.ts';
 import { checkHeal, hospitalCapacity, hospitalOccupied } from '../../../shared/src/hospital.ts';
 import { monsterOf } from '../../../shared/src/hunt.ts';
 import { loadedAt } from '../../../shared/src/march.ts';
-import { RESOURCE_NODE_NAMES, STRONGHOLD_NAMES } from '../../../shared/src/map/tiles.ts';
+import { RESOURCE_NODE_NAMES } from '../../../shared/src/map/tiles.ts';
 import type { ResourceNodeType } from '../../../shared/src/map/tiles.ts';
 import { staminaAt, staminaWaitMs } from '../../../shared/src/stamina.ts';
-import type { MarchView, Report, StoredReport } from '../../../shared/src/protocol.ts';
-import { affordableBatch, armyPower, armySize, checkTrain, maxBatch, trainCost, trainTimeSec, troopCount } from '../../../shared/src/troops.ts';
+import type { MarchView } from '../../../shared/src/protocol.ts';
+import { affordableBatch, armyPower, armySize, checkTrain, maxBatch, trainCost, trainTimeSec } from '../../../shared/src/troops.ts';
 import type { TrainCheck } from '../../../shared/src/troops.ts';
 import { ApiError } from '../api.ts';
 import type { Api } from '../api.ts';
 import { el, setText } from '../dom.ts';
 import type { GameStore } from '../store.ts';
-import { SKILL_NAMES, TYPE_DATIVE, heroLine, heroNames, skillText } from '../heroText.ts';
+import { SKILL_NAMES, TYPE_DATIVE, skillText } from '../heroText.ts';
 import { t } from '../../../shared/src/i18n.ts';
+import { bagText, troopsText } from '../reportText.ts';
 import { isAreaExplorer, isExplorer } from '../../../shared/src/siege.ts';
 
 /**
  * The army screen: soldiers in the castle, armies on the march, training in the three
- * military buildings, and battle reports. Like the other screens it advances the city
+ * military buildings. Battle reports are in the mail. Like the other screens it advances the city
  * locally with the shared rules and sends every action to the server.
  */
 
@@ -71,14 +72,7 @@ const ERROR_TEXT: Record<string, string> = {
 /** What a piece of gear raises. */
 const GEAR_STAT: Record<string, string> = { weapon: 'атаки', armor: 'защиты' };
 
-const KNOWN_REPORTS: readonly string[] = ['hunt', 'attack', 'defense', 'scout', 'scouted', 'reinforce', 'plague', 'boss', 'fort'];
 const SOLDIERS = ['воин', 'воина', 'воинов'] as const;
-const ROUNDS = ['раунд', 'раунда', 'раундов'] as const;
-const PLAYERS = ['игрок', 'игрока', 'игроков'] as const;
-/** Reports shown before the player asks for the whole list. */
-const REPORTS_FOLDED = 3;
-
-const REPORTS_RETRY_MS = 5000;
 
 /** How many soldiers the − and + buttons change the batch by. */
 const STEP = 5;
@@ -103,24 +97,11 @@ interface BuildingRefs {
   rows: Map<TroopId, TroopRow>;
 }
 
-function bagText(balance: Balance, bag: Partial<Record<ResourceId, number>>): string {
-  return RESOURCE_IDS.filter((id) => (bag[id] ?? 0) > 0)
-    .map((id) => `${balance.resources[id].name.toLowerCase()} ${formatCompact(bag[id] ?? 0)}`)
-    .join(', ');
-}
-
-function troopsText(balance: Balance, bag: TroopBag): string {
-  return TROOP_IDS.filter((id) => troopCount(bag, id) > 0)
-    .map((id) => `${balance.troops[id].name} ${formatCompact(troopCount(bag, id))}`)
-    .join(', ');
-}
-
 export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
   const { root, balance, api, store } = options;
   let city: CityState = store.view().city;
   let busy = false;
   let timer: ReturnType<typeof setInterval> | null = null;
-  let visible = false;
   /** The batch size the player picked for each troop. Absent = "as many as possible". */
   const picked = new Map<TroopId, number>();
 
@@ -205,17 +186,7 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
   healButton.addEventListener('click', () => void act(() => store.run(() => api.heal())));
 
   const buildingsBox = el('section', 'b-list');
-  const reportsTitle = el('h2', 'locked-title', t('Отчёты'));
-  const reportsBox = el('section', 'b-list');
-  const reportsMore = el('button', 'link-button', t('Показать все отчёты'));
-  reportsMore.type = 'button';
-  let reportsUnfolded = false;
-  reportsMore.addEventListener('click', () => {
-    reportsUnfolded = true;
-    renderReports();
-  });
-  // Reports come before training: after a battle they are what the player opens this tab for.
-  scroll.append(title, garrison, guestsBox, heroesBox, hospital, reportsTitle, reportsBox, reportsMore, buildingsBox);
+  scroll.append(title, garrison, guestsBox, heroesBox, hospital, buildingsBox);
   const toast = el('div', 'toast');
   toast.hidden = true;
   root.append(scroll, toast);
@@ -625,328 +596,6 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
     }
   }
 
-  // ---- Reports
-  let reports: StoredReport[] = [];
-  let loadedReportId = -1;
-  let loadingReports = false;
-  let reportsFailedAt = -Infinity;
-
-  async function loadReports(): Promise<void> {
-    // After a failure the next try waits: the screen ticks twice a second.
-    if (loadingReports || performance.now() - reportsFailedAt < REPORTS_RETRY_MS) return;
-    loadingReports = true;
-    const upTo = store.view().lastReportId;
-    try {
-      reports = await api.reports();
-      loadedReportId = upTo;
-      renderReports();
-    } catch {
-      reportsFailedAt = performance.now();
-    } finally {
-      loadingReports = false;
-    }
-  }
-
-  /** "Потери: убито — ...; ранено — ..." for one side of a battle. */
-  function lossesText(lost: TroopBag, wounded: TroopBag | undefined, label = t('Потери')): string {
-    // Of the lost, some are in the hospital; the rest are dead.
-    const dead: TroopBag = {};
-    for (const id of TROOP_IDS) {
-      const count = troopCount(lost, id) - troopCount(wounded, id);
-      if (count > 0) dead[id] = count;
-    }
-    const parts: string[] = [];
-    if (armySize(dead) > 0) parts.push(t`убито — ${troopsText(balance, dead)}`);
-    if (armySize(wounded) > 0) parts.push(t`ранено — ${troopsText(balance, wounded ?? {})}`);
-    return parts.length > 0 ? `${label}: ${parts.join('; ')}` : t`${label}: нет`;
-  }
-
-  const sideSize = (side: { before: number }[]): number => side.reduce((sum, group) => sum + group.before, 0);
-  const sideLost = (side: { before: number; after: number }[]): number =>
-    side.reduce((sum, group) => sum + group.before - group.after, 0);
-
-  /** What a report says about heroes: who led, who defended, what they learnt. */
-  function heroLines(report: Report): string[] {
-    const lines: string[] = [];
-    if ((report.kind === 'hunt' || report.kind === 'attack') && report.hero) {
-      lines.push(t`Во главе войска: ${heroLine(balance, report.hero)}. Опыт +${formatCompact(report.hero.xp)}.`);
-    }
-    if ((report.kind === 'hunt' || report.kind === 'attack') && report.spared && armySize(report.spared) > 0) {
-      lines.push(t`Герой вернул домой павших: ${troopsText(balance, report.spared)}.`);
-    }
-    if (report.kind === 'attack' && report.defenderHeroes && report.defenderHeroes.length > 0) {
-      lines.push(t`Во главе обороны: ${heroNames(balance, report.defenderHeroes)}.`);
-    }
-    if (report.kind === 'defense') {
-      if (report.attackerHero) lines.push(t`Во главе нападавших: ${heroLine(balance, report.attackerHero)}.`);
-      const own = report.heroes ?? [];
-      if (own.length > 0) {
-        // Only the heroes whose soldiers stood on the wall learnt something.
-        const learnt = own.filter((hero) => hero.xp > 0).map((hero) => `${balance.heroes.list[hero.id]?.name ?? t('герой')} +${formatCompact(hero.xp)}`);
-        lines.push(t`Во главе обороны: ${heroNames(balance, own)}.${learnt.length > 0 ? t` Опыт: ${learnt.join(', ')}.` : ''}`);
-      }
-    }
-    if (report.kind === 'scout' && report.heroes && report.heroes.length > 0) {
-      lines.push(t`Герои дома: ${heroNames(balance, report.heroes)}.`);
-    }
-    return lines;
-  }
-
-  /** A report in words: a title, a tone for the card border, and the lines under the title. */
-  function describe(report: Report): { title: string; tone: 'good' | 'bad' | 'plain'; lines: string[] } {
-    const told = describeBattle(report);
-    // The heroes go before the last line, which says where it happened.
-    const lines = [...told.lines];
-    lines.splice(Math.max(0, lines.length - 1), 0, ...heroLines(report));
-    return { ...told, lines };
-  }
-
-  function describeBattle(report: Report): { title: string; tone: 'good' | 'bad' | 'plain'; lines: string[] } {
-    // A report of a kind this version of the game does not know yet: the server is newer than the page.
-    if (!KNOWN_REPORTS.includes(report.kind)) {
-      return { title: t('Новый отчёт'), tone: 'plain', lines: [t('Обновите игру, чтобы прочитать его.')] };
-    }
-    if (report.kind === 'hunt') {
-      // The name comes with the report as the server's tables have it, in Russian.
-      const target = t`${t(report.monsterName)}, ур. ${report.monsterLevel}`;
-      const place = t`Клетка ${formatCoords(report.x, report.y)}`;
-      if (!report.battle) {
-        return { title: t`Лагерь уже был разбит: ${target}`, tone: 'plain', lines: [t('Войско вернулось без боя и без потерь.'), place] };
-      }
-      const rounds = t`Бой шёл ${counted(report.battle.rounds.length, ROUNDS)}.`;
-      const fight = t`В бою: ${counted(sideSize(report.battle.attacker), SOLDIERS)}. ${lossesText(report.lost, report.wounded)}.`;
-      if (report.outcome === 'won') {
-        return { title: t`Победа: ${target}`, tone: 'good', lines: [fight, t`Добыча: ${bagText(balance, report.loot) || t('унести было нечего')}. ${rounds}`, place] };
-      }
-      if (report.outcome === 'draw') {
-        return { title: t`Пали все: ${target}`, tone: 'bad', lines: [fight, t`Лагерь разбит, но нести добычу некому. ${rounds}`, place] };
-      }
-      return { title: t`Поражение: ${target}`, tone: 'bad', lines: [fight, t`Лагерь устоял. ${rounds}`, place] };
-    }
-
-    if (report.kind === 'attack') {
-      const target = t`${report.defenderName}, замок ур. ${report.defenderLevel}`;
-      const place = t`Клетка ${formatCoords(report.x, report.y)}`;
-      if (!report.battle) {
-        if (report.outcome === 'allied') {
-          return { title: t`Теперь союзник: ${target}`, tone: 'plain', lines: [t('Пока войско шло, вы стали союзниками. Оно вернулось без боя.'), place] };
-        }
-        if (report.outcome === 'cooldown') {
-          const why = report.rally
-            ? t('Замок недавно разграбил участник сбора. Войско вернулось без боя.')
-            : t('Вы недавно разграбили этот замок другим войском. Это вернулось без боя.');
-          return { title: t`Уже разграблен: ${target}`, tone: 'plain', lines: [why, place] };
-        }
-        return report.outcome === 'shielded'
-          ? { title: t`Под щитом: ${target}`, tone: 'plain', lines: [t('Замок оказался под щитом. Войско вернулось без боя.'), place] }
-          : { title: t('Замка на месте нет'), tone: 'plain', lines: [t('Войско вернулось без боя.'), place] };
-      }
-      const defenders = sideSize(report.battle.defender);
-      const rounds = defenders > 0 ? t`Бой шёл ${counted(report.battle.rounds.length, ROUNDS)}.` : '';
-      if (report.rally) {
-        // A rally: the battle is everybody's, the losses and the loot in this report are the reader's own.
-        const together = t`Сбор игрока ${report.rally.leaderName}: ${counted(report.rally.members, PLAYERS)}, ${counted(report.rally.soldiers, SOLDIERS)}.`;
-        const own = `${lossesText(report.lost, report.wounded, t('Ваши потери'))}.`;
-        const field = defenders > 0 ? t`Защитников: ${defenders}, из них пало ${sideLost(report.battle.defender)}.` : t('Замок никто не защищал.');
-        const lines = [together, `${field} ${own}`];
-        if (report.outcome === 'won') {
-          return { title: t`Замок взят сбором: ${target}`, tone: 'good', lines: [...lines, t`Ваша доля добычи: ${bagText(balance, report.loot) || t('ничего')}. ${rounds}`, place] };
-        }
-        if (report.outcome === 'draw') {
-          return { title: t`Пали все: ${target}`, tone: 'bad', lines: [...lines, t`Защита уничтожена, но нести добычу некому. ${rounds}`, place] };
-        }
-        return { title: t`Сбор отбит: ${target}`, tone: 'bad', lines: [...lines, t`Защитники устояли. ${rounds}`, place] };
-      }
-      const fight =
-        defenders > 0
-          ? t`Ваших в бою: ${counted(sideSize(report.battle.attacker), SOLDIERS)}, защитников: ${defenders}, из них пало ${sideLost(report.battle.defender)}. ${lossesText(report.lost, report.wounded)}.`
-          : t`Замок никто не защищал. Пришло ${counted(sideSize(report.battle.attacker), SOLDIERS)}.`;
-      if (report.outcome === 'won') {
-        return { title: t`Замок взят: ${target}`, tone: 'good', lines: [fight, t`Добыча: ${bagText(balance, report.loot) || t('склад врага защитил всё')}. ${rounds}`, place] };
-      }
-      if (report.outcome === 'draw') {
-        return { title: t`Пали все: ${target}`, tone: 'bad', lines: [fight, t`Защита уничтожена, но нести добычу некому. ${rounds}`, place] };
-      }
-      return { title: t`Штурм отбит: ${target}`, tone: 'bad', lines: [fight, t`Защитники устояли. ${rounds}`, place] };
-    }
-
-    if (report.kind === 'scout') {
-      const target = t`${report.defenderName}, замок ур. ${report.defenderLevel}`;
-      const place = t`Клетка ${formatCoords(report.x, report.y)}`;
-      if (report.outcome === 'gone') {
-        return { title: t('Разведка: замка на месте нет'), tone: 'plain', lines: [t('Разведчик вернулся ни с чем.'), place] };
-      }
-      if (report.outcome === 'allied') {
-        return { title: t`Разведка: ${target}`, tone: 'plain', lines: [t('Пока разведчик ехал, вы стали союзниками. Он повернул у ворот.'), place] };
-      }
-      if (report.outcome === 'shielded' || !report.resources) {
-        return { title: t`Разведка: ${target}`, tone: 'plain', lines: [t('Замок под щитом: разведчик ничего не увидел.'), place] };
-      }
-      const wallPct = report.wallLevel > 0 ? (balance.pvp.wallDefensePctByLevel[report.wallLevel - 1] ?? 0) : 0;
-      const home = armySize(report.troops);
-      return {
-        title: t`Разведка: ${target}`,
-        tone: 'plain',
-        lines: [
-          home > 0
-            ? t`Воинов в замке: ${home}, сила ${formatCompact(armyPower(balance, report.troops))} — ${troopsText(balance, report.troops)}.`
-            : t('Воинов в замке нет. Те, что в походе, разведчику не видны.'),
-          report.wallLevel > 0 ? t`Стена ур. ${report.wallLevel}: защитники крепче на ${wallPct} %.` : t('Стены нет.'),
-          t`На складах: ${bagText(balance, report.resources) || t('пусто')}.`,
-          t`Можно унести: ${bagText(balance, report.lootable) || t('ничего — склад защищает всё')}.`,
-          place,
-        ],
-      };
-    }
-
-    if (report.kind === 'scouted') {
-      return {
-        title: t`Вас разведали: игрок ${report.attackerName}`,
-        tone: 'bad',
-        lines: [
-          t('Сторожевая башня заметила разведчика. Он видел ваши склады, стену и воинов в замке.'),
-          t`Замок разведчика: ${formatCoords(report.fromX, report.fromY)}`,
-        ],
-      };
-    }
-
-    if (report.kind === 'reinforce') {
-      const castle = t`замок игрока ${report.hostName}`;
-      const place = t`Клетка ${formatCoords(report.x, report.y)}`;
-      const stood = t`На страже стояло ${counted(armySize(report.troops), SOLDIERS)}. Напал игрок ${report.attackerName}.`;
-      const losses = `${lossesText(report.lost, report.wounded, t('Ваши потери'))}.`;
-      const wiped = armySize(report.lost) >= armySize(report.troops);
-      if (report.outcome === 'held' && !wiped) {
-        return { title: t`Подкрепление отстояло ${castle}`, tone: 'good', lines: [stood, t`${losses} Уцелевшие остались на страже.`, place] };
-      }
-      if (report.outcome === 'held') {
-        return { title: t`Устоял ${castle}, подкрепление пало`, tone: 'bad', lines: [stood, t`${losses} Из подкрепления не уцелел никто.`, place] };
-      }
-      return {
-        title: report.outcome === 'draw' ? t`Пали все: ${castle}` : t`Оборона пала: ${castle}`,
-        tone: 'bad',
-        lines: [stood, t`${losses} Из подкрепления не уцелел никто.`, place],
-      };
-    }
-
-    if (report.kind === 'plague') {
-      return {
-        title: t('Чума'),
-        tone: 'bad',
-        lines: [t`Чума пришла без предупреждения и унесла ${counted(armySize(report.lost), SOLDIERS)} — ${troopsText(balance, report.lost)}.`, t('Учившиеся в казармах и герои не пострадали.')],
-      };
-    }
-
-    if (report.kind === 'boss') {
-      const target = t`${t(report.bossName)}, ур. ${report.bossLevel}`;
-      const place = t`Клетка ${formatCoords(report.x, report.y)}`;
-      const together = t`Сбор игрока ${report.rally.leaderName}: ${counted(report.rally.members, PLAYERS)}, ${counted(report.rally.soldiers, SOLDIERS)}.`;
-      if (!report.battle || report.outcome === 'gone') {
-        return { title: t`Босса уже убили: ${target}`, tone: 'plain', lines: [t('Его убили до прихода сбора. Войско вернулось без боя.'), place] };
-      }
-      const rounds = t`Бой шёл ${counted(report.battle.rounds.length, ROUNDS)}.`;
-      const field = t`Бойцов босса: ${report.bossBefore} из ${report.bossCount}, осталось ${report.bossAfter}.`;
-      const own = `${lossesText(report.lost, report.wounded, t('Ваши потери'))}.`;
-      const lines = [together, `${field} ${own}`];
-      if (report.outcome === 'won' || report.outcome === 'draw') {
-        const loot = report.outcome === 'won' ? t`Ваша доля добычи: ${bagText(balance, report.loot) || t('ничего')}.` : t('Нести добычу некому.');
-        return {
-          title: t`Босс повержен: ${target}`,
-          tone: report.outcome === 'won' ? 'good' : 'bad',
-          lines: [...lines, `${loot} ${t`Трофеев альянсу: ${report.trophies}.`} ${rounds}`, place],
-        };
-      }
-      return { title: t`Босс устоял: ${target}`, tone: 'bad', lines: [...lines, t`Раны босса заживут, если его не добить. ${rounds}`, place] };
-    }
-
-    if (report.kind === 'fort') {
-      const target = `${t(STRONGHOLD_NAMES[report.fortType])} ${formatCoords(report.x, report.y)}`;
-      const together = t`Сбор игрока ${report.rally.leaderName}: ${counted(report.rally.members, PLAYERS)}, ${counted(report.rally.soldiers, SOLDIERS)}.`;
-      const own = `${lossesText(report.lost, report.wounded, t('Ваши потери'))}.`;
-      const rounds = report.battle && report.battle.rounds.length > 0 ? t`Бой шёл ${counted(report.battle.rounds.length, ROUNDS)}.` : '';
-      if (report.side === 'defence') {
-        const enemy = t`Напал сбор альянса [${report.attackerTag}]: ${counted(report.rally.members, PLAYERS)}, ${counted(report.rally.soldiers, SOLDIERS)}.`;
-        const stood = t`В гарнизоне было ваших: ${counted(armySize(report.troops), SOLDIERS)}.`;
-        if (report.outcome === 'won') return { title: t`Гарнизон выстоял: ${target}`, tone: 'good', lines: [enemy, `${stood} ${own}`, rounds].filter(Boolean) };
-        if (report.outcome === 'draw') {
-          return { title: t`Пали все: ${target}`, tone: 'bad', lines: [enemy, `${stood} ${own}`, t('Место осталось за вашим альянсом.')] };
-        }
-        return { title: t`Потеряно: ${target}`, tone: 'bad', lines: [enemy, `${stood} ${own}`, t`Теперь место держит альянс [${report.attackerTag}].`] };
-      }
-      if (!report.battle || report.outcome === 'gone') {
-        return { title: t`Без боя: ${target}`, tone: 'plain', lines: [t('Сбору не с кем было биться: место уже за вашим альянсом или под миром нового хозяина. Войско вернулось.')] };
-      }
-      const holder = report.holderTag ? t`Место держал альянс [${report.holderTag}].` : t('Место сторожил гарнизон чудовищ.');
-      const lines = [together, holder, `${own} ${rounds}`.trim()];
-      if (report.outcome === 'won') {
-        return { title: t`Взято: ${target}`, tone: 'good', lines: [...lines, t('Теперь место за вашим альянсом: добыча всех участников растёт. Пришлите воинов в гарнизон.')] };
-      }
-      if (report.outcome === 'draw') return { title: t`Пали все: ${target}`, tone: 'bad', lines: [...lines, t('Захвата нет: некому войти в ворота.')] };
-      return {
-        title: t`Не взято: ${target}`,
-        tone: 'bad',
-        lines: [...lines, report.holderTag ? t('Защитники выстояли.') : t('Гарнизон поредел и не восстанавливается: следующий сбор добьёт остаток.')],
-      };
-    }
-
-    if (report.kind === 'event') {
-      const name = balance.events.list[report.event]?.name ?? report.event;
-      return {
-        title: t`${name}: ${report.place} место`,
-        tone: 'good',
-        lines: [t`Очков: ${formatAmount(report.points)}.`, t`Награда за место: ${bagText(balance, report.reward) || t('ничего')}.`],
-      };
-    }
-
-    const enemy = report.rally
-      ? t`сбор игрока ${report.attackerName}: ${counted(report.rally.members, PLAYERS)}`
-      : t`напал игрок ${report.attackerName}`;
-    const from = t`Замок нападавшего: ${formatCoords(report.fromX, report.fromY)}`;
-    const garrison = sideSize(report.battle.defender);
-    const rounds = garrison > 0 ? t`Бой шёл ${counted(report.battle.rounds.length, ROUNDS)}.` : '';
-    const fight =
-      garrison > 0
-        ? t`Нападало ${counted(sideSize(report.battle.attacker), SOLDIERS)}, из них пало ${sideLost(report.battle.attacker)}. ` +
-          t`Защищало ${garrison}${report.allies ? t`, из них ${counted(report.allies.soldiers, SOLDIERS)} союзников (пало ${report.allies.lost})` : ''}. ` +
-          `${lossesText(report.lost, report.wounded, t('Ваши потери'))}.`
-        : t`Пришло ${counted(sideSize(report.battle.attacker), SOLDIERS)}. В замке не было ни одного воина.`;
-    if (report.outcome === 'held') {
-      return { title: t`Замок устоял: ${enemy}`, tone: 'good', lines: [fight, rounds, from].filter(Boolean) };
-    }
-    if (report.outcome === 'draw') {
-      return { title: t`Пали все: ${enemy}`, tone: 'bad', lines: [fight, t`Враг не унёс ничего. ${rounds}`, from] };
-    }
-    const shield = balance.pvp.repeatAttackCooldownSec > 0
-      ? t` Этот игрок не сможет напасть снова ${formatDuration(balance.pvp.repeatAttackCooldownSec * 1000)}.`
-      : '';
-    return {
-      title: t`Замок разграблен: ${enemy}`,
-      tone: 'bad',
-      lines: [fight, t`Унесли: ${bagText(balance, report.loot) || t('ничего — склад защитил всё')}.${shield} ${rounds}`, from],
-    };
-  }
-
-  function renderReports(): void {
-    reportsBox.textContent = '';
-    reportsMore.hidden = reportsUnfolded || reports.length <= REPORTS_FOLDED;
-    if (reports.length === 0) {
-      reportsBox.append(el('div', 'locked-row', t('Боёв ещё не было. Отправьте войско на лагерь чудовищ с карты.')));
-      return;
-    }
-    const now = store.now();
-    for (const { at, report } of reportsUnfolded ? reports : reports.slice(0, REPORTS_FOLDED)) {
-      const text = describe(report);
-      const card = el('article', `b-row report report-${text.tone}`);
-      const head = el('div', 'b-head');
-      const age = el('span', 'b-level report-age', t`${formatDuration(Math.max(0, now - at))} назад`);
-      age.dataset.at = String(at);
-      head.append(el('h3', '', text.title), age);
-      card.append(head);
-      for (const line of text.lines) card.append(el('p', 'b-effect', line));
-      reportsBox.append(card);
-    }
-  }
-
   // ---- Tick
   function tick(): void {
     const now = api.now();
@@ -1037,10 +686,6 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
       }
     }
 
-    for (const age of reportsBox.querySelectorAll<HTMLElement>('.report-age')) {
-      setText(age, t`${formatDuration(Math.max(0, now - Number(age.dataset.at)))} назад`);
-    }
-    if (visible && store.view().lastReportId !== loadedReportId) void loadReports();
     store.poll();
   }
 
@@ -1050,11 +695,9 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
 
   return {
     show() {
-      visible = true;
       root.hidden = false;
       tick();
       void store.refresh().then(tick);
-      void loadReports();
       if (!timer) timer = setInterval(tick, 500);
     },
     focus(part) {
@@ -1062,7 +705,6 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
       target?.scrollIntoView({ block: 'start' });
     },
     hide() {
-      visible = false;
       root.hidden = true;
       if (timer) clearInterval(timer);
       timer = null;

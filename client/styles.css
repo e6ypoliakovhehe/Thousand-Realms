@@ -320,6 +320,22 @@ body.probe .screen {
   border-color: rgba(224, 138, 91, 0.6);
 }
 
+/* A letter of the mail the player has not opened before: the same red dot as on the tab. */
+.report-new .b-head h3::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--alert);
+  vertical-align: middle;
+}
+
+.research-tabs.mail-tabs {
+  grid-template-columns: repeat(4, 1fr);
+}
+
 
 .link-button {
   min-height: 34px;
