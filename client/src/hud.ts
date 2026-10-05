@@ -13,6 +13,7 @@ import type { Api } from './api.ts';
 import { el, setText } from './dom.ts';
 import { icon, setIcon } from './icons.ts';
 import type { IconId } from './icons.ts';
+import { createShop } from './shop.ts';
 import type { GameStore } from './store.ts';
 
 /**
@@ -126,8 +127,17 @@ export function createHud(options: HudOptions): Hud {
   power.append(icon('i-power', 'hud-power-icon'), powerValue);
   playerText.append(name, power);
   player.append(avatar, playerText);
-  // Crystals are not in the game yet (decisions: sold before the closed beta): their plate waits for them.
-  row.append(player);
+  // The crystals and their shop. Opening one sheet closes the other.
+  const shop = createShop({
+    balance,
+    api,
+    store,
+    onOpen: () => {
+      sheet.hidden = true;
+      player.setAttribute('aria-expanded', 'false');
+    },
+  });
+  row.append(player, shop.plate);
 
   const resources = el('div', 'hud-plate hud-res');
   const resRefs = new Map<ResourceId, { button: HTMLButtonElement; amount: HTMLElement }>();
@@ -186,11 +196,12 @@ export function createHud(options: HudOptions): Hud {
   });
   player.setAttribute('aria-expanded', 'false');
   player.addEventListener('click', () => {
+    shop.close();
     sheet.hidden = !sheet.hidden;
     player.setAttribute('aria-expanded', String(!sheet.hidden));
     openConfirm(false);
   });
-  top.append(row, resources, popup, sheet);
+  top.append(row, resources, popup, sheet, shop.sheet);
 
   // ---- The left and right columns: the queues and the quick buttons
   const side = el('div', 'hud-side');
@@ -411,6 +422,7 @@ export function createHud(options: HudOptions): Hud {
       ref.button.classList.toggle('hud-lack', (wanted?.[id] ?? 0) > amount);
     }
     renderPopup(view);
+    shop.tick();
 
     if (screen === 'city' || screen === 'map') renderCards(cardsOf(view, now));
 

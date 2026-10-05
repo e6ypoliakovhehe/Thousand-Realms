@@ -1,5 +1,5 @@
 {
-  "version": 14,
+  "version": 15,
   "maxLevel": 30,
   "resources": {
     "food": {
@@ -6781,5 +6781,24 @@
     "repeatAttackCooldownSec": 28800,
     "scoutSpeedTilesPerMin": 40,
     "scoutSlots": 1
+  },
+  "crystals": {
+    "fundSharePct": 20,
+    "speedupPerMinute": 1,
+    "speedupMin": 1,
+    "shields": [
+      {
+        "hours": 8,
+        "price": 100
+      },
+      {
+        "hours": 24,
+        "price": 250
+      },
+      {
+        "hours": 72,
+        "price": 600
+      }
+    ]
   }
 }

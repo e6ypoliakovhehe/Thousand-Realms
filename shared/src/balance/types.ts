@@ -306,6 +306,17 @@ export interface Balance {
     /** Scouts a city may have out at the same time. */
     scoutSlots: number;
   };
+  /** The premium currency: what it buys and where a spent crystal goes. */
+  crystals: {
+    /** Share of every crystal spent in the shop that goes to the reward fund; the rest is gone for good. */
+    fundSharePct: number;
+    /** Finishing an order at once costs this many crystals per minute it still has to run... */
+    speedupPerMinute: number;
+    /** ...and never less than this. */
+    speedupMin: number;
+    /** Shields the shop sells, the shortest first. */
+    shields: { hours: number; price: number }[];
+  };
   /** Action points: hunting spends them, time brings them back. */
   stamina: {
     max: number;
