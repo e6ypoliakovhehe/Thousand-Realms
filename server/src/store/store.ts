@@ -8,6 +8,7 @@ import type { BattleHero } from '../../../shared/src/heroes.ts';
 import { NEVER } from '../../../shared/src/march.ts';
 import type { March, MarchKind, MarchState, NodeState } from '../../../shared/src/march.ts';
 import type { Report, StoredReport } from '../../../shared/src/protocol.ts';
+import type { Outbox } from '../notify/telegram.ts';
 import { cityMilestones, dayOf } from '../analytics.ts';
 import type { AnalyticsRows } from '../analytics.ts';
 import type { SupportMessage } from '../notify/bot.ts';
@@ -406,6 +407,9 @@ export interface Store {
   /** The inviter of a code heard from this Telegram user not before `since`, forgotten as it is read. */
   takePendingInvite(telegramId: number, since: number): number | null;
 
+  /** Messages of the bot waiting to be sent, oldest first (see notify/telegram.ts). */
+  outbox: Outbox;
+
   /** Writes a whole, consistent copy of the database into a new file. The file must not exist. */
   backupTo(path: string): void;
 
@@ -677,6 +681,17 @@ export const MIGRATIONS: readonly string[] = [
     at INTEGER NOT NULL
   );
 `,
+  `
+  -- Messages of the bot waiting to be sent: a restart of the server loses none of them.
+  CREATE TABLE bot_outbox (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    player_id INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    open_text TEXT NOT NULL,
+    retried INTEGER NOT NULL DEFAULT 0,
+    expires_at INTEGER NOT NULL
+  );
+`,
 ];
 
 /** A friend who came by a player's invitation, as the inviter sees him. */
@@ -785,6 +800,11 @@ export function openStore(path: string): Store {
   );
   const selectPending = db.prepare('SELECT inviter_id, at FROM invite_pending WHERE telegram_id = ?');
   const deletePending = db.prepare('DELETE FROM invite_pending WHERE telegram_id = ?');
+  const insertOutbox = db.prepare('INSERT INTO bot_outbox (player_id, text, open_text, retried, expires_at) VALUES (?, ?, ?, ?, ?)');
+  const selectOutboxFirst = db.prepare('SELECT * FROM bot_outbox ORDER BY id LIMIT 1');
+  const deleteOutbox = db.prepare('DELETE FROM bot_outbox WHERE id = ?');
+  const markOutboxRetried = db.prepare('UPDATE bot_outbox SET retried = 1 WHERE id = ?');
+  const countOutbox = db.prepare('SELECT COUNT(*) AS n FROM bot_outbox');
   const insertStarOrder = db.prepare('INSERT INTO star_orders (player_id, stars, crystals, created_at) VALUES (?, ?, ?, ?)');
   const selectStarOrder = db.prepare('SELECT * FROM star_orders WHERE id = ?');
   const countOpenStarOrders = db.prepare('SELECT COUNT(*) AS n FROM star_orders WHERE player_id = ? AND paid_at IS NULL AND created_at >= ?');
@@ -836,6 +856,7 @@ export function openStore(path: string): Store {
     'DELETE FROM referrals WHERE inviter_id = ?',
     'DELETE FROM invite_pending WHERE telegram_id = ?',
     'DELETE FROM invite_pending WHERE inviter_id = ?',
+    'DELETE FROM bot_outbox WHERE player_id = ?',
     'DELETE FROM reports WHERE player_id = ?',
     'DELETE FROM marches WHERE player_id = ?',
     'DELETE FROM activity WHERE player_id = ?',
@@ -1722,6 +1743,34 @@ export function openStore(path: string): Store {
       if (!row) return null;
       deletePending.run(telegramId);
       return Number(row.at) >= since ? Number(row.inviter_id) : null;
+    },
+
+    outbox: {
+      add(item) {
+        insertOutbox.run(item.playerId, item.text, item.openText, item.retried ? 1 : 0, item.expiresAt);
+      },
+      first() {
+        const row = selectOutboxFirst.get() as Row | undefined;
+        return row
+          ? {
+              id: Number(row.id),
+              playerId: Number(row.player_id),
+              text: String(row.text),
+              openText: String(row.open_text),
+              retried: Number(row.retried) === 1,
+              expiresAt: Number(row.expires_at),
+            }
+          : null;
+      },
+      remove(id) {
+        deleteOutbox.run(id);
+      },
+      markRetried(id) {
+        markOutboxRetried.run(id);
+      },
+      size() {
+        return Number((countOutbox.get() as Row).n);
+      },
     },
 
     backupTo(path) {

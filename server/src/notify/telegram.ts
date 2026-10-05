@@ -25,6 +25,8 @@ export interface TelegramNotifierDeps {
   minGapMs?: number;
   /** Messages waiting to be sent. New ones are dropped when the queue is full. */
   maxQueue?: number;
+  /** Where waiting messages are kept. The server keeps them in its database, so a restart loses none. */
+  outbox?: Outbox;
   /** Told about a message that could not be sent. Never gets the bot token. */
   onError?: (playerId: number, reason: string) => void;
 }
@@ -34,6 +36,47 @@ export interface Notifier {
   notify(playerId: number, event: NotifyEvent, lang?: Lang): void;
   /** Resolves when everything queued so far has been sent or dropped. For tests and for shutdown. */
   idle(): Promise<void>;
+  /** Sends what was left waiting by the last run of the server. */
+  resume(): void;
+}
+
+/** A message waiting to be sent. */
+export interface OutboxItem {
+  playerId: number;
+  text: string;
+  /** The words on the button under the message, in the language of the message. */
+  openText: string;
+  retried: boolean;
+  /** After this moment the message is old news and is dropped unsent. */
+  expiresAt: number;
+}
+
+/** The queue of waiting messages, oldest first. */
+export interface Outbox {
+  add(item: OutboxItem): void;
+  first(): (OutboxItem & { id: number }) | null;
+  remove(id: number): void;
+  markRetried(id: number): void;
+  size(): number;
+}
+
+/** A queue in memory: what tests and a server without a database use. */
+export function memoryOutbox(): Outbox {
+  const items: (OutboxItem & { id: number })[] = [];
+  let next = 1;
+  return {
+    add: (item) => void items.push({ ...item, id: next++ }),
+    first: () => items[0] ?? null,
+    remove: (id) => {
+      const at = items.findIndex((item) => item.id === id);
+      if (at >= 0) items.splice(at, 1);
+    },
+    markRetried: (id) => {
+      const item = items.find((one) => one.id === id);
+      if (item) item.retried = true;
+    },
+    size: () => items.length,
+  };
 }
 
 const DEFAULT_MIN_GAP_MS = 2 * 60_000;
@@ -45,16 +88,6 @@ const SEND_GAP_MS = 50;
 const MAX_RETRY_AFTER_MS = 60_000;
 /** The outcome of a siege is worth telling for this long. An alarm is worth telling until the army arrives. */
 const OUTCOME_TTL_MS = 30 * 60_000;
-
-interface Queued {
-  playerId: number;
-  text: string;
-  /** The words on the button under the message, in the language of the message. */
-  openText: string;
-  retried: boolean;
-  /** After this moment the message is old news and is dropped unsent. */
-  expiresAt: number;
-}
 
 function retryAfterMs(body: unknown): number {
   const parameters = (body as { parameters?: { retry_after?: unknown } } | null)?.parameters;
@@ -68,7 +101,7 @@ export function createTelegramNotifier(deps: TelegramNotifierDeps): Notifier {
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
   const url = `https://api.telegram.org/bot${deps.botToken}/sendMessage`;
 
-  const queue: Queued[] = [];
+  const queue = deps.outbox ?? memoryOutbox();
   /** "player:kind" → when the last message of that kind was accepted. */
   const lastSent = new Map<string, number>();
   /** player → until when he is not written to. */
@@ -84,7 +117,8 @@ export function createTelegramNotifier(deps: TelegramNotifierDeps): Notifier {
     }
   }
 
-  async function send(item: Queued): Promise<void> {
+  /** Sends one message. 'again': Telegram asked to wait, and the wait is over. */
+  async function send(item: OutboxItem): Promise<'done' | 'again'> {
     const body: Record<string, unknown> = {
       chat_id: item.playerId,
       text: item.text,
@@ -106,30 +140,45 @@ export function createTelegramNotifier(deps: TelegramNotifierDeps): Notifier {
     } catch {
       // The error text of a failed request may hold the address, and the address holds the token.
       report(item.playerId, 'network');
-      return;
+      return 'done';
     }
-    if (status === 200) return;
+    if (status === 200) return 'done';
     if (status === 429) {
       await sleep(retryAfterMs(answer));
-      if (!item.retried) queue.unshift({ ...item, retried: true });
-      else report(item.playerId, 'rate_limited');
-      return;
+      if (!item.retried) return 'again';
+      report(item.playerId, 'rate_limited');
+      return 'done';
     }
     const said = (answer as { description?: unknown } | null)?.description;
     const description = typeof said === 'string' ? said : '';
     if (status === 403 || (status === 400 && /chat not found/i.test(description))) {
       // The player has blocked the bot or never opened it: there is nobody to write to.
       muted.set(item.playerId, deps.now() + MUTE_MS);
-      return;
+      return 'done';
     }
     report(item.playerId, `http_${status}`);
+    return 'done';
+  }
+
+  function start(): void {
+    if (running) return;
+    running = true;
+    // Whatever goes wrong inside, the next message starts a fresh run and the process lives on.
+    done = run().catch(() => {
+      running = false;
+    });
   }
 
   async function run(): Promise<void> {
-    for (let item = queue.shift(); item; item = queue.shift()) {
-      if ((muted.get(item.playerId) ?? 0) > deps.now() || deps.now() >= item.expiresAt) continue;
-      await send(item);
-      if (queue.length > 0) await sleep(SEND_GAP_MS);
+    // A message leaves the queue once it is sent: a restart in between sends it again rather than never.
+    for (let item = queue.first(); item; item = queue.first()) {
+      if ((muted.get(item.playerId) ?? 0) > deps.now() || deps.now() >= item.expiresAt) {
+        queue.remove(item.id);
+        continue;
+      }
+      if ((await send(item)) === 'again') queue.markRetried(item.id);
+      else queue.remove(item.id);
+      if (queue.size() > 0) await sleep(SEND_GAP_MS);
     }
     // Set in the same step as the last look at the queue: a message added later starts a new run.
     running = false;
@@ -161,25 +210,23 @@ export function createTelegramNotifier(deps: TelegramNotifierDeps): Notifier {
       const key = `${playerId}:${event.kind}:${subject}`;
       const last = lastSent.get(key);
       if (last !== undefined && at - last < minGap) return;
-      if (queue.length >= maxQueue) return;
+      if (queue.size() >= maxQueue) return;
       lastSent.set(key, at);
       // The table of last messages must not grow for ever.
       if (lastSent.size > 50_000) {
         for (const [k, t] of lastSent) if (at - t >= minGap) lastSent.delete(k);
       }
       const expiresAt = event.kind === 'incoming' ? event.arriveAt : at + OUTCOME_TTL_MS;
-      queue.push({ playerId, text: messageFor(event, lang), openText: withLang(lang, () => t('Открыть игру')), retried: false, expiresAt });
-      if (!running) {
-        running = true;
-        // Whatever goes wrong inside, the next message starts a fresh run and the process lives on.
-        done = run().catch(() => {
-          running = false;
-        });
-      }
+      queue.add({ playerId, text: messageFor(event, lang), openText: withLang(lang, () => t('Открыть игру')), retried: false, expiresAt });
+      start();
     },
 
     idle() {
       return done;
+    },
+
+    resume() {
+      start();
     },
   };
 }

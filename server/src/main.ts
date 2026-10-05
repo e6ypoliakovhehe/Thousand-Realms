@@ -43,6 +43,9 @@ const notifier =
         appUrl: config.appUrl,
         fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(10_000) }),
         now,
+        // Kept in the database: messages waiting at a restart are sent after it.
+        outbox: store.outbox,
+        maxQueue: 20_000,
         onError: (playerId, reason) => console.error(`notification to player ${playerId} was not sent: ${reason}`),
       })
     : null;
@@ -116,6 +119,7 @@ if (bot && config.botToken) {
   });
 }
 if (bot) void bot.setup().then(() => bot.run());
+notifier?.resume();
 
 const game = createGame({
   store,
