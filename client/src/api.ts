@@ -1,4 +1,4 @@
-import type { Balance, HeroId, TroopBag } from '../../shared/src/balance/types.ts';
+import type { Balance, GearSlot, HeroId, TroopBag } from '../../shared/src/balance/types.ts';
 import type { SpeedupTarget } from '../../shared/src/crystals.ts';
 import { getLang } from '../../shared/src/i18n.ts';
 import type { Lang } from '../../shared/src/i18n.ts';
@@ -115,6 +115,10 @@ export interface Api {
   /** Marches of other players near the rectangle of tiles. */
   mapMarches(x0: number, y0: number, x1: number, y1: number): Promise<PublicMarch[]>;
   heal(): Promise<CityResponse>;
+  /** Hires a hero for hire in the hall of heroes. */
+  hireHero(hero: HeroId): Promise<CityResponse>;
+  /** Forges the next level of the hero's weapon or armour. */
+  forgeGear(hero: HeroId, slot: GearSlot): Promise<CityResponse>;
   /** Finishes a running order at once for crystals: 'build', 'research', 'heal' or a training building. */
   speedup(target: SpeedupTarget, price: number): Promise<CityResponse>;
   /** Puts up the shield the shop offers at this index, for crystals. `price` is the most the player agreed to pay. */
@@ -156,7 +160,7 @@ export interface Api {
 }
 
 const TOKEN_KEY = 'thegame.token';
-/** The secret that brings a guest back to his account on this device (Р-087). */
+/** The secret that brings a guest back to his account on this device (Р-090). */
 const GUEST_KEY = 'thegame.guest';
 
 function readStored(key: string): string | null {
@@ -186,9 +190,9 @@ export function telegramInitData(): string {
 /**
  * @param onNewRelease told once when the server answers from a newer release than the one this
  *   page was loaded from: the page should reload itself (decision Р-069).
- * @param onLoggedOut told when the session is over and this device cannot log in by itself (Р-087).
+ * @param onLoggedOut told when the session is over and this device cannot log in by itself (Р-090).
  * @param askLink asks the player whether to tie this Telegram to the named account: the game was
- *   opened by a link made for that (Р-087). Without it the answer is no.
+ *   opened by a link made for that (Р-090). Without it the answer is no.
  */
 export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?: () => void, askLink?: (name: string) => Promise<boolean>): Api {
   let token = readStored(TOKEN_KEY) ?? '';
@@ -443,6 +447,12 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     },
     async heal() {
       return track(await authed<CityResponse>('/api/hospital/heal', { method: 'POST', body: '{}' }));
+    },
+    async hireHero(hero) {
+      return track(await authed<CityResponse>('/api/heroes/hire', { method: 'POST', body: JSON.stringify({ hero }) }));
+    },
+    async forgeGear(hero, slot) {
+      return track(await authed<CityResponse>('/api/heroes/forge', { method: 'POST', body: JSON.stringify({ hero, slot }) }));
     },
     async speedup(target, price) {
       return track(await authed<CityResponse>('/api/shop/speedup', { method: 'POST', body: JSON.stringify({ target, price }) }));

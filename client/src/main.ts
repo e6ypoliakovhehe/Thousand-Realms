@@ -46,7 +46,7 @@ function loadTelegramSdk(): void {
   document.head.append(script);
 }
 
-/** What the player is told about a link that ties Telegram to his account (Р-087). */
+/** What the player is told about a link that ties Telegram to his account (Р-090). */
 const LOGIN_NOTICES: Record<string, string> = {
   telegram_linked: 'Telegram привязан к аккаунту: теперь бот пишет сюда, а кристаллы можно покупать за Stars.',
   telegram_taken: 'У этого Telegram уже есть свой замок, поэтому он не привязан. Вы вошли в замок этого Telegram.',
@@ -91,13 +91,13 @@ async function start(): Promise<void> {
   installErrorReporting((report) => api.reportError(report.message, report.source));
   loadTelegramSdk();
   installIcons();
-  // Outside Telegram the game is an app of the browser: it opens without a network and takes notifications (Р-088).
+  // Outside Telegram the game is an app of the browser: it opens without a network and takes notifications (Р-091).
   if (!api.inTelegram()) setUpApp();
 
   initLang();
   splashText.textContent = t('Вход…');
   if (!api.canLogIn()) {
-    // Outside Telegram with nothing on this device: the player chooses how to come in (Р-087).
+    // Outside Telegram with nothing on this device: the player chooses how to come in (Р-090).
     await showLogin({ splash, api, onOpenLink: (url) => window.open(url, '_blank', 'noopener') });
   } else if (api.inTelegram() || !api.hasSession()) {
     try {
@@ -284,7 +284,7 @@ start().catch((error: unknown) => {
   const code = error instanceof ApiError ? error.code : '';
   splashText.textContent = t(START_ERRORS[code] ?? 'Не удалось запустить игру. Откройте её заново.');
   splash.hidden = false;
-  // The game opened from the browser's cache without a network (Р-088): it tries again by itself
+  // The game opened from the browser's cache without a network (Р-091): it tries again by itself
   // when the network is back, and the player can try at once.
   if (code === 'network' || code === 'rate_limited') {
     const retry = document.createElement('button');

@@ -11,7 +11,7 @@ import { disablePush, enablePush, pushState, pushSupported } from './push.ts';
 import type { PushState } from './push.ts';
 
 /**
- * The account in the player's sheet (Р-087, Р-088): the ways into it, linking an address and
+ * The account in the player's sheet (Р-090, Р-091): the ways into it, linking an address and
  * Telegram, unlinking, browser notifications, installing the game, logging out.
  */
 

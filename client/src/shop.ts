@@ -119,7 +119,7 @@ export function createShop(options: ShopOptions): Shop {
   /** Whether the server sells crystals: asked once, when the shop first opens. */
   let selling: boolean | null = null;
   let asking = false;
-  /** The account has Telegram linked: outside Telegram the bill then opens in the Telegram app (Р-087). */
+  /** The account has Telegram linked: outside Telegram the bill then opens in the Telegram app (Р-090). */
   let linkedTelegram = false;
   const rows = new Map<string, Row>();
 

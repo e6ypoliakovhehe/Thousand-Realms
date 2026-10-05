@@ -1,5 +1,5 @@
 {
-  "version": 19,
+  "version": 20,
   "maxLevel": 30,
   "resources": {
     "food": {
@@ -4844,23 +4844,173 @@
     ],
     "list": {
       "warlord": {
-        "name": "Воевода Ратибор",
+        "name": "Командор Роланд",
         "type": "infantry",
         "hallLevel": 1,
-        "bonusPctPerLevel": 2
+        "bonusPctPerLevel": 2,
+        "skill": "losses",
+        "skillPctPerLevel": 1
       },
       "huntress": {
-        "name": "Лучница Велена",
+        "name": "Лучница Элис",
         "type": "archers",
         "hallLevel": 2,
-        "bonusPctPerLevel": 2
+        "bonusPctPerLevel": 2,
+        "skill": "load",
+        "skillPctPerLevel": 2
       },
       "rider": {
-        "name": "Всадник Тугар",
+        "name": "Рыцарь Готфрид",
         "type": "cavalry",
         "hallLevel": 3,
-        "bonusPctPerLevel": 2
+        "bonusPctPerLevel": 2,
+        "skill": "speed",
+        "skillPctPerLevel": 1
+      },
+      "guardian": {
+        "name": "Страж Бертран",
+        "type": "infantry",
+        "hallLevel": 6,
+        "bonusPctPerLevel": 2,
+        "skill": "load",
+        "skillPctPerLevel": 2,
+        "hireCost": {
+          "food": 6000,
+          "wood": 6000,
+          "stone": 2500
+        }
+      },
+      "ranger": {
+        "name": "Следопыт Эдрик",
+        "type": "archers",
+        "hallLevel": 10,
+        "bonusPctPerLevel": 2,
+        "skill": "speed",
+        "skillPctPerLevel": 1,
+        "hireCost": {
+          "food": 60000,
+          "wood": 60000,
+          "stone": 30000
+        }
+      },
+      "lady": {
+        "name": "Леди Изольда",
+        "type": "cavalry",
+        "hallLevel": 14,
+        "bonusPctPerLevel": 2,
+        "skill": "losses",
+        "skillPctPerLevel": 1,
+        "hireCost": {
+          "food": 150000,
+          "wood": 150000,
+          "stone": 75000,
+          "gold": 5000
+        }
       }
+    },
+    "skillFromLevel": 5,
+    "gear": {
+      "slots": {
+        "weapon": { "name": "Оружие" },
+        "armor": { "name": "Доспех" }
+      },
+      "levels": [
+        {
+          "cost": {
+            "food": 800,
+            "wood": 800
+          },
+          "hallLevel": 2,
+          "pct": 2
+        },
+        {
+          "cost": {
+            "food": 2500,
+            "wood": 2500,
+            "stone": 800
+          },
+          "hallLevel": 4,
+          "pct": 4
+        },
+        {
+          "cost": {
+            "food": 7000,
+            "wood": 7000,
+            "stone": 3000
+          },
+          "hallLevel": 6,
+          "pct": 6
+        },
+        {
+          "cost": {
+            "food": 18000,
+            "wood": 18000,
+            "stone": 8000
+          },
+          "hallLevel": 8,
+          "pct": 8
+        },
+        {
+          "cost": {
+            "food": 45000,
+            "wood": 45000,
+            "stone": 20000,
+            "gold": 1500
+          },
+          "hallLevel": 11,
+          "pct": 10
+        },
+        {
+          "cost": {
+            "food": 100000,
+            "wood": 100000,
+            "stone": 50000,
+            "gold": 5000
+          },
+          "hallLevel": 14,
+          "pct": 12
+        },
+        {
+          "cost": {
+            "food": 220000,
+            "wood": 220000,
+            "stone": 110000,
+            "gold": 12000
+          },
+          "hallLevel": 17,
+          "pct": 15
+        },
+        {
+          "cost": {
+            "food": 450000,
+            "wood": 450000,
+            "stone": 220000,
+            "gold": 28000
+          },
+          "hallLevel": 20,
+          "pct": 18
+        },
+        {
+          "cost": {
+            "food": 900000,
+            "wood": 900000,
+            "stone": 450000,
+            "gold": 60000
+          },
+          "hallLevel": 25,
+          "pct": 21
+        },
+        {
+          "cost": {
+            "food": 1800000,
+            "wood": 1800000,
+            "stone": 900000,
+            "gold": 130000
+          },
+          "hallLevel": 30,
+          "pct": 25
+        }
+      ]
     }
   },
   "alliance": {
@@ -4942,6 +5092,14 @@
       30,
       60
     ]
+  },
+  "territory": {
+    "flagCost": { "wood": 50000, "stone": 50000 },
+    "flagBuildSec": 1800,
+    "flagRadius": 7,
+    "flagsBase": 1,
+    "membersPerFlag": 3,
+    "speedBonusPct": 50
   },
   "quests": [
     {

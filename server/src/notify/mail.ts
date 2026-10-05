@@ -6,8 +6,8 @@ import { t, withLang } from '../../../shared/src/i18n.ts';
 import type { Lang } from '../../../shared/src/i18n.ts';
 
 /**
- * Letters to players: the codes that log in by e-mail (Р-087). Any SMTP server will do, the
- * owner's choice (Р-089): the game speaks SMTP itself, so no package is added for it. Port 465
+ * Letters to players: the codes that log in by e-mail (Р-090). Any SMTP server will do, the
+ * owner's choice (Р-092): the game speaks SMTP itself, so no package is added for it. Port 465
  * is TLS from the first byte; any other port must offer STARTTLS, or the letter is not sent:
  * a password never goes over an open line.
  */

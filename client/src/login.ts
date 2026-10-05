@@ -5,7 +5,7 @@ import { el, setText } from './dom.ts';
 import { icon } from './icons.ts';
 
 /**
- * The way into the game outside Telegram (Р-087): play as a guest on this device, or log in by
+ * The way into the game outside Telegram (Р-090): play as a guest on this device, or log in by
  * e-mail with a code. Inside Telegram nobody sees it: Telegram itself tells who the player is.
  */
 

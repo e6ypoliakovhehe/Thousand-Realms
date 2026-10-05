@@ -213,7 +213,7 @@ export interface StoredNode extends NodeState {
 export interface Store {
   /** Alliances: members, requests, help, chat. */
   alliances: AllianceStore;
-  /** Ways into accounts, e-mail codes, browsers that take notifications (Р-087, Р-088). */
+  /** Ways into accounts, e-mail codes, browsers that take notifications (Р-090, Р-091). */
   accounts: AccountStore;
   /** Runs the function as one transaction: everything it writes is saved together or not at all. */
   transaction<T>(fn: () => T): T;
@@ -233,6 +233,7 @@ export interface Store {
   nextCityNotice(now: number): number | null;
   /** Looks at the city's orders again no sooner than `at`. */
   postponeCityNotice(playerId: number, at: number): void;
+  /** A castle or a banner of an alliance stands on the tile. */
   isOccupied(x: number, y: number): boolean;
   /** Castles inside the rectangle, borders included. */
   countCastles(x0: number, y0: number, x1: number, y1: number): number;
@@ -750,6 +751,20 @@ export const MIGRATIONS: readonly string[] = [
     since INTEGER NOT NULL
   );
 `,
+  `
+  -- Banners of alliances on the map: each paints the land around it once it is built (Р-087).
+  CREATE TABLE alliance_flags (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    alliance_id INTEGER NOT NULL,
+    x INTEGER NOT NULL,
+    y INTEGER NOT NULL,
+    placed_by INTEGER NOT NULL,
+    placed_at INTEGER NOT NULL,
+    ready_at INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX alliance_flags_tile ON alliance_flags (x, y);
+  CREATE INDEX alliance_flags_alliance ON alliance_flags (alliance_id);
+`,
   ACCOUNT_SCHEMA,
 ];
 
@@ -1001,7 +1016,9 @@ export function openStore(path: string): Store {
     'SELECT player_id FROM cities WHERE notice_at IS NOT NULL AND notice_at <= ? ORDER BY notice_at, player_id LIMIT 1',
   );
   const updateNotice = db.prepare('UPDATE cities SET notice_at = ? WHERE player_id = ?');
-  const selectOccupied = db.prepare('SELECT 1 AS hit FROM cities WHERE x = ? AND y = ?');
+  const selectOccupied = db.prepare(
+    'SELECT 1 AS hit FROM cities WHERE x = ?1 AND y = ?2 UNION ALL SELECT 1 FROM alliance_flags WHERE x = ?1 AND y = ?2 LIMIT 1',
+  );
   const countIn = db.prepare('SELECT COUNT(*) AS n FROM cities WHERE x BETWEEN ? AND ? AND y BETWEEN ? AND ?');
   const selectIn = db.prepare(
     `SELECT c.player_id, p.name, c.x, c.y, c.shield_until, c.shield_newbie,
@@ -1461,7 +1478,7 @@ export function openStore(path: string): Store {
         if (selectStarPayment.get(chargeId) || selectLedgerRef.get('stars', chargeId)) return { ok: false, reason: 'duplicate' };
         const order = orderId === null ? null : starOrderOf(selectStarOrder.get(orderId) as Row | undefined);
         // Telegram checked the amount against the order before taking it; a payment that does not match is not ours.
-        // The payer is a Telegram user; the crystals go to the account his Telegram is linked to (Р-087).
+        // The payer is a Telegram user; the crystals go to the account his Telegram is linked to (Р-090).
         const account = store.accounts.playerOfTelegram(payerId);
         const why = !order || order.stars !== stars ? 'no_order' : account === null || order.playerId !== account ? 'not_his' : null;
         const credited =

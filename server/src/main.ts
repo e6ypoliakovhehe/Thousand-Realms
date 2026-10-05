@@ -49,11 +49,11 @@ const notifier =
         outbox: store.outbox,
         maxQueue: 20_000,
         onError: (playerId, reason) => console.error(`notification to player ${playerId} was not sent: ${reason}`),
-        // A player is written to in the Telegram linked to his account (Р-087), if there is one.
+        // A player is written to in the Telegram linked to his account (Р-090), if there is one.
         chatOf: (playerId) => store.accounts.telegramOf(playerId),
       })
     : null;
-// Notifications to browsers (Р-088). The keys are made once and kept in the database: a new pair
+// Notifications to browsers (Р-091). The keys are made once and kept in the database: a new pair
 // would leave every browser that subscribed with the old one deaf.
 const vapid = ((): { publicKey: string; privateKey: string } => {
   const kept = store.accounts.serverKey('vapid');
@@ -77,7 +77,7 @@ const push = createPushNotifier({
   now,
   onError: (playerId, reason) => console.error(`push to player ${playerId} was not sent: ${reason}`),
 });
-// The codes of e-mail login (Р-087, Р-089). Without SMTP settings the server sends none:
+// The codes of e-mail login (Р-090, Р-092). Without SMTP settings the server sends none:
 // on a real server e-mail login is then hidden; in development the code goes to the log.
 const mailer = config.smtp ? createSmtpMailer(config.smtp, { onError: (reason) => console.error(`письмо не отправлено: ${reason}`) }) : null;
 // The bot tells the owner about trouble and keeps the backup copies in his chat. Same condition, and his id.

@@ -49,7 +49,7 @@ export interface HudOptions {
   onOpenLink: (url: string) => void;
   /** Erases the account. Resolves when it is gone; rejects with the server's reason. */
   onDeleteAccount: () => Promise<void>;
-  /** The player logged out on this device (Р-087): the page starts over at the way in. */
+  /** The player logged out on this device (Р-090): the page starts over at the way in. */
   onLoggedOut: () => void;
 }
 
@@ -244,7 +244,7 @@ export function createHud(options: HudOptions): Hud {
   confirmBox.append(confirmText, confirmRow);
   confirmBox.hidden = true;
   for (const button of [rulesLink, privacyLink, deleteButton, confirmYes, confirmNo]) button.type = 'button';
-  // The account: ways in, notifications of the browser, installing the game (Р-087, Р-088).
+  // The account: ways in, notifications of the browser, installing the game (Р-090, Р-091).
   const account = createAccountSection({ api, onOpenLink: options.onOpenLink, onLoggedOut: options.onLoggedOut });
   sheet.append(account.root, sheetLinks, deleteButton, confirmBox);
   const legal = (page: string): string => `${location.origin}/client/legal/${page}.html${getLang() === 'ru' ? '' : '#en'}`;

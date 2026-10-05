@@ -56,7 +56,7 @@ export interface AppDeps {
   onClientError?: (error: ClientErrorReport) => void;
   /** Sales of crystals for Stars. Absent = the shop sells none. */
   payments?: Pick<Payments, 'invoice'>;
-  /** The public key of Web Push (Р-088). Absent = the server sends nothing to browsers. */
+  /** The public key of Web Push (Р-091). Absent = the server sends nothing to browsers. */
   pushKey?: string;
 }
 
@@ -251,6 +251,8 @@ export function createApp(deps: AppDeps): Server {
     ['help/ask', (id, body) => game.alliance.askHelp(id, body.kind)],
     ['help', (id, body) => game.alliance.help(id, body.id)],
     ['help/all', (id) => game.alliance.helpAll(id)],
+    ['flag', (id, body) => game.alliance.placeFlag(id, body.x, body.y)],
+    ['flag/remove', (id, body) => game.alliance.removeFlag(id, body.id)],
   ]);
 
   /** The address the request came from. Behind a trusted proxy it is the last one the proxy wrote down. */
@@ -639,6 +641,22 @@ export function createApp(deps: AppDeps): Server {
         return sendJson(res, 200, outcome.view satisfies CityResponse);
       }
 
+      if (method === 'POST' && path === '/api/heroes/hire') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.hireHero(session.playerId, body.hero);
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'unknown_hero' ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/heroes/forge') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.forgeGear(session.playerId, body.hero, body.slot);
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'unknown_hero' || outcome.reason === 'bad_slot' ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
       if (method === 'POST' && path === '/api/shop/speedup') {
         const session = requireSession(req);
         const body = await readJsonBody(req);
@@ -777,7 +795,7 @@ export function createApp(deps: AppDeps): Server {
     }
 
     if (method !== 'GET' && method !== 'HEAD') throw new HttpError(405, 'method_not_allowed');
-    // The service worker (Р-088) lives at the root so that it serves the whole game; the browser checks it for changes itself.
+    // The service worker (Р-091) lives at the root so that it serves the whole game; the browser checks it for changes itself.
     if (path === '/sw.js') {
       const worker = await statics.resolve('/client/sw.js');
       if (!worker) throw new HttpError(404, 'not_found');

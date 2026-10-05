@@ -638,6 +638,23 @@ body.probe #map-bar {
   opacity: 0.6;
 }
 
+.hero-forge {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.hero-row > .b-action {
+  margin-top: 6px;
+}
+
+.hero-row + .hero-row {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hud-line);
+}
+
 .info-links {
   display: flex;
   flex-wrap: wrap;
@@ -2014,7 +2031,7 @@ body:not(.probe) #info {
   pointer-events: auto;
 }
 
-/* The way into the game outside Telegram (Р-087): under the logo of the loading screen. */
+/* The way into the game outside Telegram (Р-090): under the logo of the loading screen. */
 .login {
   width: min(100%, 340px);
   display: flex;
@@ -2119,7 +2136,7 @@ body:not(.probe) #info {
   width: min(100%, 340px);
 }
 
-/* The account in the player's sheet (Р-087, Р-088). */
+/* The account in the player's sheet (Р-090, Р-091). */
 .account {
   display: flex;
   flex-direction: column;

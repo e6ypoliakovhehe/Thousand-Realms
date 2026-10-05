@@ -600,9 +600,18 @@ test('training, hunting and reports over HTTP: sessions, bad input and refusals'
   const post = (path: string, body: unknown, withAuth = true): Promise<Response> =>
     fetch(`${base}${path}`, { method: 'POST', headers: withAuth ? authed(token) : {}, body: JSON.stringify(body) });
 
-  for (const path of ['/api/troops/train', '/api/march/hunt', '/api/march/attack', '/api/hospital/heal']) {
+  for (const path of ['/api/troops/train', '/api/march/hunt', '/api/march/attack', '/api/hospital/heal', '/api/heroes/hire', '/api/heroes/forge']) {
     assert.equal((await post(path, {}, false)).status, 401, path);
   }
+  // Heroes: a bad name or slot is a bad request; what the rules refuse is a conflict.
+  assert.equal((await post('/api/heroes/hire', { hero: 'dragon' })).status, 400);
+  const hire = await post('/api/heroes/hire', { hero: 'guardian' });
+  assert.equal(hire.status, 409);
+  assert.deepEqual(await hire.json(), { error: 'hall_level' });
+  assert.equal((await post('/api/heroes/forge', { hero: 'warlord', slot: 'helmet' })).status, 400);
+  const forge = await post('/api/heroes/forge', { hero: 'warlord', slot: 'weapon' });
+  assert.equal(forge.status, 409);
+  assert.deepEqual(await forge.json(), { error: 'hero_locked' });
   assert.equal((await fetch(`${base}/api/reports`)).status, 401);
 
   assert.equal((await post('/api/troops/train', { troop: 'dragon', count: 1 })).status, 400);

@@ -82,6 +82,7 @@ const ERROR_TEXT: Record<string, string> = {
   rally_marching: 'Сбор уже выступил: с дороги не возвращаются',
   already_returning: 'Войско уже возвращается',
   no_such_march: 'Этого войска уже нет в сборе',
+  no_such_flag: 'Этого знамени уже нет',
   network: 'Нет связи с сервером',
 };
 
@@ -191,6 +192,12 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
   helpAll.type = 'button';
   helpCard.append(helpHead, helpHint, helpList, helpAll);
 
+  const landCard = el('section', 'caravans');
+  const landHead = el('div', 'caravans-head', t('Земля альянса'));
+  const landHint = el('div', 'caravans-line');
+  const landList = el('div', 'caravans-list');
+  landCard.append(landHead, landHint, landList);
+
   const requestCard = el('section', 'caravans');
   const requestHead = el('div', 'caravans-head', t('Просятся в альянс'));
   const requestList = el('div', 'caravans-list');
@@ -213,7 +220,7 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
   const memberList = el('section', 'b-list');
   const leaveButton = el('button', 'link-button', t('Покинуть альянс'));
   leaveButton.type = 'button';
-  inside.append(headCard, rallyCard, helpCard, requestCard, chatCard, memberTitle, memberList, leaveButton);
+  inside.append(headCard, rallyCard, helpCard, landCard, requestCard, chatCard, memberTitle, memberList, leaveButton);
 
   scroll.append(title, outside, inside);
   root.append(scroll, toast);
@@ -456,7 +463,13 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
     setText(doorButton, alliance.open ? t('Закрыть: вступление по заявке') : t('Открыть для всех'));
 
     // The lists are rebuilt only when something in them changed: a press must not land on a button that just moved.
-    const signature = JSON.stringify([alliance.helps.map((h) => [h.id, h.count, h.helped]), alliance.requests, alliance.roster, alliance.rank]);
+    const signature = JSON.stringify([
+      alliance.helps.map((h) => [h.id, h.count, h.helped]),
+      alliance.requests,
+      alliance.roster,
+      alliance.rank,
+      alliance.flags,
+    ]);
     if (signature !== insideSignature) {
       insideSignature = signature;
       helpList.textContent = '';
@@ -490,6 +503,23 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
         buttons.append(yes, no);
         line.append(buttons);
         requestList.append(line);
+      }
+
+      // Banners (Р-087): where they stand; an officer pulls one down here, and puts one up on the map.
+      landList.textContent = '';
+      for (const flag of alliance.flags) {
+        const line = el('div', 'caravans-line');
+        const text = el('span', '', '');
+        text.dataset.ready = String(flag.readyAt);
+        text.dataset.text = t`Знамя · ${formatCoords(flag.x, flag.y)}`;
+        line.append(text);
+        if (manages) {
+          const remove = el('button', 'link-button', t('Снести'));
+          remove.type = 'button';
+          confirming(remove, t('Точно снести?'), () => void act('flag/remove', { id: flag.id }));
+          line.append(remove);
+        }
+        landList.append(line);
       }
 
       memberList.textContent = '';
@@ -538,6 +568,18 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
       const text = line.firstElementChild as HTMLElement;
       const left = Number(text.dataset.finish) - now;
       setText(text, t`${text.dataset.text} · осталось ${formatDuration(Math.max(0, left))}`);
+    }
+    const speed = options.balance.territory.speedBonusPct;
+    setText(
+      landHint,
+      t`Знамён ${alliance.flags.length} из ${alliance.flagLimit}. По своей земле марши идут на ${speed} % быстрее.` +
+        (manages ? ' ' + t('Чтобы поставить знамя, нажмите на пустую клетку карты.') : ''),
+    );
+    landList.hidden = alliance.flags.length === 0;
+    for (const line of landList.children) {
+      const text = line.firstElementChild as HTMLElement;
+      const left = Number(text.dataset.ready) - now;
+      setText(text, left > 0 ? t`${text.dataset.text} · строится ещё ${formatDuration(left)}` : text.dataset.text ?? '');
     }
     requestCard.hidden = alliance.requests.length === 0;
     renderChat();

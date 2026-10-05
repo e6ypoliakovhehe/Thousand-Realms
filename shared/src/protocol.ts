@@ -1,7 +1,7 @@
 import type { AllianceRank, AskHelpBlock, HelpKind } from './alliance.ts';
 import type { ResourceBag, TroopBag } from './balance/types.ts';
 import type { CityState, DemolishBlock, UpgradeBlock } from './city.ts';
-import type { HeroBlock } from './heroes.ts';
+import type { ForgeBlock, HeroBlock, HireBlock } from './heroes.ts';
 import type { Lang } from './i18n.ts';
 import type { HealBlock } from './hospital.ts';
 import type { HuntReport } from './hunt.ts';
@@ -30,7 +30,7 @@ export interface LoginResponse {
 }
 
 /**
- * A Telegram login that came by somebody's link to tie this Telegram to his account (Р-087): no
+ * A Telegram login that came by somebody's link to tie this Telegram to his account (Р-090): no
  * session yet. The page names the account, and logs in again with `link: 'yes'` or `'no'`.
  */
 export interface LinkOfferResponse {
@@ -38,12 +38,12 @@ export interface LinkOfferResponse {
 }
 
 /**
- * What came of a link into the bot that ties Telegram to an account (Р-087). `telegram_taken`:
+ * What came of a link into the bot that ties Telegram to an account (Р-090). `telegram_taken`:
  * this Telegram has a castle of its own, and the player came into it. `link_expired`: the link was old.
  */
 export type LoginNotice = 'telegram_linked' | 'telegram_taken' | 'link_expired';
 
-/** Ways into an account (Р-087). */
+/** Ways into an account (Р-090). */
 export type LoginKind = 'telegram' | 'email' | 'guest';
 
 /** The ways into the player's account, and what this server can do about them. */
@@ -59,7 +59,7 @@ export interface AccountView {
   emailLogin: boolean;
   /** A link into the bot can be made to tie Telegram to this account. */
   telegramLink: boolean;
-  /** The public key of Web Push (Р-088); null when the server sends no notifications to browsers. */
+  /** The public key of Web Push (Р-091); null when the server sends no notifications to browsers. */
   push: string | null;
 }
 
@@ -153,6 +153,10 @@ export interface AllianceView {
         /** Those who asked to join. Shown to the leader and the officers only. */
         requests: AllianceApplicantView[];
         helps: HelpView[];
+        /** The alliance's banners on the map, the oldest first. */
+        flags: FlagView[];
+        /** How many banners the alliance may have with its members now. */
+        flagLimit: number;
       })
     | null;
   /** Ids of the alliances the player has asked to join. */
@@ -206,7 +210,41 @@ export type AllianceError =
   | 'no_message'
   | 'own_message'
   | 'already_reported'
-  | AskHelpBlock;
+  | AskHelpBlock
+  /** Banners (Р-087): see FlagBlock in territory.ts. */
+  | 'bad_tile'
+  | 'occupied'
+  | 'foreign_land'
+  | 'too_far'
+  | 'too_many'
+  | 'not_enough_resources'
+  | 'no_such_flag';
+
+/** A banner of the player's alliance, as its members see it in the alliance. */
+export interface FlagView {
+  id: number;
+  x: number;
+  y: number;
+  /** When it is built and paints the land. */
+  readyAt: number;
+}
+
+/** A banner of an alliance as everybody sees it on the map (Р-087). */
+export interface FlagOnMap {
+  id: number;
+  /** Alliance ids are public: the map paints the land of one alliance in one piece. */
+  allianceId: number;
+  x: number;
+  y: number;
+  /** Tag of the alliance. */
+  tag: string;
+  /** Color index of the alliance: the same as on its castles. */
+  banner: number;
+  /** When it is built; until then it paints no land. */
+  readyAt: number;
+  /** The banner of the viewer's own alliance. */
+  ours: boolean;
+}
 
 /** A player's castle as other players see it on the map. Account ids never leave the server. */
 export interface CastleOnMap {
@@ -280,7 +318,7 @@ export interface NodeOnMap {
 export interface ShopStatusResponse {
   /** Crystals are sold for Telegram Stars. */
   payments: boolean;
-  /** The account has Telegram linked: only then can Stars be paid (Р-087). */
+  /** The account has Telegram linked: only then can Stars be paid (Р-090). */
   telegram: boolean;
 }
 
@@ -370,6 +408,8 @@ export interface MapMarchesResponse {
 /** Everything in a map chunk that changes over time. */
 export interface MapStateResponse {
   castles: CastleOnMap[];
+  /** Banners that paint any tile of the chunk: also those standing in the chunks next to it. */
+  flags: FlagOnMap[];
   nodes: NodeOnMap[];
   /** Monster camps that are destroyed right now. */
   deadMonsters: { x: number; y: number }[];
@@ -443,6 +483,12 @@ export type DismissError = 'no_such_guest';
 
 /** Error codes of POST /api/hospital/heal with status 409. */
 export type HealError = HealBlock;
+
+/** Error codes of POST /api/heroes/hire (400 for `unknown_hero`, 409 for the rest). */
+export type HireError = HireBlock;
+
+/** Error codes of POST /api/heroes/forge (400 for `unknown_hero` and `bad_slot`, 409 for the rest). */
+export type ForgeError = ForgeBlock;
 
 /** Error codes of POST /api/march/gather with status 409. */
 export type GatherError =
