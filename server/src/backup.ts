@@ -1,5 +1,9 @@
-import { mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { createReadStream, createWriteStream, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { createGzip } from 'node:zlib';
+import { TELEGRAM_FILE_LIMIT } from './ownerAlerts.ts';
+import type { OwnerAlerts } from './ownerAlerts.ts';
 import type { Store } from './store/store.ts';
 
 /**
@@ -78,4 +82,74 @@ export function makeBackup(store: Store, dir: string, now: number, keep: number)
     removed.push(old);
   }
   return { path, bytes, removed };
+}
+
+/** Copies sent to Telegram are removed from the chat after this time: a deleted player leaves them soon. */
+export const TELEGRAM_COPY_KEEP_MS = 36 * 3600_000;
+/** After this Telegram no longer lets a bot remove its message. */
+const TELEGRAM_DELETE_LIMIT_MS = 48 * 3600_000;
+/** The list of copies in the owner's chat, beside the copies on the server. */
+export const TELEGRAM_COPIES_FILE = 'telegram-copies.json';
+
+interface SentCopy {
+  messageId: number;
+  at: number;
+}
+
+function readSentCopies(path: string): SentCopy[] {
+  try {
+    const list: unknown = JSON.parse(readFileSync(path, 'utf8'));
+    if (!Array.isArray(list)) return [];
+    return list.filter((c): c is SentCopy => Number.isSafeInteger(c?.messageId) && Number.isFinite(c?.at));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Sends a copy to the owner's Telegram, packed: a copy that lives only on the server's disk is
+ * lost with the disk. The packed file is removed afterwards; the copy itself stays where it was.
+ * Copies sent earlier than TELEGRAM_COPY_KEEP_MS ago are removed from the chat: the copies hold
+ * every player, and a player who deleted his account must leave them soon (privacy page).
+ * Resolves to whether the copy arrived. Never throws: the owner is told what went wrong instead.
+ */
+export async function sendBackupToOwner(alerts: OwnerAlerts, path: string, now: number, limit = TELEGRAM_FILE_LIMIT): Promise<boolean> {
+  const packed = `${path}.gz`;
+  const listPath = join(dirname(path), TELEGRAM_COPIES_FILE);
+  try {
+    await pipeline(createReadStream(path), createGzip(), createWriteStream(packed));
+    const bytes = statSync(packed).size;
+    if (bytes > limit) {
+      alerts.alert(
+        'backup_too_big',
+        `Копия базы ${basename(path)} весит ${Math.round(bytes / 1024 / 1024)} МБ в сжатом виде: Telegram берёт до ${Math.round(limit / 1024 / 1024)} МБ. ` +
+          'Она осталась только на сервере. Пора настроить хранилище копий вне сервера (docs/deploy.md).',
+      );
+      return false;
+    }
+    const messageId = await alerts.sendFile(packed, `Копия базы ${basename(path)}, ${Math.max(1, Math.round(bytes / 1024))} КБ`);
+    if (messageId === null) {
+      alerts.alert('backup_not_sent', `Копия базы ${basename(path)} не дошла в Telegram: она есть только на сервере.`);
+      return false;
+    }
+    const kept: SentCopy[] = [];
+    let stuck = 0;
+    for (const copy of readSentCopies(listPath)) {
+      if (now - copy.at < TELEGRAM_COPY_KEEP_MS) kept.push(copy);
+      else if (await alerts.deleteMessage(copy.messageId)) continue;
+      else if (now - copy.at < TELEGRAM_DELETE_LIMIT_MS) kept.push(copy);
+      else stuck++;
+    }
+    kept.push({ messageId, at: now });
+    writeFileSync(listPath, JSON.stringify(kept));
+    if (stuck > 0) {
+      alerts.alert('backup_old_left', `В чате с ботом остались старые копии базы (${stuck}): Telegram уже не даёт боту их удалить. Удалите их сами.`);
+    }
+    return true;
+  } catch (error) {
+    alerts.alert('backup_not_packed', `Копию базы ${basename(path)} не удалось отправить: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
+  } finally {
+    rmSync(packed, { force: true });
+  }
 }

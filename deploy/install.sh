@@ -90,6 +90,10 @@ if [ ! -f "$ENV" ]; then
   echo "Вставьте токен бота от @BotFather. Его не будет видно на экране; он сохранится только в $ENV."
   read -r -s -p "BOT_TOKEN: " BOT_TOKEN; echo
   [[ "$BOT_TOKEN" =~ ^[0-9]+:[A-Za-z0-9_-]{30,}$ ]] || fail "это не похоже на токен бота"
+  echo "Ваш номер в Telegram (узнать: напишите /start боту @userinfobot). Бот будет присылать вам"
+  echo "копии базы и писать о сбоях. Enter — пропустить, можно добавить потом (docs/deploy.md)."
+  read -r -p "OWNER_TELEGRAM_ID: " OWNER_ID
+  [[ -z "$OWNER_ID" || "$OWNER_ID" =~ ^[0-9]{3,15}$ ]] || fail "номер в Telegram — это только цифры"
   umask 077
   cat > "$ENV" <<CONF
 # Создано install.sh $(date -u +%Y-%m-%d). Этот файл не попадает ни в репозиторий, ни в чат.
@@ -99,6 +103,7 @@ TRUST_PROXY=1
 DEV_AUTH=0
 APP_URL=https://$DOMAIN
 BOT_TOKEN=$BOT_TOKEN
+OWNER_TELEGRAM_ID=$OWNER_ID
 SESSION_SECRET=$(openssl rand -hex 32)
 DB_PATH=data/thegame.db
 BACKUP_EVERY_HOURS=6

@@ -20,9 +20,10 @@
       <ul>
         <li><b>Данные Telegram</b>, которые Telegram передаёт любой мини-игре при входе: номер аккаунта Telegram, имя и язык. Телефон, контакты и переписку игра не получает.</li>
         <li><b>Игровые данные</b>: ваш замок, войска, походы, отчёты о боях, альянс и сообщения в чате альянса.</li>
+        <li><b>Кристаллы</b>: сколько получено и потрачено, когда и за что; для покупок — номер платежа в Telegram.</li>
         <li><b>Дни, когда вы заходили в игру</b>, и время первых шагов (первая стройка, первый поход и так далее). По ним мы понимаем, удобна ли игра новичкам.</li>
         <li><b>Сообщения в поддержку</b>, которые вы пишете боту командами /support и /paysupport, вместе с вашим именем и именем пользователя в Telegram.</li>
-        <li><b>Технические сведения</b>: адрес, с которого пришёл запрос, нужен, чтобы защитить игру от перегрузки. Сервер не хранит его в базе, но журнал веб-сервера хранит адреса и время запросов, пока не перезапишется более новыми записями.</li>
+        <li><b>Технические сведения</b>: адрес, с которого пришёл запрос, нужен, чтобы защитить игру от перегрузки. Сервер не хранит его в базе, но журнал веб-сервера хранит адреса и время запросов, пока не перезапишется более новыми записями. Если на странице игры случается ошибка, она сообщает серверу текст ошибки и место в коде, без сведений о вас.</li>
       </ul>
 
       <h2>Зачем</h2>
@@ -33,13 +34,13 @@
 
       <h2>Кто ещё получает данные</h2>
       <ul>
-        <li><b>Telegram</b> — через него вы входите в игру и получаете сообщения бота.</li>
+        <li><b>Telegram</b> — через него вы входите в игру и получаете сообщения бота. В личном чате владельца игры с ботом хранятся резервные копии базы, не дольше двух суток: так игра переживёт поломку сервера.</li>
         <li><b>Хостинг</b>, на сервере которого работает игра, — он хранит базу данных и не использует её сам.</li>
         <li><b>Google Fonts</b> — шрифт интерфейса загружается с серверов Google, поэтому Google видит адрес вашего устройства.</li>
       </ul>
 
       <h2>Сколько храним</h2>
-      <p>Пока у вас есть аккаунт в игре. Резервные копии базы хранятся неделю, затем заменяются новыми.</p>
+      <p>Пока у вас есть аккаунт в игре. Резервные копии базы хранятся на сервере неделю, затем заменяются новыми. Записи о покупках кристаллов (сумма, время, номер платежа) хранятся и после удаления аккаунта: они нужны для возвратов и споров о платежах.</p>
 
       <h2>Как удалить данные</h2>
       <p>В игре: нажмите на своё имя вверху экрана, затем «Удалить аккаунт». Замок, войско, отчёты, сообщения в чате и поддержку, статистика заходов удаляются сразу и навсегда; из резервных копий они уйдут в течение недели. Ваше имя останется только в старых отчётах о боях у других игроков.</p>
@@ -59,9 +60,10 @@
       <ul>
         <li><b>Telegram data</b> that Telegram hands to any mini app at login: your Telegram account number, name and language. The game never gets your phone number, contacts or chats.</li>
         <li><b>Game data</b>: your castle, troops, marches, battle reports, alliance and messages in the alliance chat.</li>
+        <li><b>Crystals</b>: how many you got and spent, when and on what; for purchases, the Telegram payment number.</li>
         <li><b>The days you played</b> and when you took your first steps (first building, first march and so on), so we can tell whether the game is easy to get into.</li>
         <li><b>Messages to support</b> you send the bot with /support and /paysupport, with your Telegram name and username.</li>
-        <li><b>Technical data</b>: the address a request comes from is used to protect the game from overload. The server does not keep it in its database, but the web server log keeps addresses and times of requests until newer entries overwrite them.</li>
+        <li><b>Technical data</b>: the address a request comes from is used to protect the game from overload. The server does not keep it in its database, but the web server log keeps addresses and times of requests until newer entries overwrite them. When the game page runs into an error, it tells the server the error text and the place in the code, nothing about you.</li>
       </ul>
 
       <h2>Why</h2>
@@ -72,13 +74,13 @@
 
       <h2>Who else gets data</h2>
       <ul>
-        <li><b>Telegram</b>, through which you log in and receive bot messages.</li>
+        <li><b>Telegram</b>, through which you log in and receive bot messages. Backups of the database are kept in the game owner's private chat with the bot for no longer than two days, so the game survives a broken server.</li>
         <li><b>The hosting provider</b> whose server runs the game; it stores the database and does not use it.</li>
         <li><b>Google Fonts</b>: the interface font is loaded from Google's servers, so Google sees your device's address.</li>
       </ul>
 
       <h2>How long</h2>
-      <p>For as long as you have an account in the game. Database backups are kept for a week and then replaced.</p>
+      <p>For as long as you have an account in the game. Database backups are kept on the server for a week and then replaced. Records of crystal purchases (amount, time, payment number) are kept after the account is deleted: they are needed for refunds and payment disputes.</p>
 
       <h2>Deleting your data</h2>
       <p>In the game, tap your name at the top of the screen, then “Delete account”. Your castle, troops, reports, chat and support messages and play statistics are erased at once and for good; they leave the backups within a week. Your name stays only in old battle reports of other players.</p>
