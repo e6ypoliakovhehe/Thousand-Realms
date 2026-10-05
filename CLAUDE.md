@@ -31,6 +31,7 @@ Rise of Kingdoms: развивай замок, строй армию, воюй. 
 | `npm run sim:economy:write` | Пересобрать `docs/balance.md` из таблиц |
 | `npm run admin -- help` | Инструмент владельца: игроки, выдача, щит, сводка |
 | `node tools/upgrade-check.ts <база>` | Репетиция обновления на копии базы (её зовёт `deploy/update.sh`) |
+| `bash deploy/restore.sh <копия>` | На сервере: вернуть базу из копии (`.db` или `.db.gz` из Telegram) |
 | `npm run load` | Нагрузочный прогон бот-игроками (`--write` → `docs/load.md`) |
 
 Нужен Node.js 22.18 или новее: он запускает TypeScript без сборки.
@@ -107,7 +108,7 @@ tools/admin.ts    командная строка владельца
 tools/upgrade-check.ts  репетиция обновления (зовёт deploy/update.sh)
 tools/i18n/scan.ts  поиск русских текстов в исходниках (им пользуется тест словаря)
 docs/             дизайн, решения, бэклог, отчёт по балансу; deploy.md — боевой сервер
-deploy/           установка и обновление на сервере с Ubuntu: служба, Caddy, скрипты
+deploy/           установка, обновление и восстановление из копии на сервере с Ubuntu: служба, Caddy, скрипты
 .github/          проверка `npm run check` на каждый PR
 ```
 
