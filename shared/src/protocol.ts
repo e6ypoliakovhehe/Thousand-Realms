@@ -152,6 +152,10 @@ export type AllianceError =
   | 'own_help'
   | 'already_helped'
   | 'banned'
+  | 'muted'
+  | 'no_message'
+  | 'own_message'
+  | 'already_reported'
   | AskHelpBlock;
 
 /** A player's castle as other players see it on the map. Account ids never leave the server. */

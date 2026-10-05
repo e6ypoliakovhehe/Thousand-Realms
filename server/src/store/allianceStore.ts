@@ -75,6 +75,10 @@ export interface AllianceStore {
   nameTaken(nameKey: string): boolean;
   tagTaken(tagKey: string): boolean;
   update(id: number, open: boolean, notice: string): void;
+  /** The owner of the game renames an alliance. The keys must be free. */
+  rename(id: number, name: string, nameKey: string, tag: string, tagKey: string): void;
+  /** Ids of the alliances whose name has the name key or whose tag has the tag key. */
+  byKey(nameKey: string, tagKey: string): number[];
   /** Removes the alliance and everything that hangs on it. Its members must be removed first. */
   remove(id: number): void;
   /** Alliances whose name key or tag key holds this key (all, if it is empty), the biggest first. */
@@ -222,6 +226,8 @@ export function createAllianceStore(db: DatabaseSync): AllianceStore {
   const selectByKey = db.prepare('SELECT 1 AS hit FROM alliances WHERE name_key = ?');
   const selectByTag = db.prepare('SELECT 1 AS hit FROM alliances WHERE tag_key = ?');
   const updateAlliance = db.prepare('UPDATE alliances SET open = ?, notice = ? WHERE id = ?');
+  const renameAlliance = db.prepare('UPDATE alliances SET name = ?, name_key = ?, tag = ?, tag_key = ? WHERE id = ?');
+  const selectByEither = db.prepare('SELECT id FROM alliances WHERE name_key = ? OR tag_key = ?');
   const LIST = `SELECT a.id, a.name, a.tag, a.open, a.notice, a.created_at,
                        (SELECT COUNT(*) FROM alliance_members m WHERE m.alliance_id = a.id) AS members,
                        COALESCE((SELECT p.name FROM alliance_members m JOIN players p ON p.id = m.player_id
@@ -312,6 +318,12 @@ export function createAllianceStore(db: DatabaseSync): AllianceStore {
     tagTaken: (tagKey) => selectByTag.get(tagKey) !== undefined,
     update(id, open, notice) {
       updateAlliance.run(open ? 1 : 0, notice, id);
+    },
+    rename(id, name, nameKey, tag, tagKey) {
+      renameAlliance.run(name, nameKey, tag, tagKey, id);
+    },
+    byKey(nameKey, tagKey) {
+      return (selectByEither.all(nameKey, tagKey) as Row[]).map((row) => Number(row.id));
     },
     remove(id) {
       for (const statement of wipe) statement.run(id);

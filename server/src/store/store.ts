@@ -12,7 +12,7 @@ import { cityMilestones, dayOf } from '../analytics.ts';
 import type { AnalyticsRows } from '../analytics.ts';
 import type { SupportMessage } from '../notify/bot.ts';
 import { ALLIANCE_SCHEMA, createAllianceStore } from './allianceStore.ts';
-import type { AllianceStore } from './allianceStore.ts';
+import type { AllianceStore, MessageRow } from './allianceStore.ts';
 
 /**
  * Persistent storage on SQLite, which ships with Node.js.
@@ -27,6 +27,18 @@ export interface SupportRow extends SupportMessage {
   id: number;
   answer: string | null;
   answeredAt: number | null;
+}
+
+export interface ComplaintRow {
+  id: number;
+  messageId: number;
+  allianceId: number;
+  reporterId: number;
+  authorId: number;
+  authorName: string;
+  text: string;
+  at: number;
+  resolvedAt: number | null;
 }
 
 export interface PlayerRow {
@@ -122,6 +134,23 @@ export interface Store {
   listSupport(limit: number, all: boolean): SupportRow[];
   getSupport(id: number): SupportRow | null;
   answerSupport(id: number, answer: string, at: number): void;
+  /** Until when the player may not play and may not write to the chat; null = free. */
+  sanctions(id: number): { bannedUntil: number | null; mutedUntil: number | null };
+  /** Closes the game to the player until the moment; null opens it. */
+  setBan(id: number, until: number | null): void;
+  /** Closes the chat to the player until the moment; null opens it. */
+  setMute(id: number, until: number | null): void;
+  /** Gives the player a name the owner chose; his account's name no longer replaces it at login. */
+  lockName(id: number, name: string): void;
+  /** Keeps a complaint about a chat message. False when this player has already reported it. */
+  addComplaint(complaint: Omit<ComplaintRow, 'id' | 'resolvedAt'>): boolean;
+  /** Complaints, the newest first; only those not dealt with unless `all`. */
+  listComplaints(limit: number, all: boolean): ComplaintRow[];
+  /** Marks every complaint about the message dealt with. */
+  resolveComplaints(messageId: number, at: number): void;
+  /** One chat message by its id, whatever alliance it is in. */
+  chatMessage(id: number): (MessageRow & { allianceId: number }) | null;
+  deleteChatMessage(id: number): void;
   /** Erases the player and everything that is his. His marches must be dealt with first. */
   deletePlayer(id: number): void;
   /** The player asked the server something on this day (UTC day number, see analytics.ts). */
@@ -320,6 +349,25 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX support_from ON support_messages (telegram_id, created_at);
 `,
+  `
+  -- Moderation: the owner closes the game or the chat to a player, or fixes his name; players report messages.
+  ALTER TABLE players ADD COLUMN banned_until INTEGER;
+  ALTER TABLE players ADD COLUMN muted_until INTEGER;
+  ALTER TABLE players ADD COLUMN name_locked INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE chat_complaints (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    message_id INTEGER NOT NULL,
+    alliance_id INTEGER NOT NULL,
+    reporter_id INTEGER NOT NULL,
+    author_id INTEGER NOT NULL,
+    author_name TEXT NOT NULL,
+    text TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    resolved_at INTEGER,
+    UNIQUE (message_id, reporter_id)
+  );
+  CREATE INDEX chat_complaints_open ON chat_complaints (resolved_at, id);
+`,
 ];
 
 /** A player keeps this many reports; older ones are deleted when a new one arrives. */
@@ -345,8 +393,23 @@ export function openStore(path: string): Store {
 
   const selectPlayer = db.prepare('SELECT id, name, created_at, last_seen_at FROM players WHERE id = ?');
   const insertPlayer = db.prepare('INSERT INTO players (id, name, created_at, last_seen_at) VALUES (?, ?, ?, ?)');
-  const updatePlayer = db.prepare('UPDATE players SET name = ?, last_seen_at = ? WHERE id = ?');
+  // A name the owner gave stays: the account's own name no longer replaces it.
+  const updatePlayer = db.prepare('UPDATE players SET name = CASE WHEN name_locked = 1 THEN name ELSE ? END, last_seen_at = ? WHERE id = ?');
   const selectLang = db.prepare('SELECT lang FROM players WHERE id = ?');
+  const selectSanctions = db.prepare('SELECT banned_until, muted_until FROM players WHERE id = ?');
+  const updateBan = db.prepare('UPDATE players SET banned_until = ? WHERE id = ?');
+  const updateMute = db.prepare('UPDATE players SET muted_until = ? WHERE id = ?');
+  const updateLockedName = db.prepare('UPDATE players SET name = ?, name_locked = 1 WHERE id = ?');
+  const insertComplaint = db.prepare(
+    `INSERT OR IGNORE INTO chat_complaints (message_id, alliance_id, reporter_id, author_id, author_name, text, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const COMPLAINT_COLUMNS = 'id, message_id, alliance_id, reporter_id, author_id, author_name, text, created_at, resolved_at';
+  const listComplaintsOpen = db.prepare(`SELECT ${COMPLAINT_COLUMNS} FROM chat_complaints WHERE resolved_at IS NULL ORDER BY id DESC LIMIT ?`);
+  const listComplaintsAll = db.prepare(`SELECT ${COMPLAINT_COLUMNS} FROM chat_complaints ORDER BY id DESC LIMIT ?`);
+  const updateComplaints = db.prepare('UPDATE chat_complaints SET resolved_at = ? WHERE message_id = ? AND resolved_at IS NULL');
+  const selectChatMessage = db.prepare('SELECT id, alliance_id, player_id, name, text, created_at FROM alliance_messages WHERE id = ?');
+  const deleteChatMessageStmt = db.prepare('DELETE FROM alliance_messages WHERE id = ?');
   const insertSupport = db.prepare('INSERT INTO support_messages (telegram_id, name, kind, text, created_at) VALUES (?, ?, ?, ?, ?)');
   const countSupport = db.prepare('SELECT COUNT(*) AS n FROM support_messages WHERE telegram_id = ? AND created_at > ?');
   const SUPPORT_COLUMNS = 'id, telegram_id, name, kind, text, created_at, answer, answered_at';
@@ -377,6 +440,7 @@ export function openStore(path: string): Store {
     'DELETE FROM activity WHERE player_id = ?',
     'DELETE FROM milestones WHERE player_id = ?',
     'DELETE FROM support_messages WHERE telegram_id = ?',
+    'DELETE FROM chat_complaints WHERE reporter_id = ? AND resolved_at IS NOT NULL',
     'DELETE FROM cities WHERE player_id = ?',
     'DELETE FROM players WHERE id = ?',
   ].map((sql) => db.prepare(sql));
@@ -686,6 +750,62 @@ export function openStore(path: string): Store {
 
     answerSupport(id, answer, at) {
       updateSupport.run(answer, at, id);
+    },
+
+    sanctions(id) {
+      const row = selectSanctions.get(id) as Row | undefined;
+      return { bannedUntil: nullable(row?.banned_until), mutedUntil: nullable(row?.muted_until) };
+    },
+
+    setBan(id, until) {
+      updateBan.run(until, id);
+    },
+
+    setMute(id, until) {
+      updateMute.run(until, id);
+    },
+
+    lockName(id, name) {
+      updateLockedName.run(name, id);
+    },
+
+    addComplaint(c) {
+      return Number(insertComplaint.run(c.messageId, c.allianceId, c.reporterId, c.authorId, c.authorName, c.text, c.at).changes) === 1;
+    },
+
+    listComplaints(limit, all) {
+      return ((all ? listComplaintsAll : listComplaintsOpen).all(limit) as Row[]).map((row) => ({
+        id: Number(row.id),
+        messageId: Number(row.message_id),
+        allianceId: Number(row.alliance_id),
+        reporterId: Number(row.reporter_id),
+        authorId: Number(row.author_id),
+        authorName: String(row.author_name),
+        text: String(row.text),
+        at: Number(row.created_at),
+        resolvedAt: nullable(row.resolved_at),
+      }));
+    },
+
+    resolveComplaints(messageId, at) {
+      updateComplaints.run(at, messageId);
+    },
+
+    chatMessage(id) {
+      const row = selectChatMessage.get(id) as Row | undefined;
+      if (!row) return null;
+      return {
+        id: Number(row.id),
+        allianceId: Number(row.alliance_id),
+        playerId: Number(row.player_id),
+        name: String(row.name),
+        text: String(row.text),
+        at: Number(row.created_at),
+      };
+    },
+
+    deleteChatMessage(id) {
+      deleteChatMessageStmt.run(id);
     },
 
     deletePlayer(id) {

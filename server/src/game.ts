@@ -170,6 +170,8 @@ export interface Game {
    * army riding with a rally cannot be called off, so then nothing happens.
    */
   deleteAccount(playerId: number): DeleteAccountOutcome;
+  /** Until when the owner closed the game to the player; null when it is open to him. */
+  bannedUntil(playerId: number): number | null;
   /**
    * Makes sure the player exists: a first login creates the city and puts the castle on the map.
    * `langCode` is the language of the account he came with (Telegram's `language_code`): a new
@@ -1423,6 +1425,11 @@ export function createGame(deps: GameDeps): Game {
           view: { ...view, city, marches: [...view.marches, { ...toMarchView(march), targetName: target.name }] },
         };
       });
+    },
+
+    bannedUntil(playerId) {
+      const until = store.sanctions(playerId).bannedUntil;
+      return until !== null && until > now() ? until : null;
     },
 
     deleteAccount(playerId) {

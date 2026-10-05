@@ -61,6 +61,10 @@ const ERROR_TEXT: Record<string, string> = {
   own_help: 'Себе помочь нельзя',
   already_helped: 'Вы уже помогли',
   banned: 'Вас исключили из этого альянса: вернуться можно через сутки',
+  muted: 'Чат для вас закрыт за нарушение правил. Вопросы — боту командой /support',
+  no_message: 'Этого сообщения уже нет',
+  own_message: 'На своё сообщение жаловаться нельзя',
+  already_reported: 'Вы уже пожаловались на это сообщение',
   no_order: 'Сейчас помогать не с чем',
   already_asked: 'Помощь уже запрошена',
   no_help: 'Помощь недоступна',
@@ -409,6 +413,32 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
     for (const message of messages) {
       const line = el('div', message.mine ? 'chat-line chat-mine' : 'chat-line');
       line.append(el('span', 'chat-name', message.mine ? t('Вы') : message.name), el('span', 'chat-text', message.text));
+      // A tap on another's message offers to report it to the owner of the game.
+      if (!message.mine) {
+        const report = el('button', 'chat-report', t('Пожаловаться'));
+        report.type = 'button';
+        report.hidden = true;
+        line.addEventListener('click', (event) => {
+          if (event.target !== report) report.hidden = !report.hidden;
+        });
+        report.addEventListener('click', () => {
+          report.disabled = true;
+          api
+            .reportMessage(message.id)
+            .then(() => {
+              showToast(t('Жалоба отправлена. Спасибо!'));
+              report.hidden = true;
+            })
+            .catch((error: unknown) => {
+              const code = error instanceof ApiError ? error.code : 'network';
+              showToast(t(ERROR_TEXT[code] ?? 'Не получилось отправить'));
+            })
+            .finally(() => {
+              report.disabled = false;
+            });
+        });
+        line.append(report);
+      }
       chatBox.append(line);
     }
     if (atBottom) chatBox.scrollTop = chatBox.scrollHeight;

@@ -729,6 +729,13 @@ export const EN: Record<string, string> = {
   'Замок, войско, отчёты и весь прогресс удалятся навсегда. Вернуть их будет нельзя.': 'Your castle, army, reports and all progress will be erased for good. They cannot be brought back.',
   'Не получилось. Попробуйте ещё раз.': 'That did not work. Please try again.',
   'Аккаунт удалён. Если вернётесь, игра начнётся с нового замка.': 'Account deleted. If you come back, the game starts afresh with a new castle.',
+  'Чат для вас закрыт за нарушение правил. Вопросы — боту командой /support': 'The chat is closed to you for breaking the rules. Questions: write /support to the bot',
+  'Этого сообщения уже нет': 'This message is gone',
+  'На своё сообщение жаловаться нельзя': 'You cannot report your own message',
+  'Вы уже пожаловались на это сообщение': 'You have already reported this message',
+  'Пожаловаться': 'Report',
+  'Жалоба отправлена. Спасибо!': 'Report sent. Thank you!',
+  'Аккаунт заблокирован за нарушение правил. Вопросы — боту командой /support.': 'The account is blocked for breaking the rules. Questions: write /support to the bot.',
 };
 
 /** English nouns for counts, keyed by the first of the three Russian forms: [one, many]. */

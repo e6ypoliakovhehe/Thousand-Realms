@@ -79,6 +79,8 @@ export interface Api {
   /** Chat messages of the alliance newer than `afterId`. */
   chat(afterId: number): Promise<ChatMessageView[]>;
   say(text: string): Promise<void>;
+  /** Reports a message of the alliance chat to the owner of the game. */
+  reportMessage(id: number): Promise<void>;
   /** Server time in milliseconds, estimated from the last city response. */
   now(): number;
 }
@@ -275,6 +277,9 @@ export function createApi(baseUrl = ''): Api {
     },
     async say(text) {
       await authed<{ id: number }>('/api/alliance/chat', { method: 'POST', body: JSON.stringify({ text }) });
+    },
+    async reportMessage(id) {
+      await authed<unknown>('/api/alliance/chat/report', { method: 'POST', body: JSON.stringify({ id }) });
     },
     mapState(cx, cy) {
       return authed<MapStateResponse>(`/api/map/state/${cx}/${cy}`, { method: 'GET' });

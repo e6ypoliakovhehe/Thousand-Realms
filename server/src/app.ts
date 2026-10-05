@@ -164,6 +164,7 @@ export function createApp(deps: AppDeps): Server {
     const token = header.startsWith('Bearer ') ? header.slice(7) : '';
     const session = verifySession(token, config.sessionSecret, nowSec());
     if (!session) throw new HttpError(401, 'unauthorized');
+    if (game.bannedUntil(session.playerId) !== null) throw new HttpError(403, 'banned');
     // One player is one phone: whatever address he comes from, he asks no faster than a person plays.
     if (playerLimiter && !playerLimiter.take(String(session.playerId), now())) throw new HttpError(429, 'rate_limited');
     return session;
@@ -217,6 +218,7 @@ export function createApp(deps: AppDeps): Server {
         if (!result.ok) throw new HttpError(401, `init_data_${result.reason}`);
         // An account with no language set starts in English, like any that is not Russian.
         const player = game.ensurePlayer(result.user.id, result.user.firstName, result.user.languageCode ?? '');
+        if (game.bannedUntil(player.id) !== null) throw new HttpError(403, 'banned');
         const token = issueSession(player.id, config.sessionSecret, nowSec(), config.sessionTtlSec);
         return sendJson(res, 200, { token, player, lang: game.lang(player.id) } satisfies LoginResponse);
       }
@@ -227,6 +229,7 @@ export function createApp(deps: AppDeps): Server {
         const playerId = Number(body.playerId);
         if (!Number.isSafeInteger(playerId) || playerId <= 0) throw new HttpError(400, 'bad_player_id');
         const player = game.ensurePlayer(playerId, typeof body.name === 'string' ? body.name : '', typeof body.lang === 'string' ? body.lang : undefined);
+        if (game.bannedUntil(player.id) !== null) throw new HttpError(403, 'banned');
         const token = issueSession(player.id, config.sessionSecret, nowSec(), config.sessionTtlSec);
         return sendJson(res, 200, { token, player, lang: game.lang(player.id) } satisfies LoginResponse);
       }
@@ -446,6 +449,11 @@ export function createApp(deps: AppDeps): Server {
         const body = await readJsonBody(req);
         const id = session.playerId;
         const action = path.slice('/api/alliance/'.length);
+        if (action === 'chat/report') {
+          const reported = game.alliance.report(id, body.id);
+          if (!reported.ok) throw new HttpError(reported.reason === 'no_message' ? 404 : 409, reported.reason);
+          return sendJson(res, 200, { reported: true });
+        }
         if (action === 'chat') {
           const said = game.alliance.say(id, body.text);
           if (!said.ok) throw new HttpError(said.reason.startsWith('bad_') ? 400 : 409, said.reason);
