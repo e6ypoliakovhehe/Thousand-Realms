@@ -15,6 +15,8 @@ import type { AnalyticsRows } from '../analytics.ts';
 import type { SupportMessage } from '../notify/bot.ts';
 import { ACCOUNT_SCHEMA, ERASE_ACCOUNT, createAccountStore } from './accountStore.ts';
 import type { AccountStore } from './accountStore.ts';
+import { ANTICHEAT_SCHEMA, ERASE_ANTICHEAT, createAnticheatStore } from './anticheatStore.ts';
+import type { AnticheatStore } from './anticheatStore.ts';
 import { ALLIANCE_SCHEMA, createAllianceStore } from './allianceStore.ts';
 import type { AllianceStore, MessageRow } from './allianceStore.ts';
 
@@ -216,6 +218,8 @@ export interface Store {
   alliances: AllianceStore;
   /** Ways into accounts, e-mail codes, browsers that take notifications (Р-092, Р-093). */
   accounts: AccountStore;
+  /** The journal of actions, transfers between players and the pairs the search found (Р-096). */
+  anticheat: AnticheatStore;
   /** Runs the function as one transaction: everything it writes is saved together or not at all. */
   transaction<T>(fn: () => T): T;
   getPlayer(id: number): PlayerRow | null;
@@ -318,6 +322,8 @@ export interface Store {
   deletePlayer(id: number): void;
   /** The player asked the server something on this day (UTC day number, see analytics.ts). */
   markActive(playerId: number, day: number): void;
+  /** player → on how many days (UTC) from `day` he came to the game. */
+  activeDaysSince(day: number): Map<number, number>;
   /** Everything the launch report is made of. For the admin tool. */
   analyticsRows(): AnalyticsRows;
 
@@ -768,6 +774,7 @@ export const MIGRATIONS: readonly string[] = [
   CREATE INDEX alliance_flags_alliance ON alliance_flags (alliance_id);
 `,
   ACCOUNT_SCHEMA,
+  ANTICHEAT_SCHEMA,
 ];
 
 /** An announcement of the owner, in both languages of the game. */
@@ -983,6 +990,7 @@ export function openStore(path: string): Store {
     'DELETE FROM chat_complaints WHERE reporter_id = ? AND resolved_at IS NOT NULL',
     'DELETE FROM asleep WHERE player_id = ?',
     ...ERASE_ACCOUNT,
+    ...ERASE_ANTICHEAT,
     'DELETE FROM cities WHERE player_id = ?',
     'DELETE FROM players WHERE id = ?',
   ].map((sql) => db.prepare(sql));
@@ -1219,6 +1227,7 @@ export function openStore(path: string): Store {
   const store: Store = {
     alliances: createAllianceStore(db),
     accounts: createAccountStore(db),
+    anticheat: createAnticheatStore(db),
     transaction,
 
     getPlayer(id) {
@@ -1545,6 +1554,11 @@ export function openStore(path: string): Store {
 
     markActive(playerId, day) {
       insertActivity.run(day, playerId);
+    },
+
+    activeDaysSince(day) {
+      const rows = db.prepare('SELECT player_id, COUNT(*) AS n FROM activity WHERE day >= ? GROUP BY player_id').all(day) as Row[];
+      return new Map(rows.map((row) => [Number(row.player_id), Number(row.n)]));
     },
 
     analyticsRows() {

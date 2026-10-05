@@ -18,6 +18,7 @@ import { loadBalance } from './loadBalance.ts';
 import type { Mailer } from './notify/mail.ts';
 import { ACCOUNT_ID_FROM } from './store/accountStore.ts';
 import { MIGRATIONS, openStore } from './store/store.ts';
+import { ACCOUNT_SCHEMA } from './store/accountStore.ts';
 
 const balance = loadBalance();
 const T0 = 1_800_000_000_000;
@@ -65,9 +66,10 @@ test('the upgrade writes a Telegram login for every player made before accounts'
     // The world as the release before accounts left it.
     const db = new DatabaseSync(path);
     db.exec(`
+      DROP TABLE suspects; DROP TABLE transfers; DROP TABLE action_log;
       DROP TABLE email_limits; DROP TABLE server_keys; DROP TABLE push_subs; DROP TABLE link_codes; DROP TABLE email_codes; DROP TABLE logins;
       ALTER TABLE players DROP COLUMN sessions_from;
-      PRAGMA user_version = ${MIGRATIONS.length - 1};
+      PRAGMA user_version = ${MIGRATIONS.indexOf(ACCOUNT_SCHEMA)};
     `);
     db.close();
     const store = openStore(path);

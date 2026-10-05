@@ -4,6 +4,7 @@ import { HERO_IDS } from '../../shared/src/balance/types.ts';
 import type { Balance } from '../../shared/src/balance/types.ts';
 import { heroCard } from '../../shared/src/heroes.ts';
 import { weekIndex, weekStart } from '../../shared/src/weeks.ts';
+import { anticheatRound } from './anticheat.ts';
 import { createGame } from './game.ts';
 import { openStore } from './store/store.ts';
 
@@ -105,6 +106,12 @@ export function checkUpgrade(livePath: string, copyPath: string, balance: Balanc
         } catch (error) {
           note('рейтинг', error);
         }
+      }
+      // The hourly round of the anticheat (Р-096) on the old journal and referrals: it only reads and writes its own tables.
+      try {
+        anticheatRound(store, now, null);
+      } catch (error) {
+        note('поиск вторых аккаунтов', error);
       }
       // The beginning of the next week, the plague included, as the new code would carry it out on this world.
       clock.now = weekStart(weekIndex(now) + 1);
