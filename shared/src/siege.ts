@@ -4,7 +4,7 @@ import { resolveBattle, survivors, troopGroups } from './battle.ts';
 import type { BattleGroup, BattleResult } from './battle.ts';
 import { buildingLevel, castleLevel } from './city.ts';
 import type { CityState } from './city.ts';
-import { armyGroups, battleXp, defenceTeachers, grantHeroXp, heroesAtHome, withHeroes } from './heroes.ts';
+import { armyGroups, battleXp, defenceHeroes, defenceTeachers, grantHeroXp, sparedOf, withHeroes } from './heroes.ts';
 import type { BattleHero } from './heroes.ts';
 import { admitWounded, hospitalFree, splitLosses } from './hospital.ts';
 import { armyLoad, armyTravelMs, forecastBattle } from './hunt.ts';
@@ -148,7 +148,7 @@ export function planAttack(
   },
 ): Omit<March, 'id'> {
   const distance = tileDistance(input.from.x, input.from.y, input.to.x, input.to.y);
-  const arriveAt = input.now + armyTravelMs(balance, input.city, input.troops, distance);
+  const arriveAt = input.now + armyTravelMs(balance, input.city, input.troops, distance, input.hero);
   return {
     playerId: input.playerId,
     kind: 'attack',
@@ -194,6 +194,11 @@ export interface AttackReport {
   /** The attacker's soldiers who did not come back with the march: dead and wounded together. */
   lost: TroopBag;
   wounded: TroopBag;
+  /**
+   * The fallen whom the hero's skill brought back: they came home, not counted in `lost`.
+   * In a rally, the whole rally's (its survivors, these among them, are shared out).
+   */
+  spared?: TroopBag;
   /** The hero who led the army. Absent when it went without one. */
   hero?: ReportHero;
   /** The heroes who were in the castle and led its defence. Absent in reports written before heroes existed. */
@@ -332,11 +337,14 @@ export function arriveAtCastle(
   const guestsIn = info.guests ?? [];
   let everybody = garrison;
   for (const guest of guestsIn) everybody = addTroops(everybody, guest.troops);
-  const homeHeroes = heroesAtHome(defender, balance);
+  const homeHeroes = defenceHeroes(defender, balance);
   const defenders = garrisonGroups(balance, everybody, buildingLevel(defender, 'wall'), homeHeroes);
   const battle = resolveBattle(balance.battle, armyGroups(balance, troops, march.hero), defenders, seed);
 
   const attackersLeft = survivors(battle.attacker);
+  // The hero's skill brings some of the fallen attackers back: they walk home, but carry nothing.
+  const spared = sparedOf(balance, march.hero, lostOf(troops, attackersLeft));
+  const attackersHome = addTroops(attackersLeft, spared);
   // The survivors are shared between the host and his guests by what each one brought.
   const shares = shareSurvivors([garrison, ...guestsIn.map((guest) => guest.troops)], survivors(battle.defender));
   const defendersLeft = shares[0]!;
@@ -345,13 +353,13 @@ export function arriveAtCastle(
     const lost = lostOf(guest.troops, left);
     return { id: guest.id, troops: guest.troops, left, lost, wounded: splitLosses(balance, lost, guest.beds, balance.pvp.defenderWoundedPct).wounded };
   });
-  const attackerLost = lostOf(troops, attackersLeft);
+  const attackerLost = lostOf(troops, attackersHome);
   const defenderLost = lostOf(garrison, defendersLeft);
   const attackerWounded = splitLosses(balance, attackerLost, info.attackerBeds).wounded;
   const defenderWounded = splitLosses(balance, defenderLost, hospitalFree(defender, balance), balance.pvp.defenderWoundedPct).wounded;
 
   const won = battle.winner === 'attacker';
-  const loot = won ? plunder(balance, defender, armyLoad(balance, attackersLeft)) : {};
+  const loot = won ? plunder(balance, defender, armyLoad(balance, attackersLeft, march.hero)) : {};
 
   let city: CityState = admitWounded({ ...defender, troops: defendersLeft }, defenderWounded);
   // The heroes who led somebody on the wall share what the fight taught. Shared, not multiplied:
@@ -368,7 +376,7 @@ export function arriveAtCastle(
 
   const outcome = won ? 'won' : battle.winner === 'none' ? 'draw' : 'lost';
   return {
-    march: armySize(attackersLeft) > 0 ? turnHome(march, attackersLeft, won ? loot : null) : null,
+    march: armySize(attackersHome) > 0 ? turnHome(march, attackersHome, won ? loot : null) : null,
     attackerReport: {
       ...base,
       outcome,
@@ -376,6 +384,7 @@ export function arriveAtCastle(
       loot,
       lost: attackerLost,
       wounded: attackerWounded,
+      ...(armySize(spared) > 0 ? { spared } : {}),
       ...(attackHero ? { hero: attackHero } : {}),
       defenderHeroes: homeHeroes,
     },
@@ -530,7 +539,7 @@ export function arriveAsScout(
       wallLevel: buildingLevel(defender, 'wall'),
       // A scout counts heads: whose soldiers they are, he cannot tell.
       troops: (info.guests ?? []).reduce((all, guest) => addTroops(all, guest), { ...defender.troops }),
-      heroes: heroesAtHome(defender, balance),
+      heroes: defenceHeroes(defender, balance),
     },
     defenderReport: noticesScouts(defender)
       ? { kind: 'scouted', attackerName: info.attackerName, fromX: march.fromX, fromY: march.fromY }

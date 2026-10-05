@@ -69,6 +69,18 @@ export interface MessageRow {
   at: number;
 }
 
+/** A banner of an alliance on the map (Р-087), with the tag the map writes under it. */
+export interface FlagRow {
+  id: number;
+  allianceId: number;
+  tag: string;
+  x: number;
+  y: number;
+  placedBy: number;
+  placedAt: number;
+  readyAt: number;
+}
+
 export interface AllianceStore {
   create(input: { name: string; nameKey: string; tag: string; tagKey: string; open: boolean; now: number }): number;
   byId(id: number): AllianceRow | null;
@@ -134,6 +146,14 @@ export interface AllianceStore {
   messagesOf(allianceId: number, afterId: number, limit: number): MessageRow[];
   /** When the player last wrote to the chat of this alliance, or null. */
   lastMessageAt(allianceId: number, playerId: number): number | null;
+
+  addFlag(flag: Omit<FlagRow, 'id' | 'tag'>): number;
+  flag(id: number): FlagRow | null;
+  /** The banners of the alliance, the oldest first. */
+  flagsOf(allianceId: number): FlagRow[];
+  /** Banners standing inside the rectangle, borders included. */
+  flagsIn(x0: number, y0: number, x1: number, y1: number): FlagRow[];
+  removeFlag(id: number): void;
 }
 
 /** Schema of the alliances: the seventh migration of the database. */
@@ -306,7 +326,25 @@ export function createAllianceStore(db: DatabaseSync): AllianceStore {
   );
   const selectLastMessage = db.prepare('SELECT MAX(created_at) AS at FROM alliance_messages WHERE alliance_id = ? AND player_id = ?');
 
-  const wipe = ['alliance_requests', 'alliance_helps', 'alliance_messages', 'alliance_bans'].map((table) => db.prepare(`DELETE FROM ${table} WHERE alliance_id = ?`));
+  const FLAG = `SELECT f.id, f.alliance_id, a.tag, f.x, f.y, f.placed_by, f.placed_at, f.ready_at
+                  FROM alliance_flags f JOIN alliances a ON a.id = f.alliance_id`;
+  const insertFlag = db.prepare('INSERT INTO alliance_flags (alliance_id, x, y, placed_by, placed_at, ready_at) VALUES (?, ?, ?, ?, ?, ?)');
+  const selectFlag = db.prepare(`${FLAG} WHERE f.id = ?`);
+  const selectFlagsOf = db.prepare(`${FLAG} WHERE f.alliance_id = ? ORDER BY f.id`);
+  const selectFlagsIn = db.prepare(`${FLAG} WHERE f.x BETWEEN ? AND ? AND f.y BETWEEN ? AND ? ORDER BY f.id`);
+  const deleteFlag = db.prepare('DELETE FROM alliance_flags WHERE id = ?');
+  const toFlag = (row: Row): FlagRow => ({
+    id: Number(row.id),
+    allianceId: Number(row.alliance_id),
+    tag: String(row.tag),
+    x: Number(row.x),
+    y: Number(row.y),
+    placedBy: Number(row.placed_by),
+    placedAt: Number(row.placed_at),
+    readyAt: Number(row.ready_at),
+  });
+
+  const wipe = ['alliance_requests', 'alliance_helps', 'alliance_messages', 'alliance_bans', 'alliance_flags'].map((table) => db.prepare(`DELETE FROM ${table} WHERE alliance_id = ?`));
   const deleteAlliance = db.prepare('DELETE FROM alliances WHERE id = ?');
 
   return {
@@ -459,6 +497,19 @@ export function createAllianceStore(db: DatabaseSync): AllianceStore {
     lastMessageAt(allianceId, playerId) {
       const at = (selectLastMessage.get(allianceId, playerId) as Row).at;
       return at === null || at === undefined ? null : Number(at);
+    },
+
+    addFlag({ allianceId, x, y, placedBy, placedAt, readyAt }) {
+      return Number(insertFlag.run(allianceId, x, y, placedBy, placedAt, readyAt).lastInsertRowid);
+    },
+    flag(id) {
+      const row = selectFlag.get(id) as Row | undefined;
+      return row ? toFlag(row) : null;
+    },
+    flagsOf: (allianceId) => (selectFlagsOf.all(allianceId) as Row[]).map(toFlag),
+    flagsIn: (x0, y0, x1, y1) => (selectFlagsIn.all(x0, x1, y0, y1) as Row[]).map(toFlag),
+    removeFlag(id) {
+      deleteFlag.run(id);
     },
   };
 }

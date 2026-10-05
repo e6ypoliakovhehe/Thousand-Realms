@@ -261,17 +261,37 @@ function buildReport(balance: Balance): string {
       `Опыт — ${balance.heroes.xpPerKill} за каждого поверженного врага, умноженный на ранг воина (чудовище считается первым рангом).`,
   );
   lines.push('');
-  lines.push('| Герой | Усиливает | Приходит на уровне зала | Бонус за уровень героя | На высшем уровне |');
-  lines.push('| --- | --- | --- | --- | --- |');
+  const top = balance.heroes.xpByLevel.length;
+  lines.push('| Герой | Усиливает | Уровень зала | Найм | Бонус за уровень героя | На высшем уровне | Навык похода | Навык на высшем уровне |');
+  lines.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
   const typeNames = { infantry: 'пехоту', archers: 'лучников', cavalry: 'кавалерию' } as const;
+  const skillNames = { speed: 'скорость марша', load: 'груз', losses: 'меньше потерь' } as const;
   for (const id of HERO_IDS) {
     const hero = balance.heroes.list[id];
     lines.push(
-      `| ${hero.name} | ${typeNames[hero.type]} | ${hero.hallLevel} | +${hero.bonusPctPerLevel} % | +${hero.bonusPctPerLevel * balance.heroes.xpByLevel.length} % |`,
+      `| ${hero.name} | ${typeNames[hero.type]} | ${hero.hallLevel} | ${hero.hireCost ? bagText(balance, hero.hireCost) : 'приходит сам'} | +${hero.bonusPctPerLevel} % | +${hero.bonusPctPerLevel * top} % | ` +
+        `${skillNames[hero.skill]}, ${hero.skillPctPerLevel} % за уровень | ${hero.skillPctPerLevel * top} % |`,
     );
   }
   lines.push('');
-  lines.push(`Опыт для уровней 1–${balance.heroes.xpByLevel.length}: ${balance.heroes.xpByLevel.map((xp) => fmt(xp)).join(', ')}.`);
+  lines.push(`Опыт для уровней 1–${top}: ${balance.heroes.xpByLevel.map((xp) => fmt(xp)).join(', ')}.`);
+  lines.push('');
+  lines.push(
+    `Навык похода работает с ${balance.heroes.skillFromLevel} уровня героя и только в походе, который он ведёт. «Меньше потерь» — ` +
+      'такая доля павших воинов его войска возвращается домой; «груз» — во столько больше добычи несёт войско; ' +
+      '«скорость марша» складывается со скоростью от исследований. Оборону замка ведёт сильнейший герой каждого типа войск, что дома.',
+  );
+  lines.push('');
+  lines.push(
+    `Снаряжение: ${balance.heroes.gear.slots.weapon.name.toLowerCase()} усиливает атаку воинов героя, ` +
+      `${balance.heroes.gear.slots.armor.name.toLowerCase()} — их защиту. Куётся в зале героев за ресурсы, сразу; у каждого героя своё.`,
+  );
+  lines.push('');
+  lines.push('| Уровень | Нужен зал героев | Бонус | Цена |');
+  lines.push('| --- | --- | --- | --- |');
+  balance.heroes.gear.levels.forEach((level, i) => {
+    lines.push(`| ${i + 1} | ${level.hallLevel} | +${level.pct} % | ${bagText(balance, level.cost)} |`);
+  });
   lines.push('');
 
   lines.push('## Альянсы');

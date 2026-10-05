@@ -214,6 +214,8 @@ export function createApp(deps: AppDeps): Server {
     ['help/ask', (id, body) => game.alliance.askHelp(id, body.kind)],
     ['help', (id, body) => game.alliance.help(id, body.id)],
     ['help/all', (id) => game.alliance.helpAll(id)],
+    ['flag', (id, body) => game.alliance.placeFlag(id, body.x, body.y)],
+    ['flag/remove', (id, body) => game.alliance.removeFlag(id, body.id)],
   ]);
 
   /** The address the request came from. Behind a trusted proxy it is the last one the proxy wrote down. */
@@ -489,6 +491,22 @@ export function createApp(deps: AppDeps): Server {
         const session = requireSession(req);
         const outcome = game.heal(session.playerId);
         if (!outcome.ok) throw new HttpError(409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/heroes/hire') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.hireHero(session.playerId, body.hero);
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'unknown_hero' ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/heroes/forge') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.forgeGear(session.playerId, body.hero, body.slot);
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'unknown_hero' || outcome.reason === 'bad_slot' ? 400 : 409, outcome.reason);
         return sendJson(res, 200, outcome.view satisfies CityResponse);
       }
 
