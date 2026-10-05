@@ -24,6 +24,7 @@ import type { AllianceOutcome, HelpAllOutcome } from './alliances.ts';
 import { GameError } from './game.ts';
 import type { Game } from './game.ts';
 import { createRateLimiter } from './http/rateLimit.ts';
+import type { RateLimit } from './http/rateLimit.ts';
 import { releaseId } from './http/release.ts';
 import { createStaticServer } from './http/static.ts';
 
@@ -35,7 +36,22 @@ export interface AppDeps {
   now: () => number;
   /** Project root: the folder that holds client/ and shared/. */
   rootDir: string;
+  /** A player's page ran into an error; already checked and cut to size. Without it reports are taken and dropped. */
+  onClientError?: (error: ClientErrorReport) => void;
 }
+
+export interface ClientErrorReport {
+  message: string;
+  source: string;
+  /** The release the page was loaded as; empty when it did not say. */
+  release: string;
+}
+
+/** Lengths kept of a page error report: enough to find the place, too little to fill the database. */
+const CLIENT_ERROR_MESSAGE = 300;
+const CLIENT_ERROR_SOURCE = 600;
+/** A page that keeps failing reports a few times a minute from one address, no more. */
+const CLIENT_ERROR_LIMIT: RateLimit = { burst: 10, perSec: 0.2 };
 
 const MAX_BODY_BYTES = 64 * 1024;
 /** The widest area one request for other players' marches may cover, tiles per side. */
@@ -133,6 +149,7 @@ export function createApp(deps: AppDeps): Server {
   const chunks = new Map<number, { raw: Buffer; gzip: Buffer }>();
   const ipLimiter = config.limits.ip.burst > 0 ? createRateLimiter(config.limits.ip) : null;
   const playerLimiter = config.limits.player.burst > 0 ? createRateLimiter(config.limits.player) : null;
+  const errorLimiter = config.limits.ip.burst > 0 ? createRateLimiter(CLIENT_ERROR_LIMIT) : null;
 
   /** What a player may ask of his alliance, by the last part of the address. A Map: no name finds anything but these. */
   const allianceActions = new Map<string, (playerId: number, body: Record<string, unknown>) => AllianceOutcome | HelpAllOutcome>([
@@ -187,6 +204,18 @@ export function createApp(deps: AppDeps): Server {
       res.setHeader('x-release', release);
       if (method === 'GET' && path === '/api/health') {
         return sendJson(res, 200, { ok: true, time: now() });
+      }
+
+      // No session: a page may break before it has logged in.
+      if (method === 'POST' && path === '/api/client-error') {
+        if (errorLimiter && !errorLimiter.take(callerOf(req), now())) throw new HttpError(429, 'rate_limited');
+        const body = await readJsonBody(req);
+        const message = typeof body.message === 'string' ? body.message.trim().slice(0, CLIENT_ERROR_MESSAGE) : '';
+        if (!message) throw new HttpError(400, 'bad_report');
+        const source = typeof body.source === 'string' ? body.source.trim().slice(0, CLIENT_ERROR_SOURCE) : '';
+        const release = typeof body.release === 'string' && /^[0-9a-f]{1,32}$/.test(body.release) ? body.release : '';
+        deps.onClientError?.({ message, source, release });
+        return sendJson(res, 200, { ok: true });
       }
 
       if (method === 'GET' && path === '/api/map/meta') {
