@@ -14,6 +14,7 @@ import type {
   AccountResponse,
   AccountView,
   AuthMethodsResponse,
+  LinkOfferResponse,
   LangResponse,
   LoginResponse,
   MapMarchesResponse,
@@ -75,6 +76,8 @@ const CLIENT_ERROR_LIMIT: RateLimit = { burst: 10, perSec: 0.2 };
 const GUEST_LIMIT: RateLimit = { burst: 10, perSec: 1 / 120 };
 /** Codes by e-mail from one address: a few tries, then one a minute. */
 const EMAIL_LIMIT: RateLimit = { burst: 5, perSec: 1 / 60 };
+/** Codes tried from one address: a person mistypes a few, a guesser needs thousands. */
+const CODE_LIMIT: RateLimit = { burst: 10, perSec: 1 / 30 };
 /** Statuses of the refusals of accounts. */
 const ACCOUNT_STATUS: Record<string, number> = {
   bad_email: 400,
@@ -83,6 +86,7 @@ const ACCOUNT_STATUS: Record<string, number> = {
   too_many_tries: 400,
   email_off: 503,
   too_soon: 429,
+  email_locked: 429,
   mail_failed: 502,
   has_email: 409,
   email_taken: 409,
@@ -229,6 +233,7 @@ export function createApp(deps: AppDeps): Server {
   const errorLimiter = config.limits.ip.burst > 0 ? createRateLimiter(CLIENT_ERROR_LIMIT) : null;
   const guestLimiter = config.limits.ip.burst > 0 ? createRateLimiter(GUEST_LIMIT) : null;
   const emailLimiter = config.limits.ip.burst > 0 ? createRateLimiter(EMAIL_LIMIT) : null;
+  const codeLimiter = config.limits.ip.burst > 0 ? createRateLimiter(CODE_LIMIT) : null;
   const accounts = game.accounts;
 
   /** What a player may ask of his alliance, by the last part of the address. A Map: no name finds anything but these. */
@@ -273,7 +278,7 @@ export function createApp(deps: AppDeps): Server {
   /** The answer to a login: a session for the player, in the language the server keeps for him. */
   function loggedIn(res: ServerResponse, entered: Entered): void {
     if (game.bannedUntil(entered.player.id) !== null) throw new HttpError(403, 'banned');
-    const token = issueSession(entered.player.id, config.sessionSecret, nowSec(), config.sessionTtlSec, entered.via);
+    const token = issueSession(entered.player.id, config.sessionSecret, nowSec(), config.sessionTtlSec, entered.via, accounts.sessionStart(entered.player.id));
     const body: LoginResponse = { token, player: entered.player, lang: game.lang(entered.player.id) };
     if (entered.guestSecret) body.guestSecret = entered.guestSecret;
     if (entered.notice) body.notice = entered.notice;
@@ -286,7 +291,7 @@ export function createApp(deps: AppDeps): Server {
 
   /** A fresh session for the device that just ended all the others. */
   function renewed(session: Session): string {
-    return issueSession(session.playerId, config.sessionSecret, nowSec(), config.sessionTtlSec, session.via);
+    return issueSession(session.playerId, config.sessionSecret, nowSec(), config.sessionTtlSec, session.via, accounts.sessionStart(session.playerId));
   }
 
   function sentCode(res: ServerResponse, outcome: EmailSendOutcome): void {
@@ -354,7 +359,11 @@ export function createApp(deps: AppDeps): Server {
         const result = verifyInitData(initData, config.botToken, nowSec(), config.initDataMaxAgeSec);
         if (!result.ok) throw new HttpError(401, `init_data_${result.reason}`);
         // An account with no language set starts in English, like any that is not Russian.
-        return loggedIn(res, accounts.telegram(result.user, result.startParam));
+        const answer = body.link === 'yes' || body.link === 'no' ? body.link : undefined;
+        const entered = accounts.telegram(result.user, result.startParam, answer);
+        // Somebody's link to tie this Telegram to his account: the player says yes or no first.
+        if ('offer' in entered) return sendJson(res, 200, { linkOffer: entered.offer } satisfies LinkOfferResponse);
+        return loggedIn(res, entered);
       }
 
       if (method === 'GET' && path === '/api/auth/methods') {
@@ -365,7 +374,7 @@ export function createApp(deps: AppDeps): Server {
         const body = await readJsonBody(req);
         const fresh = body.secret === undefined || body.secret === null || body.secret === '';
         if (fresh && guestLimiter && !guestLimiter.take(callerOf(req), now())) throw new HttpError(429, 'rate_limited');
-        const entered = accounts.guest(body.secret, body.lang, body.startParam);
+        const entered = accounts.guest(body.secret, body.lang);
         // The device forgot nothing, but the account no longer knows it: the guest login was unlinked.
         if (!entered) throw new HttpError(401, 'unknown_guest');
         return loggedIn(res, entered);
@@ -378,6 +387,7 @@ export function createApp(deps: AppDeps): Server {
       }
 
       if (method === 'POST' && path === '/api/auth/email/login') {
+        if (codeLimiter && !codeLimiter.take(callerOf(req), now())) throw new HttpError(429, 'rate_limited');
         const body = await readJsonBody(req);
         const entered = accounts.loginByEmail(body.email, body.code, body.lang, body.startParam);
         if ('error' in entered) throw new HttpError(ACCOUNT_STATUS[entered.error] ?? 400, entered.error);

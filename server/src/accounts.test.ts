@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { after, test } from 'node:test';
 import { createCity } from '../../shared/src/city.ts';
 import type { AccountResponse, LoginResponse } from '../../shared/src/protocol.ts';
-import { EMAIL_CODE_TRIES, EMAIL_RESEND_MS, TELEGRAM_LINK_TTL_MS, normalEmail } from './accounts.ts';
-import type { Entered } from './accounts.ts';
+import { EMAIL_CODES_PER_DAY, EMAIL_CODE_TRIES, EMAIL_FAILS_PER_DAY, EMAIL_RESEND_MS, TELEGRAM_LINK_TTL_MS, normalEmail } from './accounts.ts';
+import type { Entered, LinkOffer } from './accounts.ts';
 import { createApp } from './app.ts';
 import { signInitData } from './auth/telegram.ts';
 import type { Config } from './config.ts';
@@ -48,6 +48,12 @@ async function byEmail(w: ReturnType<typeof world>, email: string): Promise<Ente
 
 const tg = (id: number, firstName = `Tg ${id}`) => ({ id, firstName, languageCode: 'ru' });
 
+/** A login that let the player in, not one that asks him about a link first. */
+function inside(result: Entered | LinkOffer): Entered {
+  assert.ok(!('offer' in result), JSON.stringify(result));
+  return result;
+}
+
 test('the upgrade writes a Telegram login for every player made before accounts', () => {
   const dir = mkdtempSync(join(tmpdir(), 'thegame-'));
   try {
@@ -59,7 +65,7 @@ test('the upgrade writes a Telegram login for every player made before accounts'
     // The world as the release before accounts left it.
     const db = new DatabaseSync(path);
     db.exec(`
-      DROP TABLE server_keys; DROP TABLE push_subs; DROP TABLE link_codes; DROP TABLE email_codes; DROP TABLE logins;
+      DROP TABLE email_limits; DROP TABLE server_keys; DROP TABLE push_subs; DROP TABLE link_codes; DROP TABLE email_codes; DROP TABLE logins;
       ALTER TABLE players DROP COLUMN sessions_from;
       PRAGMA user_version = ${MIGRATIONS.length - 1};
     `);
@@ -77,12 +83,12 @@ test('the upgrade writes a Telegram login for every player made before accounts'
 
 test('a Telegram player keeps his number; a guest and an e-mail player get numbers Telegram never gives', async () => {
   const w = world();
-  const old = w.accounts.telegram(tg(77, 'Лев'));
+  const old = inside(w.accounts.telegram(tg(77, 'Лев')));
   assert.equal(old.player.id, 77);
   assert.equal(old.via, 'telegram');
-  assert.equal(w.accounts.telegram(tg(77)).player.id, 77);
+  assert.equal(inside(w.accounts.telegram(tg(77))).player.id, 77);
 
-  const guest = w.accounts.guest(undefined, 'en', undefined)!;
+  const guest = w.accounts.guest(undefined, 'en')!;
   assert.equal(guest.player.id, ACCOUNT_ID_FROM + 1);
   // Nameless accounts are numbered from one, in their own language.
   assert.equal(guest.player.name, 'Player 1');
@@ -97,13 +103,13 @@ test('a Telegram player keeps his number; a guest and an e-mail player get numbe
 
 test('a guest comes back with the secret of his device, and only with it', () => {
   const w = world();
-  const made = w.accounts.guest(null, 'ru', undefined)!;
-  const again = w.accounts.guest(made.guestSecret, 'ru', undefined)!;
+  const made = w.accounts.guest(null, 'ru')!;
+  const again = w.accounts.guest(made.guestSecret, 'ru')!;
   assert.equal(again.player.id, made.player.id);
   assert.equal(again.guestSecret, undefined);
-  assert.equal(w.accounts.guest('x'.repeat(43), 'ru', undefined), null);
-  assert.equal(w.accounts.guest('short', 'ru', undefined), null);
-  assert.equal(w.accounts.guest(42, 'ru', undefined), null);
+  assert.equal(w.accounts.guest('x'.repeat(43), 'ru'), null);
+  assert.equal(w.accounts.guest('short', 'ru'), null);
+  assert.equal(w.accounts.guest(42, 'ru'), null);
 });
 
 test('an e-mail code works once, for ten minutes, for five guesses, and comes no more than once a minute', async () => {
@@ -165,7 +171,7 @@ test('the same address leads to the same castle; the letter is in the player lan
 
 test('a Telegram player links an address and comes into the same castle by it, crystals and all', async () => {
   const w = world();
-  const player = w.accounts.telegram(tg(500)).player;
+  const player = inside(w.accounts.telegram(tg(500))).player;
   w.store.changeCrystals({ playerId: 500, delta: 120, reason: 'grant', ref: null, note: null, at: T0 });
   const sent = await w.accounts.sendEmailCode('me@home.example', 'ru', 500);
   assert.ok(sent.ok && sent.devCode);
@@ -187,21 +193,21 @@ test('a Telegram player links an address and comes into the same castle by it, c
   );
 
   // An address with a castle of its own cannot be linked to another.
-  w.accounts.telegram(tg(600));
+  inside(w.accounts.telegram(tg(600)));
   assert.deepEqual(await w.accounts.sendEmailCode('me@home.example', 'ru', 600), { ok: false, reason: 'email_taken' });
 });
 
 test('a link into the bot ties Telegram to an account made in the browser, once and only for a Telegram with no castle', () => {
   const w = world();
-  const guest = w.accounts.guest(undefined, 'ru', undefined)!;
+  const guest = w.accounts.guest(undefined, 'ru')!;
   const made = w.accounts.telegramLink(guest.player.id);
   assert.ok(made.ok);
   const param = new URL(made.link).searchParams.get('startapp')!;
   assert.match(param, /^link_[A-Za-z0-9_-]{22}$/);
 
   // A Telegram with a castle of its own stays in it, and the link is used up.
-  w.accounts.telegram(tg(900));
-  const taken = w.accounts.telegram(tg(900), param);
+  inside(w.accounts.telegram(tg(900)));
+  const taken = inside(w.accounts.telegram(tg(900), param));
   assert.equal(taken.player.id, 900);
   assert.equal(taken.notice, 'telegram_taken');
   assert.equal(w.accounts.hasTelegram(guest.player.id), false);
@@ -209,7 +215,10 @@ test('a link into the bot ties Telegram to an account made in the browser, once 
   const fresh = w.accounts.telegramLink(guest.player.id);
   assert.ok(fresh.ok);
   const freshParam = new URL(fresh.link).searchParams.get('startapp')!;
-  const linked = w.accounts.telegram(tg(901, 'Вера'), freshParam);
+  // The player is asked first: somebody else's link must not take his Telegram, and its Stars, away.
+  assert.deepEqual(w.accounts.telegram(tg(901, 'Вера'), freshParam), { offer: { name: guest.player.name } });
+  assert.equal(w.store.getPlayer(901), null, 'nothing is made before he answers');
+  const linked = inside(w.accounts.telegram(tg(901, 'Вера'), freshParam, 'yes'));
   assert.equal(linked.player.id, guest.player.id);
   assert.equal(linked.notice, 'telegram_linked');
   // The account takes the Telegram name; the bot and the shop now reach it.
@@ -219,21 +228,32 @@ test('a link into the bot ties Telegram to an account made in the browser, once 
   assert.equal(w.store.getPlayer(901), null, 'no castle was made for that Telegram');
   assert.deepEqual(w.accounts.telegramLink(guest.player.id), { ok: false, reason: 'has_telegram' });
   // Used again, the link makes no difference: the Telegram is already in.
-  assert.equal(w.accounts.telegram(tg(901), freshParam).notice, 'link_expired');
+  assert.equal(inside(w.accounts.telegram(tg(901), freshParam)).notice, 'link_expired');
 
   // An old link: the newcomer gets a castle of his own and hears why.
-  const other = w.accounts.guest(undefined, 'ru', undefined)!;
+  const other = w.accounts.guest(undefined, 'ru')!;
   const late = w.accounts.telegramLink(other.player.id);
   assert.ok(late.ok);
   w.clock.now += TELEGRAM_LINK_TTL_MS;
-  const expired = w.accounts.telegram(tg(902), new URL(late.link).searchParams.get('startapp')!);
+  const expired = inside(w.accounts.telegram(tg(902), new URL(late.link).searchParams.get('startapp')!));
   assert.equal(expired.player.id, 902);
   assert.equal(expired.notice, 'link_expired');
+
+  // A player who says no gets a castle of his own, and the link is used up.
+  const third = w.accounts.guest(undefined, 'ru')!;
+  const refused = w.accounts.telegramLink(third.player.id);
+  assert.ok(refused.ok);
+  const refusedParam = new URL(refused.link).searchParams.get('startapp')!;
+  const own = inside(w.accounts.telegram(tg(903), refusedParam, 'no'));
+  assert.equal(own.player.id, 903);
+  assert.equal(own.notice, undefined);
+  assert.equal(w.accounts.hasTelegram(third.player.id), false);
+  assert.equal(inside(w.accounts.telegram(tg(904), refusedParam)).notice, 'link_expired');
 });
 
 test('a way in is unlinked only if it is not the one in use and not the last; the account sessions end', async () => {
   const w = world();
-  w.accounts.telegram(tg(300));
+  inside(w.accounts.telegram(tg(300)));
   assert.deepEqual(w.accounts.unlink(300, 'telegram', 'telegram'), { ok: false, reason: 'current_login' });
   assert.deepEqual(w.accounts.unlink(300, 'dev', 'telegram'), { ok: false, reason: 'last_login' });
   assert.deepEqual(w.accounts.unlink(300, 'telegram', 'email'), { ok: false, reason: 'no_login' });
@@ -241,16 +261,19 @@ test('a way in is unlinked only if it is not the one in use and not the last; th
   const sent = await w.accounts.sendEmailCode('t@t.example', 'ru', 300);
   assert.ok(sent.ok);
   assert.ok(w.accounts.linkEmail(300, 't@t.example', sent.devCode).ok);
-  assert.ok(w.accounts.sessionValid(300, T0 / 1000 - 3600));
+  assert.ok(w.accounts.sessionValid(300, T0 / 1000));
+  assert.equal(w.accounts.sessionValid(300, T0 / 1000 - 3600), false, 'older than the account: a deleted one had this number');
+  assert.ok(w.accounts.sessionValid(300, 0), 'a token from before sessions knew when they began');
 
   w.clock.now += 5000;
   assert.deepEqual(w.accounts.unlink(300, 'email', 'telegram'), { ok: true });
   assert.equal(w.accounts.sessionValid(300, T0 / 1000), false, 'a session from before the unlinking is over');
-  assert.equal(w.accounts.sessionValid(300, Math.floor(w.clock.now / 1000)), true);
+  assert.equal(w.accounts.sessionValid(300, Math.floor(w.clock.now / 1000)), false, 'nor one made in the same second');
+  assert.equal(w.accounts.sessionValid(300, w.accounts.sessionStart(300)), true);
   assert.equal(w.store.accounts.telegramOf(300), null, 'the bot no longer writes to that Telegram');
 
   // That Telegram comes back: a new castle, under a new number, for the old one is taken.
-  const back = w.accounts.telegram(tg(300));
+  const back = inside(w.accounts.telegram(tg(300)));
   assert.equal(back.player.id, ACCOUNT_ID_FROM + 1);
   assert.equal(w.store.accounts.playerOfTelegram(300), back.player.id);
   const byMail = await byEmail(w, 't@t.example');
@@ -259,31 +282,80 @@ test('a way in is unlinked only if it is not the one in use and not the last; th
 
 test('deleting an account erases its ways in, its codes and its browsers', async () => {
   const w = world();
-  const guest = w.accounts.guest(undefined, 'ru', undefined)!;
+  const guest = w.accounts.guest(undefined, 'ru')!;
   const id = guest.player.id;
   const sent = await w.accounts.sendEmailCode('gone@x.example', 'ru', id);
   assert.ok(sent.ok);
   assert.ok(w.accounts.telegramLink(id).ok);
   w.accounts.subscribePush(id, { endpoint: 'https://fcm.googleapis.com/x', p256dh: 'p', auth: 'a' });
   assert.ok(w.game.deleteAccount(id).ok);
-  assert.equal(w.accounts.guest(guest.guestSecret, 'ru', undefined), null);
+  assert.equal(w.accounts.guest(guest.guestSecret, 'ru'), null);
   assert.deepEqual(w.store.accounts.loginsOf(id), []);
   assert.deepEqual(w.store.accounts.pushSubsOf(id), []);
   assert.equal(w.store.accounts.emailCode('gone@x.example'), null);
 });
 
+test('a deleted account number is never given again, so its old sessions open nobody', () => {
+  const w = world();
+  const first = w.accounts.guest(undefined, 'ru')!;
+  assert.ok(w.game.deleteAccount(first.player.id).ok);
+  const next = w.accounts.guest(undefined, 'ru')!;
+  assert.equal(next.player.id, first.player.id + 1);
+});
+
+test('one address gets ten codes and twenty wrong guesses a day, then waits for tomorrow', async () => {
+  const w = world();
+  const wrongOf = (code: string): string => (code === '000000' ? '000001' : '000000');
+  let fails = 0;
+  for (let i = 0; i < EMAIL_CODES_PER_DAY; i++) {
+    const sent = await w.accounts.sendEmailCode('target@x.example', 'ru', null);
+    assert.ok(sent.ok && sent.devCode, `code ${i}: ${JSON.stringify(sent)}`);
+    for (let k = 0; k < 2 && fails < EMAIL_FAILS_PER_DAY; k++, fails++) w.accounts.loginByEmail('target@x.example', wrongOf(sent.devCode), 'ru', undefined);
+    w.clock.now += EMAIL_RESEND_MS;
+  }
+  assert.equal(fails, EMAIL_FAILS_PER_DAY);
+  assert.deepEqual(await w.accounts.sendEmailCode('target@x.example', 'ru', null), { ok: false, reason: 'email_locked' });
+  // The other addresses do not pay for it.
+  assert.ok((await w.accounts.sendEmailCode('other@x.example', 'ru', null)).ok);
+  w.clock.now += 86_400_000;
+  const sent = await w.accounts.sendEmailCode('target@x.example', 'ru', null);
+  assert.ok(sent.ok && sent.devCode);
+  assert.ok(!('error' in w.accounts.loginByEmail('target@x.example', sent.devCode, 'ru', undefined)));
+});
+
+test('a code that ran out of guesses for the day is refused even when right', async () => {
+  const w = world();
+  for (let i = 0; i < EMAIL_FAILS_PER_DAY / EMAIL_CODE_TRIES; i++) {
+    const sent = await w.accounts.sendEmailCode('t@x.example', 'ru', null);
+    assert.ok(sent.ok && sent.devCode);
+    const wrong = sent.devCode === '000000' ? '000001' : '000000';
+    for (let k = 0; k < EMAIL_CODE_TRIES; k++) w.accounts.loginByEmail('t@x.example', wrong, 'ru', undefined);
+    w.clock.now += EMAIL_RESEND_MS;
+  }
+  assert.deepEqual(await w.accounts.sendEmailCode('t@x.example', 'ru', null), { ok: false, reason: 'email_locked' });
+});
+
+test('a session from before sessions named their way came by Telegram, and cannot unlink it', async () => {
+  const w = world();
+  inside(w.accounts.telegram(tg(310)));
+  const sent = await w.accounts.sendEmailCode('old@t.example', 'ru', 310);
+  assert.ok(sent.ok && w.accounts.linkEmail(310, 'old@t.example', sent.devCode).ok);
+  assert.deepEqual(w.accounts.unlink(310, undefined, 'telegram'), { ok: false, reason: 'current_login' });
+  assert.deepEqual(w.accounts.unlink(310, undefined, 'email'), { ok: true });
+});
+
 test('crystals bought with Stars go to the account the paying Telegram is linked to', () => {
   const w = world();
-  const guest = w.accounts.guest(undefined, 'ru', undefined)!;
+  const guest = w.accounts.guest(undefined, 'ru')!;
   const link = w.accounts.telegramLink(guest.player.id);
   assert.ok(link.ok);
-  w.accounts.telegram(tg(4242), new URL(link.link).searchParams.get('startapp')!);
+  inside(w.accounts.telegram(tg(4242), new URL(link.link).searchParams.get('startapp')!, 'yes'));
   const order = w.store.createStarOrder({ playerId: guest.player.id, stars: 50, crystals: 500, at: T0 });
   const paid = w.store.recordStarPayment({ orderId: order, payerId: 4242, chargeId: 'ch1', stars: 50, at: T0 });
   assert.deepEqual(paid, { ok: true, balance: 500, crystals: 500 });
   assert.equal(w.store.crystals(guest.player.id), 500);
   // Somebody else's Telegram cannot pay the order into his own account.
-  w.accounts.telegram(tg(5151));
+  inside(w.accounts.telegram(tg(5151)));
   const other = w.store.createStarOrder({ playerId: guest.player.id, stars: 50, crystals: 500, at: T0 });
   assert.deepEqual(w.store.recordStarPayment({ orderId: other, payerId: 5151, chargeId: 'ch2', stars: 50, at: T0 }), { ok: false, reason: 'not_his' });
   // A refund takes the crystals back from the account, and the Stars go to the Telegram that paid.
@@ -388,7 +460,8 @@ test('HTTP: Telegram comes in through a link made in the browser; the shop asks 
     { auth_date: String(Math.floor(http.clock.now / 1000) - 5), user: JSON.stringify({ id: 8080, first_name: 'Ира' }), start_param: param },
     BOT_TOKEN,
   );
-  const inTelegram = (await call('/api/auth/telegram', { initData })).json as unknown as LoginResponse;
+  assert.deepEqual((await call('/api/auth/telegram', { initData })).json, { linkOffer: { name: guest.player.name } });
+  const inTelegram = (await call('/api/auth/telegram', { initData, link: 'yes' })).json as unknown as LoginResponse;
   assert.equal(inTelegram.player.id, guest.player.id);
   assert.equal(inTelegram.notice, 'telegram_linked');
   assert.deepEqual((await call('/api/shop/status', undefined, guest.token)).json, { payments: false, telegram: true });

@@ -27,8 +27,9 @@ function sign(body: string, secret: string): Buffer {
   return createHmac('sha256', secret).update(body).digest();
 }
 
-export function issueSession(playerId: number, secret: string, nowSec: number, ttlSec: number, via?: SessionVia): string {
-  const payload: Session = { playerId, exp: nowSec + ttlSec, iat: nowSec, ...(via ? { via } : {}) };
+/** `iat` may be set a little ahead of now: a session made in the second that ended the others (accounts.ts). */
+export function issueSession(playerId: number, secret: string, nowSec: number, ttlSec: number, via?: SessionVia, iat = nowSec): string {
+  const payload: Session = { playerId, exp: nowSec + ttlSec, iat, ...(via ? { via } : {}) };
   const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
   return `${body}.${sign(body, secret).toString('base64url')}`;
 }

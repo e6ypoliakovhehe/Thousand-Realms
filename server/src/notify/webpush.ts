@@ -102,7 +102,7 @@ export function vapidAuthorization(endpoint: string, keys: VapidKeys, subject: s
  * Push services of the browsers the game knows. The server sends requests only to them: a
  * subscription is the player's word, and his word never makes the server call an address of his choosing.
  */
-const PUSH_HOSTS = [/(^|\.)googleapis\.com$/, /(^|\.)mozilla\.com$/, /(^|\.)mozaws\.net$/, /(^|\.)push\.apple\.com$/, /(^|\.)notify\.windows\.com$/];
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /^web\.push\.apple\.com$/, /^[a-z0-9-]+\.notify\.windows\.com$/];
 
 /** A subscription the browser handed over, checked; null when it is not one. */
 export function checkSubscription(value: unknown): { endpoint: string; p256dh: string; auth: string } | null {
@@ -131,7 +131,7 @@ export interface PushNotifierDeps {
   subsOf: (playerId: number) => PushSubRow[];
   /** The browser has dropped the subscription: it is forgotten. */
   removeSub: (endpoint: string) => void;
-  fetch: (url: string, init: { method: string; headers: Record<string, string>; body: Uint8Array<ArrayBuffer> }) => Promise<{ status: number }>;
+  fetch: (url: string, init: { method: string; redirect: 'manual'; headers: Record<string, string>; body: Uint8Array<ArrayBuffer> }) => Promise<{ status: number }>;
   now: () => number;
   sleep?: (ms: number) => Promise<void>;
   /** A player gets at most one message of a kind in this time. */
@@ -177,6 +177,8 @@ export function createPushNotifier(deps: PushNotifierDeps): Notifier {
       const body = encryptPayload(item.payload, Buffer.from(item.sub.p256dh, 'base64url'), Buffer.from(item.sub.auth, 'base64url'));
       const response = await deps.fetch(item.sub.endpoint, {
         method: 'POST',
+        // A push service answers itself; a redirect would send the server to an address of somebody's choosing.
+        redirect: 'manual',
         headers: {
           authorization: vapidAuthorization(item.sub.endpoint, deps.keys, deps.subject, Math.floor(deps.now() / 1000)),
           'content-encoding': 'aes128gcm',

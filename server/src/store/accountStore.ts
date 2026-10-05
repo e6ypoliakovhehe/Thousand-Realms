@@ -84,10 +84,18 @@ export const ACCOUNT_SCHEMA = `
     name TEXT PRIMARY KEY,
     value TEXT NOT NULL
   );
+  -- What an address spent today (UTC day number): codes sent and wrong guesses, over all its codes.
+  CREATE TABLE email_limits (
+    email TEXT PRIMARY KEY,
+    day INTEGER NOT NULL,
+    codes INTEGER NOT NULL DEFAULT 0,
+    fails INTEGER NOT NULL DEFAULT 0
+  );
 `;
 
 /** What deleting a player erases of accounts. Run in the order given, before the player row. */
 export const ERASE_ACCOUNT = [
+  "DELETE FROM email_limits WHERE email IN (SELECT key FROM logins WHERE player_id = ? AND kind = 'email')",
   'DELETE FROM logins WHERE player_id = ?',
   'DELETE FROM email_codes WHERE player_id = ?',
   'DELETE FROM link_codes WHERE player_id = ?',
@@ -113,7 +121,11 @@ export interface AccountStore {
   telegramOf(playerId: number): number | null;
   /** The account of a Telegram user, by his login or by the rule of `telegramOf`. */
   playerOfTelegram(telegramId: number): number | null;
-  /** A free id for an account made without Telegram, or for a Telegram account whose own id is taken. */
+  /**
+   * A fresh id for an account made without Telegram, or for a Telegram account whose own id is
+   * taken. Never one given before, even when that account was deleted: its old sessions must not
+   * open a stranger's account.
+   */
   nextAccountId(): number;
 
   /** Sessions that began before this moment (seconds) are over. */
@@ -125,12 +137,18 @@ export interface AccountStore {
   /** Counts a wrong guess. */
   countEmailTry(email: string): void;
   deleteEmailCode(email: string): void;
-  /** Forgets the codes that have expired. */
+  /** Forgets the codes that have expired, and the spending of days gone by. */
   dropExpiredCodes(now: number): void;
+  /** What the address spent on the day: codes sent, wrong guesses. */
+  emailSpent(email: string, day: number): { codes: number; fails: number };
+  /** Counts a code sent to the address, or a wrong guess at one. */
+  spendEmail(email: string, day: number, what: 'codes' | 'fails'): void;
 
   putLinkCode(codeHash: string, playerId: number, expiresAt: number): void;
   /** The account a link code ties to, if it has not expired; the code is used up. */
   takeLinkCode(codeHash: string, now: number): number | null;
+  /** The same, but the code stays. */
+  peekLinkCode(codeHash: string, now: number): number | null;
 
   /** Keeps the browser for the player; an endpoint another player had moves to this one. */
   addPushSub(row: PushSubRow): void;
@@ -144,6 +162,10 @@ export interface AccountStore {
 }
 
 type Row = Record<string, unknown>;
+
+/** The next id `nextAccountId` gives, kept in `server_keys`. */
+const NEXT_ACCOUNT_KEY = 'next_account_id';
+const DAY_MS = 86_400_000;
 
 const KINDS: readonly string[] = ['telegram', 'email', 'guest'] satisfies LoginKind[];
 
@@ -159,6 +181,15 @@ export function createAccountStore(db: DatabaseSync): AccountStore {
   const isLegacy = (playerId: number): boolean =>
     playerId > 0 && playerId < ACCOUNT_ID_FROM && selectPlayerExists.get(playerId) !== undefined && selectAnyLogin.get(playerId) === undefined;
   const selectMaxAccount = db.prepare('SELECT MAX(id) AS id FROM players WHERE id >= ?');
+  const selectSpent = db.prepare('SELECT codes, fails FROM email_limits WHERE email = ? AND day = ?');
+  const upsertSpent = db.prepare(
+    `INSERT INTO email_limits (email, day, codes, fails) VALUES (?, ?, ?, ?)
+     ON CONFLICT (email) DO UPDATE SET
+       codes = CASE WHEN day = excluded.day THEN codes + excluded.codes ELSE excluded.codes END,
+       fails = CASE WHEN day = excluded.day THEN fails + excluded.fails ELSE excluded.fails END,
+       day = excluded.day`,
+  );
+  const deleteOldSpent = db.prepare('DELETE FROM email_limits WHERE day < ?');
   const selectSessionsFrom = db.prepare('SELECT sessions_from FROM players WHERE id = ?');
   const updateSessionsFrom = db.prepare('UPDATE players SET sessions_from = ? WHERE id = ?');
   const upsertEmailCode = db.prepare(
@@ -222,7 +253,11 @@ export function createAccountStore(db: DatabaseSync): AccountStore {
     },
     nextAccountId() {
       const row = selectMaxAccount.get(ACCOUNT_ID_FROM) as Row;
-      return row.id === null ? ACCOUNT_ID_FROM + 1 : Number(row.id) + 1;
+      const afterMax = row.id === null ? ACCOUNT_ID_FROM + 1 : Number(row.id) + 1;
+      const kept = Number((selectKey.get(NEXT_ACCOUNT_KEY) as Row | undefined)?.value ?? 0);
+      const id = Math.max(afterMax, Number.isSafeInteger(kept) ? kept : 0);
+      insertKey.run(NEXT_ACCOUNT_KEY, String(id + 1));
+      return id;
     },
 
     sessionsFrom(playerId) {
@@ -257,6 +292,14 @@ export function createAccountStore(db: DatabaseSync): AccountStore {
     dropExpiredCodes(now) {
       deleteExpiredEmail.run(now);
       deleteExpiredLinks.run(now);
+      deleteOldSpent.run(Math.floor(now / DAY_MS));
+    },
+    emailSpent(email, day) {
+      const row = selectSpent.get(email, day) as Row | undefined;
+      return row ? { codes: Number(row.codes), fails: Number(row.fails) } : { codes: 0, fails: 0 };
+    },
+    spendEmail(email, day, what) {
+      upsertSpent.run(email, day, what === 'codes' ? 1 : 0, what === 'fails' ? 1 : 0);
     },
 
     putLinkCode(codeHash, playerId, expiresAt) {
@@ -267,6 +310,10 @@ export function createAccountStore(db: DatabaseSync): AccountStore {
       if (!row) return null;
       deleteLinkCode.run(codeHash);
       return Number(row.expires_at) > now ? Number(row.player_id) : null;
+    },
+    peekLinkCode(codeHash, now) {
+      const row = selectLinkCode.get(codeHash) as Row | undefined;
+      return row && Number(row.expires_at) > now ? Number(row.player_id) : null;
     },
 
     addPushSub(row) {

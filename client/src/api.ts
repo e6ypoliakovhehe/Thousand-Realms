@@ -6,6 +6,7 @@ import type {
   AccountResponse,
   AccountView,
   AuthMethodsResponse,
+  LinkOfferResponse,
   LoginKind,
   LoginNotice,
   AllianceInfo,
@@ -186,8 +187,10 @@ export function telegramInitData(): string {
  * @param onNewRelease told once when the server answers from a newer release than the one this
  *   page was loaded from: the page should reload itself (decision Р-069).
  * @param onLoggedOut told when the session is over and this device cannot log in by itself (Р-087).
+ * @param askLink asks the player whether to tie this Telegram to the named account: the game was
+ *   opened by a link made for that (Р-087). Without it the answer is no.
  */
-export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?: () => void): Api {
+export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?: () => void, askLink?: (name: string) => Promise<boolean>): Api {
   let token = readStored(TOKEN_KEY) ?? '';
   let guestSecret = readStored(GUEST_KEY) ?? '';
   let serverLang: Lang | null = null;
@@ -256,7 +259,12 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     // After the account is deleted, nothing on this page may found a new one behind the player's back.
     if (deleted) throw new ApiError(0, 'account_deleted');
     const initData = telegramInitData();
-    if (initData) return loggedIn(await post<LoginResponse>('/api/auth/telegram', { initData }));
+    if (initData) {
+      const first = await post<LoginResponse | LinkOfferResponse>('/api/auth/telegram', { initData });
+      if (!('linkOffer' in first)) return loggedIn(first);
+      const yes = askLink ? await askLink(first.linkOffer.name) : false;
+      return loggedIn(await post<LoginResponse>('/api/auth/telegram', { initData, link: yes ? 'yes' : 'no' }));
+    }
     if (!guestSecret) throw new ApiError(401, 'login_required');
     try {
       return loggedIn(await post<LoginResponse>('/api/auth/guest', { secret: guestSecret }));

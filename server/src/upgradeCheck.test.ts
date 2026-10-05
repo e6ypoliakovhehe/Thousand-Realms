@@ -61,7 +61,7 @@ test('a world of the previous version is brought up to date in the copy only', (
     // The last migration is undone: this is the world as the previous release left it.
     const db = new DatabaseSync(live);
     db.exec(`
-      DROP TABLE server_keys;
+      DROP TABLE email_limits; DROP TABLE server_keys;
       DROP TABLE push_subs;
       DROP TABLE link_codes;
       DROP TABLE email_codes;
@@ -99,7 +99,7 @@ test('a player nobody can log into calls the update off; players of the days bef
     // An account made in the browser whose only way in is gone: nobody could ever come back to it.
     const store = openStore(live);
     const game = createGame({ store, balance, worldSeed: SEED, now: () => NOW });
-    const guest = game.accounts.guest(undefined, 'ru', undefined)!;
+    const guest = game.accounts.guest(undefined, 'ru')!;
     store.close();
     const db = new DatabaseSync(live);
     db.exec(`DELETE FROM logins WHERE player_id = ${guest.player.id}`);

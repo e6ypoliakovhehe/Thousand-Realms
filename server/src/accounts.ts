@@ -5,6 +5,7 @@ import type { SessionVia } from './auth/session.ts';
 import type { TelegramUser } from './auth/telegram.ts';
 import { codeLetter } from './notify/mail.ts';
 import type { Mailer } from './notify/mail.ts';
+import { ACCOUNT_ID_FROM } from './store/accountStore.ts';
 import type { LoginKind } from './store/accountStore.ts';
 import type { Store } from './store/store.ts';
 
@@ -20,6 +21,13 @@ export const EMAIL_CODE_TTL_MS = 10 * 60_000;
 export const EMAIL_CODE_TRIES = 5;
 /** A new code for the same address no sooner than this. */
 export const EMAIL_RESEND_MS = 60_000;
+/**
+ * What one address may spend in a day (UTC), over all its codes. Without it a patient guesser
+ * gets five tries a minute for ever; with it, one chance in 50 000 a day.
+ */
+export const EMAIL_CODES_PER_DAY = 10;
+export const EMAIL_FAILS_PER_DAY = 20;
+const DAY_MS = 86_400_000;
 /** A link that ties Telegram to an account is good this long. */
 export const TELEGRAM_LINK_TTL_MS = 15 * 60_000;
 /** The start parameter of the game that carries a Telegram link code. */
@@ -58,19 +66,27 @@ export interface Entered {
 
 export type EmailSendOutcome =
   | { ok: true; devCode?: string }
-  | { ok: false; reason: 'bad_email' | 'email_off' | 'too_soon' | 'has_email' | 'email_taken' | 'mail_failed' };
+  | { ok: false; reason: 'bad_email' | 'email_off' | 'too_soon' | 'email_locked' | 'has_email' | 'email_taken' | 'mail_failed' };
 
-export type EmailCodeFailure = 'bad_code' | 'code_expired' | 'too_many_tries';
+export type EmailCodeFailure = 'bad_code' | 'code_expired' | 'too_many_tries' | 'email_locked';
+
+/** A Telegram link waits for the player's word: the account it would join is named to him first. */
+export interface LinkOffer {
+  offer: { name: string };
+}
 
 export type AccountOutcome =
   | { ok: true }
   | { ok: false; reason: 'has_telegram' | 'no_bot' | 'current_login' | 'last_login' | 'no_login' | 'email_taken' | 'bad_email' | EmailCodeFailure };
 
 export interface Accounts {
-  /** Telegram checked the user. A link code in the start parameter ties this Telegram to that account. */
-  telegram(user: TelegramUser, startParam?: string): Entered;
+  /**
+   * Telegram checked the user. A link code in the start parameter ties this Telegram to that
+   * account, but only once the player said yes (`answer`): with no answer he is asked first.
+   */
+  telegram(user: TelegramUser, startParam?: string, answer?: 'yes' | 'no'): Entered | LinkOffer;
   /** A guest comes back with his device secret, or a new guest account is made when there is none. */
-  guest(secret: unknown, lang: unknown, startParam: unknown): Entered | null;
+  guest(secret: unknown, lang: unknown): Entered | null;
   /** Sends a code to log in with the address, or with `linkTo` to tie the address to that account. */
   sendEmailCode(email: unknown, lang: Lang, linkTo: number | null): Promise<EmailSendOutcome>;
   /** Logs in with a code: into the account of the address, or a new one. */
@@ -85,6 +101,8 @@ export interface Accounts {
   logoutEverywhere(playerId: number): void;
   /** May a session that began at `iat` (seconds) still be used? */
   sessionValid(playerId: number, iat: number): boolean;
+  /** When a session made now must say it began: after the moment `unlink` or `logoutEverywhere` set. */
+  sessionStart(playerId: number): number;
   /** The server sends e-mail codes (or prints them, in development). */
   emailLogin(): boolean;
   /** The account has Telegram linked: the bot can write to it and Stars can be paid from it. */
@@ -131,6 +149,11 @@ export function createAccounts(deps: AccountsDeps): Accounts {
   function checkCode(email: string, code: unknown): { ok: true; playerId: number | null } | { ok: false; reason: EmailCodeFailure } {
     const row = accounts.emailCode(email);
     if (!row || row.expiresAt <= now()) return { ok: false, reason: 'code_expired' };
+    const day = Math.floor(now() / DAY_MS);
+    if (accounts.emailSpent(email, day).fails >= EMAIL_FAILS_PER_DAY) {
+      accounts.deleteEmailCode(email);
+      return { ok: false, reason: 'email_locked' };
+    }
     if (row.tries >= EMAIL_CODE_TRIES) {
       accounts.deleteEmailCode(email);
       return { ok: false, reason: 'too_many_tries' };
@@ -139,6 +162,7 @@ export function createAccounts(deps: AccountsDeps): Accounts {
     const right = given !== '' && timingSafeEqual(Buffer.from(codeHash(email, given), 'hex'), Buffer.from(row.codeHash, 'hex'));
     if (!right) {
       accounts.countEmailTry(email);
+      accounts.spendEmail(email, day, 'fails');
       if (row.tries + 1 >= EMAIL_CODE_TRIES) accounts.deleteEmailCode(email);
       return { ok: false, reason: row.tries + 1 >= EMAIL_CODE_TRIES ? 'too_many_tries' : 'bad_code' };
     }
@@ -147,13 +171,13 @@ export function createAccounts(deps: AccountsDeps): Accounts {
   }
 
   return {
-    telegram(user, startParam) {
+    telegram(user, startParam, answer) {
       const key = String(user.id);
       const linkCode = typeof startParam === 'string' ? (LINK_PARAM.exec(startParam)?.[1] ?? null) : null;
-      const linkTo = linkCode === null ? undefined : accounts.takeLinkCode(sha256(linkCode), now());
       const owner = accounts.playerOfTelegram(user.id);
       if (owner !== null) {
         // A Telegram account that has its own castle is never moved to another.
+        const linkTo = linkCode === null ? undefined : accounts.takeLinkCode(sha256(linkCode), now());
         const notice: LoginNotice | undefined =
           linkTo === undefined ? undefined : linkTo === null ? 'link_expired' : linkTo === owner ? 'telegram_linked' : 'telegram_taken';
         return store.transaction(() => {
@@ -163,26 +187,30 @@ export function createAccounts(deps: AccountsDeps): Accounts {
           return { player, via: 'telegram', ...(notice ? { notice } : {}) };
         });
       }
-      if (linkTo !== undefined && linkTo !== null && store.getPlayer(linkTo) && accounts.telegramOf(linkTo) === null) {
-        return store.transaction(() => {
-          accounts.addLogin('telegram', key, linkTo, now());
-          const player = deps.enter(linkTo, user.firstName);
-          return { player, via: 'telegram', notice: 'telegram_linked' };
-        });
-      }
-      // A newcomer's castle bears his Telegram id, unless an older account holds that number (it unlinked this Telegram).
+      const offered = linkCode === null ? null : accounts.peekLinkCode(sha256(linkCode), now());
+      const target = offered !== null && store.getPlayer(offered) && accounts.telegramOf(offered) === null ? offered : null;
+      // Somebody else's link could tie this Telegram, and its Stars, to his account: the player is asked first.
+      if (target !== null && answer === undefined) return { offer: { name: store.getPlayer(target)?.name ?? '' } };
       return store.transaction(() => {
+        if (linkCode !== null) accounts.takeLinkCode(sha256(linkCode), now());
+        if (target !== null && answer === 'yes') {
+          accounts.addLogin('telegram', key, target, now());
+          const player = deps.enter(target, user.firstName);
+          return { player, via: 'telegram', notice: 'telegram_linked' };
+        }
+        // A newcomer's castle bears his Telegram id, unless an older account holds that number (it unlinked this Telegram).
         const id = store.getPlayer(user.id) ? accounts.nextAccountId() : user.id;
-        const player = deps.enter(id, user.firstName, user.languageCode ?? '', startParam);
+        const player = deps.enter(id, user.firstName, user.languageCode ?? '', linkCode === null ? startParam : undefined);
         accounts.addLogin('telegram', key, id, now());
-        return { player, via: 'telegram', ...(linkTo !== undefined ? { notice: 'link_expired' } : {}) };
+        return { player, via: 'telegram', ...(linkCode !== null && target === null ? { notice: 'link_expired' } : {}) };
       });
     },
 
-    guest(secret, lang, startParam) {
+    guest(secret, lang) {
       if (secret === undefined || secret === null || secret === '') {
         const made = randomBytes(32).toString('base64url');
-        const player = create('guest', sha256(made), lang, startParam);
+        // A guest costs nothing to make, so he brings no invitation: it counts for a way in that costs something.
+        const player = create('guest', sha256(made), lang, undefined);
         return { player, via: 'guest', guestSecret: made };
       }
       if (typeof secret !== 'string' || !GUEST_SECRET.test(secret)) return null;
@@ -202,6 +230,10 @@ export function createAccounts(deps: AccountsDeps): Accounts {
       accounts.dropExpiredCodes(at);
       const last = accounts.emailCode(email);
       if (last && at - last.sentAt < EMAIL_RESEND_MS) return { ok: false, reason: 'too_soon' };
+      const day = Math.floor(at / DAY_MS);
+      const spent = accounts.emailSpent(email, day);
+      if (spent.codes >= EMAIL_CODES_PER_DAY || spent.fails >= EMAIL_FAILS_PER_DAY) return { ok: false, reason: 'email_locked' };
+      accounts.spendEmail(email, day, 'codes');
       const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
       // Written before the letter leaves, so a second request at the same moment is refused above.
       accounts.putEmailCode({ email, codeHash: codeHash(email, code), playerId: linkTo, expiresAt: at + EMAIL_CODE_TTL_MS, sentAt: at });
@@ -265,21 +297,31 @@ export function createAccounts(deps: AccountsDeps): Accounts {
         const login = logins.find((one) => one.kind === kind);
         if (!login) return { ok: false, reason: 'no_login' };
         // The way the player came in is the way he gets back; and an account with no way in is lost.
-        if (via === kind) return { ok: false, reason: 'current_login' };
+        // A session from before sessions named their way came through Telegram, the only way there was.
+        const came = via ?? (playerId < ACCOUNT_ID_FROM ? 'telegram' : undefined);
+        if (came === kind) return { ok: false, reason: 'current_login' };
         if (logins.length <= 1) return { ok: false, reason: 'last_login' };
         accounts.removeLogin(playerId, login.kind, login.key);
-        // A lost phone still holds a session: every session that began before now ends.
-        accounts.setSessionsFrom(playerId, nowSec());
+        // A lost phone still holds a session: every session that began up to now ends.
+        accounts.setSessionsFrom(playerId, nowSec() + 1);
         return { ok: true };
       });
     },
 
     logoutEverywhere(playerId) {
-      accounts.setSessionsFrom(playerId, nowSec());
+      // Sessions are counted in whole seconds: one that began in this very second ends too.
+      accounts.setSessionsFrom(playerId, nowSec() + 1);
     },
 
     sessionValid(playerId, iat) {
-      return iat >= accounts.sessionsFrom(playerId);
+      if (iat < accounts.sessionsFrom(playerId)) return false;
+      // A session older than the account belonged to a deleted one that had the same number.
+      const player = store.getPlayer(playerId);
+      return iat === 0 || player === null || iat >= Math.floor(player.createdAt / 1000);
+    },
+
+    sessionStart(playerId) {
+      return Math.max(nowSec(), accounts.sessionsFrom(playerId));
     },
 
     emailLogin() {

@@ -904,6 +904,9 @@ export const EN: Record<string, string> = {
   'Код устарел. Получите новый.': 'The code has expired. Get a new one.',
   'Слишком много попыток. Получите новый код.': 'Too many attempts. Get a new code.',
   'Код уже отправлен. Новый можно получить через минуту.': 'A code has already been sent. You can get a new one in a minute.',
+  'Слишком много кодов и попыток для этого адреса. Попробуйте завтра.': 'Too many codes and attempts for this address. Try again tomorrow.',
+  'Привязать этот Telegram к аккаунту «{0}»? Соглашайтесь, только если ссылку сделали вы сами в браузере. Иначе у вас будет свой замок.':
+    'Link this Telegram to the account “{0}”? Agree only if you made the link yourself in the browser. Otherwise you get a castle of your own.',
   'Вход по почте пока не работает. Играйте как гость.': "E-mail login isn't available yet. Play as a guest.",
   'Письмо не ушло. Попробуйте ещё раз чуть позже.': "The e-mail wasn't sent. Try again a little later.",
   'Слишком много попыток. Подождите минуту.': 'Too many attempts. Wait a minute.',

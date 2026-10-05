@@ -202,7 +202,8 @@ export function createSmtpMailer(config: SmtpConfig, deps: SmtpDeps = {}): Maile
       await expect([250], 'message');
       say('QUIT');
     } finally {
-      socket.end();
+      // A server that stopped answering keeps nothing open.
+      socket.destroy();
     }
   }
 

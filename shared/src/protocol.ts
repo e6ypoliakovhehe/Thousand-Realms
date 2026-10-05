@@ -30,6 +30,14 @@ export interface LoginResponse {
 }
 
 /**
+ * A Telegram login that came by somebody's link to tie this Telegram to his account (Р-087): no
+ * session yet. The page names the account, and logs in again with `link: 'yes'` or `'no'`.
+ */
+export interface LinkOfferResponse {
+  linkOffer: { name: string };
+}
+
+/**
  * What came of a link into the bot that ties Telegram to an account (Р-087). `telegram_taken`:
  * this Telegram has a castle of its own, and the player came into it. `link_expired`: the link was old.
  */

@@ -53,6 +53,24 @@ const LOGIN_NOTICES: Record<string, string> = {
   link_expired: 'Ссылка для привязки устарела. Получите новую в листе игрока в браузере.',
 };
 
+/** Somebody's link would tie this Telegram to his account: only the player himself says yes. */
+function askLink(name: string): Promise<boolean> {
+  const text = t`Привязать этот Telegram к аккаунту «${name}»? Соглашайтесь, только если ссылку сделали вы сами в браузере. Иначе у вас будет свой замок.`;
+  type Confirm = { showConfirm?: (message: string, done: (ok: boolean) => void) => void };
+  const webApp = (globalThis as { Telegram?: { WebApp?: Confirm } }).Telegram?.WebApp;
+  if (webApp?.showConfirm) {
+    const show = webApp.showConfirm;
+    return new Promise((done) => {
+      try {
+        show.call(webApp, text, (ok) => done(ok === true));
+      } catch {
+        done(window.confirm(text));
+      }
+    });
+  }
+  return Promise.resolve(window.confirm(text));
+}
+
 async function start(): Promise<void> {
   const splash = byId('splash');
   const splashText = byId('splash-text');
@@ -67,6 +85,7 @@ async function start(): Promise<void> {
     },
     // The session ended (logged out on another device, a way in unlinked): the page starts over at the way in.
     () => location.reload(),
+    askLink,
   );
 
   installErrorReporting((report) => api.reportError(report.message, report.source));

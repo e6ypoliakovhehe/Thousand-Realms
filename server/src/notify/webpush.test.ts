@@ -77,6 +77,7 @@ test('only a subscription of a known push service is taken', () => {
   assert.equal(checkSubscription({ endpoint: 'http://fcm.googleapis.com/x', keys }), null);
   assert.equal(checkSubscription({ endpoint: 'https://fcm.googleapis.com:8443/x', keys }), null);
   assert.equal(checkSubscription({ endpoint: 'https://fcm.googleapis.com/x', keys: { ...keys, auth: 'AAAA' } }), null);
+  assert.equal(checkSubscription({ endpoint: 'https://storage.googleapis.com/bucket/x', keys }), null);
   assert.equal(checkSubscription({ endpoint: 'https://fcm.googleapis.com/x', keys: { ...keys, p256dh: Buffer.alloc(65, 5).toString('base64url') } }), null);
   assert.equal(checkSubscription(null), null);
   assert.equal(checkSubscription('https://fcm.googleapis.com/x'), null);
