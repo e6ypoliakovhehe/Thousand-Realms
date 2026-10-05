@@ -1,5 +1,5 @@
 {
-  "version": 17,
+  "version": 18,
   "maxLevel": 30,
   "resources": {
     "food": {
@@ -7036,7 +7036,8 @@
     "needCastle": 8,
     "inviterHours": 12,
     "inviteeHours": 6,
-    "maxRewarded": 20
+    "maxRewarded": 20,
+    "nearTiles": 8
   },
   "events": {
     "startDay": 4,

@@ -353,6 +353,8 @@ export interface Balance {
     inviteeHours: number;
     /** Friends one player is rewarded for, at most. */
     maxRewarded: number;
+    /** The friend's castle is put at most this many tiles from the inviter's, when there is room. */
+    nearTiles: number;
   };
   /** Events of several days with points and places (see events.ts). */
   events: {

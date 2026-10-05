@@ -109,7 +109,7 @@ import type { Rankings } from './rankings.ts';
 import type { AllianceActions } from './alliances.ts';
 import { PENDING_INVITE_MS } from './store/store.ts';
 import type { InvitedFriend, Store } from './store/store.ts';
-import { findCastleSpot } from './world/placement.ts';
+import { findCastleSpot, findSpotNear } from './world/placement.ts';
 
 /**
  * The game itself, between the HTTP layer and the storage.
@@ -1487,19 +1487,20 @@ export function createGame(deps: GameDeps): Game {
       };
       // The placement seed depends on the player and on how full the map is, never on the clock.
       const rng = createRng(hashCoords(worldSeed, id & 0x7fffffff, store.totalCastles(), 101));
-      for (let attempt = 0; attempt < PLACEMENT_ATTEMPTS; attempt++) {
-        const spot = findCastleSpot(placementWorld, rng);
-        if (!spot) continue;
-        store.transaction(() => {
-          const inviter = inviterOf(id, startParam, at);
-          const city = createCity(balance, at);
-          store.createPlayerWithCity(id, name, inviter === null ? city : inviteGift(city, baseBalance).city, spot.x, spot.y, at);
-          if (inviter !== null) store.addReferral(id, inviter, at);
-        });
-        if (langCode !== undefined) store.setPlayerLang(id, langFromCode(langCode));
-        return { id, name };
-      }
-      throw new GameError('map_full');
+      // A map too full for a castle throws inside the transaction, so the bot's pending invitation is kept.
+      store.transaction(() => {
+        const inviter = inviterOf(id, startParam, at);
+        // A friend's castle goes beside the inviter's, so they can play together; the outskirts when there is no room.
+        const home = inviter === null ? null : store.getCity(inviter);
+        let spot = home ? findSpotNear(placementWorld, home.x, home.y, baseBalance.invites.nearTiles, rng) : null;
+        for (let attempt = 0; !spot && attempt < PLACEMENT_ATTEMPTS; attempt++) spot = findCastleSpot(placementWorld, rng);
+        if (!spot) throw new GameError('map_full');
+        const city = createCity(balance, at);
+        store.createPlayerWithCity(id, name, inviter === null ? city : inviteGift(city, baseBalance).city, spot.x, spot.y, at);
+        if (inviter !== null) store.addReferral(id, inviter, at);
+      });
+      if (langCode !== undefined) store.setPlayerLang(id, langFromCode(langCode));
+      return { id, name };
     },
 
     getCity(playerId) {
