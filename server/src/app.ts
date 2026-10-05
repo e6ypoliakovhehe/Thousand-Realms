@@ -603,6 +603,14 @@ export function createApp(deps: AppDeps): Server {
         return sendJson(res, 200, outcome.view satisfies CityResponse);
       }
 
+      if (method === 'POST' && path === '/api/march/forage') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.sendForage(session.playerId, numberOf(body.x), numberOf(body.y), body.troops, body.hero);
+        if (!outcome.ok) throw new HttpError(BAD_INPUT.has(outcome.reason) ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
       if (method === 'POST' && path === '/api/research/start') {
         const session = requireSession(req);
         const body = await readJsonBody(req);

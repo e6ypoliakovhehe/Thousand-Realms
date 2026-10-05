@@ -83,7 +83,7 @@ test('a caravan brings the load home, and only when it is back', () => {
   const loading = game.getCity(1).marches[0]!;
   assert.equal(loading.state, 'gathering');
   assert.equal(loading.amount, 600);
-  assert.equal(loading.gatherUntil, march.arriveAt + gatherMs(balance, 600));
+  assert.equal(loading.gatherUntil, march.arriveAt + gatherMs(balance, 600, 'gather', node.level));
   assert.equal(store.getNode(node.x, node.y)?.busyBy, march.id);
 
   clock.now = loading.gatherUntil!;
@@ -176,7 +176,7 @@ test('a caravan that arrives while another one is loading comes home empty', () 
   const a = game.sendGather(1, node.x, node.y);
   assert.ok(a.ok);
   const arriveA = a.view.marches[0]!.arriveAt;
-  const loadedUntil = arriveA + gatherMs(balance, 600);
+  const loadedUntil = arriveA + gatherMs(balance, 600, 'gather', node.level);
   const food2 = game.getCity(2).city.resources.food;
   rival(w, 2, node, arriveA + 1000);
   assert.ok(arriveA + 1000 < loadedUntil, 'the rival really arrives during the loading');
@@ -201,7 +201,7 @@ test('a caravan that arrives in the very millisecond another one leaves finds th
   const a0 = game.sendGather(1, node.x, node.y);
   assert.ok(a0.ok);
   const arriveA = a0.view.marches[0]!.arriveAt;
-  const loadedUntil = arriveA + gatherMs(balance, 600);
+  const loadedUntil = arriveA + gatherMs(balance, 600, 'gather', node.level);
   store.deleteMarch(a0.view.marches[0]!.id);
   const rivalId = rival(w, 2, node, loadedUntil);
   const a = store.insertMarch({ ...a0.view.marches[0]!, playerId: 1 });
@@ -234,7 +234,7 @@ test('a node is emptied trip by trip, refuses caravans while dry and comes back 
     assert.ok(trips <= 1000, 'the node must run dry');
     const march = sent.view.marches[0]!;
     // Long enough for any trip, far shorter than the respawn.
-    clock.now = march.arriveAt + gatherMs(balance, 600) + (march.arriveAt - march.departAt);
+    clock.now = march.arriveAt + gatherMs(balance, 600, 'gather', node.level) + (march.arriveAt - march.departAt);
   }
   assert.equal(trips, Math.ceil(capacity / 600));
   assert.equal(farmless(), foodAtStart + capacity, 'exactly what the node held came home');
@@ -342,7 +342,7 @@ test('a caravan that leaves frees the node for one that arrives later, even when
   const first = game.sendGather(1, node.x, node.y);
   assert.ok(first.ok);
   const travel = first.view.marches[0]!.arriveAt - clock.now;
-  const backAt = first.view.marches[0]!.arriveAt + gatherMs(balance, 600) + travel;
+  const backAt = first.view.marches[0]!.arriveAt + gatherMs(balance, 600, 'gather', node.level) + travel;
   const food = first.view.city.resources.food;
 
   // The same player sends the caravan again the moment it is home.
@@ -497,7 +497,7 @@ test('recall at the very moment of arrival and at the very end of loading', () =
   // Loaded this millisecond: the caravan has already left by itself with the full load.
   const again = game.sendGather(1, node.x, node.y);
   assert.ok(again.ok);
-  clock.now = again.view.marches[0]!.arriveAt + gatherMs(balance, 600);
+  clock.now = again.view.marches[0]!.arriveAt + gatherMs(balance, 600, 'gather', node.level);
   assert.deepEqual(game.recallMarch(1, again.view.marches[0]!.id), { ok: false, reason: 'already_returning' });
   assert.equal(game.getCity(1).marches[0]!.amount, 600);
   assert.equal(store.getNode(node.x, node.y)?.remaining, capacity - 600);
@@ -515,7 +515,7 @@ test('a caravan called back from the node brings what it loaded; the rest stays 
   const march = sent.view.marches[0]!;
   const food = sent.view.city.resources.food;
 
-  clock.now = march.arriveAt + gatherMs(balance, 600) / 3;
+  clock.now = march.arriveAt + gatherMs(balance, 600, 'gather', node.level) / 3;
   const back = game.recallMarch(1, march.id);
   assert.ok(back.ok);
   assert.equal(back.view.marches[0]!.amount, 200);
