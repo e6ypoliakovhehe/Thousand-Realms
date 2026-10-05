@@ -2,6 +2,7 @@ import { existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AdminError, grant, parseGrant, playerCard, setShield } from '../server/src/admin.ts';
+import { buildReport, dayOf, formatReport } from '../server/src/analytics.ts';
 import { listBackups, makeBackup } from '../server/src/backup.ts';
 import { loadBalance } from '../server/src/loadBalance.ts';
 import { openStore } from '../server/src/store/store.ts';
@@ -20,6 +21,7 @@ import { troopCount } from '../shared/src/troops.ts';
  *   npm run admin -- grant <номер> food=1000 inf1=20   выдать (с минусом — забрать)
  *   npm run admin -- shield <номер> <часы|off>         поставить или снять щит
  *   npm run admin -- stats                    сколько всего в базе
+ *   npm run admin -- report [дней]            удержание и первые шаги новичков (за последние N дней прихода)
  *   npm run admin -- backup                   сделать резервную копию базы сейчас
  * The database is the one from DB_PATH (.env), by default data/thegame.db.
  */
@@ -58,7 +60,7 @@ function cityLines(balance: Balance, city: CityState): string[] {
 function main(args: string[]): void {
   const [command, ...rest] = args;
   if (!command || command === 'help') {
-    console.log('Команды: players [сколько] · player <номер> · grant <номер> food=1000 inf1=20 · shield <номер> <часы|off> · stats · backup');
+    console.log('Команды: players [сколько] · player <номер> · grant <номер> food=1000 inf1=20 · shield <номер> <часы|off> · stats · report [дней] · backup');
     return;
   }
   const dbPath = resolve(rootDir, process.env.DB_PATH || 'data/thegame.db');
@@ -111,6 +113,11 @@ function main(args: string[]): void {
       console.log(`Отчётов: ${counts.reports} · тронутых ресурсных точек: ${counts.nodes}`);
       console.log(`Альянсов: ${counts.alliances}, в них игроков: ${counts.allianceMembers} · сообщений в чатах: ${counts.chatMessages}`);
       console.log(`Файл базы: ${fmt(Math.round(statSync(dbPath).size / 1024))} КБ`);
+    } else if (command === 'report') {
+      const days = rest[0] === undefined ? 0 : Number(rest[0]);
+      if (!Number.isInteger(days) || days < 0 || days > 10_000) throw new AdminError('За сколько дней прихода: целое число, 0 — за всё время');
+      const since = days === 0 ? 0 : dayOf(now) - days + 1;
+      for (const line of formatReport(buildReport(store.analyticsRows(), now, since))) console.log(line);
     } else {
       throw new AdminError(`Нет команды «${command}». Список: npm run admin -- help`);
     }

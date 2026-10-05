@@ -1,0 +1,203 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createCity } from '../../shared/src/city.ts';
+import { buildReport, cityMilestones, DAY_MS, formatReport } from './analytics.ts';
+import type { AnalyticsRows } from './analytics.ts';
+import { createGame } from './game.ts';
+import { loadBalance } from './loadBalance.ts';
+import { openStore } from './store/store.ts';
+
+const balance = loadBalance();
+const DAY0 = 20_000;
+const at = (day: number, hours = 0): number => (DAY0 + day) * DAY_MS + hours * 3_600_000;
+
+test('a city tells what its owner has already done', () => {
+  const fresh = createCity(balance, 0);
+  assert.deepEqual(cityMilestones(fresh), []);
+  const busy = {
+    ...fresh,
+    buildings: { ...fresh.buildings, castle: 3 },
+    researchQueue: { research: 'farming', toLevel: 1, startedAt: 0, finishAt: 1 },
+    troopsTrained: 4,
+    questsDone: ['q1'],
+  } as typeof fresh;
+  assert.deepEqual(cityMilestones(busy), ['build', 'castle:3', 'research', 'train', 'quest']);
+});
+
+test('retention counts a cohort only on days that are over, and the funnel takes the first time', () => {
+  const rows: AnalyticsRows = {
+    players: [
+      { id: 1, createdAt: at(0, 1) },
+      { id: 2, createdAt: at(0, 5) },
+      { id: 3, createdAt: at(0, 9) },
+      { id: 4, createdAt: at(0, 10) },
+      { id: 5, createdAt: at(2, 3) },
+    ],
+    activity: [
+      { playerId: 1, day: DAY0 },
+      { playerId: 2, day: DAY0 },
+      { playerId: 3, day: DAY0 },
+      { playerId: 4, day: DAY0 },
+      { playerId: 1, day: DAY0 + 1 },
+      { playerId: 2, day: DAY0 + 1 },
+      { playerId: 1, day: DAY0 + 3 },
+      { playerId: 5, day: DAY0 + 2 },
+      { playerId: 5, day: DAY0 + 3 },
+    ],
+    milestones: [
+      { playerId: 1, key: 'build', at: at(0, 1) + 60_000 },
+      { playerId: 2, key: 'build', at: at(0, 5) + 180_000 },
+      { playerId: 1, key: 'castle:2', at: at(0, 2) },
+      { playerId: 1, key: 'castle:4', at: at(0, 3) },
+      { playerId: 2, key: 'castle:3', at: at(0, 6) },
+    ],
+  };
+  // The fourth day after the first arrivals is still going.
+  const report = buildReport(rows, at(4, 12), 0, 5);
+  assert.equal(report.players, 5);
+  assert.deepEqual(
+    report.daily.map((d) => [d.day - DAY0, d.active, d.newcomers]),
+    [
+      [0, 4, 4],
+      [1, 2, 0],
+      [2, 1, 1],
+      [3, 2, 0],
+      [4, 0, 0],
+    ],
+  );
+  const first = report.cohorts[0]!;
+  assert.equal(first.players, 4);
+  assert.equal(first.retention[1], 0.5);
+  assert.equal(first.retention[3], 0.25);
+  assert.equal(first.retention[7], null);
+  const late = report.cohorts[1]!;
+  assert.equal(late.retention[1], 1);
+  // Day 2 + 3 = day 5, not over yet.
+  assert.equal(late.retention[3], null);
+  assert.equal(report.overall[1], 3 / 5);
+  assert.equal(report.overall[3], 1 / 4);
+  assert.equal(report.overall[7], null);
+
+  const step = (key: string) => report.funnel.find((s) => s.key === key)!;
+  assert.equal(step('build').players, 2);
+  assert.equal(step('build').share, 2 / 5);
+  assert.equal(step('build').medianMs, 120_000);
+  // Castle 4 means castles 2 and 3 were passed too, at that moment at the latest.
+  assert.equal(step('castle>=2').players, 2);
+  assert.equal(step('castle>=3').players, 2);
+  assert.equal(step('castle>=4').players, 1);
+  assert.equal(step('castle>=3').medianMs, (2 * 3_600_000 + 3_600_000) / 2);
+  assert.equal(step('alliance').medianMs, null);
+
+  // Only the newcomers from day 2 on.
+  const since = buildReport(rows, at(4, 12), DAY0 + 2);
+  assert.equal(since.players, 1);
+  assert.equal(since.cohorts.length, 1);
+
+  const text = formatReport(report).join('\n');
+  assert.match(text, /Игроков в выборке: 5/);
+  assert.match(text, /50 %/);
+  assert.match(text, /первая стройка\s+2\s+40 %\s+2 мин/);
+});
+
+test('an empty world gives an empty report, not an error', () => {
+  const report = buildReport({ players: [], activity: [], milestones: [] }, at(0));
+  assert.equal(report.players, 0);
+  assert.deepEqual(report.cohorts, []);
+  assert.equal(report.funnel[0]!.share, 0);
+  assert.ok(formatReport(report).length > 0);
+});
+
+test('the game writes down activity and first steps as players play', () => {
+  const store = openStore(':memory:');
+  const clock = { now: at(0, 10) };
+  const game = createGame({ store, balance, worldSeed: 777, now: () => clock.now });
+  game.ensurePlayer(1, 'Анна', 'ru');
+  game.ensurePlayer(2, 'Борис', 'ru');
+  assert.ok(game.upgrade(1, 'farm').ok);
+  clock.now = at(1, 10);
+  game.getCity(1);
+  game.getCity(1);
+  clock.now = at(2, 10);
+  game.ensurePlayer(2, 'Борис', 'ru');
+
+  const rows = store.analyticsRows();
+  assert.deepEqual(
+    rows.activity.map((a) => [a.playerId, a.day - DAY0]).sort(),
+    [
+      [1, 0],
+      [1, 1],
+      [2, 0],
+      [2, 2],
+    ],
+  );
+  assert.deepEqual(
+    rows.milestones.map((m) => [m.playerId, m.key, m.at]),
+    [[1, 'build', at(0, 10)]],
+  );
+  store.close();
+});
+
+test('marches and alliances are first steps too, written once', () => {
+  const store = openStore(':memory:');
+  const clock = { now: at(0) };
+  const game = createGame({ store, balance, worldSeed: 777, now: () => clock.now });
+  store.createPlayerWithCity(1, 'Анна', createCity(balance, clock.now), 500, 500, clock.now);
+  const city = store.getCity(1)!.city;
+  store.saveCity(1, { ...city, buildings: { ...city.buildings, castle: 5, embassy: 1 } }, clock.now);
+  assert.ok(game.alliance.create(1, 'Стража', 'СТ', true).ok);
+  store.insertMarch({
+    playerId: 1,
+    kind: 'gather',
+    state: 'going',
+    fromX: 500,
+    fromY: 500,
+    toX: 501,
+    toY: 500,
+    resource: 'food',
+    nodeLevel: 1,
+    capacity: 10,
+    amount: 0,
+    troops: null,
+    loot: null,
+    departAt: clock.now + 5,
+    arriveAt: clock.now + 10,
+    gatherUntil: null,
+    returnAt: null,
+    nextEventAt: clock.now + 10,
+  });
+  clock.now += 1000;
+  store.saveCity(1, { ...store.getCity(1)!.city, buildings: { castle: 5, embassy: 1 } }, clock.now);
+  const keys = Object.fromEntries(store.analyticsRows().milestones.map((m) => [m.key, m.at - at(0)]));
+  assert.deepEqual(keys, { build: 0, 'castle:5': 0, alliance: 0, 'march:gather': 5 });
+  store.close();
+});
+
+test('players from before the analytics count as active on the day they came and the day they were last seen', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'thegame-'));
+  try {
+    const path = join(dir, 'before.db');
+    openStore(path).close();
+    const db = new DatabaseSync(path);
+    const version = Number((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
+    db.exec(`
+      DROP TABLE milestones;
+      DROP TABLE activity;
+      INSERT INTO players (id, name, created_at, last_seen_at) VALUES (3, 'Вера', ${at(0, 5)}, ${at(6, 1)});
+      PRAGMA user_version = ${version - 1};
+    `);
+    db.close();
+    const store = openStore(path);
+    assert.deepEqual(
+      store.analyticsRows().activity.map((a) => a.day - DAY0),
+      [0, 6],
+    );
+    store.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

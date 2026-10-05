@@ -87,6 +87,7 @@ import {
 } from '../../shared/src/troops.ts';
 import type { TrainBlock } from '../../shared/src/troops.ts';
 import { isLang, langFromCode } from '../../shared/src/i18n.ts';
+import { dayOf } from './analytics.ts';
 import type { Lang } from '../../shared/src/i18n.ts';
 import { createRng, hashCoords } from '../../shared/src/rng.ts';
 import { createAllianceActions } from './alliances.ts';
@@ -288,10 +289,19 @@ export function createGame(deps: GameDeps): Game {
   /** player → the alarms and beaten-off attacks he was told about since he was last in the game. */
   const alarms = new Map<number, { count: number; lastAt: number }>();
 
+  /** player → the last day his activity was written down (analytics.ts). Saves a write per request. */
+  const activeDay = new Map<number, number>();
+
   /** The player is here right now. */
   function seen(playerId: number): void {
-    lastSeen.set(playerId, now());
+    const at = now();
+    lastSeen.set(playerId, at);
     alarms.delete(playerId);
+    const day = dayOf(at);
+    if (activeDay.get(playerId) !== day) {
+      store.markActive(playerId, day);
+      activeDay.set(playerId, day);
+    }
   }
 
   /**
@@ -1133,6 +1143,7 @@ export function createGame(deps: GameDeps): Game {
       const name = cleanName(rawName, id, isLang(stored) ? stored : langCode !== undefined ? langFromCode(langCode) : 'ru');
       if (existing) {
         store.touchPlayer(id, name, at);
+        store.markActive(id, dayOf(at));
         return { id, name };
       }
       const placementWorld = {

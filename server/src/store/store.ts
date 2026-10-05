@@ -8,6 +8,8 @@ import type { BattleHero } from '../../../shared/src/heroes.ts';
 import { NEVER } from '../../../shared/src/march.ts';
 import type { March, MarchKind, MarchState, NodeState } from '../../../shared/src/march.ts';
 import type { Report, StoredReport } from '../../../shared/src/protocol.ts';
+import { cityMilestones, dayOf } from '../analytics.ts';
+import type { AnalyticsRows } from '../analytics.ts';
 import { ALLIANCE_SCHEMA, createAllianceStore } from './allianceStore.ts';
 import type { AllianceStore } from './allianceStore.ts';
 
@@ -104,6 +106,10 @@ export interface Store {
   listPlayers(limit: number): PlayerOnList[];
   /** How much of everything the database holds. For the admin tool and the load run. */
   counts(): StoreCounts;
+  /** The player asked the server something on this day (UTC day number, see analytics.ts). */
+  markActive(playerId: number, day: number): void;
+  /** Everything the launch report is made of. For the admin tool. */
+  analyticsRows(): AnalyticsRows;
 
   insertMarch(march: Omit<March, 'id'>): March;
   updateMarch(march: March): void;
@@ -264,6 +270,24 @@ const MIGRATIONS: string[] = [
   -- The callers' marches of rallies: every city answer of an alliance member looks for them.
   CREATE INDEX marches_rally_callers ON marches (id) WHERE kind = 'rally' AND rally_id IS NULL;
 `,
+  `
+  -- Launch analytics (analytics.ts): the days each player was active and the first time he did each thing.
+  CREATE TABLE activity (
+    player_id INTEGER NOT NULL,
+    day INTEGER NOT NULL,
+    PRIMARY KEY (player_id, day)
+  ) WITHOUT ROWID;
+  CREATE INDEX activity_day ON activity (day);
+  CREATE TABLE milestones (
+    player_id INTEGER NOT NULL,
+    key TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (player_id, key)
+  ) WITHOUT ROWID;
+  -- Players from before: the day they came and the day they were last seen are all that is known.
+  INSERT OR IGNORE INTO activity SELECT id, created_at / 86400000 FROM players;
+  INSERT OR IGNORE INTO activity SELECT id, last_seen_at / 86400000 FROM players;
+`,
 ];
 
 /** A player keeps this many reports; older ones are deleted when a new one arrives. */
@@ -291,6 +315,12 @@ export function openStore(path: string): Store {
   const insertPlayer = db.prepare('INSERT INTO players (id, name, created_at, last_seen_at) VALUES (?, ?, ?, ?)');
   const updatePlayer = db.prepare('UPDATE players SET name = ?, last_seen_at = ? WHERE id = ?');
   const selectLang = db.prepare('SELECT lang FROM players WHERE id = ?');
+  const insertActivity = db.prepare('INSERT OR IGNORE INTO activity (player_id, day) VALUES (?, ?)');
+  const insertMilestone = db.prepare('INSERT OR IGNORE INTO milestones (player_id, key, at) VALUES (?, ?, ?)');
+  /** Writes the milestones the city shows. Each is kept from the first save that showed it. */
+  const cityMilestonesOf = (playerId: number, city: CityState, now: number): void => {
+    for (const key of cityMilestones(city)) insertMilestone.run(playerId, key, now);
+  };
   const updateLang = db.prepare('UPDATE players SET lang = ? WHERE id = ?');
   const selectCity = db.prepare('SELECT state, x, y FROM cities WHERE player_id = ?');
   const selectCityAt = db.prepare(
@@ -483,6 +513,7 @@ export function openStore(path: string): Store {
     createPlayerWithCity(id, name, city, x, y, now) {
       transaction(() => {
         insertPlayer.run(id, name, now, now);
+        insertActivity.run(id, dayOf(now));
         insertCity.run(
           id,
           x,
@@ -531,6 +562,7 @@ export function openStore(path: string): Store {
         playerId,
       );
       if (Number(result.changes) !== 1) throw new Error(`city of player ${playerId} does not exist`);
+      cityMilestonesOf(playerId, city, now);
     },
 
     nextCityNotice(now) {
@@ -568,6 +600,22 @@ export function openStore(path: string): Store {
       const row = selectCityAt.get(x, y) as Row | undefined;
       if (!row) return null;
       return { playerId: Number(row.player_id), name: String(row.name), city: JSON.parse(String(row.state)) as CityState };
+    },
+
+    markActive(playerId, day) {
+      insertActivity.run(playerId, day);
+    },
+
+    analyticsRows() {
+      return {
+        players: (db.prepare('SELECT id, created_at FROM players').all() as Row[]).map((r) => ({ id: Number(r.id), createdAt: Number(r.created_at) })),
+        activity: (db.prepare('SELECT player_id, day FROM activity').all() as Row[]).map((r) => ({ playerId: Number(r.player_id), day: Number(r.day) })),
+        milestones: (db.prepare('SELECT player_id, key, at FROM milestones').all() as Row[]).map((r) => ({
+          playerId: Number(r.player_id),
+          key: String(r.key),
+          at: Number(r.at),
+        })),
+      };
     },
 
     totalCastles() {
@@ -624,6 +672,7 @@ export function openStore(path: string): Store {
         march.returnAt,
         march.nextEventAt,
       );
+      insertMilestone.run(march.playerId, `march:${march.kind}`, march.departAt);
       return { ...march, id: Number(result.lastInsertRowid) };
     },
 
