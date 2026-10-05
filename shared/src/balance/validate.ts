@@ -198,6 +198,19 @@ export function validateBalance(raw: unknown): Balance {
   asPositive(pvp.scoutSpeedTilesPerMin, 'pvp.scoutSpeedTilesPerMin');
   asInt(pvp.scoutSlots, 'pvp.scoutSlots', 1);
 
+  const crystals = asObject(root.crystals, 'crystals');
+  const fund = crystals.fundSharePct;
+  if (typeof fund !== 'number' || !Number.isInteger(fund) || fund < 0 || fund > 100) throw new Error('crystals.fundSharePct: expected 0..100');
+  asPositive(crystals.speedupPerMinute, 'crystals.speedupPerMinute');
+  asInt(crystals.speedupMin, 'crystals.speedupMin', 1);
+  if (!Array.isArray(crystals.shields) || crystals.shields.length === 0) throw new Error('crystals.shields: expected at least one shield');
+  (crystals.shields as unknown[]).forEach((item, i) => {
+    const shield = asObject(item, `crystals.shields[${i}]`);
+    const hours = asInt(shield.hours, `crystals.shields[${i}].hours`, 1);
+    asInt(shield.price, `crystals.shields[${i}].price`, 1);
+    if (i > 0 && hours <= (crystals.shields as { hours: number }[])[i - 1]!.hours) throw new Error(`crystals.shields[${i}].hours: must grow`);
+  });
+
   const heroes = asObject(root.heroes, 'heroes');
   asPositive(heroes.xpPerKill, 'heroes.xpPerKill');
   if (!Array.isArray(heroes.xpByLevel) || heroes.xpByLevel.length < 1) throw new Error('heroes.xpByLevel: expected at least one level');

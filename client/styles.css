@@ -1185,6 +1185,151 @@ button.hud-player {
   color: var(--hud-fg);
 }
 
+/* Crystals: the plate at the top right and the shop it opens. */
+.hud-gems {
+  pointer-events: auto;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 0 10px;
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hud-gems-icon {
+  font-size: 17px;
+  color: var(--crystal);
+}
+
+.hud-gems-plus {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: var(--free);
+  color: var(--free-ink);
+  font-size: 16px;
+}
+
+.shop {
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.shop-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 2px 0;
+  font-size: 20px;
+}
+
+.shop-head .hud-gems-icon {
+  font-size: 22px;
+}
+
+.shop-note {
+  color: var(--hud-dim);
+}
+
+.shop-title {
+  margin: 6px 2px 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--hud-dim);
+}
+
+.shop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shop-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 5px 5px 5px 6px;
+  border: 1px solid var(--hud-line);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.shop-row-icon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.07);
+  font-size: 18px;
+}
+
+.shop-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.shop-row-name {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shop-row-detail {
+  font-size: 12.5px;
+  color: var(--hud-dim);
+}
+
+.shop-buy {
+  flex: none;
+  min-width: 84px;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--hud-line);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--hud-fg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.shop-buy:disabled {
+  opacity: 0.5;
+}
+
+.shop-buy.shop-confirm {
+  background: var(--free);
+  border-color: var(--free);
+  color: var(--free-ink);
+}
+
+.shop-buy.shop-confirm .hud-gems-icon {
+  color: inherit;
+}
+
+.shop-message {
+  color: var(--hud-fg);
+}
+
 .hud-popup {
   align-self: stretch;
   background: var(--hud-solid);

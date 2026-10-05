@@ -1000,3 +1000,32 @@ test('reinforcements over HTTP: an ally sends a guard, the host sees it and send
   const back = JSON.parse(await (await fetch(`${base}/api/city`, { headers: authed(guard) })).text()) as CityResponse;
   assert.equal(back.marches.find((m) => m.id === march.id)!.state, 'returning');
 });
+
+test('the shop speaks HTTP: crystals in the city, refusals by name, a speed-up for crystals', async () => {
+  const token = await loginAs(7373, 'Покупатель');
+  const post = (path: string, body: unknown) => fetch(`${base}${path}`, { method: 'POST', headers: authed(token), body: JSON.stringify(body) });
+  const city = await fetch(`${base}/api/city`, { headers: authed(token) });
+  assert.equal(((await city.json()) as { crystals: number }).crystals, 0);
+
+  const unknown = await post('/api/shop/speedup', { target: 'castle' });
+  assert.deepEqual([unknown.status, await unknown.json()], [400, { error: 'unknown_order' }]);
+  const idle = await post('/api/shop/speedup', { target: 'build' });
+  assert.deepEqual([idle.status, await idle.json()], [409, { error: 'no_order' }]);
+  const badOffer = await post('/api/shop/shield', { offer: 99 });
+  assert.deepEqual([badOffer.status, await badOffer.json()], [400, { error: 'bad_offer' }]);
+  // A newcomer's shield is longer than the shortest one on sale.
+  const longer = await post('/api/shop/shield', { offer: 0 });
+  assert.deepEqual([longer.status, await longer.json()], [409, { error: 'shield_longer' }]);
+
+  const built = await post('/api/city/upgrade', { building: 'farm' });
+  assert.equal(built.status, 200);
+  await built.text();
+  const poor = await post('/api/shop/speedup', { target: 'build' });
+  assert.deepEqual([poor.status, await poor.json()], [409, { error: 'not_enough_crystals' }]);
+  store.changeCrystals({ playerId: 7373, delta: 100, reason: 'admin', at: clock });
+  const fast = await post('/api/shop/speedup', { target: 'build' });
+  assert.equal(fast.status, 200);
+  const view = (await fast.json()) as { crystals: number; city: { buildQueue: unknown } };
+  assert.ok(view.crystals < 100);
+  assert.equal(view.city.buildQueue, null);
+});

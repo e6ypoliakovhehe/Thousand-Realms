@@ -115,6 +115,27 @@ export function grant(
   });
 }
 
+/** The most crystals the owner gives or takes in one go: a slip of the finger must not print millions. */
+export const CRYSTAL_GRANT_MAX = 100_000;
+
+/**
+ * Gives the player crystals ("+500", "500") or takes them ("-100"), with the owner's words in the
+ * ledger. Taking more than he has is refused. Returns the new balance.
+ */
+export function grantCrystals(store: Store, playerId: number, amountArg: string | undefined, note: string, now: number): number {
+  if (!Number.isSafeInteger(playerId) || !store.getPlayer(playerId)) throw new AdminError(`Игрока ${playerId} нет`);
+  const match = /^([+-]?)(\d{1,9})$/.exec(amountArg ?? '');
+  const amount = match ? Number(match[2]) * (match[1] === '-' ? -1 : 1) : NaN;
+  if (!Number.isSafeInteger(amount) || amount === 0 || Math.abs(amount) > CRYSTAL_GRANT_MAX) {
+    throw new AdminError(`Сколько кристаллов: целое число от 1 до ${CRYSTAL_GRANT_MAX}, с минусом — забрать. Пример: crystals 42 +500 компенсация`);
+  }
+  const words = note.trim();
+  if (!words) throw new AdminError('Напишите причину: она останется в журнале. Пример: crystals 42 +500 компенсация');
+  const balance = store.changeCrystals({ playerId, delta: amount, reason: 'admin', note: words.slice(0, 200), at: now });
+  if (balance === null) throw new AdminError(`У игрока только ${store.crystals(playerId)} кристаллов: столько забрать нельзя`);
+  return balance;
+}
+
 /** Puts a plain shield on the castle for `hours`, or takes any shield down when `hours` is 0. */
 export function setShield(store: Store, balance: Balance, playerId: number, hours: number, now: number): CityState {
   if (!Number.isFinite(hours) || hours < 0 || hours > 24 * 365) throw new AdminError('Щит: число часов от 0 до 8760');

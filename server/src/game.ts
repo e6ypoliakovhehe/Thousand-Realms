@@ -88,6 +88,8 @@ import {
 import type { TrainBlock } from '../../shared/src/troops.ts';
 import { isLang, langFromCode } from '../../shared/src/i18n.ts';
 import { dayOf } from './analytics.ts';
+import { buyShield, fundShare, isSpeedupTarget, speedUp } from '../../shared/src/crystals.ts';
+import type { ShieldBlock, SpeedupBlock } from '../../shared/src/crystals.ts';
 import type { Lang } from '../../shared/src/i18n.ts';
 import { createRng, hashCoords } from '../../shared/src/rng.ts';
 import { createAllianceActions } from './alliances.ts';
@@ -135,6 +137,7 @@ export interface CityView {
   alliance: MyAlliance | null;
   guests: GuestView[];
   guestRoom: number;
+  crystals: number;
 }
 
 export type UpgradeOutcome = { ok: true; view: CityView } | { ok: false; reason: UpgradeBlock | 'unknown_building' };
@@ -151,6 +154,10 @@ export type JoinRallyOutcome = { ok: true; view: CityView } | { ok: false; reaso
 export type HealOutcome = { ok: true; view: CityView } | { ok: false; reason: HealBlock };
 export type GatherOutcome = { ok: true; view: CityView } | { ok: false; reason: GatherError };
 export type ClaimOutcome = { ok: true; view: CityView } | { ok: false; reason: 'no_quest' | 'not_done' };
+export type SpeedupOutcome = { ok: true; view: CityView; price: number } | { ok: false; reason: SpeedupBlock | 'unknown_order' | 'not_enough_crystals' };
+export type ShieldOutcome =
+  | { ok: true; view: CityView; price: number }
+  | { ok: false; reason: ShieldBlock | 'under_attack' | 'army_out' | 'not_enough_crystals' };
 export type DeleteAccountOutcome = { ok: true } | { ok: false; reason: 'leader_must_transfer' | 'rally_marching' };
 
 export class GameError extends Error {
@@ -227,6 +234,13 @@ export interface Game {
   mapMarches(viewerId: number, x0: number, y0: number, x1: number, y1: number): PublicMarch[];
   /** Starts healing every wounded soldier waiting in the hospital. */
   heal(playerId: number): HealOutcome;
+  /**
+   * Finishes a running order at once for crystals: the build, the research, the healing, or the
+   * training in one building (its id). The price is that of the moment: it only falls with time.
+   */
+  speedup(playerId: number, target: unknown): SpeedupOutcome;
+  /** Puts up the shield the shop offers at index `offer`, for crystals. */
+  buyShield(playerId: number, offer: unknown): ShieldOutcome;
   /** The player's latest reports, newest first. */
   reports(playerId: number): StoredReport[];
   /** Sends a caravan to the resource node on tile (x, y). */
@@ -1109,7 +1123,18 @@ export function createGame(deps: GameDeps): Game {
         arriveAt: march.arriveAt,
       })),
       guestRoom: reinforceCapacity(balance, city),
+      crystals: store.crystals(playerId),
     };
+  }
+
+  /**
+   * Takes the crystals for a purchase. Call inside `act`, before the purchase is saved:
+   * false when the player has not got them, and then nothing must be saved.
+   */
+  function spendCrystals(playerId: number, price: number, reason: string, ref: string | null, at: number): boolean {
+    if (price <= 0) return true;
+    if (store.crystals(playerId) < price) return false;
+    return store.changeCrystals({ playerId, delta: -price, reason, ref, at, toFund: fundShare(balance, price) }) !== null;
   }
 
   const alliance = createAllianceActions({
@@ -1260,6 +1285,41 @@ export function createGame(deps: GameDeps): Game {
         if (!result.ok) return { ok: false, reason: result.reason };
         saveCity(playerId, result.city, view.now);
         return { ok: true, view: { ...view, city: result.city } };
+      });
+    },
+
+    speedup(playerId, target) {
+      seen(playerId);
+      if (!isSpeedupTarget(target)) return { ok: false, reason: 'unknown_order' };
+      return act(() => {
+        const view = loadView(playerId);
+        const result = speedUp(view.city, balance, target, view.now);
+        if (!result.ok) return { ok: false, reason: result.reason };
+        if (!spendCrystals(playerId, result.price, 'speedup', `${playerId}:${target}:${result.startedAt}`, view.now)) {
+          return { ok: false, reason: 'not_enough_crystals' };
+        }
+        // Allies are no longer asked to help with an order that is over.
+        if (target === 'build' || target === 'research') store.alliances.removeHelpOfOrder(playerId, target, result.startedAt);
+        saveCity(playerId, result.city, view.now);
+        return { ok: true, view: loadView(playerId), price: result.price };
+      });
+    },
+
+    buyShield(playerId, offer) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        // A shield is not a way out of a battle already on its way, nor cover for one's own attack.
+        if (view.incoming.some((attack) => attack.kind === 'attack')) return { ok: false, reason: 'under_attack' };
+        const attacking = store
+          .marchesOf(playerId)
+          .some((m) => (m.kind === 'attack' || m.kind === 'rally' || m.kind === 'scout') && m.state !== 'returning');
+        if (attacking) return { ok: false, reason: 'army_out' };
+        const result = buyShield(view.city, balance, typeof offer === 'number' ? offer : NaN, view.now);
+        if (!result.ok) return { ok: false, reason: result.reason };
+        if (!spendCrystals(playerId, result.price, 'shield', null, view.now)) return { ok: false, reason: 'not_enough_crystals' };
+        saveCity(playerId, result.city, view.now);
+        return { ok: true, view: loadView(playerId), price: result.price };
       });
     },
 
