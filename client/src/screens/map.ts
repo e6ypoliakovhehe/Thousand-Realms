@@ -13,6 +13,7 @@ import { monsterGroups, troopGroups } from '../../../shared/src/battle.ts';
 import type { BattleGroup } from '../../../shared/src/battle.ts';
 import { caravanSlots, cityCaravanCapacity, cityTravelMs, gatherRate, isArmyMarch, nodeCapacity, tileDistance } from '../../../shared/src/march.ts';
 import { forageCapacity } from '../../../shared/src/forage.ts';
+import { gatherProgressKey, gatherProgressLines, ownGatherAt } from '../gatherProgress.ts';
 import { armyBoost, armyLoadBonus } from '../../../shared/src/bonus.ts';
 import type { LiveMapChange, PublicMarch } from '../../../shared/src/protocol.ts';
 import type { ScoutReport } from '../../../shared/src/siege.ts';
@@ -496,7 +497,9 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
         ].join(':')
       : '';
     const alliance = view?.alliance ? `${view.alliance.centerLevel}` : 'none';
-    return `${state ? `${state.remaining}:${state.busy}:${state.depleted}` : 'full'}|${dead}|${bossState}|${fortState}|${alliance}|${marches}|${city}|${rested}|${siege}`;
+    // The own caravan or army on the node: its load and time left change by the second.
+    const gathering = view ? gatherProgressKey(game!.balance, ownGatherAt(view.marches, x, y), game!.store.now()) : '';
+    return `${state ? `${state.remaining}:${state.busy}:${state.depleted}` : 'full'}|${dead}|${bossState}|${fortState}|${alliance}|${marches}|${city}|${rested}|${siege}|${gathering}`;
   }
 
   /** The panel for a resource node: what a caravan would bring and how long the trip takes. */
@@ -523,6 +526,10 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
         ? t('Точка исчерпана и восстановится позже')
         : t`Запас ${formatCompact(remaining)} · дорога ${formatDuration(travel)} в одну сторону`,
     ];
+    // The player's own caravan or army here: whose it is, how much is loaded and how long is left.
+    const own = ownGatherAt(view.marches, x, y);
+    if (own) lines.push(...gatherProgressLines(balance, own, store.now()));
+    else if (state?.busy) lines.push(t('Здесь собирает другой игрок'));
     let label = t`Отправить обоз: ${resourceName} +${formatCompact(load)}`;
     let enabled = true;
     const unlockAt = balance.resources[resource].unlockCastleLevel;
@@ -603,6 +610,21 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       };
     }
 
+    // The own caravan or army can be called home right from its node.
+    if (own) {
+      showInfo(lines.join('\n'), {
+        label: t('Вернуть домой'),
+        enabled: true,
+        run: () => {
+          infoAction.disabled = true;
+          store
+            .run(() => api.recall(own.id))
+            .catch(() => showInfo(t('Не получилось вернуть: попробуйте ещё раз')))
+            .finally(requestDraw);
+        },
+      });
+      return;
+    }
     showInfo(lines.join('\n'), {
       label,
       enabled,
