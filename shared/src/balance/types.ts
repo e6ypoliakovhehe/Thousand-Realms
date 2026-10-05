@@ -343,6 +343,19 @@ export interface Balance {
   };
   /** The reward for coming to the game: hours of production, by day of the calendar; it goes round. */
   login: { hoursByDay: number[] };
+  /** Events of several days with points and places (see events.ts). */
+  events: {
+    /** An event begins this many days after the week begins (Monday 00:00 UTC)... */
+    startDay: number;
+    /** ...and lasts this many days. */
+    days: number;
+    /** The events take turns, week after week, in this order. */
+    order: string[];
+    /** Id -> event. Ids are kept in the database: never removed. */
+    list: Record<string, EventDef>;
+    /** Rewards for places when the event ends: the first `upTo` places not yet rewarded get `hours`. */
+    places: { upTo: number; hours: number }[];
+  };
   /** Weeks the astrologers proclaim: one for the whole world each week (see weeks.ts). */
   weeks: {
     /** The next week is drawn and proclaimed this long before it begins. */
@@ -355,6 +368,20 @@ export interface Balance {
 /** Counters of the city a day's task can count. */
 export const DAILY_COUNTERS = ['buildsStarted', 'researchStarted', 'troopsTrained', 'monstersKilled', 'caravansSent', 'helpsGiven'] as const;
 export type DailyCounter = (typeof DAILY_COUNTERS)[number];
+
+/** Counters of the city an event's points count. */
+export const EVENT_COUNTERS = ['monsterLevels', 'resourcesGathered', 'powerTrained'] as const;
+export type EventCounter = (typeof EVENT_COUNTERS)[number];
+
+export interface EventDef {
+  /** Shown to the player as is. */
+  name: string;
+  description: string;
+  /** Points for one unit of each counter; the sum is rounded down. */
+  points: Partial<Record<EventCounter, number>>;
+  /** Rewards of the player's own points: hours of production, the cheapest first. */
+  goals: { points: number; hours: number }[];
+}
 
 export interface DailyTaskDef {
   /** Never reused for another task. */

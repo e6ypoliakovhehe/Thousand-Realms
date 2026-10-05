@@ -380,6 +380,28 @@ function buildReport(balance: Balance): string {
   );
   lines.push('');
 
+  lines.push('## Мероприятия');
+  lines.push('');
+  lines.push(
+    `Каждую неделю с ${['понедельника', 'вторника', 'среды', 'четверга', 'пятницы', 'субботы', 'воскресенья'][balance.events.startDay]} ` +
+      `00:00 UTC, ${balance.events.days} дн., по очереди: ${balance.events.order.map((id) => balance.events.list[id]!.name).join(', ')}.`,
+  );
+  lines.push('');
+  lines.push('| Мероприятие | Очки | Цели (очки — часов добычи) |');
+  lines.push('| --- | --- | --- |');
+  for (const def of Object.values(balance.events.list)) {
+    lines.push(`| ${def.name} | ${def.description} | ${def.goals.map((goal) => `${fmt(goal.points)} — ${goal.hours}`).join('; ')} |`);
+  }
+  lines.push('');
+  let from = 1;
+  const placeText = balance.events.places.map((row) => {
+    const text = `${row.upTo === from ? from : `${from}–${row.upTo}`}: ${row.hours} ч`;
+    from = row.upTo + 1;
+    return text;
+  });
+  lines.push(`Награды за места (часы добычи своего замка): ${placeText.join(', ')}.`);
+  lines.push('');
+
   lines.push('## Недели астрологов');
   lines.push('');
   lines.push(

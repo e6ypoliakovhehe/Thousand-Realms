@@ -15,6 +15,7 @@ import type { IconId } from './icons.ts';
 import { createRankings } from './rankings.ts';
 import { createShop } from './shop.ts';
 import { createTasks } from './tasks.ts';
+import { createEventSheet } from './eventSheet.ts';
 import type { GameStore } from './store.ts';
 
 /**
@@ -140,6 +141,7 @@ export function createHud(options: HudOptions): Hud {
       weekSheet.hidden = true;
       rankings.close();
       tasks.close();
+      events.close();
       player.setAttribute('aria-expanded', 'false');
     },
   });
@@ -149,6 +151,7 @@ export function createHud(options: HudOptions): Hud {
     onOpen: () => {
       shop.close();
       tasks.close();
+      events.close();
       sheet.hidden = true;
       weekSheet.hidden = true;
       player.setAttribute('aria-expanded', 'false');
@@ -162,11 +165,27 @@ export function createHud(options: HudOptions): Hud {
     onOpen: () => {
       shop.close();
       rankings.close();
+      events.close();
       sheet.hidden = true;
       weekSheet.hidden = true;
       player.setAttribute('aria-expanded', 'false');
     },
     onQuest: () => options.onQuest(),
+  });
+  // The event of the week: its card stands among the queues while it goes on.
+  const events = createEventSheet({
+    balance,
+    api,
+    store,
+    onOpen: () => {
+      shop.close();
+      rankings.close();
+      tasks.close();
+      events.close();
+      sheet.hidden = true;
+      weekSheet.hidden = true;
+      player.setAttribute('aria-expanded', 'false');
+    },
   });
   row.append(player, shop.plate);
 
@@ -230,6 +249,7 @@ export function createHud(options: HudOptions): Hud {
     shop.close();
     rankings.close();
     tasks.close();
+    events.close();
     weekSheet.hidden = true;
     sheet.hidden = !sheet.hidden;
     player.setAttribute('aria-expanded', String(!sheet.hidden));
@@ -275,7 +295,7 @@ export function createHud(options: HudOptions): Hud {
   }
   const isPlague = (kind: string): boolean => (balance.weeks.list[kind]?.effects ?? []).some((effect) => effect.kind === 'plague');
 
-  top.append(row, resources, popup, sheet, weekSheet, shop.sheet, rankings.sheet, tasks.sheet);
+  top.append(row, resources, popup, sheet, weekSheet, shop.sheet, rankings.sheet, tasks.sheet, events.sheet);
 
   // ---- The left and right columns: the queues and the quick buttons
   const side = el('div', 'hud-side');
@@ -362,6 +382,10 @@ export function createHud(options: HudOptions): Hud {
         free: false,
         open: toggleWeek,
       });
+    }
+    const event = events.card(now);
+    if (event) {
+      cards.push({ key: 'event', icon: 'i-trophy', tone: null, name: event.name, time: event.time, free: event.ready, open: () => events.toggle() });
     }
     const build = view.buildQueue;
     cards.push(
@@ -511,6 +535,7 @@ export function createHud(options: HudOptions): Hud {
     }
     renderPopup(view);
     renderWeek(now);
+    events.tick(now);
     shop.tick();
 
     if (screen === 'city' || screen === 'map') renderCards(cardsOf(view, now));

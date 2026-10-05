@@ -13,6 +13,7 @@ import type {
   PlayerInfo,
   RalliesResponse,
   RankingsResponse,
+  EventResponse,
   ReportsResponse,
   InvoiceResponse,
   ShopStatusResponse,
@@ -87,6 +88,10 @@ export interface Api {
   claimQuest(): Promise<CityResponse>;
   /** Opens the day's chest number `chest`. */
   openChest(chest: number): Promise<CityResponse>;
+  /** The table of the last event that has begun. */
+  eventTable(): Promise<EventResponse>;
+  /** Takes the reward of the event's goal number `goal`. */
+  takeEventGoal(goal: number): Promise<CityResponse>;
   /** Takes the day's reward for coming to the game. */
   claimLogin(): Promise<CityResponse>;
   mapState(cx: number, cy: number): Promise<MapStateResponse>;
@@ -321,6 +326,12 @@ export function createApi(baseUrl = '', onNewRelease?: () => void): Api {
     },
     async claimLogin() {
       return track(await authed<CityResponse>('/api/daily/login', { method: 'POST', body: '{}' }));
+    },
+    async eventTable() {
+      return authed<EventResponse>('/api/event', { method: 'GET' });
+    },
+    async takeEventGoal(goal) {
+      return track(await authed<CityResponse>('/api/event/goal', { method: 'POST', body: JSON.stringify({ goal }) }));
     },
     async claimQuest() {
       return track(await authed<CityResponse>('/api/quest/claim', { method: 'POST', body: '{}' }));

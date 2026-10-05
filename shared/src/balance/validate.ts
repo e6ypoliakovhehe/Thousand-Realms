@@ -1,4 +1,4 @@
-import { BUILDING_IDS, HERO_IDS, RESEARCH_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS, TROOP_TYPES, WEEK_SCALES, DAILY_COUNTERS, isProductionBuilding } from './types.ts';
+import { BUILDING_IDS, HERO_IDS, RESEARCH_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS, TROOP_TYPES, WEEK_SCALES, DAILY_COUNTERS, EVENT_COUNTERS, isProductionBuilding } from './types.ts';
 import type { Balance, BuildingId, ResearchId, ResourceBag, ResourceId, TroopType } from './types.ts';
 
 /**
@@ -272,6 +272,7 @@ export function validateBalance(raw: unknown): Balance {
 
   checkWeeks(root.weeks);
   checkDaily(root.daily, root.login);
+  checkEvents(root.events);
 
   const monsters = asObject(root.monsters, 'monsters');
   asInt(monsters.respawnSec, 'monsters.respawnSec', 0);
@@ -468,4 +469,46 @@ function checkDaily(rawDaily: unknown, rawLogin: unknown): void {
   const login = asObject(rawLogin, 'login');
   if (!Array.isArray(login.hoursByDay) || login.hoursByDay.length === 0) throw new Error('login.hoursByDay: expected a list');
   (login.hoursByDay as unknown[]).forEach((hours, i) => asPositive(hours, `login.hoursByDay[${i}]`));
+}
+
+function checkEvents(raw: unknown): void {
+  const events = asObject(raw, 'events');
+  const startDay = asInt(events.startDay, 'events.startDay', 0);
+  const days = asInt(events.days, 'events.days', 1);
+  if (startDay + days > 7) throw new Error('events: an event must end within its week');
+  const list = asObject(events.list, 'events.list');
+  for (const [id, rawDef] of Object.entries(list)) {
+    const path = `events.list.${id}`;
+    const def = asObject(rawDef, path);
+    asString(def.name, `${path}.name`);
+    asString(def.description, `${path}.description`);
+    const points = asObject(def.points, `${path}.points`);
+    if (Object.keys(points).length === 0) throw new Error(`${path}.points: counts nothing`);
+    for (const [counter, value] of Object.entries(points)) {
+      if (!(EVENT_COUNTERS as readonly string[]).includes(counter)) throw new Error(`${path}.points.${counter}: unknown counter`);
+      asPositive(value, `${path}.points.${counter}`);
+    }
+    if (!Array.isArray(def.goals) || def.goals.length === 0) throw new Error(`${path}.goals: expected a list`);
+    let last = 0;
+    (def.goals as unknown[]).forEach((rawGoal, i) => {
+      const goal = asObject(rawGoal, `${path}.goals[${i}]`);
+      const need = asInt(goal.points, `${path}.goals[${i}].points`, 1);
+      if (need <= last) throw new Error(`${path}.goals[${i}].points: must grow`);
+      last = need;
+      asPositive(goal.hours, `${path}.goals[${i}].hours`);
+    });
+  }
+  if (!Array.isArray(events.order) || events.order.length === 0) throw new Error('events.order: expected a list');
+  (events.order as unknown[]).forEach((id, i) => {
+    if (typeof id !== 'string' || !(id in list)) throw new Error(`events.order[${i}]: unknown event`);
+  });
+  if (!Array.isArray(events.places) || events.places.length === 0) throw new Error('events.places: expected a list');
+  let upTo = 0;
+  (events.places as unknown[]).forEach((rawPlace, i) => {
+    const place = asObject(rawPlace, `events.places[${i}]`);
+    const next = asInt(place.upTo, `events.places[${i}].upTo`, 1);
+    if (next <= upTo) throw new Error(`events.places[${i}].upTo: must grow`);
+    upTo = next;
+    asPositive(place.hours, `events.places[${i}].hours`);
+  });
 }

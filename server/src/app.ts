@@ -17,6 +17,7 @@ import type {
   MapStateResponse,
   RalliesResponse,
   RankingsResponse,
+  EventResponse,
   ReportsResponse,
 } from '../../shared/src/protocol.ts';
 import { issueSession, verifySession } from './auth/session.ts';
@@ -505,6 +506,19 @@ export function createApp(deps: AppDeps): Server {
         const session = requireSession(req);
         const outcome = game.claimLogin(session.playerId);
         if (!outcome.ok) throw new HttpError(409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'GET' && path === '/api/event') {
+        const session = requireSession(req);
+        return sendJson(res, 200, game.eventTable(session.playerId) satisfies EventResponse);
+      }
+
+      if (method === 'POST' && path === '/api/event/goal') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.takeEventGoal(session.playerId, body.goal);
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'bad_goal' ? 400 : 409, outcome.reason);
         return sendJson(res, 200, outcome.view satisfies CityResponse);
       }
 
