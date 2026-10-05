@@ -19,7 +19,7 @@ import { el, setText } from '../dom.ts';
 import type { GameStore } from '../store.ts';
 import { SKILL_NAMES, TYPE_DATIVE, heroLine, heroNames, skillText } from '../heroText.ts';
 import { t } from '../../../shared/src/i18n.ts';
-import { isExplorer } from '../../../shared/src/siege.ts';
+import { isAreaExplorer, isExplorer } from '../../../shared/src/siege.ts';
 
 /**
  * The army screen: soldiers in the castle, armies on the march, training in the three
@@ -359,6 +359,7 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
   // ---- Armies on the march
   function marchLine(march: MarchView, now: number): string {
     const left = formatDuration(Math.max(0, march.nextEventAt - now));
+    if (isAreaExplorer(march)) return t`Разведчик прочёсывает область у ${formatCoords(march.toX, march.toY)}, ещё ${left}`;
     if (isExplorer(march)) {
       return march.state === 'going'
         ? t`Разведчик → туман у ${formatCoords(march.toX, march.toY)}, ещё ${left}`

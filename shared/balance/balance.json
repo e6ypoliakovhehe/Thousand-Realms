@@ -7599,7 +7599,10 @@
   "fog": {
     "homeRadius": 15,
     "scoutRadius": 12,
-    "pathRadius": 4
+    "pathRadius": 4,
+    "areaSide": 100,
+    "areaLaneGap": 20,
+    "areaSightRadius": 12
   },
   "crystals": {
     "fundSharePct": 20,

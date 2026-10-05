@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findRoute, routeBehind, routePoint, scoutRoute, isOpenGround } from './route.ts';
+import { areaRoute, areaSquare, findRoute, routeBehind, routePoint, scoutRoute, isOpenGround } from './route.ts';
 import { DEFAULT_WORLD_SEED } from './constants.ts';
 
 /** A small map drawn in text: `#` is mountain or water, anything else open ground. */
@@ -134,4 +134,20 @@ test('on the world map the road keeps to open ground and is remembered', () => {
     checked++;
   }
   assert.ok(checked > 20);
+});
+
+test('an area sweep: to the square, through it lane by lane on open ground, and home', () => {
+  const seed = DEFAULT_WORLD_SEED;
+  let from = { x: 300, y: 300 };
+  while (!isOpenGround(seed, from.x, from.y)) from = { x: from.x + 1, y: from.y };
+  const route = areaRoute(seed, from.x, from.y, 420, 380, 100, 20);
+  assert.ok(route.sweep && route.sweep.from > 0 && route.sweep.to > route.sweep.from && route.sweep.to < route.length);
+  assert.deepEqual(route.points.slice(0, 2), [from.x, from.y]);
+  assert.deepEqual(route.points.slice(-2), [from.x, from.y], 'he comes home');
+  for (const [x, y] of crossed(route)) assert.ok(isOpenGround(seed, x, y), `rode over ${x}:${y}`);
+  // Five lanes of about 80 tiles each, and the turns between them.
+  assert.ok(route.sweep.to - route.sweep.from > 400, `sweep ${route.sweep.to - route.sweep.from}`);
+  assert.equal(areaRoute(seed, from.x, from.y, 420, 380, 100, 20), route, 'remembered');
+  // The square stays inside the map at its edge.
+  assert.deepEqual(areaSquare(10, 995, 100), { x0: 0, y0: 900, x1: 99, y1: 999 });
 });

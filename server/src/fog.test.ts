@@ -5,7 +5,7 @@ import type { CityState } from '../../shared/src/city.ts';
 import { decodeFog, sees } from '../../shared/src/fog.ts';
 import { CHUNK_SIZE } from '../../shared/src/map/constants.ts';
 import { tileAt } from '../../shared/src/map/generator.ts';
-import { isOpenGround, routePoint, scoutRoute } from '../../shared/src/map/route.ts';
+import { areaRoute, areaSquare, isOpenGround, routePoint, scoutRoute } from '../../shared/src/map/route.ts';
 import { revealRidden, scoutSight, scoutTravelMs } from '../../shared/src/siege.ts';
 import { marchPosition } from '../../shared/src/march.ts';
 import { OBJECT, TERRAIN, tileObject, tileTerrain } from '../../shared/src/map/tiles.ts';
@@ -286,4 +286,41 @@ test('what cleared behind a riding scout never closes again as he rides on', () 
     const arrived = scoutSight(balance, { ...march, id: 1, playerId: 1, resource: 'food', nodeLevel: 0, capacity: 0, amount: 0, troops: null, loot: null, gatherUntil: null, nextEventAt: 0 }, route);
     for (let i = 0; i < before.length; i++) assert.equal(before[i]! & ~arrived[i]!, 0);
   }
+});
+
+test('a scout sent over an area combs the square around the tile, clearing it as he goes, and comes home', () => {
+  const w = world();
+  const { areaSide, areaLaneGap } = balance.fog;
+  const target = { x: 200, y: 200 };
+  const route = areaRoute(SEED, 50, 50, target.x, target.y, areaSide, areaLaneGap);
+  const scout = ok(w.game.sendExplore(1, target.x, target.y, true)).view.marches[0]!;
+  assert.equal(scout.arriveAt - scout.departAt, scoutTravelMs(balance, w.game.getCity(1).city, route.length));
+  const square = areaSquare(target.x, target.y, areaSide);
+  const share = (fog: ReturnType<typeof fogOf>) => {
+    let seen = 0;
+    let all = 0;
+    for (let y = square.y0; y <= square.y1; y += 5) for (let x = square.x0; x <= square.x1; x += 5, all++) if (sees(fog, x, y)) seen++;
+    return seen / all;
+  };
+  assert.equal(share(fogOf(w, 1)), 0);
+  // Half way through the sweep, part of the square is open and stays open.
+  w.clock.now = scout.departAt + ((scout.arriveAt - scout.departAt) * (route.sweep!.from + route.sweep!.to)) / 2 / route.length;
+  const half = share(fogOf(w, 1));
+  assert.ok(half > 0.2 && half < 0.8, `half way: ${half}`);
+  // Home again: the whole square is open, and he is not on the road any more.
+  w.clock.now = scout.arriveAt;
+  w.game.processDue();
+  assert.ok(share(fogOf(w, 1)) > 0.95, `at the end: ${share(fogOf(w, 1))}`);
+  assert.deepEqual(w.game.getCity(1).marches, []);
+  assert.deepEqual(w.game.sendExplore(1, 10, 10).ok, true, 'the scout is free again');
+});
+
+test('a scout called back keeps what he saw on the road so far', () => {
+  const w = world();
+  const scout = ok(w.game.sendExplore(1, 200, 200, true)).view.marches[0]!;
+  w.clock.now = scout.departAt + (scout.arriveAt - scout.departAt) / 2;
+  const before = fogOf(w, 1);
+  ok(w.game.recallMarch(1, scout.id));
+  const after = fogOf(w, 1);
+  for (let i = 0; i < before.length; i++) assert.equal(before[i]! & ~after[i]!, 0);
 });

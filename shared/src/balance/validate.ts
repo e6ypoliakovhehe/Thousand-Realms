@@ -215,6 +215,9 @@ export function validateBalance(raw: unknown): Balance {
   asPositive(fog.homeRadius, 'fog.homeRadius');
   asPositive(fog.scoutRadius, 'fog.scoutRadius');
   asPositive(fog.pathRadius, 'fog.pathRadius');
+  asPositive(fog.areaSide, 'fog.areaSide');
+  asPositive(fog.areaLaneGap, 'fog.areaLaneGap');
+  asPositive(fog.areaSightRadius, 'fog.areaSightRadius');
 
   const crystals = asObject(root.crystals, 'crystals');
   const fund = crystals.fundSharePct;
