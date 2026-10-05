@@ -136,14 +136,14 @@ test('quests follow the chain: done, claim, next', () => {
   let city = createCity(balance, 0);
   const first = currentQuest(city, balance)!;
   assert.equal(first.id, 'farm1');
-  assert.equal(isQuestDone(city, first), false);
-  assert.deepEqual(questProgress(city, first), { have: 0, need: 1 });
+  assert.equal(isQuestDone(city, first, balance), false);
+  assert.deepEqual(questProgress(city, first, balance), { have: 0, need: 1 });
   assert.deepEqual(claimQuest(city, balance), { ok: false, reason: 'not_done' });
 
   const started = startUpgrade(city, balance, 'farm', 0);
   assert.ok(started.ok);
   city = advance(started.city, balance, started.order.finishAt);
-  assert.equal(isQuestDone(city, first), true);
+  assert.equal(isQuestDone(city, first, balance), true);
   const before = city.resources.food;
   const claimed = claimQuest(city, balance);
   assert.ok(claimed.ok);
@@ -157,7 +157,7 @@ test('quests follow the chain: done, claim, next', () => {
 test('caravan quests count caravans, and the chain ends cleanly', () => {
   const quest = balance.quests.find((q) => 'caravansSent' in q.goal)!;
   const city = { ...createCity(balance, 0), caravansSent: 1 };
-  assert.equal(isQuestDone(city, quest), true);
+  assert.equal(isQuestDone(city, quest, balance), true);
   const finished = { ...createCity(balance, 0), questsDone: balance.quests.map((q) => q.id) };
   assert.equal(currentQuest(finished, balance), null);
   assert.deepEqual(claimQuest(finished, balance), { ok: false, reason: 'no_quest' });
@@ -196,11 +196,21 @@ test('a save that counted quests by position keeps exactly the quests it had cla
   const everything = {
     ...bare,
     questIndex: 15,
-    buildings: { castle: 10, academy: 10, barracks: 10 },
-    research: { farming: 5 },
-    caravansSent: 99,
-    troopsTrained: 9999,
-    monstersKilled: 99,
+    buildings: { castle: 15, academy: 10, barracks: 10, wall: 5, warehouse: 5, hospital: 10, heroHall: 1, range: 1, stable: 1, embassy: 1 },
+    plots: [
+      { building: 'farm' as const, level: 2 },
+      { building: 'sawmill' as const, level: 2 },
+      { building: 'quarry' as const, level: 1 },
+      { building: 'goldMine' as const, level: 1 },
+    ],
+    research: { farming: 5, infAttack: 1, masonry: 1, medics: 1, columns: 1 },
+    heroes: { warlord: { xp: 1_000_000 } },
+    caravansSent: 9999,
+    troopsTrained: 99999,
+    monstersKilled: 999,
+    scoutsSent: 99,
+    foragesSent: 99,
+    healsStarted: 9,
   };
   const old = new Set(claimedQuests(everything));
   assert.equal(old.size, 15);
@@ -224,9 +234,9 @@ test('a research quest is done when the research reaches the level', () => {
   const quest = balance.quests.find((q) => 'research' in q.goal)!;
   assert.ok('research' in quest.goal);
   const city = createCity(balance, 0);
-  assert.equal(isQuestDone(city, quest), false);
-  assert.deepEqual(questProgress(city, quest), { have: 0, need: quest.goal.level });
-  assert.equal(isQuestDone({ ...city, research: { [quest.goal.research]: quest.goal.level } }, quest), true);
+  assert.equal(isQuestDone(city, quest, balance), false);
+  assert.deepEqual(questProgress(city, quest, balance), { have: 0, need: quest.goal.level });
+  assert.equal(isQuestDone({ ...city, research: { [quest.goal.research]: quest.goal.level } }, quest, balance), true);
 });
 
 test('recalling a caravan on the road turns it around where it is', () => {
@@ -294,14 +304,24 @@ test('the quest chain never asks for something the castle of that moment cannot 
   let academy = 0;
   let canTrain = false;
   let hasArmy = false;
+  let hasHospital = false;
+  let hasHeroHall = false;
   for (const quest of balance.quests) {
     if ('troopsTrained' in quest.goal) {
       assert.ok(canTrain, `${quest.id}: no training building was asked for before it`);
       hasArmy = true;
       continue;
     }
-    if ('monstersKilled' in quest.goal) {
+    if ('monstersKilled' in quest.goal || 'foragesSent' in quest.goal) {
       assert.ok(hasArmy, `${quest.id}: no soldiers were asked for before it`);
+      continue;
+    }
+    if ('healsStarted' in quest.goal) {
+      assert.ok(hasArmy && hasHospital, `${quest.id}: no soldiers or hospital were asked for before it`);
+      continue;
+    }
+    if ('heroLevel' in quest.goal) {
+      assert.ok(hasArmy && hasHeroHall, `${quest.id}: no soldiers or hall of heroes were asked for before it`);
       continue;
     }
     if ('research' in quest.goal) {
@@ -319,6 +339,8 @@ test('the quest chain never asks for something the castle of that moment cannot 
       assert.ok(needs <= castle, `${quest.id}: needs castle ${needs}, the chain has reached ${castle}`);
       if (building === 'academy') academy = Math.max(academy, level);
       if (building === 'barracks' || building === 'range' || building === 'stable') canTrain = true;
+      if (building === 'hospital') hasHospital = true;
+      if (building === 'heroHall') hasHeroHall = true;
     }
   }
 });
