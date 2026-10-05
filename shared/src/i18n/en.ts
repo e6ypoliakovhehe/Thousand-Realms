@@ -1186,6 +1186,27 @@ export const EN: Record<string, string> = {
   'Очередь занята: {0}': 'Queue busy: {0}',
   'Не выполнены условия': 'Requirements not met',
   'Щит · {0}': 'Shield · {0}',
+  // "Report a bug" (Р-109)
+  'Ошибка': 'Bug',
+  'Идея': 'Idea',
+  'Другое': 'Other',
+  'Слишком много сообщений за час. Попробуйте позже.': 'Too many messages this hour. Please try again later.',
+  'Опишите подробнее: хотя бы несколько слов.': 'Please tell us more: at least a few words.',
+  'Эту картинку не получилось приложить. Попробуйте другую или отправьте без неё.': 'This picture could not be attached. Try another one or send without it.',
+  'Картинка слишком большая. Попробуйте другую или отправьте без неё.': 'The picture is too large. Try another one or send without it.',
+  'Сообщить о баге': 'Report a bug',
+  'К сообщению приложатся версия игры, устройство, размер экрана и место на карте, где вы были.': 'The message will include the game version, your device, screen size and where you were on the map.',
+  'Приложить снимок экрана': 'Attach a screenshot',
+  'Убрать снимок': 'Remove screenshot',
+  'Ваши сообщения': 'Your messages',
+  'Что бы вы добавили или изменили?': 'What would you add or change?',
+  'Что случилось? Если можете, опишите шаги, после которых это произошло.': 'What happened? If you can, describe the steps that led to it.',
+  'Готовлю снимок…': 'Preparing the screenshot…',
+  'Ответ: {0}': 'Answer: {0}',
+  'Получено, ответ ещё не пришёл': 'Received, no answer yet',
+  'Отправляю…': 'Sending…',
+  'Спасибо! Сообщение получено. Ответ появится здесь, а если у вас есть Telegram — придёт и от бота.': 'Thank you! Your message has been received. The answer will appear here, and if you have Telegram, the bot will send it too.',
+  'Ответ на ваше сообщение «{0}»:': 'Answer to your message “{0}”:',
 };
 
 /** English nouns for counts, keyed by the first of the three Russian forms: [one, many]. */

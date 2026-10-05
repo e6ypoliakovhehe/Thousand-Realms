@@ -28,6 +28,8 @@ import { createGame } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
 import { openStore } from './store/store.ts';
 import { clearSky } from './clearSky.ts';
+import { createFeedback } from './feedback.ts';
+import type { FeedbackRow } from './store/feedbackStore.ts';
 
 const BOT_TOKEN = '123456:TEST-TOKEN-not-a-real-one';
 const NOW_MS = 1_800_000_000_000;
@@ -63,7 +65,9 @@ const store = clearSky(openStore(':memory:'));
 const game = createGame({ store, balance, worldSeed: config.worldSeed, now });
 const rootDir = fileURLToPath(new URL('../../', import.meta.url));
 const clientErrors: ClientErrorReport[] = [];
-const app = createApp({ config, game, balance, now, rootDir, onClientError: (error) => clientErrors.push(error), journal: (row) => store.anticheat.logAction(row) });
+const forwarded: { row: FeedbackRow; image: boolean }[] = [];
+const feedback = createFeedback({ store, now, onReport: (row, image) => forwarded.push({ row, image: image !== null }) });
+const app = createApp({ config, game, balance, now, rootDir, onClientError: (error) => clientErrors.push(error), journal: (row) => store.anticheat.logAction(row), feedback });
 
 async function loginAs(id: number, name: string): Promise<string> {
   const initData = signInitData(
@@ -1252,4 +1256,66 @@ test('the journal of actions: logins and POSTs of a known player, with the refus
   assert.ok(rows.every((r) => r.at === clock && typeof r.net === 'string' && r.net.length === 16));
   assert.equal(new Set(rows.map((r) => r.net)).size, 1, 'one network, one fingerprint');
   assert.ok(!rows.some((r) => r.net!.includes('127')), 'the address is not stored');
+});
+
+test('a bug report from the game: kept with its context and picture, forwarded, limited, shown back with the answer', async () => {
+  const token = await loginAs(88001, 'Тестер');
+  const send = (body: unknown, as = token): Promise<Response> =>
+    fetch(`${base}/api/feedback`, { method: 'POST', headers: authed(as), body: JSON.stringify(body) });
+  // The smallest JPEG header is enough: the server checks the first bytes, not the whole picture.
+  const jpeg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString('base64')}`;
+  forwarded.length = 0;
+
+  const anonymous = await fetch(`${base}/api/feedback`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  assert.equal(anonymous.status, 401);
+  const ok = await send({
+    kind: 'bug',
+    text: '  Карта не двигается\nпосле разведки  ',
+    image: jpeg,
+    context: { release: 'abc123', platform: 'telegram', client: 'ios', screen: { w: 390, h: 844, dpr: 3 }, view: 'map', x: 512, y: 204, lang: 'ru', errors: ['TypeError: x'], evil: '<b>' },
+  });
+  assert.equal(ok.status, 200);
+  const { id } = (await ok.json()) as { id: number };
+  const row = store.feedback.get(id)!;
+  assert.equal(row.text, 'Карта не двигается\nпосле разведки');
+  assert.deepEqual(row.context, { release: 'abc123', platform: 'telegram', client: 'ios', screen: { w: 390, h: 844, dpr: 3 }, view: 'map', x: 512, y: 204, lang: 'ru', errors: ['TypeError: x'] });
+  assert.equal(store.feedback.image(id)?.type, 'image/jpeg');
+  assert.deepEqual(forwarded.map((f) => [f.row.id, f.image]), [[id, true]]);
+
+  for (const [body, error] of [
+    [{ kind: 'rant', text: 'всё плохо' }, 'bad_kind'],
+    [{ kind: 'bug', text: 'a' }, 'bad_text'],
+    [{ kind: 'idea', text: 'x'.repeat(2001) }, 'bad_text'],
+    [{ kind: 'bug', text: 'Не картинка', image: 'data:image/jpeg;base64,PHN2Zz4=' }, 'bad_image'],
+    [{ kind: 'bug', text: 'Не картинка', image: 'https://example.com/a.jpg' }, 'bad_image'],
+  ] as const) {
+    const refused = await send(body);
+    assert.deepEqual([refused.status, await refused.json()], [400, { error }]);
+  }
+  // A picture far over the limit is refused before it is read whole.
+  const huge = await send({ kind: 'bug', text: 'Большая', image: `data:image/jpeg;base64,${'A'.repeat(700 * 1024)}` });
+  assert.equal(huge.status, 413);
+
+  // Five an hour, then "too many"; an hour later the player may write again.
+  for (let i = 0; i < 4; i++) assert.equal((await send({ kind: 'idea', text: `Идея номер ${i}` })).status, 200);
+  const sixth = await send({ kind: 'other', text: 'Ещё одно' });
+  assert.deepEqual([sixth.status, await sixth.json()], [429, { error: 'too_many' }]);
+  clock += 3_600_001;
+  try {
+    // The session of an hour ago is over: the same player logs in again.
+    assert.equal((await send({ kind: 'other', text: 'Через час' }, await loginAs(88001, 'Тестер'))).status, 200);
+  } finally {
+    clock = NOW_MS;
+  }
+
+  // The player sees his latest five, the newest first, with the owner's answer and nobody else's reports.
+  store.feedback.answer(id, 'Спасибо, чиним', NOW_MS + 10);
+  const other = await loginAs(88002, 'Другой');
+  assert.equal((await send({ kind: 'bug', text: 'Чужое сообщение' }, other)).status, 200);
+  const own = (await (await fetch(`${base}/api/feedback`, { headers: authed(token) })).json()) as { reports: { id: number; text: string; answer: string | null }[] };
+  assert.equal(own.reports.length, 5);
+  assert.equal(own.reports[0]!.text, 'Через час');
+  assert.ok(own.reports.every((report) => report.text !== 'Чужое сообщение'));
+  const first = await (await fetch(`${base}/api/feedback`, { headers: authed(token) })).text();
+  assert.doesNotMatch(first, /playerId|context/);
 });

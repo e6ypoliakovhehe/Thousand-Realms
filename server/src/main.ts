@@ -15,6 +15,7 @@ import { createOwnerAlerts, paymentProblemText } from './ownerAlerts.ts';
 import { anticheatRound } from './anticheat.ts';
 import type { PaymentProblem } from './ownerAlerts.ts';
 import { createPayments, telegramCall } from './notify/payments.ts';
+import { createFeedback, ownerText } from './feedback.ts';
 import { createInviteShare } from './notify/share.ts';
 import { openStore } from './store/store.ts';
 import { createLive } from './live/hub.ts';
@@ -220,6 +221,19 @@ const inviteShare =
       })
     : null;
 
+// A player's report is kept, then forwarded to the owner by the bot (Р-109): read and answered with npm run admin -- bugs.
+const feedback = createFeedback({
+  store,
+  now,
+  onReport: (row, image) => {
+    console.log(`Новое сообщение игрока №${row.id}. Прочитать: npm run admin -- bugs`);
+    if (!owner) return;
+    owner.say(ownerText(row, store.getPlayer(row.playerId)?.name ?? '?'));
+    if (image) owner.sendPhoto(image.bytes, image.type, `report-${row.id}.${image.type === 'image/png' ? 'png' : 'jpg'}`, `К сообщению №${row.id}`);
+  },
+  log: (message) => console.error(message),
+});
+
 const app = createApp({
   config,
   game,
@@ -237,6 +251,7 @@ const app = createApp({
     : undefined,
   // Every action of a player is written down for 30 days, to look for cheating (Р-101).
   journal: (row) => store.anticheat.logAction(row),
+  feedback,
   // Counted in the database; the owner hears of a new kind at once (npm run admin -- errors lists them).
   onClientError: (error) => {
     const seen = store.recordClientError({ ...error, at: now() });

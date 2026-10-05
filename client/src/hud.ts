@@ -20,6 +20,7 @@ import { createRankings } from './rankings.ts';
 import { createShop } from './shop.ts';
 import { createTasks } from './tasks.ts';
 import { createEventSheet } from './eventSheet.ts';
+import { createFeedback } from './feedback.ts';
 import type { GameStore } from './store.ts';
 
 /**
@@ -153,6 +154,7 @@ export function createHud(options: HudOptions): Hud {
       invites.close();
       tasks.close();
       events.close();
+      feedback.close();
       player.setAttribute('aria-expanded', 'false');
     },
   });
@@ -166,6 +168,7 @@ export function createHud(options: HudOptions): Hud {
       events.close();
       sheet.hidden = true;
       weekSheet.hidden = true;
+      feedback.close();
       player.setAttribute('aria-expanded', 'false');
     },
   });
@@ -181,6 +184,7 @@ export function createHud(options: HudOptions): Hud {
       events.close();
       sheet.hidden = true;
       weekSheet.hidden = true;
+      feedback.close();
       player.setAttribute('aria-expanded', 'false');
     },
   });
@@ -196,6 +200,7 @@ export function createHud(options: HudOptions): Hud {
       events.close();
       sheet.hidden = true;
       weekSheet.hidden = true;
+      feedback.close();
       player.setAttribute('aria-expanded', 'false');
     },
     onQuest: () => options.onQuest(),
@@ -205,6 +210,23 @@ export function createHud(options: HudOptions): Hud {
     balance,
     api,
     store,
+    onOpen: () => {
+      shop.close();
+      rankings.close();
+      invites.close();
+      tasks.close();
+      events.close();
+      sheet.hidden = true;
+      weekSheet.hidden = true;
+      feedback.close();
+      player.setAttribute('aria-expanded', 'false');
+    },
+  });
+  // "Report a bug" (Р-109): opened from the player's sheet; it tells where the player was.
+  let center: { x: number; y: number } | null = null;
+  const feedback = createFeedback({
+    api,
+    place: () => (screen === 'map' && center ? { view: screen, x: center.x, y: center.y } : { view: screen }),
     onOpen: () => {
       shop.close();
       rankings.close();
@@ -241,6 +263,9 @@ export function createHud(options: HudOptions): Hud {
   const rulesLink = el('button', 'hud-sheet-button', t('Правила'));
   const privacyLink = el('button', 'hud-sheet-button', t('Конфиденциальность'));
   sheetLinks.append(rulesLink, privacyLink);
+  const bugButton = el('button', 'hud-sheet-button account-wide');
+  bugButton.append(icon('i-bug'), el('span', '', t('Сообщить о баге')));
+  bugButton.addEventListener('click', () => feedback.open());
   const deleteButton = el('button', 'hud-sheet-button hud-sheet-quiet', t('Удалить аккаунт'));
   const confirmBox = el('div', 'hud-sheet-confirm');
   const confirmText = el('p', 'hud-sheet-text');
@@ -250,10 +275,10 @@ export function createHud(options: HudOptions): Hud {
   confirmRow.append(confirmYes, confirmNo);
   confirmBox.append(confirmText, confirmRow);
   confirmBox.hidden = true;
-  for (const button of [rulesLink, privacyLink, deleteButton, confirmYes, confirmNo]) button.type = 'button';
+  for (const button of [bugButton, rulesLink, privacyLink, deleteButton, confirmYes, confirmNo]) button.type = 'button';
   // The account: ways in, notifications of the browser, installing the game (Р-092, Р-093).
   const account = createAccountSection({ api, onOpenLink: options.onOpenLink, onLoggedOut: options.onLoggedOut });
-  sheet.append(powerPanel.element, account.root, sheetLinks, deleteButton, confirmBox);
+  sheet.append(powerPanel.element, account.root, bugButton, sheetLinks, deleteButton, confirmBox);
   const legal = (page: string): string => `${location.origin}/client/legal/${page}.html${getLang() === 'ru' ? '' : '#en'}`;
   rulesLink.addEventListener('click', () => options.onOpenLink(legal('terms')));
   privacyLink.addEventListener('click', () => options.onOpenLink(legal('privacy')));
@@ -283,6 +308,7 @@ export function createHud(options: HudOptions): Hud {
     invites.close();
     tasks.close();
     events.close();
+    feedback.close();
     weekSheet.hidden = true;
     sheet.hidden = !sheet.hidden;
     player.setAttribute('aria-expanded', String(!sheet.hidden));
@@ -307,6 +333,7 @@ export function createHud(options: HudOptions): Hud {
       rankings.close();
       invites.close();
       tasks.close();
+      feedback.close();
       sheet.hidden = true;
       player.setAttribute('aria-expanded', 'false');
     }
@@ -345,7 +372,7 @@ export function createHud(options: HudOptions): Hud {
     if (shown) rememberClosed(shown.id);
     notice.hidden = true;
   });
-  top.append(row, resources, popup, sheet, weekSheet, shop.sheet, rankings.sheet, invites.sheet, tasks.sheet, events.sheet);
+  top.append(row, resources, popup, sheet, weekSheet, shop.sheet, rankings.sheet, invites.sheet, tasks.sheet, events.sheet, feedback.sheet);
 
   // ---- The left and right columns: the queues and the quick buttons
   const side = el('div', 'hud-side');
@@ -656,6 +683,7 @@ export function createHud(options: HudOptions): Hud {
       if (!same) tick();
     },
     setCenter(x, y, zone) {
+      center = { x, y };
       // "X:" and "Y:" are quieter than the numbers.
       const signature = `${x}|${y}|${zone}`;
       if (coordsText.dataset.at === signature) return;
