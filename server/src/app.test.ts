@@ -35,6 +35,7 @@ const config: Config = {
   worldSeed: 777,
   botToken: BOT_TOKEN,
   ownerTelegramId: 0,
+  payments: false,
   appUrl: '',
   sessionSecret: 'test-secret',
   devAuth: false,

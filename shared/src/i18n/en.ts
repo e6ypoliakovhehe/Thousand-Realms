@@ -743,6 +743,12 @@ export const EN: Record<string, string> = {
   'Да, {0}': 'Yes, {0}',
   'Готово.': 'Done.',
   'Купить кристаллы можно будет скоро.': 'Buying crystals is coming soon.',
+  'Этот счёт уже не действует. Откройте магазин в игре и выберите набор снова.': 'This invoice is no longer valid. Open the shop in the game and pick a pack again.',
+  'Покупка недоступна для этого аккаунта. Вопросы — командой /paysupport.': 'Purchases are not available for this account. Questions: /paysupport.',
+  'Кристаллы для Thousand Realms: закончить стройку сразу, поставить щит.': 'Crystals for Thousand Realms: finish building at once, put up a shield.',
+  'Оплата получена, но не распознана. Напишите /paysupport — разберёмся и всё вернём.': 'The payment arrived but could not be recognized. Write /paysupport and we will sort it out and give it all back.',
+  'Зачислено: {0}. Теперь у вас {1}. Спасибо за поддержку игры!': 'Credited: {0}. You now have {1}. Thank you for supporting the game!',
+  'Оплата получена, но кристаллы не зачислены. Мы уже знаем и вернём Stars или зачислим вручную.': 'The payment arrived but the crystals were not credited. We already know and will refund the Stars or credit them by hand.',
   'Закончить сейчас': 'Finish now',
   'Щит': 'Shield',
   'Замок под щитом ещё {0}.': 'Your castle is shielded for {0} more.',
@@ -764,4 +770,5 @@ export const EN_PLURALS: Record<string, readonly [string, string]> = {
   воин: ['soldier', 'soldiers'],
   раунд: ['round', 'rounds'],
   игрок: ['player', 'players'],
+  кристалл: ['crystal', 'crystals'],
 };

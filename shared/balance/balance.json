@@ -1,5 +1,5 @@
 {
-  "version": 14,
+  "version": 15,
   "maxLevel": 10,
   "resources": {
     "food": {
@@ -2914,6 +2914,24 @@
       {
         "hours": 72,
         "price": 600
+      }
+    ],
+    "packs": [
+      {
+        "stars": 50,
+        "crystals": 100
+      },
+      {
+        "stars": 250,
+        "crystals": 550
+      },
+      {
+        "stars": 500,
+        "crystals": 1150
+      },
+      {
+        "stars": 1000,
+        "crystals": 2400
       }
     ]
   }

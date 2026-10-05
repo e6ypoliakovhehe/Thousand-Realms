@@ -310,6 +310,8 @@ export interface Balance {
     speedupMin: number;
     /** Shields the shop sells, the shortest first. */
     shields: { hours: number; price: number }[];
+    /** Packs of crystals sold for Telegram Stars, the smallest first. */
+    packs: { stars: number; crystals: number }[];
   };
   /** Action points: hunting spends them, time brings them back. */
   stamina: {
