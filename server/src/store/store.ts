@@ -142,7 +142,7 @@ export interface WeekRow {
   drawnAt: number;
   /** Set by the owner, not by lot. */
   byOwner: boolean;
-  /** Drawn after it had begun: nobody was warned. */
+  /** Drawn after it had begun (the server was down): never the plague. */
   late: boolean;
   announcedAt: number | null;
   /** When the server carried out its beginning (the plague). Null until then. */
@@ -314,8 +314,6 @@ export interface Store {
   rankingCities(): RankingCity[];
   /** Every alliance with its members. */
   rankingAlliances(): { id: number; name: string; tag: string; members: number[] }[];
-  /** Players who asked the server for anything at `since` or later. */
-  playersSeenSince(since: number): number[];
 
   /** Writes a whole, consistent copy of the database into a new file. The file must not exist. */
   backupTo(path: string): void;
@@ -765,7 +763,6 @@ export function openStore(path: string): Store {
   const selectRankingAlliances = db.prepare(
     'SELECT a.id, a.name, a.tag, m.player_id FROM alliances a JOIN alliance_members m ON m.alliance_id = a.id ORDER BY a.id, m.player_id',
   );
-  const selectSeenSince = db.prepare('SELECT id FROM players WHERE last_seen_at >= ? ORDER BY id');
   const selectNode = db.prepare('SELECT remaining, busy_by, depleted_at FROM nodes WHERE x = ? AND y = ?');
   const upsertNode = db.prepare(
     `INSERT INTO nodes (x, y, remaining, busy_by, depleted_at) VALUES (?, ?, ?, ?, ?)
@@ -1338,10 +1335,6 @@ export function openStore(path: string): Store {
         last.members.push(Number(row.player_id));
       }
       return out;
-    },
-
-    playersSeenSince(since) {
-      return (selectSeenSince.all(since) as Row[]).map((row) => Number(row.id));
     },
 
     backupTo(path) {

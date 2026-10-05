@@ -149,13 +149,13 @@ test('the plague: half of every army dies at the moment the week begins, in orde
   const late = armyHome(store, 1, { cav1: 30 }, NEXT + HOUR);
   const stationed = armyHome(store, 2, { inf1: 9 }, NEXT, { kind: 'reinforce', state: 'stationed', nextEventAt: NEVER, returnAt: null });
 
-  // Proclaimed a day ahead: the bot warns everyone who was in the game lately.
+  // The plague comes unannounced: the astrologers name another week, the same to everybody, and the bot is silent.
   clock.now = weekAnnounceAt(balance, WEEK + 1);
   game.processDue();
-  const warnings = told.filter((m) => m.event.kind === 'plague_coming');
-  assert.deepEqual(warnings.map((m) => m.playerId).sort(), [1, 2]);
-  assert.deepEqual(warnings[0]!.event, { kind: 'plague_coming', startsIn: 24 * HOUR, lossPct: 50 });
-  assert.equal(game.getCity(1).week.next?.kind, 'plague');
+  const named = game.getCity(1).week.next!;
+  assert.notEqual(named.kind, 'plague');
+  assert.equal(game.getCity(2).week.next!.kind, named.kind);
+  assert.equal(told.length, 0);
   assert.equal(game.getCity(1).city.troops?.inf1, 100, 'nobody has died yet');
 
   // The server was asleep through the night: everything is settled in its order when it wakes.
@@ -170,11 +170,25 @@ test('the plague: half of every army dies at the moment the week begins, in orde
   // The army standing with an ally lost half too, and its owner was told by a report.
   assert.deepEqual(store.getMarch(stationed.id)!.troops, { inf1: 5 });
   assert.deepEqual(game.reports(2)[0]!.report, { kind: 'plague', lost: { inf1: 4 } });
+  // The bot keeps quiet about news this old: the reports tell it.
+  assert.equal(told.length, 0);
 
   // The plague strikes once.
   clock.now += 24 * HOUR;
   assert.deepEqual(game.getCity(1).city.troops, { inf1: 70, arc1: 4, cav1: 15 });
   assert.equal(game.reports(1).length, 1);
+  store.close();
+});
+
+test('when the plague strikes, the bot tells each player what he lost', () => {
+  const { store, clock, game, told } = world();
+  game.ensurePlayer(1, 'Жертва');
+  game.ensurePlayer(2, 'Пахарь');
+  store.setWeek(WEEK + 1, 'plague', clock.now, true, false);
+  setCity(store, 1, (city) => ({ ...city, troops: { inf1: 10, arc1: 3 } }), clock.now);
+  clock.now = NEXT + 60_000;
+  game.processDue();
+  assert.deepEqual(told.map((m) => [m.playerId, m.event]), [[1, { kind: 'plague_struck', lost: 6 }]]);
   store.close();
 });
 
@@ -188,7 +202,7 @@ test('a player who never had a soldier gets no report of the plague', () => {
 });
 
 test('a week the owner changes after it was proclaimed is proclaimed again; a week that has begun stays', () => {
-  const { store, clock, game, told } = world();
+  const { store, clock, game } = world();
   game.ensurePlayer(1, 'Вестник');
   clock.now = weekAnnounceAt(balance, WEEK + 1) + HOUR;
   game.processDue();
@@ -196,7 +210,8 @@ test('a week the owner changes after it was proclaimed is proclaimed again; a we
   assert.ok(store.setWeek(WEEK + 1, 'plague', clock.now, true, false));
   assert.equal(store.getWeek(WEEK + 1)!.announcedAt, null);
   game.processDue();
-  assert.equal(told.filter((m) => m.event.kind === 'plague_coming').length, 1);
+  assert.notEqual(store.getWeek(WEEK + 1)!.announcedAt, null);
+  assert.notEqual(game.getCity(1).week.next!.kind, 'plague', 'the plague is never proclaimed');
   assert.equal(store.getWeek(WEEK + 1)!.byOwner, true);
 
   clock.now = NEXT;
@@ -206,7 +221,7 @@ test('a week the owner changes after it was proclaimed is proclaimed again; a we
   store.close();
 });
 
-test('a plague nobody was warned of does not strike: a missed week is drawn without it', () => {
+test('a week the server missed is drawn without the plague', () => {
   const { store, clock, game } = world();
   game.ensurePlayer(1, 'Соня');
   // Years of history, plague long overdue; the server was down from before the proclamation.

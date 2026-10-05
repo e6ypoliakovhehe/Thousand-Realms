@@ -28,8 +28,8 @@ export type NotifyEvent =
   | { kind: 'guard_sent_home'; hostName: string }
   // Rallies: a rally the player called or joined will not take his army to the battle. `mine`: he called it.
   | { kind: 'rally_off'; leaderName: string; mine: boolean; reason: RallyOffReason }
-  // The astrologers have proclaimed a week of plague: it strikes in `startsIn` milliseconds.
-  | { kind: 'plague_coming'; startsIn: number; lossPct: number };
+  // The plague came unannounced and took `lost` of the player's soldiers.
+  | { kind: 'plague_struck'; lost: number };
 
 /**
  * Why a rally goes on without the player's army. `cancelled`: the caller called it off. `left`: the
@@ -124,8 +124,8 @@ function compose(event: NotifyEvent): string {
     return t`🔥 Замок игрока ${who} пал, ваше подкрепление погибло в бою. ${lost}.`;
   }
   if (event.kind === 'rally_off') return rallyOffText(event.leaderName, event.mine, event.reason);
-  if (event.kind === 'plague_coming') {
-    return t`☠️ Астрологи провозгласили неделю чумы. Через ${formatDuration(event.startsIn)} умрёт ${event.lossPct} % всех воинов мира: дома, в походах и в лазаретах. Успейте пустить войско в дело.`;
+  if (event.kind === 'plague_struck') {
+    return t`☠️ Астрологи ошиблись: пришла неделя чумы. Чума унесла ${counted(event.lost, SOLDIERS)} из вашего войска.`;
   }
   if (event.kind === 'alliance_kicked') return t`🚪 Вас исключили из альянса [${nameOf(event.tag)}] ${nameOf(event.alliance)}.`;
   const who = nameOf(event.defenderName);

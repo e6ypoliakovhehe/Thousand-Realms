@@ -307,7 +307,6 @@ const NEWS_FRESH_MS = 30 * 60_000;
 /** The rankings are counted for the whole world at once and kept this long. */
 const RANKINGS_FRESH_MS = 5 * 60_000;
 /** The coming plague is told to the players who were in the game this recently. */
-const PLAGUE_WARN_SEEN_MS = 7 * 24 * 3600_000;
 
 /** Removes control characters, squeezes spaces and cuts by whole characters, never inside an emoji. */
 function cleanName(name: string, id: number, lang: Lang): string {
@@ -1089,16 +1088,8 @@ export function createGame(deps: GameDeps): Game {
             store.setWeek(week, kind, at, false, late);
             row = store.getWeek(week)!;
           }
-          if (row.announcedAt === null) {
-            store.markWeekAnnounced(week, at);
-            // Of the weeks only the plague is worth a message: there is still time to send the army into battle.
-            const loss = plagueLossPct(baseBalance, row.kind);
-            if (loss > 0 && at < weekStart(week)) {
-              for (const playerId of store.playersSeenSince(at - PLAGUE_WARN_SEEN_MS)) {
-                tell(playerId, { kind: 'plague_coming', startsIn: weekStart(week) - at, lossPct: loss }, at);
-              }
-            }
-          }
+          // The plague is not proclaimed (Р-075): the astrologers name another week in its place.
+          if (row.announcedAt === null) store.markWeekAnnounced(week, at);
         });
       } catch (error) {
         outbox = [];
@@ -1136,8 +1127,26 @@ export function createGame(deps: GameDeps): Game {
       const { city, lost } = plagueCity(before, lossPct);
       if (city !== before) saveCity(playerId, city, at);
       const total = addTroops(lostBy.get(playerId), lost);
-      if (armySize(total) > 0) store.addReport(playerId, at, { kind: 'plague', lost: total });
+      if (armySize(total) === 0) continue;
+      store.addReport(playerId, at, { kind: 'plague', lost: total });
+      tell(playerId, { kind: 'plague_struck', lost: armySize(total) }, at);
     }
+  }
+
+  const covers = new Map<number, string>();
+
+  /**
+   * The week the astrologers proclaim for `week`. The plague comes unannounced: in its place they
+   * name another week, drawn by lot as if the plague could not come, the same on every request.
+   */
+  function proclaimed(week: number, kind: string): string {
+    if (plagueLossPct(baseBalance, kind) === 0) return kind;
+    let cover = covers.get(week);
+    if (cover === undefined) {
+      cover = drawWeek(baseBalance, week, store.weekHistory(), hashCoords(weekSeedOf(week), week, 0, 306), true);
+      covers.set(week, cover);
+    }
+    return cover;
   }
 
   /** The week now and the next one once it is proclaimed, as the player sees them. */
@@ -1147,7 +1156,7 @@ export function createGame(deps: GameDeps): Game {
     return {
       kind: weekKindAt(at) ?? CALM_WEEK,
       endsAt: weekStart(current + 1),
-      next: next ? { kind: next.kind, startsAt: weekStart(current + 1) } : null,
+      next: next ? { kind: proclaimed(next.week, next.kind), startsAt: weekStart(current + 1) } : null,
     };
   }
 

@@ -707,7 +707,7 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
       return {
         title: t('Чума'),
         tone: 'bad',
-        lines: [t`Астрологи не ошиблись: чума унесла ${counted(armySize(report.lost), SOLDIERS)} — ${troopsText(balance, report.lost)}.`, t('Учившиеся в казармах и герои не пострадали.')],
+        lines: [t`Чума пришла без предупреждения и унесла ${counted(armySize(report.lost), SOLDIERS)} — ${troopsText(balance, report.lost)}.`, t('Учившиеся в казармах и герои не пострадали.')],
       };
     }
 
