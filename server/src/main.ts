@@ -15,6 +15,7 @@ import { createOwnerAlerts, paymentProblemText } from './ownerAlerts.ts';
 import { anticheatRound } from './anticheat.ts';
 import type { PaymentProblem } from './ownerAlerts.ts';
 import { createPayments, telegramCall } from './notify/payments.ts';
+import { createInviteShare } from './notify/share.ts';
 import { openStore } from './store/store.ts';
 import { createLive } from './live/hub.ts';
 import { watchStore } from './live/watch.ts';
@@ -208,6 +209,17 @@ const game = createGame({
   log: (line) => console.log(line),
 });
 
+// A ready invitation message for a friend: needs the bot and the game's public address for its picture.
+const inviteShare =
+  bot && config.botToken && config.appUrl
+    ? createInviteShare({
+        call: telegramCall(config.botToken, (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(15_000) })),
+        appUrl: config.appUrl,
+        now,
+        log: (message) => console.error(message),
+      })
+    : null;
+
 const app = createApp({
   config,
   game,
@@ -217,6 +229,12 @@ const app = createApp({
   payments: config.payments ? payments : undefined,
   pushKey: vapid.publicKey,
   live,
+  inviteMessage: inviteShare
+    ? (playerId, link) => {
+        const telegramId = store.accounts.telegramOf(playerId);
+        return telegramId === null ? Promise.resolve(null) : inviteShare.prepare(telegramId, link, playerLang(playerId));
+      }
+    : undefined,
   // Every action of a player is written down for 30 days, to look for cheating (Р-101).
   journal: (row) => store.anticheat.logAction(row),
   // Counted in the database; the owner hears of a new kind at once (npm run admin -- errors lists them).

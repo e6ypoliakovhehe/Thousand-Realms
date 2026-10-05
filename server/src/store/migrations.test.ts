@@ -32,6 +32,7 @@ const SHIPPED = [
   '0f510759cb53fef4',
   '7d6b72096ef3b8e1',
   'da3a346b56f2889e',
+  '1cc6af75d00ec83b',
   '9c05629562e5e8c0',
 ];
 

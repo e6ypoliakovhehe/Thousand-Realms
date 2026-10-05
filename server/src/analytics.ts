@@ -14,6 +14,22 @@ export function dayOf(ms: number): number {
   return Math.floor(ms / DAY_MS);
 }
 
+/** A start parameter that names where the player came from: `src_` and the tag (an ad, a catalog, a post). */
+const SOURCE_PARAM = /^src_([A-Za-z0-9_-]{1,32})$/;
+
+/** The source tag in a start parameter, lower case, or null if the parameter is something else. */
+export function sourceOf(param: unknown): string | null {
+  return typeof param === 'string' ? (SOURCE_PARAM.exec(param)?.[1]?.toLowerCase() ?? null) : null;
+}
+
+/** Report rows for players who came with no tag: by a friend's invitation, or by no link at all. */
+export const SOURCE_INVITE = 'приглашение';
+export const SOURCE_NONE = 'без метки';
+
+/** Milestones of sharing the game: a story with the invitation, a ready message to a friend. */
+export const SHARE_STORY = 'share:story';
+export const SHARE_MESSAGE = 'share:message';
+
 /** Milestones a city shows by itself. Marches and alliances are written where they happen. */
 export function cityMilestones(city: CityState): string[] {
   const keys: string[] = [];
@@ -33,6 +49,10 @@ export interface AnalyticsRows {
   activity: { playerId: number; day: number }[];
   /** Every first time. */
   milestones: { playerId: number; key: string; at: number }[];
+  /** The tag of the link each tagged player came by. */
+  sources: { playerId: number; source: string }[];
+  /** Players who came by a friend's invitation. */
+  invited: number[];
 }
 
 export interface Cohort {
@@ -59,6 +79,18 @@ export interface AnalyticsReport {
   /** Weighted over every cohort old enough for that day. */
   overall: Record<number, number | null>;
   funnel: FunnelStep[];
+  /** Where the players came from, the biggest source first. */
+  sources: SourceRow[];
+}
+
+export interface SourceRow {
+  source: string;
+  players: number;
+  /** Reached castle 3. */
+  castle3: number;
+  /** Came back on day 1 and day 7 after arrival, of those whose day has ended; null while none has. */
+  d1: number | null;
+  d7: number | null;
 }
 
 export const RETENTION_DAYS = [1, 3, 7, 14, 30] as const;
@@ -78,6 +110,8 @@ const FUNNEL: { key: string; label: string }[] = [
   { key: 'alliance', label: 'вступил в альянс' },
   { key: 'march:attack', label: 'первое нападение' },
   { key: 'castle>=10', label: 'замок 10' },
+  { key: SHARE_MESSAGE, label: 'позвал друга сообщением' },
+  { key: SHARE_STORY, label: 'выложил историю' },
 ];
 
 function median(values: number[]): number | null {
@@ -169,7 +203,32 @@ export function buildReport(rows: AnalyticsRows, now: number, since = 0, lastDay
     };
   });
 
-  return { players: counted.length, daily, cohorts, overall, funnel };
+  const tagOf = new Map(rows.sources.map((r) => [r.playerId, r.source]));
+  const invited = new Set(rows.invited);
+  const groups = new Map<string, number[]>();
+  for (const p of counted) {
+    const source = tagOf.get(p.id) ?? (invited.has(p.id) ? SOURCE_INVITE : SOURCE_NONE);
+    const list = groups.get(source) ?? [];
+    list.push(p.id);
+    groups.set(source, list);
+  }
+  /** Of the players whose day `k` has ended, the share active on it. */
+  const back = (ids: number[], k: number): number | null => {
+    const due = ids.filter((id) => dayOf(arrival.get(id)!) + k < today);
+    if (due.length === 0) return null;
+    return due.filter((id) => activeOn.get(dayOf(arrival.get(id)!) + k)?.has(id)).length / due.length;
+  };
+  const sources: SourceRow[] = [...groups]
+    .map(([source, ids]) => ({
+      source,
+      players: ids.length,
+      castle3: ids.filter((id) => first.get(id)?.has('castle>=3')).length,
+      d1: back(ids, 1),
+      d7: back(ids, 7),
+    }))
+    .sort((a, b) => b.players - a.players || a.source.localeCompare(b.source));
+
+  return { players: counted.length, daily, cohorts, overall, funnel, sources };
 }
 
 const pct = (share: number | null): string => (share === null ? '—' : `${Math.round(share * 100)} %`);
@@ -203,7 +262,14 @@ export function formatReport(report: AnalyticsReport): string[] {
   lines.push('');
   lines.push('Первые шаги: сколько дошло · за сколько от прихода (медиана)');
   for (const step of report.funnel) {
-    lines.push(`  ${step.label.padEnd(22)} ${String(step.players).padStart(6)}  ${pct(step.share).padStart(5)}  ${span(step.medianMs)}`);
+    lines.push(`  ${step.label.padEnd(24)} ${String(step.players).padStart(6)}  ${pct(step.share).padStart(5)}  ${span(step.medianMs)}`);
   }
+  lines.push('');
+  lines.push('Откуда пришли (метка src_… в ссылке): игроков · дошли до замка 3 · вернулись на день 1 и 7');
+  lines.push(`  ${'источник'.padEnd(20)} ${'игроков'.padStart(8)} ${'замок 3'.padStart(8)} ${'д1'.padStart(6)} ${'д7'.padStart(6)}`);
+  for (const row of report.sources) {
+    lines.push(`  ${row.source.padEnd(20)} ${String(row.players).padStart(8)} ${String(row.castle3).padStart(8)} ${pct(row.d1).padStart(6)} ${pct(row.d7).padStart(6)}`);
+  }
+  if (report.sources.length === 0) lines.push('  пока никого');
   return lines;
 }
