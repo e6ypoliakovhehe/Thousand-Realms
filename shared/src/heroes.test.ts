@@ -375,33 +375,33 @@ test('fewer losses at a castle: the fallen attackers come home, the loot is what
 });
 
 test('heroes for hire: the hall must be big enough, the price is paid once, and he joins like the others', () => {
-  const def = balance.heroes.list.bogatyr;
-  assert.ok(def.hireCost, 'the bogatyr is for hire');
+  const def = balance.heroes.list.guardian;
+  assert.ok(def.hireCost, 'the guardian is for hire');
   const small = cityWith({ buildings: { castle: 10, heroHall: def.hallLevel - 1 }, resources: rich });
-  assert.equal(heroCard(small, balance, 'bogatyr').unlocked, false);
-  assert.deepEqual(hireHero(small, balance, 'bogatyr'), { ok: false, reason: 'hall_level' });
+  assert.equal(heroCard(small, balance, 'guardian').unlocked, false);
+  assert.deepEqual(hireHero(small, balance, 'guardian'), { ok: false, reason: 'hall_level' });
   const hall = cityWith({ buildings: { castle: 10, heroHall: def.hallLevel }, resources: rich });
   // A hall big enough is not enough: he has to be hired.
-  assert.equal(heroCard(hall, balance, 'bogatyr').unlocked, false);
-  assert.deepEqual(heroCard(hall, balance, 'bogatyr').hireCost, def.hireCost);
-  assert.deepEqual(checkHero(hall, balance, 'bogatyr'), { ok: false, reason: 'hero_locked' });
+  assert.equal(heroCard(hall, balance, 'guardian').unlocked, false);
+  assert.deepEqual(heroCard(hall, balance, 'guardian').hireCost, def.hireCost);
+  assert.deepEqual(checkHero(hall, balance, 'guardian'), { ok: false, reason: 'hero_locked' });
   assert.deepEqual(hireHero(hall, balance, 'warlord'), { ok: false, reason: 'not_for_hire' });
   for (const bad of ['dragon', null, 5, '__proto__']) assert.deepEqual(hireHero(hall, balance, bad), { ok: false, reason: 'unknown_hero' });
   const poor = cityWith({ buildings: { castle: 10, heroHall: def.hallLevel } });
-  assert.deepEqual(hireHero(poor, balance, 'bogatyr'), { ok: false, reason: 'resources' });
+  assert.deepEqual(hireHero(poor, balance, 'guardian'), { ok: false, reason: 'resources' });
 
-  const hired = hireHero(hall, balance, 'bogatyr');
+  const hired = hireHero(hall, balance, 'guardian');
   assert.ok(hired.ok);
   assert.equal(hired.city.resources.food, rich.food - (def.hireCost.food ?? 0));
   assert.equal(hired.city.resources.stone, rich.stone - (def.hireCost.stone ?? 0));
   assert.equal(hall.heroes, undefined, 'the input is not changed');
-  assert.equal(heroCard(hired.city, balance, 'bogatyr').unlocked, true);
-  assert.equal(heroCard(hired.city, balance, 'bogatyr').hireCost, null);
-  assert.deepEqual(hireHero(hired.city, balance, 'bogatyr'), { ok: false, reason: 'hero_hired' });
-  assert.deepEqual(checkHero(hired.city, balance, 'bogatyr'), { ok: true, hero: { id: 'bogatyr', level: 1 } });
+  assert.equal(heroCard(hired.city, balance, 'guardian').unlocked, true);
+  assert.equal(heroCard(hired.city, balance, 'guardian').hireCost, null);
+  assert.deepEqual(hireHero(hired.city, balance, 'guardian'), { ok: false, reason: 'hero_hired' });
+  assert.deepEqual(checkHero(hired.city, balance, 'guardian'), { ok: true, hero: { id: 'guardian', level: 1 } });
   // Leading a march and coming home keeps him hired.
-  const back = heroComesHome(sendHero(hired.city, 'bogatyr'), 'bogatyr');
-  assert.deepEqual(back.heroes!.bogatyr, { xp: 0, hired: true });
+  const back = heroComesHome(sendHero(hired.city, 'guardian'), 'guardian');
+  assert.deepEqual(back.heroes!.guardian, { xp: 0, hired: true });
 });
 
 test('gear is forged for resources, level by level, as the hall allows; it makes the troops stronger', () => {
@@ -410,7 +410,7 @@ test('gear is forged for resources, level by level, as the hall allows; it makes
   for (const [hero, slot, reason] of [
     ['dragon', 'weapon', 'unknown_hero'],
     ['warlord', 'shield', 'bad_slot'],
-    ['bogatyr', 'weapon', 'hero_locked'],
+    ['guardian', 'weapon', 'hero_locked'],
   ] as const) {
     assert.deepEqual(forgeGear(city, balance, hero, slot), { ok: false, reason });
   }
@@ -451,18 +451,18 @@ test('the defence is led by the strongest hero of each type, two of one type do 
   const city = cityWith({
     buildings: { castle: 10, heroHall: 10, wall: 1 },
     troops: { inf1: 30 },
-    heroes: { warlord: { xp: table[2]! }, bogatyr: { xp: table[6]!, hired: true } },
+    heroes: { warlord: { xp: table[2]! }, guardian: { xp: table[6]!, hired: true } },
   });
   const home = defenceHeroes(city, balance);
-  assert.deepEqual(home.map((h) => h.id), ['huntress', 'rider', 'bogatyr']);
-  // With the bogatyr away, the warlord leads the infantry again.
-  assert.deepEqual(defenceHeroes(sendHero(city, 'bogatyr'), balance).map((h) => h.id), ['warlord', 'huntress', 'rider']);
+  assert.deepEqual(home.map((h) => h.id), ['huntress', 'rider', 'guardian']);
+  // With the guardian away, the warlord leads the infantry again.
+  assert.deepEqual(defenceHeroes(sendHero(city, 'guardian'), balance).map((h) => h.id), ['warlord', 'huntress', 'rider']);
   // The scout and the battle see the same heroes.
   const army = attack({ cav1: 40 });
   const step = arriveAtCastle(balance, army, city, 3, names);
   assert.deepEqual(step.attackerReport.defenderHeroes, home);
   // The suggestion for a march picks the stronger of two infantry heroes.
-  assert.equal(suggestHero(city, balance, { inf1: 5 }), 'bogatyr');
+  assert.equal(suggestHero(city, balance, { inf1: 5 }), 'guardian');
 });
 
 test('a march and a city saved before gear and hiring still work', () => {

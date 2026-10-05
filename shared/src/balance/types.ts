@@ -146,7 +146,7 @@ export interface TroopDef {
  * Heroes lead marches and defend the castle. The first three join with the hall of heroes;
  * the next three are hired there. Ids are never removed (the live world keeps them).
  */
-export const HERO_IDS = ['warlord', 'huntress', 'rider', 'bogatyr', 'tracker', 'princess'] as const;
+export const HERO_IDS = ['warlord', 'huntress', 'rider', 'guardian', 'ranger', 'lady'] as const;
 export type HeroId = (typeof HERO_IDS)[number];
 
 /** The second skill of a hero: it works on the march he leads, not at home. */

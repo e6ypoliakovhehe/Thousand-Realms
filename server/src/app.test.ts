@@ -604,7 +604,7 @@ test('training, hunting and reports over HTTP: sessions, bad input and refusals'
   }
   // Heroes: a bad name or slot is a bad request; what the rules refuse is a conflict.
   assert.equal((await post('/api/heroes/hire', { hero: 'dragon' })).status, 400);
-  const hire = await post('/api/heroes/hire', { hero: 'bogatyr' });
+  const hire = await post('/api/heroes/hire', { hero: 'guardian' });
   assert.equal(hire.status, 409);
   assert.deepEqual(await hire.json(), { error: 'hall_level' });
   assert.equal((await post('/api/heroes/forge', { hero: 'warlord', slot: 'helmet' })).status, 400);

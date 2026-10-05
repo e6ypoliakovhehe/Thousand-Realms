@@ -4844,7 +4844,7 @@
     ],
     "list": {
       "warlord": {
-        "name": "Воевода Ратибор",
+        "name": "Командор Роланд",
         "type": "infantry",
         "hallLevel": 1,
         "bonusPctPerLevel": 2,
@@ -4852,7 +4852,7 @@
         "skillPctPerLevel": 1
       },
       "huntress": {
-        "name": "Лучница Велена",
+        "name": "Лучница Элис",
         "type": "archers",
         "hallLevel": 2,
         "bonusPctPerLevel": 2,
@@ -4860,15 +4860,15 @@
         "skillPctPerLevel": 2
       },
       "rider": {
-        "name": "Всадник Тугар",
+        "name": "Рыцарь Готфрид",
         "type": "cavalry",
         "hallLevel": 3,
         "bonusPctPerLevel": 2,
         "skill": "speed",
         "skillPctPerLevel": 1
       },
-      "bogatyr": {
-        "name": "Богатырь Добрыня",
+      "guardian": {
+        "name": "Страж Бертран",
         "type": "infantry",
         "hallLevel": 6,
         "bonusPctPerLevel": 2,
@@ -4880,8 +4880,8 @@
           "stone": 2500
         }
       },
-      "tracker": {
-        "name": "Следопыт Ждан",
+      "ranger": {
+        "name": "Следопыт Эдрик",
         "type": "archers",
         "hallLevel": 10,
         "bonusPctPerLevel": 2,
@@ -4893,8 +4893,8 @@
           "stone": 30000
         }
       },
-      "princess": {
-        "name": "Княжна Злата",
+      "lady": {
+        "name": "Леди Изольда",
         "type": "cavalry",
         "hallLevel": 14,
         "bonusPctPerLevel": 2,

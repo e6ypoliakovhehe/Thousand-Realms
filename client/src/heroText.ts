@@ -18,7 +18,7 @@ export function skillText(skill: HeroSkill, pct: number): string {
   return t`Навык: ${pct} % павших возвращаются домой`;
 }
 
-/** "Воевода Ратибор, ур. 2 (+4 % пехоте)"; with gear, attack and defence apart. */
+/** "Командор Роланд, ур. 2 (+4 % пехоте)"; with gear, attack and defence apart. */
 export function heroLine(balance: Balance, hero: BattleHero): string {
   const def = balance.heroes.list[hero.id];
   // A hero this version of the game does not know: the server is newer than the page.
@@ -30,7 +30,7 @@ export function heroLine(balance: Balance, hero: BattleHero): string {
   return t`${def.name}, ур. ${hero.level} (${t(TYPE_DATIVE[def.type])}: атака +${attack} %, защита +${defense} %)`;
 }
 
-/** "Воевода Ратибор, ур. 2; Лучница Велена, ур. 1". */
+/** "Командор Роланд, ур. 2; Лучница Элис, ур. 1". */
 export function heroNames(balance: Balance, heroes: readonly BattleHero[]): string {
   return heroes.map((hero) => t`${balance.heroes.list[hero.id]?.name ?? t('герой')}, ур. ${hero.level}`).join('; ');
 }
