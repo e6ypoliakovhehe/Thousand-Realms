@@ -65,6 +65,13 @@ class LruCache<V> {
     }
     return value;
   }
+  /**
+   * Keeps at least `limit` entries. A screen that shows more chunks than the cache holds would
+   * otherwise push out the pictures it is drawing, draw them again next frame and flicker for ever.
+   */
+  holdAtLeast(limit: number): void {
+    this.limit = Math.max(this.limit, limit);
+  }
   set(key: number, value: V): void {
     this.map.delete(key);
     this.map.set(key, value);
@@ -386,6 +393,8 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
       const cy0 = Math.max(0, Math.floor(top / CHUNK_SIZE));
       const cx1 = Math.min(CHUNKS_PER_SIDE - 1, Math.floor(right / CHUNK_SIZE));
       const cy1 = Math.min(CHUNKS_PER_SIDE - 1, Math.floor(bottom / CHUNK_SIZE));
+      // A wide screen (a computer) shows more chunks than a phone: the cache grows to hold them all.
+      cache.holdAtLeast((cx1 - cx0 + 1) * (cy1 - cy0 + 1) + 8);
 
       for (let cy = cy0; cy <= cy1; cy++) {
         for (let cx = cx0; cx <= cx1; cx++) {
