@@ -233,7 +233,9 @@ export type AllianceError =
   | 'too_far'
   | 'too_many'
   | 'not_enough_resources'
-  | 'no_such_flag';
+  | 'no_such_flag'
+  /** The tile of the banner is under the fog of war (Р-106). */
+  | 'fogged';
 
 /** A banner of the player's alliance, as its members see it in the alliance. */
 export interface FlagView {
@@ -474,7 +476,7 @@ export interface BossOnMap {
  * What the live channel (`GET /api/live`, decision Р-091) says. It carries no state, only which
  * part of it to ask for again: the city, the alliance, its chat, chunks of the map, other players' marches.
  */
-export type LiveKind = 'city' | 'alliance' | 'chat' | 'map' | 'marches';
+export type LiveKind = 'city' | 'alliance' | 'chat' | 'map' | 'marches' | 'fog';
 
 /** The first message of the live channel. */
 export interface LiveHello {
@@ -513,6 +515,8 @@ export type TrainError = TrainBlock;
 
 /** Error codes of POST /api/march/hunt with status 409. */
 export type HuntError =
+  /** The tile is under the fog of war: a scout must see it first (Р-106). */
+  | 'fogged'
   | 'not_a_monster'
   /** A boss is attacked only by a rally of an alliance. */
   | 'boss_rally_only'
@@ -526,6 +530,8 @@ export type HuntError =
 
 /** Error codes of POST /api/march/attack with status 409. */
 export type AttackError =
+  /** The tile is under the fog of war: a scout must see it first (Р-106). */
+  | 'fogged'
   | 'not_a_castle'
   | 'own_castle'
   | 'shielded'
@@ -540,6 +546,8 @@ export type AttackError =
 
 /** Error codes of POST /api/march/reinforce with status 409 (400 for `bad_army`). */
 export type ReinforceError =
+  /** The tile is under the fog of war: a scout must see it first (Р-106). */
+  | 'fogged'
   | 'not_a_castle'
   | 'own_castle'
   /** The owner of the castle is not in the player's alliance. */
@@ -565,8 +573,24 @@ export type HireError = HireBlock;
 /** Error codes of POST /api/heroes/forge (400 for `unknown_hero` and `bad_slot`, 409 for the rest). */
 export type ForgeError = ForgeBlock;
 
+/** Error codes of POST /api/march/explore (400 for `bad_tile`, 409 for the rest). */
+export type ExploreError = 'bad_tile' | 'no_free_scout';
+
+/**
+ * The fog of war as the player sees it (Р-106): what he, his allies and their scouts have seen.
+ * `cells` is a bitset of `side` × `side` cells of `cell` × `cell` tiles, row by row, lowest bit
+ * first, in base64 (fog.ts). A set bit is a cell that is seen.
+ */
+export interface FogResponse {
+  cell: number;
+  side: number;
+  cells: string;
+}
+
 /** Error codes of POST /api/march/gather with status 409. */
 export type GatherError =
+  /** The tile is under the fog of war: a scout must see it first (Р-106). */
+  | 'fogged'
   | 'not_a_node'
   | 'resource_locked'
   | 'no_free_caravan'
@@ -576,6 +600,8 @@ export type GatherError =
 
 /** Error codes of POST /api/march/forage: an army sent to gather at a node (А-10). */
 export type ForageError =
+  /** The tile is under the fog of war: a scout must see it first (Р-106). */
+  | 'fogged'
   | 'not_a_node'
   | 'resource_locked'
   | 'already_sent'

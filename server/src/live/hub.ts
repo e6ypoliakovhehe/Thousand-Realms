@@ -46,6 +46,8 @@ export interface Live {
   alliance(allianceId: number): void;
   /** A new message in the chat of the alliance. */
   chat(allianceId: number): void;
+  /** The player's scouts opened the fog (Р-106): his allies see it too. */
+  fog(playerId: number, allianceId: number | null): void;
   /** Castles, nodes or camps of the chunk with the tile changed. */
   tile(x: number, y: number): void;
   /** The castle of the player on tile (x, y) changes by itself at these moments: an upgrade ends, a shield falls. */
@@ -104,12 +106,14 @@ export function createLive(options: LiveOptions): Live {
 
   const streams = new Map<number, Stream[]>();
   let streamCount = 0;
-  const sent: Record<LiveKind, number> = { city: 0, alliance: 0, chat: 0, map: 0, marches: 0 };
+  const sent: Record<LiveKind, number> = { city: 0, alliance: 0, chat: 0, map: 0, marches: 0, fog: 0 };
 
   // Changes gathered since the last flush.
   const players = new Set<number>();
   const alliances = new Set<number>();
   const chats = new Set<number>();
+  const fogPlayers = new Set<number>();
+  const fogAlliances = new Set<number>();
   const chunks = new Set<number>();
   const marches: (Area & { ownerId: number })[] = [];
   let scheduled = false;
@@ -206,6 +210,8 @@ export function createLive(options: LiveOptions): Live {
     }
     for (const allianceId of alliances) for (const member of membersOf(allianceId)) tell(member, 'alliance');
     for (const allianceId of chats) for (const member of membersOf(allianceId)) tell(member, 'chat');
+    for (const playerId of fogPlayers) tell(playerId, 'fog');
+    for (const allianceId of fogAlliances) for (const member of membersOf(allianceId)) tell(member, 'fog');
     const chunksOf = new Map<number, number[]>();
     for (const key of chunks) {
       for (const playerId of watchers.get(key) ?? []) {
@@ -226,6 +232,8 @@ export function createLive(options: LiveOptions): Live {
     players.clear();
     alliances.clear();
     chats.clear();
+    fogPlayers.clear();
+    fogAlliances.clear();
     chunks.clear();
     marches.length = 0;
 
@@ -278,6 +286,12 @@ export function createLive(options: LiveOptions): Live {
 
     chat(allianceId) {
       chats.add(allianceId);
+      soon();
+    },
+
+    fog(playerId, allianceId) {
+      if (allianceId === null) fogPlayers.add(playerId);
+      else fogAlliances.add(allianceId);
       soon();
     },
 

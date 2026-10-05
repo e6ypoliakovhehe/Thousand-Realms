@@ -27,6 +27,7 @@ import { configFromEnv } from './config.ts';
 import { createGame } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
 import { openStore } from './store/store.ts';
+import { clearSky } from './clearSky.ts';
 
 const BOT_TOKEN = '123456:TEST-TOKEN-not-a-real-one';
 const NOW_MS = 1_800_000_000_000;
@@ -58,7 +59,7 @@ const config: Config = {
 let clock = NOW_MS;
 const now = (): number => clock;
 const balance = loadBalance();
-const store = openStore(':memory:');
+const store = clearSky(openStore(':memory:'));
 const game = createGame({ store, balance, worldSeed: config.worldSeed, now });
 const rootDir = fileURLToPath(new URL('../../', import.meta.url));
 const clientErrors: ClientErrorReport[] = [];

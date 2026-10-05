@@ -68,6 +68,9 @@ export function watchStore(store: Store, live: Live): Store {
     if (allianceId !== null) live.alliance(allianceId);
     // The tag and the colour of the banner on the map.
     castleTile(playerId);
+    // Allies share what they have seen (Р-106): the fog changes for him and for them.
+    live.fog(playerId, null);
+    if (allianceId !== null) live.fog(playerId, allianceId);
   }
 
   function helpChanged(helpId: number): void {
@@ -207,6 +210,12 @@ export function watchStore(store: Store, live: Live): Store {
       castles.set(playerId, { x, y });
       live.tile(x, y);
       live.player(playerId);
+      // The land around the castle opens where it stands now (Р-106).
+      live.fog(playerId, allianceOf(playerId));
+    },
+    exploreFog(playerId, masks) {
+      store.exploreFog(playerId, masks);
+      live.fog(playerId, allianceOf(playerId));
     },
 
     insertMarch(march) {

@@ -4,6 +4,7 @@ import { getLang } from '../../shared/src/i18n.ts';
 import type { Lang } from '../../shared/src/i18n.ts';
 import type {
   AccountResponse,
+  FogResponse,
   AccountView,
   AuthMethodsResponse,
   LinkOfferResponse,
@@ -106,6 +107,10 @@ export interface Api {
   attack(x: number, y: number, troops?: TroopBag, hero?: HeroId): Promise<CityResponse>;
   /** Sends a scout to look at another player's castle. */
   scout(x: number, y: number): Promise<CityResponse>;
+  /** Sends a scout into the fog of war to the tile (Р-106). */
+  explore(x: number, y: number): Promise<CityResponse>;
+  /** What the player and his allies have seen of the map (Р-106). */
+  fog(): Promise<FogResponse>;
   /** Sends an army to stand in the castle of an ally. */
   reinforce(x: number, y: number, troops?: TroopBag): Promise<CityResponse>;
   /** The host sends a reinforcement of an ally home. */
@@ -435,6 +440,12 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     },
     async scout(x, y) {
       return track(await authed<CityResponse>('/api/march/scout', { method: 'POST', body: JSON.stringify({ x, y }) }));
+    },
+    async explore(x, y) {
+      return track(await authed<CityResponse>('/api/march/explore', { method: 'POST', body: JSON.stringify({ x, y }) }));
+    },
+    fog() {
+      return authed<FogResponse>('/api/map/fog', { method: 'GET' });
     },
     async reinforce(x, y, troops) {
       return track(await authed<CityResponse>('/api/march/reinforce', { method: 'POST', body: JSON.stringify({ x, y, troops }) }));

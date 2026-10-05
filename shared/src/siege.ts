@@ -1,3 +1,5 @@
+import { emptyFog, revealCircle, revealPath } from './fog.ts';
+import type { Fog } from './fog.ts';
 import { RESOURCE_IDS, TROOP_IDS } from './balance/types.ts';
 import type { Balance, ResourceBag, Resources, TroopBag } from './balance/types.ts';
 import { resolveBattle, survivors, troopGroups } from './battle.ts';
@@ -457,6 +459,35 @@ export function planScout(
     returnAt: null,
     nextEventAt: input.now + travel,
   };
+}
+
+/**
+ * A scout sent into the fog of war (Р-106): he rides to any tile, looks around and comes back.
+ * His march is a scout's with no target level (0): no castle is looked at when he arrives.
+ */
+export function planExplore(
+  balance: Balance,
+  input: { playerId: number; from: { x: number; y: number }; to: { x: number; y: number }; city: CityState; now: number },
+): Omit<March, 'id'> {
+  return planScout(balance, { ...input, targetLevel: 0 });
+}
+
+/** Was the scout sent into the fog, not at a castle? */
+export function isExplorer(march: Pick<March, 'kind' | 'nodeLevel'>): boolean {
+  return march.kind === 'scout' && march.nodeLevel === 0;
+}
+
+/** The scout sent into the fog has arrived: he turns home with nothing. */
+export function arriveExploring(march: March): March {
+  return { ...turnHome(march, {}, null), troops: null };
+}
+
+/** What a scout saw on his way: the band along his road and the land around the tile he rode to. */
+export function scoutSight(balance: Balance, march: March): Fog {
+  const fog = emptyFog();
+  revealPath(fog, march.fromX, march.fromY, march.toX, march.toY, balance.fog.pathRadius);
+  revealCircle(fog, march.toX, march.toY, balance.fog.scoutRadius);
+  return fog;
 }
 
 /** What the scout brings back. */

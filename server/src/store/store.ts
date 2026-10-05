@@ -478,6 +478,14 @@ export interface Store {
   /** How many castles are asleep. */
   countAsleep(): number;
 
+  /**
+   * The fog of war (Р-106): opens cells the player's scouts saw. `masks` is chunk → the cells of
+   * the chunk as 25 bits (fog.ts); a cell once open stays open.
+   */
+  exploreFog(playerId: number, masks: ReadonlyMap<number, number>): void;
+  /** What the scouts of these players saw, chunk by chunk: one row per player and chunk. */
+  fogRows(playerIds: readonly number[]): { chunk: number; mask: number }[];
+
   /** Writes a whole, consistent copy of the database into a new file. The file must not exist. */
   backupTo(path: string): void;
 
@@ -871,6 +879,16 @@ export const MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX forts_alliance ON forts (alliance_id);
 `,
+  `
+  -- The fog of war (Р-106): the cells of a chunk the player's scouts saw, as 25 bits. The land around
+  -- castles is not written down: it is counted from where the castles stand.
+  CREATE TABLE fog (
+    player_id INTEGER NOT NULL,
+    chunk INTEGER NOT NULL,
+    mask INTEGER NOT NULL,
+    PRIMARY KEY (player_id, chunk)
+  ) WITHOUT ROWID;
+`,
 ];
 
 /** An announcement of the owner, in both languages of the game. */
@@ -1094,6 +1112,7 @@ export function openStore(path: string): Store {
     'DELETE FROM support_messages WHERE telegram_id = ?',
     'DELETE FROM chat_complaints WHERE reporter_id = ? AND resolved_at IS NOT NULL',
     'DELETE FROM asleep WHERE player_id = ?',
+    'DELETE FROM fog WHERE player_id = ?',
     ...ERASE_ACCOUNT,
     ...ERASE_ANTICHEAT,
     'DELETE FROM cities WHERE player_id = ?',
@@ -1101,6 +1120,8 @@ export function openStore(path: string): Store {
   ].map((sql) => db.prepare(sql));
   // A session of an account that is gone leaves no trace.
   const insertActivity = db.prepare('INSERT OR IGNORE INTO activity (player_id, day) SELECT id, ? FROM players WHERE id = ?');
+  const upsertFog = db.prepare('INSERT INTO fog (player_id, chunk, mask) VALUES (?, ?, ?) ON CONFLICT (player_id, chunk) DO UPDATE SET mask = mask | excluded.mask');
+  const selectFog = db.prepare('SELECT chunk, mask FROM fog WHERE player_id = ?');
   const insertMilestone = db.prepare('INSERT OR IGNORE INTO milestones (player_id, key, at) VALUES (?, ?, ?)');
   /** Writes the milestones the city shows. Each is kept from the first save that showed it. */
   const cityMilestonesOf = (playerId: number, city: CityState, now: number): void => {
@@ -2174,6 +2195,20 @@ export function openStore(path: string): Store {
 
     countAsleep() {
       return Number((countAsleepRows.get() as Row).n);
+    },
+
+    exploreFog(playerId, masks) {
+      transaction(() => {
+        for (const [chunk, mask] of masks) if (mask !== 0) upsertFog.run(playerId, chunk, mask);
+      });
+    },
+
+    fogRows(playerIds) {
+      const rows: { chunk: number; mask: number }[] = [];
+      for (const playerId of playerIds) {
+        for (const row of selectFog.all(playerId) as Row[]) rows.push({ chunk: Number(row.chunk), mask: Number(row.mask) });
+      }
+      return rows;
     },
 
     backupTo(path) {
