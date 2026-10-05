@@ -98,7 +98,7 @@ import {
 } from '../../shared/src/troops.ts';
 import type { TrainBlock } from '../../shared/src/troops.ts';
 import { isLang, langFromCode } from '../../shared/src/i18n.ts';
-import { dayOf } from './analytics.ts';
+import { DAY_MS, dayOf } from './analytics.ts';
 import { buyShield, fundShare, isSpeedupTarget, speedUp } from '../../shared/src/crystals.ts';
 import type { ShieldBlock, SpeedupBlock } from '../../shared/src/crystals.ts';
 import type { Lang } from '../../shared/src/i18n.ts';
@@ -222,6 +222,12 @@ export interface Game {
    * opened with: an invitation in it counts for a new player only.
    */
   ensurePlayer(id: number, name: string, langCode?: string, startParam?: unknown): PlayerInfo;
+  /**
+   * Takes off the map the castles whose owners have been away too long (the `asleep` table of
+   * the balance), at most `limit` of them. A castle with an army out, with guests, or in an alliance
+   * stays. The city is kept whole and comes back to the map the next time its owner is seen.
+   */
+  sleepAbandoned(limit?: number): number;
   /** The bot heard /start with a start parameter from this Telegram user. */
   heardStart(telegramId: number, startParam: string): void;
   /** The player's invitation link and the friends who came by it. */
@@ -411,8 +417,32 @@ export function createGame(deps: GameDeps): Game {
     const day = dayOf(at);
     if (activeDay.get(playerId) !== day) {
       store.markActive(playerId, day);
+      // The login time is not enough: a session lasts a week, longer than a castle waits for its owner.
+      store.touchSeen(playerId, at);
       activeDay.set(playerId, day);
     }
+    wakeUp(playerId);
+  }
+
+  const placementWorld = {
+    seed: worldSeed,
+    isOccupied: (x: number, y: number) => store.isOccupied(x, y),
+    countCastles: (x0: number, y0: number, x1: number, y1: number) => store.countCastles(x0, y0, x1, y1),
+  };
+
+  /**
+   * The owner of a sleeping castle is back: it returns to its old tile if that is free, beside it
+   * if not, and to the outskirts when there is no room there either.
+   */
+  function wakeUp(playerId: number): void {
+    const old = store.asleepAt(playerId);
+    if (!old) return;
+    const rng = createRng(hashCoords(worldSeed, playerId & 0x7fffffff, store.totalCastles(), 103));
+    let spot: { x: number; y: number } | null = store.isOccupied(old.x, old.y) ? null : old;
+    spot ??= findSpotNear(placementWorld, old.x, old.y, CHUNK_SIZE, rng);
+    for (let attempt = 0; !spot && attempt < PLACEMENT_ATTEMPTS; attempt++) spot = findCastleSpot(placementWorld, rng);
+    if (!spot) throw new GameError('map_full');
+    store.wake(playerId, spot.x, spot.y);
   }
 
   /**
@@ -1478,13 +1508,9 @@ export function createGame(deps: GameDeps): Game {
       if (existing) {
         store.touchPlayer(id, name, at);
         store.markActive(id, dayOf(at));
+        wakeUp(id);
         return { id, name };
       }
-      const placementWorld = {
-        seed: worldSeed,
-        isOccupied: (x: number, y: number) => store.isOccupied(x, y),
-        countCastles: (x0: number, y0: number, x1: number, y1: number) => store.countCastles(x0, y0, x1, y1),
-      };
       // The placement seed depends on the player and on how full the map is, never on the clock.
       const rng = createRng(hashCoords(worldSeed, id & 0x7fffffff, store.totalCastles(), 101));
       // A map too full for a castle throws inside the transaction, so the bot's pending invitation is kept.
@@ -1501,6 +1527,25 @@ export function createGame(deps: GameDeps): Game {
       });
       if (langCode !== undefined) store.setPlayerLang(id, langFromCode(langCode));
       return { id, name };
+    },
+
+    sleepAbandoned(limit = 500) {
+      const at = now();
+      let slept = 0;
+      const rows = baseBalance.asleep;
+      rows.forEach((row, i) => {
+        const toLevel = i + 1 < rows.length ? rows[i + 1]!.castle - 1 : Number.MAX_SAFE_INTEGER;
+        const seenBefore = at - row.days * DAY_MS;
+        // The store leaves out castles with an army out or in an alliance; guests are looked at here.
+        for (const playerId of store.sleepCandidates(row.castle, toLevel, seenBefore, limit - slept)) {
+          if ((lastSeen.get(playerId) ?? 0) >= seenBefore) continue;
+          const record = store.getCity(playerId);
+          if (!record || store.reinforcementsAt(record.x, record.y).length > 0) continue;
+          store.putToSleep(playerId, at);
+          slept++;
+        }
+      });
+      return slept;
     },
 
     getCity(playerId) {

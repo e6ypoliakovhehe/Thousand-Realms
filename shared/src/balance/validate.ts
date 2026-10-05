@@ -278,6 +278,15 @@ export function validateBalance(raw: unknown): Balance {
   asPositive(invites.inviteeHours, 'invites.inviteeHours');
   asInt(invites.maxRewarded, 'invites.maxRewarded', 1);
   asInt(invites.nearTiles, 'invites.nearTiles', 2);
+  const asleep: unknown[] = root.asleep;
+  if (!Array.isArray(asleep) || asleep.length === 0) throw new Error('asleep: expected at least one row');
+  asleep.forEach((row, i) => {
+    const entry = asObject(row, `asleep[${i}]`);
+    const castle = asInt(entry.castle, `asleep[${i}].castle`, 1);
+    asInt(entry.days, `asleep[${i}].days`, 1);
+    const before = i === 0 ? 0 : (asleep[i - 1] as { castle: number }).castle;
+    if (i === 0 ? castle !== 1 : castle <= before) throw new Error(`asleep[${i}].castle: rows go up from castle 1`);
+  });
   checkEvents(root.events);
 
   const monsters = asObject(root.monsters, 'monsters');
