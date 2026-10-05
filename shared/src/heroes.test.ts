@@ -80,7 +80,7 @@ test('heroes join when the hall of heroes reaches their level; a city saved befo
     heldBack: false,
     bonus: heroBonus(balance, { id: 'huntress', level: 3 }),
   });
-  assert.equal(heroCard(cityWith({ buildings: { castle: 10, heroHall: 10 }, heroes: { rider: { xp: 1e9 } } }), balance, 'rider').nextLevelXp, null);
+  assert.equal(heroCard(cityWith({ buildings: { castle: balance.maxLevel, heroHall: balance.maxLevel }, heroes: { rider: { xp: 1e9 } } }), balance, 'rider').nextLevelXp, null);
 
   // A hero grows no higher than the hall of heroes: the experience waits for the hall.
   const small = cityWith({ buildings: { castle: 5, heroHall: 2 }, heroes: { warlord: { xp: table[5]! } } });

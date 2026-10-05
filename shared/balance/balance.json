@@ -1,6 +1,6 @@
 {
-  "version": 15,
-  "maxLevel": 10,
+  "version": 16,
+  "maxLevel": 30,
   "resources": {
     "food": {
       "name": "Провиант",
@@ -107,6 +107,186 @@
             "stone": 60000
           },
           "timeSec": 57600
+        },
+        {
+          "cost": {
+            "food": 166000,
+            "wood": 166000,
+            "stone": 83000,
+            "gold": 3300
+          },
+          "timeSec": 64800
+        },
+        {
+          "cost": {
+            "food": 213000,
+            "wood": 213000,
+            "stone": 106000,
+            "gold": 4900
+          },
+          "timeSec": 72000
+        },
+        {
+          "cost": {
+            "food": 273000,
+            "wood": 273000,
+            "stone": 136000,
+            "gold": 7200
+          },
+          "timeSec": 79200
+        },
+        {
+          "cost": {
+            "food": 349000,
+            "wood": 349000,
+            "stone": 174000,
+            "gold": 10000
+          },
+          "timeSec": 86400
+        },
+        {
+          "cost": {
+            "food": 447000,
+            "wood": 447000,
+            "stone": 223000,
+            "gold": 15000
+          },
+          "timeSec": 93600
+        },
+        {
+          "cost": {
+            "food": 572000,
+            "wood": 572000,
+            "stone": 286000,
+            "gold": 20000
+          },
+          "timeSec": 100800
+        },
+        {
+          "cost": {
+            "food": 732000,
+            "wood": 732000,
+            "stone": 366000,
+            "gold": 29000
+          },
+          "timeSec": 111600
+        },
+        {
+          "cost": {
+            "food": 937000,
+            "wood": 937000,
+            "stone": 468000,
+            "gold": 39000
+          },
+          "timeSec": 122400
+        },
+        {
+          "cost": {
+            "food": 1200000,
+            "wood": 1200000,
+            "stone": 600000,
+            "gold": 54000
+          },
+          "timeSec": 136800
+        },
+        {
+          "cost": {
+            "food": 1530000,
+            "wood": 1530000,
+            "stone": 767000,
+            "gold": 74000
+          },
+          "timeSec": 151200
+        },
+        {
+          "cost": {
+            "food": 1960000,
+            "wood": 1960000,
+            "stone": 982000,
+            "gold": 101000
+          },
+          "timeSec": 172800
+        },
+        {
+          "cost": {
+            "food": 2510000,
+            "wood": 2510000,
+            "stone": 1260000,
+            "gold": 138000
+          },
+          "timeSec": 194400
+        },
+        {
+          "cost": {
+            "food": 3220000,
+            "wood": 3220000,
+            "stone": 1610000,
+            "gold": 186000
+          },
+          "timeSec": 216000
+        },
+        {
+          "cost": {
+            "food": 4120000,
+            "wood": 4120000,
+            "stone": 2060000,
+            "gold": 252000
+          },
+          "timeSec": 237600
+        },
+        {
+          "cost": {
+            "food": 5270000,
+            "wood": 5270000,
+            "stone": 2640000,
+            "gold": 339000
+          },
+          "timeSec": 259200
+        },
+        {
+          "cost": {
+            "food": 6750000,
+            "wood": 6750000,
+            "stone": 3370000,
+            "gold": 455000
+          },
+          "timeSec": 288000
+        },
+        {
+          "cost": {
+            "food": 8640000,
+            "wood": 8640000,
+            "stone": 4320000,
+            "gold": 609000
+          },
+          "timeSec": 316800
+        },
+        {
+          "cost": {
+            "food": 11100000,
+            "wood": 11100000,
+            "stone": 5530000,
+            "gold": 815000
+          },
+          "timeSec": 345600
+        },
+        {
+          "cost": {
+            "food": 14200000,
+            "wood": 14200000,
+            "stone": 7080000,
+            "gold": 1090000
+          },
+          "timeSec": 388800
+        },
+        {
+          "cost": {
+            "food": 18100000,
+            "wood": 18100000,
+            "stone": 9060000,
+            "gold": 1450000
+          },
+          "timeSec": 432000
         }
       ]
     },
@@ -199,6 +379,206 @@
           },
           "timeSec": 10800,
           "productionPerHour": 4750
+        },
+        {
+          "cost": {
+            "food": 36000,
+            "wood": 36000,
+            "stone": 18000,
+            "gold": 720
+          },
+          "timeSec": 12600,
+          "productionPerHour": 5600
+        },
+        {
+          "cost": {
+            "food": 46000,
+            "wood": 46000,
+            "stone": 23000,
+            "gold": 1100
+          },
+          "timeSec": 14400,
+          "productionPerHour": 6500
+        },
+        {
+          "cost": {
+            "food": 59000,
+            "wood": 59000,
+            "stone": 29000,
+            "gold": 1500
+          },
+          "timeSec": 14400,
+          "productionPerHour": 7600
+        },
+        {
+          "cost": {
+            "food": 75000,
+            "wood": 75000,
+            "stone": 38000,
+            "gold": 2200
+          },
+          "timeSec": 16200,
+          "productionPerHour": 8900
+        },
+        {
+          "cost": {
+            "food": 96000,
+            "wood": 96000,
+            "stone": 48000,
+            "gold": 3100
+          },
+          "timeSec": 18000,
+          "productionPerHour": 10000
+        },
+        {
+          "cost": {
+            "food": 123000,
+            "wood": 123000,
+            "stone": 62000,
+            "gold": 4400
+          },
+          "timeSec": 18000,
+          "productionPerHour": 12000
+        },
+        {
+          "cost": {
+            "food": 158000,
+            "wood": 158000,
+            "stone": 79000,
+            "gold": 6100
+          },
+          "timeSec": 21600,
+          "productionPerHour": 14000
+        },
+        {
+          "cost": {
+            "food": 202000,
+            "wood": 202000,
+            "stone": 101000,
+            "gold": 8500
+          },
+          "timeSec": 23400,
+          "productionPerHour": 17000
+        },
+        {
+          "cost": {
+            "food": 258000,
+            "wood": 258000,
+            "stone": 129000,
+            "gold": 12000
+          },
+          "timeSec": 25200,
+          "productionPerHour": 20000
+        },
+        {
+          "cost": {
+            "food": 331000,
+            "wood": 331000,
+            "stone": 165000,
+            "gold": 16000
+          },
+          "timeSec": 28800,
+          "productionPerHour": 23000
+        },
+        {
+          "cost": {
+            "food": 423000,
+            "wood": 423000,
+            "stone": 212000,
+            "gold": 22000
+          },
+          "timeSec": 32400,
+          "productionPerHour": 27000
+        },
+        {
+          "cost": {
+            "food": 542000,
+            "wood": 542000,
+            "stone": 271000,
+            "gold": 30000
+          },
+          "timeSec": 36000,
+          "productionPerHour": 31000
+        },
+        {
+          "cost": {
+            "food": 693000,
+            "wood": 693000,
+            "stone": 347000,
+            "gold": 40000
+          },
+          "timeSec": 39600,
+          "productionPerHour": 37000
+        },
+        {
+          "cost": {
+            "food": 887000,
+            "wood": 887000,
+            "stone": 444000,
+            "gold": 54000
+          },
+          "timeSec": 45000,
+          "productionPerHour": 43000
+        },
+        {
+          "cost": {
+            "food": 1140000,
+            "wood": 1140000,
+            "stone": 568000,
+            "gold": 73000
+          },
+          "timeSec": 48600,
+          "productionPerHour": 50000
+        },
+        {
+          "cost": {
+            "food": 1450000,
+            "wood": 1450000,
+            "stone": 727000,
+            "gold": 98000
+          },
+          "timeSec": 54000,
+          "productionPerHour": 59000
+        },
+        {
+          "cost": {
+            "food": 1860000,
+            "wood": 1860000,
+            "stone": 930000,
+            "gold": 131000
+          },
+          "timeSec": 59400,
+          "productionPerHour": 69000
+        },
+        {
+          "cost": {
+            "food": 2380000,
+            "wood": 2380000,
+            "stone": 1190000,
+            "gold": 176000
+          },
+          "timeSec": 64800,
+          "productionPerHour": 80000
+        },
+        {
+          "cost": {
+            "food": 3050000,
+            "wood": 3050000,
+            "stone": 1520000,
+            "gold": 234000
+          },
+          "timeSec": 72000,
+          "productionPerHour": 94000
+        },
+        {
+          "cost": {
+            "food": 3900000,
+            "wood": 3900000,
+            "stone": 1950000,
+            "gold": 312000
+          },
+          "timeSec": 81000,
+          "productionPerHour": 110000
         }
       ]
     },
@@ -291,6 +671,206 @@
           },
           "timeSec": 10800,
           "productionPerHour": 4750
+        },
+        {
+          "cost": {
+            "food": 36000,
+            "wood": 36000,
+            "stone": 18000,
+            "gold": 720
+          },
+          "timeSec": 12600,
+          "productionPerHour": 5600
+        },
+        {
+          "cost": {
+            "food": 46000,
+            "wood": 46000,
+            "stone": 23000,
+            "gold": 1100
+          },
+          "timeSec": 14400,
+          "productionPerHour": 6500
+        },
+        {
+          "cost": {
+            "food": 59000,
+            "wood": 59000,
+            "stone": 29000,
+            "gold": 1500
+          },
+          "timeSec": 14400,
+          "productionPerHour": 7600
+        },
+        {
+          "cost": {
+            "food": 75000,
+            "wood": 75000,
+            "stone": 38000,
+            "gold": 2200
+          },
+          "timeSec": 16200,
+          "productionPerHour": 8900
+        },
+        {
+          "cost": {
+            "food": 96000,
+            "wood": 96000,
+            "stone": 48000,
+            "gold": 3100
+          },
+          "timeSec": 18000,
+          "productionPerHour": 10000
+        },
+        {
+          "cost": {
+            "food": 123000,
+            "wood": 123000,
+            "stone": 62000,
+            "gold": 4400
+          },
+          "timeSec": 18000,
+          "productionPerHour": 12000
+        },
+        {
+          "cost": {
+            "food": 158000,
+            "wood": 158000,
+            "stone": 79000,
+            "gold": 6100
+          },
+          "timeSec": 21600,
+          "productionPerHour": 14000
+        },
+        {
+          "cost": {
+            "food": 202000,
+            "wood": 202000,
+            "stone": 101000,
+            "gold": 8500
+          },
+          "timeSec": 23400,
+          "productionPerHour": 17000
+        },
+        {
+          "cost": {
+            "food": 258000,
+            "wood": 258000,
+            "stone": 129000,
+            "gold": 12000
+          },
+          "timeSec": 25200,
+          "productionPerHour": 20000
+        },
+        {
+          "cost": {
+            "food": 331000,
+            "wood": 331000,
+            "stone": 165000,
+            "gold": 16000
+          },
+          "timeSec": 28800,
+          "productionPerHour": 23000
+        },
+        {
+          "cost": {
+            "food": 423000,
+            "wood": 423000,
+            "stone": 212000,
+            "gold": 22000
+          },
+          "timeSec": 32400,
+          "productionPerHour": 27000
+        },
+        {
+          "cost": {
+            "food": 542000,
+            "wood": 542000,
+            "stone": 271000,
+            "gold": 30000
+          },
+          "timeSec": 36000,
+          "productionPerHour": 31000
+        },
+        {
+          "cost": {
+            "food": 693000,
+            "wood": 693000,
+            "stone": 347000,
+            "gold": 40000
+          },
+          "timeSec": 39600,
+          "productionPerHour": 37000
+        },
+        {
+          "cost": {
+            "food": 887000,
+            "wood": 887000,
+            "stone": 444000,
+            "gold": 54000
+          },
+          "timeSec": 45000,
+          "productionPerHour": 43000
+        },
+        {
+          "cost": {
+            "food": 1140000,
+            "wood": 1140000,
+            "stone": 568000,
+            "gold": 73000
+          },
+          "timeSec": 48600,
+          "productionPerHour": 50000
+        },
+        {
+          "cost": {
+            "food": 1450000,
+            "wood": 1450000,
+            "stone": 727000,
+            "gold": 98000
+          },
+          "timeSec": 54000,
+          "productionPerHour": 59000
+        },
+        {
+          "cost": {
+            "food": 1860000,
+            "wood": 1860000,
+            "stone": 930000,
+            "gold": 131000
+          },
+          "timeSec": 59400,
+          "productionPerHour": 69000
+        },
+        {
+          "cost": {
+            "food": 2380000,
+            "wood": 2380000,
+            "stone": 1190000,
+            "gold": 176000
+          },
+          "timeSec": 64800,
+          "productionPerHour": 80000
+        },
+        {
+          "cost": {
+            "food": 3050000,
+            "wood": 3050000,
+            "stone": 1520000,
+            "gold": 234000
+          },
+          "timeSec": 72000,
+          "productionPerHour": 94000
+        },
+        {
+          "cost": {
+            "food": 3900000,
+            "wood": 3900000,
+            "stone": 1950000,
+            "gold": 312000
+          },
+          "timeSec": 81000,
+          "productionPerHour": 110000
         }
       ]
     },
@@ -383,6 +963,206 @@
           },
           "timeSec": 10800,
           "productionPerHour": 3750
+        },
+        {
+          "cost": {
+            "food": 40000,
+            "wood": 40000,
+            "stone": 20000,
+            "gold": 790
+          },
+          "timeSec": 12600,
+          "productionPerHour": 4400
+        },
+        {
+          "cost": {
+            "food": 51000,
+            "wood": 51000,
+            "stone": 25000,
+            "gold": 1200
+          },
+          "timeSec": 14400,
+          "productionPerHour": 5100
+        },
+        {
+          "cost": {
+            "food": 65000,
+            "wood": 65000,
+            "stone": 33000,
+            "gold": 1700
+          },
+          "timeSec": 14400,
+          "productionPerHour": 6000
+        },
+        {
+          "cost": {
+            "food": 83000,
+            "wood": 83000,
+            "stone": 42000,
+            "gold": 2500
+          },
+          "timeSec": 16200,
+          "productionPerHour": 7000
+        },
+        {
+          "cost": {
+            "food": 107000,
+            "wood": 107000,
+            "stone": 53000,
+            "gold": 3500
+          },
+          "timeSec": 18000,
+          "productionPerHour": 8200
+        },
+        {
+          "cost": {
+            "food": 136000,
+            "wood": 136000,
+            "stone": 68000,
+            "gold": 4900
+          },
+          "timeSec": 18000,
+          "productionPerHour": 9600
+        },
+        {
+          "cost": {
+            "food": 175000,
+            "wood": 175000,
+            "stone": 87000,
+            "gold": 6800
+          },
+          "timeSec": 21600,
+          "productionPerHour": 11000
+        },
+        {
+          "cost": {
+            "food": 223000,
+            "wood": 223000,
+            "stone": 112000,
+            "gold": 9400
+          },
+          "timeSec": 23400,
+          "productionPerHour": 13000
+        },
+        {
+          "cost": {
+            "food": 286000,
+            "wood": 286000,
+            "stone": 143000,
+            "gold": 13000
+          },
+          "timeSec": 25200,
+          "productionPerHour": 15000
+        },
+        {
+          "cost": {
+            "food": 366000,
+            "wood": 366000,
+            "stone": 183000,
+            "gold": 18000
+          },
+          "timeSec": 28800,
+          "productionPerHour": 18000
+        },
+        {
+          "cost": {
+            "food": 468000,
+            "wood": 468000,
+            "stone": 234000,
+            "gold": 24000
+          },
+          "timeSec": 32400,
+          "productionPerHour": 21000
+        },
+        {
+          "cost": {
+            "food": 600000,
+            "wood": 600000,
+            "stone": 300000,
+            "gold": 33000
+          },
+          "timeSec": 36000,
+          "productionPerHour": 25000
+        },
+        {
+          "cost": {
+            "food": 768000,
+            "wood": 768000,
+            "stone": 384000,
+            "gold": 44000
+          },
+          "timeSec": 39600,
+          "productionPerHour": 29000
+        },
+        {
+          "cost": {
+            "food": 982000,
+            "wood": 982000,
+            "stone": 491000,
+            "gold": 60000
+          },
+          "timeSec": 45000,
+          "productionPerHour": 34000
+        },
+        {
+          "cost": {
+            "food": 1260000,
+            "wood": 1260000,
+            "stone": 629000,
+            "gold": 81000
+          },
+          "timeSec": 48600,
+          "productionPerHour": 40000
+        },
+        {
+          "cost": {
+            "food": 1610000,
+            "wood": 1610000,
+            "stone": 805000,
+            "gold": 108000
+          },
+          "timeSec": 54000,
+          "productionPerHour": 46000
+        },
+        {
+          "cost": {
+            "food": 2060000,
+            "wood": 2060000,
+            "stone": 1030000,
+            "gold": 145000
+          },
+          "timeSec": 59400,
+          "productionPerHour": 54000
+        },
+        {
+          "cost": {
+            "food": 2640000,
+            "wood": 2640000,
+            "stone": 1320000,
+            "gold": 194000
+          },
+          "timeSec": 64800,
+          "productionPerHour": 63000
+        },
+        {
+          "cost": {
+            "food": 3380000,
+            "wood": 3380000,
+            "stone": 1690000,
+            "gold": 259000
+          },
+          "timeSec": 72000,
+          "productionPerHour": 74000
+        },
+        {
+          "cost": {
+            "food": 4320000,
+            "wood": 4320000,
+            "stone": 2160000,
+            "gold": 346000
+          },
+          "timeSec": 81000,
+          "productionPerHour": 87000
         }
       ]
     },
@@ -475,6 +1255,206 @@
           },
           "timeSec": 10800,
           "productionPerHour": 1875
+        },
+        {
+          "cost": {
+            "food": 50000,
+            "wood": 50000,
+            "stone": 25000,
+            "gold": 1000
+          },
+          "timeSec": 12600,
+          "productionPerHour": 2200
+        },
+        {
+          "cost": {
+            "food": 64000,
+            "wood": 64000,
+            "stone": 32000,
+            "gold": 1500
+          },
+          "timeSec": 14400,
+          "productionPerHour": 2700
+        },
+        {
+          "cost": {
+            "food": 82000,
+            "wood": 82000,
+            "stone": 41000,
+            "gold": 2200
+          },
+          "timeSec": 14400,
+          "productionPerHour": 3200
+        },
+        {
+          "cost": {
+            "food": 105000,
+            "wood": 105000,
+            "stone": 52000,
+            "gold": 3100
+          },
+          "timeSec": 16200,
+          "productionPerHour": 3900
+        },
+        {
+          "cost": {
+            "food": 134000,
+            "wood": 134000,
+            "stone": 67000,
+            "gold": 4400
+          },
+          "timeSec": 18000,
+          "productionPerHour": 4700
+        },
+        {
+          "cost": {
+            "food": 172000,
+            "wood": 172000,
+            "stone": 86000,
+            "gold": 6100
+          },
+          "timeSec": 18000,
+          "productionPerHour": 5600
+        },
+        {
+          "cost": {
+            "food": 220000,
+            "wood": 220000,
+            "stone": 110000,
+            "gold": 8600
+          },
+          "timeSec": 21600,
+          "productionPerHour": 6700
+        },
+        {
+          "cost": {
+            "food": 281000,
+            "wood": 281000,
+            "stone": 141000,
+            "gold": 12000
+          },
+          "timeSec": 23400,
+          "productionPerHour": 8100
+        },
+        {
+          "cost": {
+            "food": 360000,
+            "wood": 360000,
+            "stone": 180000,
+            "gold": 16000
+          },
+          "timeSec": 25200,
+          "productionPerHour": 9700
+        },
+        {
+          "cost": {
+            "food": 460000,
+            "wood": 460000,
+            "stone": 230000,
+            "gold": 22000
+          },
+          "timeSec": 28800,
+          "productionPerHour": 12000
+        },
+        {
+          "cost": {
+            "food": 589000,
+            "wood": 589000,
+            "stone": 295000,
+            "gold": 30000
+          },
+          "timeSec": 32400,
+          "productionPerHour": 14000
+        },
+        {
+          "cost": {
+            "food": 754000,
+            "wood": 754000,
+            "stone": 377000,
+            "gold": 41000
+          },
+          "timeSec": 36000,
+          "productionPerHour": 17000
+        },
+        {
+          "cost": {
+            "food": 966000,
+            "wood": 966000,
+            "stone": 483000,
+            "gold": 56000
+          },
+          "timeSec": 39600,
+          "productionPerHour": 20000
+        },
+        {
+          "cost": {
+            "food": 1240000,
+            "wood": 1240000,
+            "stone": 618000,
+            "gold": 75000
+          },
+          "timeSec": 45000,
+          "productionPerHour": 24000
+        },
+        {
+          "cost": {
+            "food": 1580000,
+            "wood": 1580000,
+            "stone": 791000,
+            "gold": 102000
+          },
+          "timeSec": 48600,
+          "productionPerHour": 29000
+        },
+        {
+          "cost": {
+            "food": 2020000,
+            "wood": 2020000,
+            "stone": 1010000,
+            "gold": 136000
+          },
+          "timeSec": 54000,
+          "productionPerHour": 35000
+        },
+        {
+          "cost": {
+            "food": 2590000,
+            "wood": 2590000,
+            "stone": 1300000,
+            "gold": 183000
+          },
+          "timeSec": 59400,
+          "productionPerHour": 42000
+        },
+        {
+          "cost": {
+            "food": 3320000,
+            "wood": 3320000,
+            "stone": 1660000,
+            "gold": 244000
+          },
+          "timeSec": 64800,
+          "productionPerHour": 50000
+        },
+        {
+          "cost": {
+            "food": 4250000,
+            "wood": 4250000,
+            "stone": 2120000,
+            "gold": 326000
+          },
+          "timeSec": 72000,
+          "productionPerHour": 60000
+        },
+        {
+          "cost": {
+            "food": 5440000,
+            "wood": 5440000,
+            "stone": 2720000,
+            "gold": 435000
+          },
+          "timeSec": 81000,
+          "productionPerHour": 72000
         }
       ]
     },
@@ -576,6 +1556,226 @@
           "timeSec": 18000,
           "capacity": 400000,
           "protectedAmount": 100000
+        },
+        {
+          "cost": {
+            "food": 76000,
+            "wood": 76000,
+            "stone": 38000,
+            "gold": 1500
+          },
+          "timeSec": 19800,
+          "capacity": 480000,
+          "protectedAmount": 120000
+        },
+        {
+          "cost": {
+            "food": 97000,
+            "wood": 97000,
+            "stone": 48000,
+            "gold": 2200
+          },
+          "timeSec": 21600,
+          "capacity": 576000,
+          "protectedAmount": 144000
+        },
+        {
+          "cost": {
+            "food": 124000,
+            "wood": 124000,
+            "stone": 62000,
+            "gold": 3300
+          },
+          "timeSec": 25200,
+          "capacity": 691000,
+          "protectedAmount": 173000
+        },
+        {
+          "cost": {
+            "food": 158000,
+            "wood": 158000,
+            "stone": 79000,
+            "gold": 4700
+          },
+          "timeSec": 27000,
+          "capacity": 849000,
+          "protectedAmount": 212000
+        },
+        {
+          "cost": {
+            "food": 203000,
+            "wood": 203000,
+            "stone": 101000,
+            "gold": 6600
+          },
+          "timeSec": 28800,
+          "capacity": 1090000,
+          "protectedAmount": 272000
+        },
+        {
+          "cost": {
+            "food": 259000,
+            "wood": 259000,
+            "stone": 130000,
+            "gold": 9300
+          },
+          "timeSec": 32400,
+          "capacity": 1390000,
+          "protectedAmount": 348000
+        },
+        {
+          "cost": {
+            "food": 332000,
+            "wood": 332000,
+            "stone": 166000,
+            "gold": 13000
+          },
+          "timeSec": 34200,
+          "capacity": 1780000,
+          "protectedAmount": 445000
+        },
+        {
+          "cost": {
+            "food": 425000,
+            "wood": 425000,
+            "stone": 213000,
+            "gold": 18000
+          },
+          "timeSec": 37800,
+          "capacity": 2280000,
+          "protectedAmount": 570000
+        },
+        {
+          "cost": {
+            "food": 544000,
+            "wood": 544000,
+            "stone": 272000,
+            "gold": 25000
+          },
+          "timeSec": 43200,
+          "capacity": 2910000,
+          "protectedAmount": 728000
+        },
+        {
+          "cost": {
+            "food": 697000,
+            "wood": 697000,
+            "stone": 348000,
+            "gold": 34000
+          },
+          "timeSec": 46800,
+          "capacity": 3720000,
+          "protectedAmount": 930000
+        },
+        {
+          "cost": {
+            "food": 892000,
+            "wood": 892000,
+            "stone": 446000,
+            "gold": 46000
+          },
+          "timeSec": 54000,
+          "capacity": 4770000,
+          "protectedAmount": 1190000
+        },
+        {
+          "cost": {
+            "food": 1140000,
+            "wood": 1140000,
+            "stone": 571000,
+            "gold": 62000
+          },
+          "timeSec": 61200,
+          "capacity": 6120000,
+          "protectedAmount": 1530000
+        },
+        {
+          "cost": {
+            "food": 1460000,
+            "wood": 1460000,
+            "stone": 730000,
+            "gold": 85000
+          },
+          "timeSec": 68400,
+          "capacity": 7830000,
+          "protectedAmount": 1960000
+        },
+        {
+          "cost": {
+            "food": 1870000,
+            "wood": 1870000,
+            "stone": 935000,
+            "gold": 114000
+          },
+          "timeSec": 73800,
+          "capacity": 10000000,
+          "protectedAmount": 2500000
+        },
+        {
+          "cost": {
+            "food": 2390000,
+            "wood": 2390000,
+            "stone": 1200000,
+            "gold": 154000
+          },
+          "timeSec": 81000,
+          "capacity": 12800000,
+          "protectedAmount": 3200000
+        },
+        {
+          "cost": {
+            "food": 3060000,
+            "wood": 3060000,
+            "stone": 1530000,
+            "gold": 206000
+          },
+          "timeSec": 90000,
+          "capacity": 16400000,
+          "protectedAmount": 4100000
+        },
+        {
+          "cost": {
+            "food": 3920000,
+            "wood": 3920000,
+            "stone": 1960000,
+            "gold": 277000
+          },
+          "timeSec": 99000,
+          "capacity": 21100000,
+          "protectedAmount": 5280000
+        },
+        {
+          "cost": {
+            "food": 5020000,
+            "wood": 5020000,
+            "stone": 2510000,
+            "gold": 370000
+          },
+          "timeSec": 108000,
+          "capacity": 27000000,
+          "protectedAmount": 6750000
+        },
+        {
+          "cost": {
+            "food": 6420000,
+            "wood": 6420000,
+            "stone": 3210000,
+            "gold": 494000
+          },
+          "timeSec": 122400,
+          "capacity": 34400000,
+          "protectedAmount": 8600000
+        },
+        {
+          "cost": {
+            "food": 8220000,
+            "wood": 8220000,
+            "stone": 4110000,
+            "gold": 658000
+          },
+          "timeSec": 135000,
+          "capacity": 44000000,
+          "protectedAmount": 11000000
         }
       ]
     },
@@ -657,6 +1857,186 @@
             "stone": 30000
           },
           "timeSec": 18000
+        },
+        {
+          "cost": {
+            "food": 83000,
+            "wood": 83000,
+            "stone": 42000,
+            "gold": 1700
+          },
+          "timeSec": 19800
+        },
+        {
+          "cost": {
+            "food": 106000,
+            "wood": 106000,
+            "stone": 53000,
+            "gold": 2500
+          },
+          "timeSec": 21600
+        },
+        {
+          "cost": {
+            "food": 136000,
+            "wood": 136000,
+            "stone": 68000,
+            "gold": 3600
+          },
+          "timeSec": 25200
+        },
+        {
+          "cost": {
+            "food": 174000,
+            "wood": 174000,
+            "stone": 87000,
+            "gold": 5100
+          },
+          "timeSec": 27000
+        },
+        {
+          "cost": {
+            "food": 223000,
+            "wood": 223000,
+            "stone": 112000,
+            "gold": 7300
+          },
+          "timeSec": 28800
+        },
+        {
+          "cost": {
+            "food": 286000,
+            "wood": 286000,
+            "stone": 143000,
+            "gold": 10000
+          },
+          "timeSec": 32400
+        },
+        {
+          "cost": {
+            "food": 366000,
+            "wood": 366000,
+            "stone": 183000,
+            "gold": 14000
+          },
+          "timeSec": 34200
+        },
+        {
+          "cost": {
+            "food": 468000,
+            "wood": 468000,
+            "stone": 234000,
+            "gold": 20000
+          },
+          "timeSec": 37800
+        },
+        {
+          "cost": {
+            "food": 600000,
+            "wood": 600000,
+            "stone": 300000,
+            "gold": 27000
+          },
+          "timeSec": 43200
+        },
+        {
+          "cost": {
+            "food": 767000,
+            "wood": 767000,
+            "stone": 384000,
+            "gold": 37000
+          },
+          "timeSec": 46800
+        },
+        {
+          "cost": {
+            "food": 982000,
+            "wood": 982000,
+            "stone": 491000,
+            "gold": 51000
+          },
+          "timeSec": 54000
+        },
+        {
+          "cost": {
+            "food": 1260000,
+            "wood": 1260000,
+            "stone": 629000,
+            "gold": 69000
+          },
+          "timeSec": 61200
+        },
+        {
+          "cost": {
+            "food": 1610000,
+            "wood": 1610000,
+            "stone": 805000,
+            "gold": 93000
+          },
+          "timeSec": 68400
+        },
+        {
+          "cost": {
+            "food": 2060000,
+            "wood": 2060000,
+            "stone": 1030000,
+            "gold": 126000
+          },
+          "timeSec": 73800
+        },
+        {
+          "cost": {
+            "food": 2640000,
+            "wood": 2640000,
+            "stone": 1320000,
+            "gold": 169000
+          },
+          "timeSec": 81000
+        },
+        {
+          "cost": {
+            "food": 3370000,
+            "wood": 3370000,
+            "stone": 1690000,
+            "gold": 227000
+          },
+          "timeSec": 90000
+        },
+        {
+          "cost": {
+            "food": 4320000,
+            "wood": 4320000,
+            "stone": 2160000,
+            "gold": 305000
+          },
+          "timeSec": 99000
+        },
+        {
+          "cost": {
+            "food": 5530000,
+            "wood": 5530000,
+            "stone": 2760000,
+            "gold": 407000
+          },
+          "timeSec": 108000
+        },
+        {
+          "cost": {
+            "food": 7080000,
+            "wood": 7080000,
+            "stone": 3540000,
+            "gold": 544000
+          },
+          "timeSec": 122400
+        },
+        {
+          "cost": {
+            "food": 9060000,
+            "wood": 9060000,
+            "stone": 4530000,
+            "gold": 725000
+          },
+          "timeSec": 135000
         }
       ]
     },
@@ -738,6 +2118,186 @@
             "stone": 24000
           },
           "timeSec": 18000
+        },
+        {
+          "cost": {
+            "food": 67000,
+            "wood": 67000,
+            "stone": 33000,
+            "gold": 1300
+          },
+          "timeSec": 19800
+        },
+        {
+          "cost": {
+            "food": 85000,
+            "wood": 85000,
+            "stone": 43000,
+            "gold": 2000
+          },
+          "timeSec": 21600
+        },
+        {
+          "cost": {
+            "food": 109000,
+            "wood": 109000,
+            "stone": 55000,
+            "gold": 2900
+          },
+          "timeSec": 25200
+        },
+        {
+          "cost": {
+            "food": 140000,
+            "wood": 140000,
+            "stone": 70000,
+            "gold": 4100
+          },
+          "timeSec": 27000
+        },
+        {
+          "cost": {
+            "food": 179000,
+            "wood": 179000,
+            "stone": 89000,
+            "gold": 5800
+          },
+          "timeSec": 28800
+        },
+        {
+          "cost": {
+            "food": 229000,
+            "wood": 229000,
+            "stone": 114000,
+            "gold": 8200
+          },
+          "timeSec": 32400
+        },
+        {
+          "cost": {
+            "food": 293000,
+            "wood": 293000,
+            "stone": 146000,
+            "gold": 11000
+          },
+          "timeSec": 34200
+        },
+        {
+          "cost": {
+            "food": 375000,
+            "wood": 375000,
+            "stone": 187000,
+            "gold": 16000
+          },
+          "timeSec": 37800
+        },
+        {
+          "cost": {
+            "food": 480000,
+            "wood": 480000,
+            "stone": 240000,
+            "gold": 22000
+          },
+          "timeSec": 43200
+        },
+        {
+          "cost": {
+            "food": 614000,
+            "wood": 614000,
+            "stone": 307000,
+            "gold": 30000
+          },
+          "timeSec": 46800
+        },
+        {
+          "cost": {
+            "food": 786000,
+            "wood": 786000,
+            "stone": 393000,
+            "gold": 41000
+          },
+          "timeSec": 54000
+        },
+        {
+          "cost": {
+            "food": 1010000,
+            "wood": 1010000,
+            "stone": 503000,
+            "gold": 55000
+          },
+          "timeSec": 61200
+        },
+        {
+          "cost": {
+            "food": 1290000,
+            "wood": 1290000,
+            "stone": 644000,
+            "gold": 75000
+          },
+          "timeSec": 68400
+        },
+        {
+          "cost": {
+            "food": 1650000,
+            "wood": 1650000,
+            "stone": 824000,
+            "gold": 101000
+          },
+          "timeSec": 73800
+        },
+        {
+          "cost": {
+            "food": 2110000,
+            "wood": 2110000,
+            "stone": 1050000,
+            "gold": 135000
+          },
+          "timeSec": 81000
+        },
+        {
+          "cost": {
+            "food": 2700000,
+            "wood": 2700000,
+            "stone": 1350000,
+            "gold": 182000
+          },
+          "timeSec": 90000
+        },
+        {
+          "cost": {
+            "food": 3460000,
+            "wood": 3460000,
+            "stone": 1730000,
+            "gold": 244000
+          },
+          "timeSec": 99000
+        },
+        {
+          "cost": {
+            "food": 4420000,
+            "wood": 4420000,
+            "stone": 2210000,
+            "gold": 326000
+          },
+          "timeSec": 108000
+        },
+        {
+          "cost": {
+            "food": 5660000,
+            "wood": 5660000,
+            "stone": 2830000,
+            "gold": 435000
+          },
+          "timeSec": 122400
+        },
+        {
+          "cost": {
+            "food": 7250000,
+            "wood": 7250000,
+            "stone": 3620000,
+            "gold": 580000
+          },
+          "timeSec": 135000
         }
       ]
     },
@@ -819,6 +2379,186 @@
             "stone": 24000
           },
           "timeSec": 18000
+        },
+        {
+          "cost": {
+            "food": 67000,
+            "wood": 67000,
+            "stone": 33000,
+            "gold": 1300
+          },
+          "timeSec": 19800
+        },
+        {
+          "cost": {
+            "food": 85000,
+            "wood": 85000,
+            "stone": 43000,
+            "gold": 2000
+          },
+          "timeSec": 21600
+        },
+        {
+          "cost": {
+            "food": 109000,
+            "wood": 109000,
+            "stone": 55000,
+            "gold": 2900
+          },
+          "timeSec": 25200
+        },
+        {
+          "cost": {
+            "food": 140000,
+            "wood": 140000,
+            "stone": 70000,
+            "gold": 4100
+          },
+          "timeSec": 27000
+        },
+        {
+          "cost": {
+            "food": 179000,
+            "wood": 179000,
+            "stone": 89000,
+            "gold": 5800
+          },
+          "timeSec": 28800
+        },
+        {
+          "cost": {
+            "food": 229000,
+            "wood": 229000,
+            "stone": 114000,
+            "gold": 8200
+          },
+          "timeSec": 32400
+        },
+        {
+          "cost": {
+            "food": 293000,
+            "wood": 293000,
+            "stone": 146000,
+            "gold": 11000
+          },
+          "timeSec": 34200
+        },
+        {
+          "cost": {
+            "food": 375000,
+            "wood": 375000,
+            "stone": 187000,
+            "gold": 16000
+          },
+          "timeSec": 37800
+        },
+        {
+          "cost": {
+            "food": 480000,
+            "wood": 480000,
+            "stone": 240000,
+            "gold": 22000
+          },
+          "timeSec": 43200
+        },
+        {
+          "cost": {
+            "food": 614000,
+            "wood": 614000,
+            "stone": 307000,
+            "gold": 30000
+          },
+          "timeSec": 46800
+        },
+        {
+          "cost": {
+            "food": 786000,
+            "wood": 786000,
+            "stone": 393000,
+            "gold": 41000
+          },
+          "timeSec": 54000
+        },
+        {
+          "cost": {
+            "food": 1010000,
+            "wood": 1010000,
+            "stone": 503000,
+            "gold": 55000
+          },
+          "timeSec": 61200
+        },
+        {
+          "cost": {
+            "food": 1290000,
+            "wood": 1290000,
+            "stone": 644000,
+            "gold": 75000
+          },
+          "timeSec": 68400
+        },
+        {
+          "cost": {
+            "food": 1650000,
+            "wood": 1650000,
+            "stone": 824000,
+            "gold": 101000
+          },
+          "timeSec": 73800
+        },
+        {
+          "cost": {
+            "food": 2110000,
+            "wood": 2110000,
+            "stone": 1050000,
+            "gold": 135000
+          },
+          "timeSec": 81000
+        },
+        {
+          "cost": {
+            "food": 2700000,
+            "wood": 2700000,
+            "stone": 1350000,
+            "gold": 182000
+          },
+          "timeSec": 90000
+        },
+        {
+          "cost": {
+            "food": 3460000,
+            "wood": 3460000,
+            "stone": 1730000,
+            "gold": 244000
+          },
+          "timeSec": 99000
+        },
+        {
+          "cost": {
+            "food": 4420000,
+            "wood": 4420000,
+            "stone": 2210000,
+            "gold": 326000
+          },
+          "timeSec": 108000
+        },
+        {
+          "cost": {
+            "food": 5660000,
+            "wood": 5660000,
+            "stone": 2830000,
+            "gold": 435000
+          },
+          "timeSec": 122400
+        },
+        {
+          "cost": {
+            "food": 7250000,
+            "wood": 7250000,
+            "stone": 3620000,
+            "gold": 580000
+          },
+          "timeSec": 135000
         }
       ]
     },
@@ -900,6 +2640,186 @@
             "stone": 27000
           },
           "timeSec": 18000
+        },
+        {
+          "cost": {
+            "food": 76000,
+            "wood": 76000,
+            "stone": 38000,
+            "gold": 1500
+          },
+          "timeSec": 19800
+        },
+        {
+          "cost": {
+            "food": 97000,
+            "wood": 97000,
+            "stone": 48000,
+            "gold": 2200
+          },
+          "timeSec": 21600
+        },
+        {
+          "cost": {
+            "food": 124000,
+            "wood": 124000,
+            "stone": 62000,
+            "gold": 3300
+          },
+          "timeSec": 25200
+        },
+        {
+          "cost": {
+            "food": 158000,
+            "wood": 158000,
+            "stone": 79000,
+            "gold": 4700
+          },
+          "timeSec": 27000
+        },
+        {
+          "cost": {
+            "food": 203000,
+            "wood": 203000,
+            "stone": 101000,
+            "gold": 6600
+          },
+          "timeSec": 28800
+        },
+        {
+          "cost": {
+            "food": 259000,
+            "wood": 259000,
+            "stone": 130000,
+            "gold": 9300
+          },
+          "timeSec": 32400
+        },
+        {
+          "cost": {
+            "food": 332000,
+            "wood": 332000,
+            "stone": 166000,
+            "gold": 13000
+          },
+          "timeSec": 34200
+        },
+        {
+          "cost": {
+            "food": 425000,
+            "wood": 425000,
+            "stone": 213000,
+            "gold": 18000
+          },
+          "timeSec": 37800
+        },
+        {
+          "cost": {
+            "food": 544000,
+            "wood": 544000,
+            "stone": 272000,
+            "gold": 25000
+          },
+          "timeSec": 43200
+        },
+        {
+          "cost": {
+            "food": 697000,
+            "wood": 697000,
+            "stone": 348000,
+            "gold": 34000
+          },
+          "timeSec": 46800
+        },
+        {
+          "cost": {
+            "food": 892000,
+            "wood": 892000,
+            "stone": 446000,
+            "gold": 46000
+          },
+          "timeSec": 54000
+        },
+        {
+          "cost": {
+            "food": 1140000,
+            "wood": 1140000,
+            "stone": 571000,
+            "gold": 62000
+          },
+          "timeSec": 61200
+        },
+        {
+          "cost": {
+            "food": 1460000,
+            "wood": 1460000,
+            "stone": 730000,
+            "gold": 85000
+          },
+          "timeSec": 68400
+        },
+        {
+          "cost": {
+            "food": 1870000,
+            "wood": 1870000,
+            "stone": 935000,
+            "gold": 114000
+          },
+          "timeSec": 73800
+        },
+        {
+          "cost": {
+            "food": 2390000,
+            "wood": 2390000,
+            "stone": 1200000,
+            "gold": 154000
+          },
+          "timeSec": 81000
+        },
+        {
+          "cost": {
+            "food": 3060000,
+            "wood": 3060000,
+            "stone": 1530000,
+            "gold": 206000
+          },
+          "timeSec": 90000
+        },
+        {
+          "cost": {
+            "food": 3920000,
+            "wood": 3920000,
+            "stone": 1960000,
+            "gold": 277000
+          },
+          "timeSec": 99000
+        },
+        {
+          "cost": {
+            "food": 5020000,
+            "wood": 5020000,
+            "stone": 2510000,
+            "gold": 370000
+          },
+          "timeSec": 108000
+        },
+        {
+          "cost": {
+            "food": 6420000,
+            "wood": 6420000,
+            "stone": 3210000,
+            "gold": 494000
+          },
+          "timeSec": 122400
+        },
+        {
+          "cost": {
+            "food": 8220000,
+            "wood": 8220000,
+            "stone": 4110000,
+            "gold": 658000
+          },
+          "timeSec": 135000
         }
       ]
     },
@@ -981,6 +2901,186 @@
             "stone": 30000
           },
           "timeSec": 18000
+        },
+        {
+          "cost": {
+            "food": 83000,
+            "wood": 83000,
+            "stone": 42000,
+            "gold": 1700
+          },
+          "timeSec": 19800
+        },
+        {
+          "cost": {
+            "food": 106000,
+            "wood": 106000,
+            "stone": 53000,
+            "gold": 2500
+          },
+          "timeSec": 21600
+        },
+        {
+          "cost": {
+            "food": 136000,
+            "wood": 136000,
+            "stone": 68000,
+            "gold": 3600
+          },
+          "timeSec": 25200
+        },
+        {
+          "cost": {
+            "food": 174000,
+            "wood": 174000,
+            "stone": 87000,
+            "gold": 5100
+          },
+          "timeSec": 27000
+        },
+        {
+          "cost": {
+            "food": 223000,
+            "wood": 223000,
+            "stone": 112000,
+            "gold": 7300
+          },
+          "timeSec": 28800
+        },
+        {
+          "cost": {
+            "food": 286000,
+            "wood": 286000,
+            "stone": 143000,
+            "gold": 10000
+          },
+          "timeSec": 32400
+        },
+        {
+          "cost": {
+            "food": 366000,
+            "wood": 366000,
+            "stone": 183000,
+            "gold": 14000
+          },
+          "timeSec": 34200
+        },
+        {
+          "cost": {
+            "food": 468000,
+            "wood": 468000,
+            "stone": 234000,
+            "gold": 20000
+          },
+          "timeSec": 37800
+        },
+        {
+          "cost": {
+            "food": 600000,
+            "wood": 600000,
+            "stone": 300000,
+            "gold": 27000
+          },
+          "timeSec": 43200
+        },
+        {
+          "cost": {
+            "food": 767000,
+            "wood": 767000,
+            "stone": 384000,
+            "gold": 37000
+          },
+          "timeSec": 46800
+        },
+        {
+          "cost": {
+            "food": 982000,
+            "wood": 982000,
+            "stone": 491000,
+            "gold": 51000
+          },
+          "timeSec": 54000
+        },
+        {
+          "cost": {
+            "food": 1260000,
+            "wood": 1260000,
+            "stone": 629000,
+            "gold": 69000
+          },
+          "timeSec": 61200
+        },
+        {
+          "cost": {
+            "food": 1610000,
+            "wood": 1610000,
+            "stone": 805000,
+            "gold": 93000
+          },
+          "timeSec": 68400
+        },
+        {
+          "cost": {
+            "food": 2060000,
+            "wood": 2060000,
+            "stone": 1030000,
+            "gold": 126000
+          },
+          "timeSec": 73800
+        },
+        {
+          "cost": {
+            "food": 2640000,
+            "wood": 2640000,
+            "stone": 1320000,
+            "gold": 169000
+          },
+          "timeSec": 81000
+        },
+        {
+          "cost": {
+            "food": 3370000,
+            "wood": 3370000,
+            "stone": 1690000,
+            "gold": 227000
+          },
+          "timeSec": 90000
+        },
+        {
+          "cost": {
+            "food": 4320000,
+            "wood": 4320000,
+            "stone": 2160000,
+            "gold": 305000
+          },
+          "timeSec": 99000
+        },
+        {
+          "cost": {
+            "food": 5530000,
+            "wood": 5530000,
+            "stone": 2760000,
+            "gold": 407000
+          },
+          "timeSec": 108000
+        },
+        {
+          "cost": {
+            "food": 7080000,
+            "wood": 7080000,
+            "stone": 3540000,
+            "gold": 544000
+          },
+          "timeSec": 122400
+        },
+        {
+          "cost": {
+            "food": 9060000,
+            "wood": 9060000,
+            "stone": 4530000,
+            "gold": 725000
+          },
+          "timeSec": 135000
         }
       ]
     },
@@ -1062,6 +3162,186 @@
             "stone": 21000
           },
           "timeSec": 18000
+        },
+        {
+          "cost": {
+            "food": 59000,
+            "wood": 59000,
+            "stone": 29000,
+            "gold": 1200
+          },
+          "timeSec": 19800
+        },
+        {
+          "cost": {
+            "food": 75000,
+            "wood": 75000,
+            "stone": 38000,
+            "gold": 1700
+          },
+          "timeSec": 21600
+        },
+        {
+          "cost": {
+            "food": 96000,
+            "wood": 96000,
+            "stone": 48000,
+            "gold": 2500
+          },
+          "timeSec": 25200
+        },
+        {
+          "cost": {
+            "food": 123000,
+            "wood": 123000,
+            "stone": 62000,
+            "gold": 3600
+          },
+          "timeSec": 27000
+        },
+        {
+          "cost": {
+            "food": 158000,
+            "wood": 158000,
+            "stone": 79000,
+            "gold": 5200
+          },
+          "timeSec": 28800
+        },
+        {
+          "cost": {
+            "food": 202000,
+            "wood": 202000,
+            "stone": 101000,
+            "gold": 7200
+          },
+          "timeSec": 32400
+        },
+        {
+          "cost": {
+            "food": 259000,
+            "wood": 259000,
+            "stone": 129000,
+            "gold": 10000
+          },
+          "timeSec": 34200
+        },
+        {
+          "cost": {
+            "food": 331000,
+            "wood": 331000,
+            "stone": 166000,
+            "gold": 14000
+          },
+          "timeSec": 37800
+        },
+        {
+          "cost": {
+            "food": 424000,
+            "wood": 424000,
+            "stone": 212000,
+            "gold": 19000
+          },
+          "timeSec": 43200
+        },
+        {
+          "cost": {
+            "food": 543000,
+            "wood": 543000,
+            "stone": 272000,
+            "gold": 26000
+          },
+          "timeSec": 46800
+        },
+        {
+          "cost": {
+            "food": 695000,
+            "wood": 695000,
+            "stone": 348000,
+            "gold": 36000
+          },
+          "timeSec": 54000
+        },
+        {
+          "cost": {
+            "food": 890000,
+            "wood": 890000,
+            "stone": 445000,
+            "gold": 49000
+          },
+          "timeSec": 61200
+        },
+        {
+          "cost": {
+            "food": 1140000,
+            "wood": 1140000,
+            "stone": 569000,
+            "gold": 66000
+          },
+          "timeSec": 68400
+        },
+        {
+          "cost": {
+            "food": 1460000,
+            "wood": 1460000,
+            "stone": 729000,
+            "gold": 89000
+          },
+          "timeSec": 73800
+        },
+        {
+          "cost": {
+            "food": 1870000,
+            "wood": 1870000,
+            "stone": 933000,
+            "gold": 120000
+          },
+          "timeSec": 81000
+        },
+        {
+          "cost": {
+            "food": 2390000,
+            "wood": 2390000,
+            "stone": 1190000,
+            "gold": 161000
+          },
+          "timeSec": 90000
+        },
+        {
+          "cost": {
+            "food": 3060000,
+            "wood": 3060000,
+            "stone": 1530000,
+            "gold": 216000
+          },
+          "timeSec": 99000
+        },
+        {
+          "cost": {
+            "food": 3910000,
+            "wood": 3910000,
+            "stone": 1960000,
+            "gold": 288000
+          },
+          "timeSec": 108000
+        },
+        {
+          "cost": {
+            "food": 5010000,
+            "wood": 5010000,
+            "stone": 2500000,
+            "gold": 385000
+          },
+          "timeSec": 122400
+        },
+        {
+          "cost": {
+            "food": 6410000,
+            "wood": 6410000,
+            "stone": 3210000,
+            "gold": 513000
+          },
+          "timeSec": 135000
         }
       ]
     },
@@ -1143,6 +3423,186 @@
             "stone": 15000
           },
           "timeSec": 14400
+        },
+        {
+          "cost": {
+            "food": 42000,
+            "wood": 42000,
+            "stone": 21000,
+            "gold": 840
+          },
+          "timeSec": 16200
+        },
+        {
+          "cost": {
+            "food": 54000,
+            "wood": 54000,
+            "stone": 27000,
+            "gold": 1300
+          },
+          "timeSec": 18000
+        },
+        {
+          "cost": {
+            "food": 69000,
+            "wood": 69000,
+            "stone": 35000,
+            "gold": 1800
+          },
+          "timeSec": 19800
+        },
+        {
+          "cost": {
+            "food": 89000,
+            "wood": 89000,
+            "stone": 44000,
+            "gold": 2600
+          },
+          "timeSec": 21600
+        },
+        {
+          "cost": {
+            "food": 113000,
+            "wood": 113000,
+            "stone": 57000,
+            "gold": 3700
+          },
+          "timeSec": 23400
+        },
+        {
+          "cost": {
+            "food": 145000,
+            "wood": 145000,
+            "stone": 73000,
+            "gold": 5200
+          },
+          "timeSec": 25200
+        },
+        {
+          "cost": {
+            "food": 186000,
+            "wood": 186000,
+            "stone": 93000,
+            "gold": 7200
+          },
+          "timeSec": 28800
+        },
+        {
+          "cost": {
+            "food": 238000,
+            "wood": 238000,
+            "stone": 119000,
+            "gold": 10000
+          },
+          "timeSec": 30600
+        },
+        {
+          "cost": {
+            "food": 304000,
+            "wood": 304000,
+            "stone": 152000,
+            "gold": 14000
+          },
+          "timeSec": 34200
+        },
+        {
+          "cost": {
+            "food": 390000,
+            "wood": 390000,
+            "stone": 195000,
+            "gold": 19000
+          },
+          "timeSec": 37800
+        },
+        {
+          "cost": {
+            "food": 499000,
+            "wood": 499000,
+            "stone": 249000,
+            "gold": 26000
+          },
+          "timeSec": 43200
+        },
+        {
+          "cost": {
+            "food": 638000,
+            "wood": 638000,
+            "stone": 319000,
+            "gold": 35000
+          },
+          "timeSec": 48600
+        },
+        {
+          "cost": {
+            "food": 817000,
+            "wood": 817000,
+            "stone": 409000,
+            "gold": 47000
+          },
+          "timeSec": 54000
+        },
+        {
+          "cost": {
+            "food": 1050000,
+            "wood": 1050000,
+            "stone": 523000,
+            "gold": 64000
+          },
+          "timeSec": 59400
+        },
+        {
+          "cost": {
+            "food": 1340000,
+            "wood": 1340000,
+            "stone": 669000,
+            "gold": 86000
+          },
+          "timeSec": 64800
+        },
+        {
+          "cost": {
+            "food": 1710000,
+            "wood": 1710000,
+            "stone": 857000,
+            "gold": 115000
+          },
+          "timeSec": 72000
+        },
+        {
+          "cost": {
+            "food": 2190000,
+            "wood": 2190000,
+            "stone": 1100000,
+            "gold": 155000
+          },
+          "timeSec": 79200
+        },
+        {
+          "cost": {
+            "food": 2810000,
+            "wood": 2810000,
+            "stone": 1400000,
+            "gold": 207000
+          },
+          "timeSec": 86400
+        },
+        {
+          "cost": {
+            "food": 3590000,
+            "wood": 3590000,
+            "stone": 1800000,
+            "gold": 276000
+          },
+          "timeSec": 97200
+        },
+        {
+          "cost": {
+            "food": 4600000,
+            "wood": 4600000,
+            "stone": 2300000,
+            "gold": 368000
+          },
+          "timeSec": 108000
         }
       ]
     },
@@ -1224,6 +3684,186 @@
             "stone": 30000
           },
           "timeSec": 21600
+        },
+        {
+          "cost": {
+            "food": 83000,
+            "wood": 83000,
+            "stone": 42000,
+            "gold": 1700
+          },
+          "timeSec": 25200
+        },
+        {
+          "cost": {
+            "food": 106000,
+            "wood": 106000,
+            "stone": 53000,
+            "gold": 2500
+          },
+          "timeSec": 27000
+        },
+        {
+          "cost": {
+            "food": 136000,
+            "wood": 136000,
+            "stone": 68000,
+            "gold": 3600
+          },
+          "timeSec": 28800
+        },
+        {
+          "cost": {
+            "food": 174000,
+            "wood": 174000,
+            "stone": 87000,
+            "gold": 5100
+          },
+          "timeSec": 32400
+        },
+        {
+          "cost": {
+            "food": 223000,
+            "wood": 223000,
+            "stone": 112000,
+            "gold": 7300
+          },
+          "timeSec": 36000
+        },
+        {
+          "cost": {
+            "food": 286000,
+            "wood": 286000,
+            "stone": 143000,
+            "gold": 10000
+          },
+          "timeSec": 37800
+        },
+        {
+          "cost": {
+            "food": 366000,
+            "wood": 366000,
+            "stone": 183000,
+            "gold": 14000
+          },
+          "timeSec": 41400
+        },
+        {
+          "cost": {
+            "food": 468000,
+            "wood": 468000,
+            "stone": 234000,
+            "gold": 20000
+          },
+          "timeSec": 46800
+        },
+        {
+          "cost": {
+            "food": 600000,
+            "wood": 600000,
+            "stone": 300000,
+            "gold": 27000
+          },
+          "timeSec": 50400
+        },
+        {
+          "cost": {
+            "food": 767000,
+            "wood": 767000,
+            "stone": 384000,
+            "gold": 37000
+          },
+          "timeSec": 57600
+        },
+        {
+          "cost": {
+            "food": 982000,
+            "wood": 982000,
+            "stone": 491000,
+            "gold": 51000
+          },
+          "timeSec": 64800
+        },
+        {
+          "cost": {
+            "food": 1260000,
+            "wood": 1260000,
+            "stone": 629000,
+            "gold": 69000
+          },
+          "timeSec": 72000
+        },
+        {
+          "cost": {
+            "food": 1610000,
+            "wood": 1610000,
+            "stone": 805000,
+            "gold": 93000
+          },
+          "timeSec": 81000
+        },
+        {
+          "cost": {
+            "food": 2060000,
+            "wood": 2060000,
+            "stone": 1030000,
+            "gold": 126000
+          },
+          "timeSec": 90000
+        },
+        {
+          "cost": {
+            "food": 2640000,
+            "wood": 2640000,
+            "stone": 1320000,
+            "gold": 169000
+          },
+          "timeSec": 97200
+        },
+        {
+          "cost": {
+            "food": 3370000,
+            "wood": 3370000,
+            "stone": 1690000,
+            "gold": 227000
+          },
+          "timeSec": 108000
+        },
+        {
+          "cost": {
+            "food": 4320000,
+            "wood": 4320000,
+            "stone": 2160000,
+            "gold": 305000
+          },
+          "timeSec": 118800
+        },
+        {
+          "cost": {
+            "food": 5530000,
+            "wood": 5530000,
+            "stone": 2760000,
+            "gold": 407000
+          },
+          "timeSec": 129600
+        },
+        {
+          "cost": {
+            "food": 7080000,
+            "wood": 7080000,
+            "stone": 3540000,
+            "gold": 544000
+          },
+          "timeSec": 145800
+        },
+        {
+          "cost": {
+            "food": 9060000,
+            "wood": 9060000,
+            "stone": 4530000,
+            "gold": 725000
+          },
+          "timeSec": 162000
         }
       ]
     },
@@ -1305,6 +3945,186 @@
             "stone": 27000
           },
           "timeSec": 18000
+        },
+        {
+          "cost": {
+            "food": 76000,
+            "wood": 76000,
+            "stone": 38000,
+            "gold": 1500
+          },
+          "timeSec": 19800
+        },
+        {
+          "cost": {
+            "food": 97000,
+            "wood": 97000,
+            "stone": 48000,
+            "gold": 2200
+          },
+          "timeSec": 21600
+        },
+        {
+          "cost": {
+            "food": 124000,
+            "wood": 124000,
+            "stone": 62000,
+            "gold": 3300
+          },
+          "timeSec": 25200
+        },
+        {
+          "cost": {
+            "food": 158000,
+            "wood": 158000,
+            "stone": 79000,
+            "gold": 4700
+          },
+          "timeSec": 27000
+        },
+        {
+          "cost": {
+            "food": 203000,
+            "wood": 203000,
+            "stone": 101000,
+            "gold": 6600
+          },
+          "timeSec": 28800
+        },
+        {
+          "cost": {
+            "food": 259000,
+            "wood": 259000,
+            "stone": 130000,
+            "gold": 9300
+          },
+          "timeSec": 32400
+        },
+        {
+          "cost": {
+            "food": 332000,
+            "wood": 332000,
+            "stone": 166000,
+            "gold": 13000
+          },
+          "timeSec": 34200
+        },
+        {
+          "cost": {
+            "food": 425000,
+            "wood": 425000,
+            "stone": 213000,
+            "gold": 18000
+          },
+          "timeSec": 37800
+        },
+        {
+          "cost": {
+            "food": 544000,
+            "wood": 544000,
+            "stone": 272000,
+            "gold": 25000
+          },
+          "timeSec": 43200
+        },
+        {
+          "cost": {
+            "food": 697000,
+            "wood": 697000,
+            "stone": 348000,
+            "gold": 34000
+          },
+          "timeSec": 46800
+        },
+        {
+          "cost": {
+            "food": 892000,
+            "wood": 892000,
+            "stone": 446000,
+            "gold": 46000
+          },
+          "timeSec": 54000
+        },
+        {
+          "cost": {
+            "food": 1140000,
+            "wood": 1140000,
+            "stone": 571000,
+            "gold": 62000
+          },
+          "timeSec": 61200
+        },
+        {
+          "cost": {
+            "food": 1460000,
+            "wood": 1460000,
+            "stone": 730000,
+            "gold": 85000
+          },
+          "timeSec": 68400
+        },
+        {
+          "cost": {
+            "food": 1870000,
+            "wood": 1870000,
+            "stone": 935000,
+            "gold": 114000
+          },
+          "timeSec": 73800
+        },
+        {
+          "cost": {
+            "food": 2390000,
+            "wood": 2390000,
+            "stone": 1200000,
+            "gold": 154000
+          },
+          "timeSec": 81000
+        },
+        {
+          "cost": {
+            "food": 3060000,
+            "wood": 3060000,
+            "stone": 1530000,
+            "gold": 206000
+          },
+          "timeSec": 90000
+        },
+        {
+          "cost": {
+            "food": 3920000,
+            "wood": 3920000,
+            "stone": 1960000,
+            "gold": 277000
+          },
+          "timeSec": 99000
+        },
+        {
+          "cost": {
+            "food": 5020000,
+            "wood": 5020000,
+            "stone": 2510000,
+            "gold": 370000
+          },
+          "timeSec": 108000
+        },
+        {
+          "cost": {
+            "food": 6420000,
+            "wood": 6420000,
+            "stone": 3210000,
+            "gold": 494000
+          },
+          "timeSec": 122400
+        },
+        {
+          "cost": {
+            "food": 8220000,
+            "wood": 8220000,
+            "stone": 4110000,
+            "gold": 658000
+          },
+          "timeSec": 135000
         }
       ]
     },
@@ -1386,6 +4206,186 @@
             "stone": 18000
           },
           "timeSec": 14400
+        },
+        {
+          "cost": {
+            "food": 50000,
+            "wood": 50000,
+            "stone": 25000,
+            "gold": 1000
+          },
+          "timeSec": 16200
+        },
+        {
+          "cost": {
+            "food": 64000,
+            "wood": 64000,
+            "stone": 32000,
+            "gold": 1500
+          },
+          "timeSec": 18000
+        },
+        {
+          "cost": {
+            "food": 82000,
+            "wood": 82000,
+            "stone": 41000,
+            "gold": 2200
+          },
+          "timeSec": 19800
+        },
+        {
+          "cost": {
+            "food": 105000,
+            "wood": 105000,
+            "stone": 52000,
+            "gold": 3100
+          },
+          "timeSec": 21600
+        },
+        {
+          "cost": {
+            "food": 134000,
+            "wood": 134000,
+            "stone": 67000,
+            "gold": 4400
+          },
+          "timeSec": 23400
+        },
+        {
+          "cost": {
+            "food": 172000,
+            "wood": 172000,
+            "stone": 86000,
+            "gold": 6100
+          },
+          "timeSec": 25200
+        },
+        {
+          "cost": {
+            "food": 220000,
+            "wood": 220000,
+            "stone": 110000,
+            "gold": 8600
+          },
+          "timeSec": 28800
+        },
+        {
+          "cost": {
+            "food": 281000,
+            "wood": 281000,
+            "stone": 141000,
+            "gold": 12000
+          },
+          "timeSec": 30600
+        },
+        {
+          "cost": {
+            "food": 360000,
+            "wood": 360000,
+            "stone": 180000,
+            "gold": 16000
+          },
+          "timeSec": 34200
+        },
+        {
+          "cost": {
+            "food": 460000,
+            "wood": 460000,
+            "stone": 230000,
+            "gold": 22000
+          },
+          "timeSec": 37800
+        },
+        {
+          "cost": {
+            "food": 589000,
+            "wood": 589000,
+            "stone": 295000,
+            "gold": 30000
+          },
+          "timeSec": 43200
+        },
+        {
+          "cost": {
+            "food": 754000,
+            "wood": 754000,
+            "stone": 377000,
+            "gold": 41000
+          },
+          "timeSec": 48600
+        },
+        {
+          "cost": {
+            "food": 966000,
+            "wood": 966000,
+            "stone": 483000,
+            "gold": 56000
+          },
+          "timeSec": 54000
+        },
+        {
+          "cost": {
+            "food": 1240000,
+            "wood": 1240000,
+            "stone": 618000,
+            "gold": 75000
+          },
+          "timeSec": 59400
+        },
+        {
+          "cost": {
+            "food": 1580000,
+            "wood": 1580000,
+            "stone": 791000,
+            "gold": 102000
+          },
+          "timeSec": 64800
+        },
+        {
+          "cost": {
+            "food": 2020000,
+            "wood": 2020000,
+            "stone": 1010000,
+            "gold": 136000
+          },
+          "timeSec": 72000
+        },
+        {
+          "cost": {
+            "food": 2590000,
+            "wood": 2590000,
+            "stone": 1300000,
+            "gold": 183000
+          },
+          "timeSec": 79200
+        },
+        {
+          "cost": {
+            "food": 3320000,
+            "wood": 3320000,
+            "stone": 1660000,
+            "gold": 244000
+          },
+          "timeSec": 86400
+        },
+        {
+          "cost": {
+            "food": 4250000,
+            "wood": 4250000,
+            "stone": 2120000,
+            "gold": 326000
+          },
+          "timeSec": 97200
+        },
+        {
+          "cost": {
+            "food": 5440000,
+            "wood": 5440000,
+            "stone": 2720000,
+            "gold": 435000
+          },
+          "timeSec": 108000
         }
       ]
     }
@@ -1401,7 +4401,27 @@
       7,
       8,
       8,
-      10
+      10,
+      10,
+      11,
+      11,
+      11,
+      12,
+      12,
+      12,
+      13,
+      13,
+      13,
+      13,
+      14,
+      14,
+      14,
+      15,
+      15,
+      15,
+      15,
+      15,
+      15
     ]
   },
   "castleRequirements": {
@@ -1436,6 +4456,106 @@
     "10": {
       "wall": 9,
       "warehouse": 9
+    },
+    "11": {
+      "wall": 10,
+      "warehouse": 10,
+      "barracks": 10
+    },
+    "12": {
+      "wall": 11,
+      "warehouse": 11,
+      "academy": 11
+    },
+    "13": {
+      "wall": 12,
+      "warehouse": 12,
+      "barracks": 12
+    },
+    "14": {
+      "wall": 13,
+      "warehouse": 13,
+      "academy": 13
+    },
+    "15": {
+      "wall": 14,
+      "warehouse": 14,
+      "barracks": 14
+    },
+    "16": {
+      "wall": 15,
+      "warehouse": 15,
+      "academy": 15
+    },
+    "17": {
+      "wall": 16,
+      "warehouse": 16,
+      "barracks": 16
+    },
+    "18": {
+      "wall": 17,
+      "warehouse": 17,
+      "academy": 17
+    },
+    "19": {
+      "wall": 18,
+      "warehouse": 18,
+      "barracks": 18
+    },
+    "20": {
+      "wall": 19,
+      "warehouse": 19,
+      "academy": 19
+    },
+    "21": {
+      "wall": 20,
+      "warehouse": 20,
+      "barracks": 20
+    },
+    "22": {
+      "wall": 21,
+      "warehouse": 21,
+      "academy": 21
+    },
+    "23": {
+      "wall": 22,
+      "warehouse": 22,
+      "barracks": 22
+    },
+    "24": {
+      "wall": 23,
+      "warehouse": 23,
+      "academy": 23
+    },
+    "25": {
+      "wall": 24,
+      "warehouse": 24,
+      "barracks": 24
+    },
+    "26": {
+      "wall": 25,
+      "warehouse": 25,
+      "academy": 25
+    },
+    "27": {
+      "wall": 26,
+      "warehouse": 26,
+      "barracks": 26
+    },
+    "28": {
+      "wall": 27,
+      "warehouse": 27,
+      "academy": 27
+    },
+    "29": {
+      "wall": 28,
+      "warehouse": 28,
+      "barracks": 28
+    },
+    "30": {
+      "wall": 29,
+      "warehouse": 29,
+      "academy": 29
     }
   },
   "castleRewards": {
@@ -1480,6 +4600,126 @@
       "wood": 50000,
       "stone": 25000,
       "gold": 5000
+    },
+    "11": {
+      "food": 58000,
+      "wood": 58000,
+      "stone": 29000,
+      "gold": 1200
+    },
+    "12": {
+      "food": 75000,
+      "wood": 75000,
+      "stone": 37000,
+      "gold": 1700
+    },
+    "13": {
+      "food": 96000,
+      "wood": 96000,
+      "stone": 48000,
+      "gold": 2500
+    },
+    "14": {
+      "food": 122000,
+      "wood": 122000,
+      "stone": 61000,
+      "gold": 3500
+    },
+    "15": {
+      "food": 156000,
+      "wood": 156000,
+      "stone": 78000,
+      "gold": 5200
+    },
+    "16": {
+      "food": 200000,
+      "wood": 200000,
+      "stone": 100000,
+      "gold": 7000
+    },
+    "17": {
+      "food": 256000,
+      "wood": 256000,
+      "stone": 128000,
+      "gold": 10000
+    },
+    "18": {
+      "food": 328000,
+      "wood": 328000,
+      "stone": 164000,
+      "gold": 14000
+    },
+    "19": {
+      "food": 420000,
+      "wood": 420000,
+      "stone": 210000,
+      "gold": 19000
+    },
+    "20": {
+      "food": 536000,
+      "wood": 536000,
+      "stone": 268000,
+      "gold": 26000
+    },
+    "21": {
+      "food": 686000,
+      "wood": 686000,
+      "stone": 344000,
+      "gold": 35000
+    },
+    "22": {
+      "food": 878000,
+      "wood": 878000,
+      "stone": 441000,
+      "gold": 48000
+    },
+    "23": {
+      "food": 1130000,
+      "wood": 1130000,
+      "stone": 564000,
+      "gold": 65000
+    },
+    "24": {
+      "food": 1440000,
+      "wood": 1440000,
+      "stone": 721000,
+      "gold": 88000
+    },
+    "25": {
+      "food": 1840000,
+      "wood": 1840000,
+      "stone": 924000,
+      "gold": 119000
+    },
+    "26": {
+      "food": 2360000,
+      "wood": 2360000,
+      "stone": 1180000,
+      "gold": 159000
+    },
+    "27": {
+      "food": 3020000,
+      "wood": 3020000,
+      "stone": 1510000,
+      "gold": 213000
+    },
+    "28": {
+      "food": 3880000,
+      "wood": 3880000,
+      "stone": 1940000,
+      "gold": 285000
+    },
+    "29": {
+      "food": 4970000,
+      "wood": 4970000,
+      "stone": 2480000,
+      "gold": 382000
+    },
+    "30": {
+      "food": 6340000,
+      "wood": 6340000,
+      "stone": 3170000,
+      "gold": 507000
     }
   },
   "march": {
@@ -1497,7 +4737,27 @@
       2,
       2,
       2,
-      3
+      3,
+      3,
+      3,
+      3,
+      3,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5
     ],
     "capacityByCastleLevel": [
       600,
@@ -1509,7 +4769,27 @@
       5000,
       7000,
       9500,
-      13000
+      13000,
+      14000,
+      16000,
+      18000,
+      20000,
+      22000,
+      24000,
+      27000,
+      30000,
+      33000,
+      37000,
+      41000,
+      45000,
+      50000,
+      56000,
+      62000,
+      69000,
+      77000,
+      85000,
+      94000,
+      105000
     ],
     "gatherPerHour": 4000
   },
@@ -1540,7 +4820,27 @@
       800,
       1200,
       1800,
-      2600
+      2600,
+      3600,
+      4800,
+      6200,
+      7900,
+      9900,
+      12000,
+      15000,
+      18000,
+      22000,
+      27000,
+      33000,
+      40000,
+      49000,
+      59000,
+      71000,
+      86000,
+      104000,
+      125000,
+      151000,
+      182000
     ],
     "list": {
       "warlord": {
@@ -1582,7 +4882,27 @@
       720,
       900,
       1100,
-      1400
+      1400,
+      1600,
+      1700,
+      1900,
+      2100,
+      2400,
+      2600,
+      2900,
+      3200,
+      3600,
+      4000,
+      4400,
+      4900,
+      5400,
+      6000,
+      6700,
+      7400,
+      8300,
+      9200,
+      10000,
+      11000
     ],
     "rallyCapacityByEmbassyLevel": [
       150,
@@ -1594,7 +4914,27 @@
       1650,
       2000,
       2400,
-      3000
+      3000,
+      3300,
+      3600,
+      4000,
+      4400,
+      4800,
+      5300,
+      5800,
+      6400,
+      7100,
+      7800,
+      8600,
+      9400,
+      10000,
+      11000,
+      13000,
+      14000,
+      15000,
+      17000,
+      18000,
+      20000
     ],
     "rallyWaitMinutes": [
       5,
@@ -1895,6 +5235,61 @@
           },
           "timeSec": 5400,
           "bonusPct": 25
+        },
+        {
+          "academyLevel": 11,
+          "cost": {
+            "food": 100000,
+            "wood": 100000,
+            "stone": 50000,
+            "gold": 2000
+          },
+          "timeSec": 48600,
+          "bonusPct": 30
+        },
+        {
+          "academyLevel": 14,
+          "cost": {
+            "food": 209000,
+            "wood": 209000,
+            "stone": 104000,
+            "gold": 6000
+          },
+          "timeSec": 64800,
+          "bonusPct": 35
+        },
+        {
+          "academyLevel": 18,
+          "cost": {
+            "food": 562000,
+            "wood": 562000,
+            "stone": 281000,
+            "gold": 23000
+          },
+          "timeSec": 91800,
+          "bonusPct": 40
+        },
+        {
+          "academyLevel": 22,
+          "cost": {
+            "food": 1510000,
+            "wood": 1510000,
+            "stone": 756000,
+            "gold": 83000
+          },
+          "timeSec": 145800,
+          "bonusPct": 45
+        },
+        {
+          "academyLevel": 26,
+          "cost": {
+            "food": 4050000,
+            "wood": 4050000,
+            "stone": 2020000,
+            "gold": 273000
+          },
+          "timeSec": 216000,
+          "bonusPct": 50
         }
       ]
     },
@@ -1951,6 +5346,61 @@
           },
           "timeSec": 5400,
           "bonusPct": 25
+        },
+        {
+          "academyLevel": 11,
+          "cost": {
+            "food": 100000,
+            "wood": 100000,
+            "stone": 50000,
+            "gold": 2000
+          },
+          "timeSec": 48600,
+          "bonusPct": 30
+        },
+        {
+          "academyLevel": 14,
+          "cost": {
+            "food": 209000,
+            "wood": 209000,
+            "stone": 104000,
+            "gold": 6000
+          },
+          "timeSec": 64800,
+          "bonusPct": 35
+        },
+        {
+          "academyLevel": 18,
+          "cost": {
+            "food": 562000,
+            "wood": 562000,
+            "stone": 281000,
+            "gold": 23000
+          },
+          "timeSec": 91800,
+          "bonusPct": 40
+        },
+        {
+          "academyLevel": 22,
+          "cost": {
+            "food": 1510000,
+            "wood": 1510000,
+            "stone": 756000,
+            "gold": 83000
+          },
+          "timeSec": 145800,
+          "bonusPct": 45
+        },
+        {
+          "academyLevel": 26,
+          "cost": {
+            "food": 4050000,
+            "wood": 4050000,
+            "stone": 2020000,
+            "gold": 273000
+          },
+          "timeSec": 216000,
+          "bonusPct": 50
         }
       ]
     },
@@ -2007,6 +5457,61 @@
           },
           "timeSec": 10800,
           "bonusPct": 50
+        },
+        {
+          "academyLevel": 12,
+          "cost": {
+            "food": 128000,
+            "wood": 128000,
+            "stone": 64000,
+            "gold": 2900
+          },
+          "timeSec": 54000,
+          "bonusPct": 60
+        },
+        {
+          "academyLevel": 16,
+          "cost": {
+            "food": 343000,
+            "wood": 343000,
+            "stone": 172000,
+            "gold": 12000
+          },
+          "timeSec": 75600,
+          "bonusPct": 70
+        },
+        {
+          "academyLevel": 20,
+          "cost": {
+            "food": 918000,
+            "wood": 918000,
+            "stone": 460000,
+            "gold": 44000
+          },
+          "timeSec": 113400,
+          "bonusPct": 80
+        },
+        {
+          "academyLevel": 24,
+          "cost": {
+            "food": 2470000,
+            "wood": 2470000,
+            "stone": 1240000,
+            "gold": 151000
+          },
+          "timeSec": 178200,
+          "bonusPct": 90
+        },
+        {
+          "academyLevel": 28,
+          "cost": {
+            "food": 6660000,
+            "wood": 6660000,
+            "stone": 3320000,
+            "gold": 489000
+          },
+          "timeSec": 259200,
+          "bonusPct": 100
         }
       ]
     },
@@ -2063,6 +5568,61 @@
           },
           "timeSec": 21600,
           "bonusPct": 20
+        },
+        {
+          "academyLevel": 13,
+          "cost": {
+            "food": 164000,
+            "wood": 164000,
+            "stone": 82000,
+            "gold": 4300
+          },
+          "timeSec": 59400,
+          "bonusPct": 24
+        },
+        {
+          "academyLevel": 17,
+          "cost": {
+            "food": 439000,
+            "wood": 439000,
+            "stone": 220000,
+            "gold": 17000
+          },
+          "timeSec": 82800,
+          "bonusPct": 28
+        },
+        {
+          "academyLevel": 21,
+          "cost": {
+            "food": 1180000,
+            "wood": 1180000,
+            "stone": 589000,
+            "gold": 61000
+          },
+          "timeSec": 129600,
+          "bonusPct": 32
+        },
+        {
+          "academyLevel": 25,
+          "cost": {
+            "food": 3160000,
+            "wood": 3160000,
+            "stone": 1580000,
+            "gold": 203000
+          },
+          "timeSec": 194400,
+          "bonusPct": 36
+        },
+        {
+          "academyLevel": 29,
+          "cost": {
+            "food": 8520000,
+            "wood": 8520000,
+            "stone": 4250000,
+            "gold": 654000
+          },
+          "timeSec": 291600,
+          "bonusPct": 40
         }
       ]
     },
@@ -2120,6 +5680,61 @@
           },
           "timeSec": 43200,
           "bonusPct": 50
+        },
+        {
+          "academyLevel": 14,
+          "cost": {
+            "food": 209000,
+            "wood": 209000,
+            "stone": 104000,
+            "gold": 6000
+          },
+          "timeSec": 64800,
+          "bonusPct": 55
+        },
+        {
+          "academyLevel": 18,
+          "cost": {
+            "food": 562000,
+            "wood": 562000,
+            "stone": 281000,
+            "gold": 23000
+          },
+          "timeSec": 91800,
+          "bonusPct": 60
+        },
+        {
+          "academyLevel": 22,
+          "cost": {
+            "food": 1510000,
+            "wood": 1510000,
+            "stone": 756000,
+            "gold": 83000
+          },
+          "timeSec": 145800,
+          "bonusPct": 65
+        },
+        {
+          "academyLevel": 26,
+          "cost": {
+            "food": 4050000,
+            "wood": 4050000,
+            "stone": 2020000,
+            "gold": 273000
+          },
+          "timeSec": 216000,
+          "bonusPct": 70
+        },
+        {
+          "academyLevel": 30,
+          "cost": {
+            "food": 10900000,
+            "wood": 10900000,
+            "stone": 5440000,
+            "gold": 870000
+          },
+          "timeSec": 324000,
+          "bonusPct": 75
         }
       ]
     },
@@ -2179,6 +5794,61 @@
           },
           "timeSec": 21600,
           "bonusPct": 25
+        },
+        {
+          "academyLevel": 12,
+          "cost": {
+            "food": 128000,
+            "wood": 128000,
+            "stone": 64000,
+            "gold": 2900
+          },
+          "timeSec": 54000,
+          "bonusPct": 30
+        },
+        {
+          "academyLevel": 15,
+          "cost": {
+            "food": 268000,
+            "wood": 268000,
+            "stone": 134000,
+            "gold": 9000
+          },
+          "timeSec": 70200,
+          "bonusPct": 35
+        },
+        {
+          "academyLevel": 19,
+          "cost": {
+            "food": 720000,
+            "wood": 720000,
+            "stone": 360000,
+            "gold": 32000
+          },
+          "timeSec": 102600,
+          "bonusPct": 40
+        },
+        {
+          "academyLevel": 23,
+          "cost": {
+            "food": 1930000,
+            "wood": 1930000,
+            "stone": 966000,
+            "gold": 112000
+          },
+          "timeSec": 162000,
+          "bonusPct": 45
+        },
+        {
+          "academyLevel": 27,
+          "cost": {
+            "food": 5180000,
+            "wood": 5180000,
+            "stone": 2590000,
+            "gold": 365000
+          },
+          "timeSec": 237600,
+          "bonusPct": 50
         }
       ]
     }
@@ -2255,6 +5925,44 @@
       },
       "trainSec": 48
     },
+    "inf5": {
+      "name": "Гвардеец",
+      "type": "infantry",
+      "tier": 5,
+      "building": "barracks",
+      "buildingLevel": 15,
+      "attack": 46,
+      "defense": 65,
+      "health": 148,
+      "speed": 10,
+      "load": 150,
+      "cost": {
+        "food": 430,
+        "wood": 290,
+        "stone": 140,
+        "gold": 70
+      },
+      "trainSec": 67
+    },
+    "inf6": {
+      "name": "Хранитель трона",
+      "type": "infantry",
+      "tier": 6,
+      "building": "barracks",
+      "buildingLevel": 22,
+      "attack": 67,
+      "defense": 95,
+      "health": 214,
+      "speed": 10,
+      "load": 175,
+      "cost": {
+        "food": 780,
+        "wood": 520,
+        "stone": 260,
+        "gold": 130
+      },
+      "trainSec": 94
+    },
     "arc1": {
       "name": "Лучник",
       "type": "archers",
@@ -2326,6 +6034,44 @@
       },
       "trainSec": 56
     },
+    "arc5": {
+      "name": "Длиннолучник",
+      "type": "archers",
+      "tier": 5,
+      "building": "range",
+      "buildingLevel": 15,
+      "attack": 65,
+      "defense": 38,
+      "health": 112,
+      "speed": 10,
+      "load": 120,
+      "cost": {
+        "food": 290,
+        "wood": 500,
+        "stone": 140,
+        "gold": 70
+      },
+      "trainSec": 78
+    },
+    "arc6": {
+      "name": "Соколиный глаз",
+      "type": "archers",
+      "tier": 6,
+      "building": "range",
+      "buildingLevel": 22,
+      "attack": 95,
+      "defense": 55,
+      "health": 162,
+      "speed": 10,
+      "load": 140,
+      "cost": {
+        "food": 520,
+        "wood": 910,
+        "stone": 260,
+        "gold": 130
+      },
+      "trainSec": 110
+    },
     "cav1": {
       "name": "Всадник",
       "type": "cavalry",
@@ -2396,6 +6142,44 @@
         "gold": 40
       },
       "trainSec": 72
+    },
+    "cav5": {
+      "name": "Кирасир",
+      "type": "cavalry",
+      "tier": 5,
+      "building": "stable",
+      "buildingLevel": 15,
+      "attack": 61,
+      "defense": 51,
+      "health": 139,
+      "speed": 16,
+      "load": 210,
+      "cost": {
+        "food": 650,
+        "wood": 430,
+        "stone": 140,
+        "gold": 70
+      },
+      "trainSec": 101
+    },
+    "cav6": {
+      "name": "Грифоний всадник",
+      "type": "cavalry",
+      "tier": 6,
+      "building": "stable",
+      "buildingLevel": 22,
+      "attack": 88,
+      "defense": 74,
+      "health": 202,
+      "speed": 16,
+      "load": 245,
+      "cost": {
+        "food": 1170,
+        "wood": 780,
+        "stone": 260,
+        "gold": 130
+      },
+      "trainSec": 141
     }
   },
   "army": {
@@ -2409,7 +6193,27 @@
       70,
       90,
       110,
-      140
+      140,
+      150,
+      170,
+      190,
+      200,
+      230,
+      250,
+      270,
+      300,
+      330,
+      360,
+      400,
+      440,
+      480,
+      530,
+      580,
+      640,
+      710,
+      780,
+      860,
+      940
     ],
     "marchSlotsByCastleLevel": [
       1,
@@ -2421,7 +6225,27 @@
       2,
       2,
       2,
-      3
+      3,
+      3,
+      3,
+      3,
+      3,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5
     ],
     "marchSizeByCastleLevel": [
       20,
@@ -2433,7 +6257,27 @@
       320,
       430,
       560,
-      720
+      720,
+      800,
+      890,
+      980,
+      1100,
+      1200,
+      1300,
+      1500,
+      1700,
+      1800,
+      2000,
+      2300,
+      2500,
+      2800,
+      3100,
+      3400,
+      3800,
+      4200,
+      4700,
+      5200,
+      5800
     ]
   },
   "battle": {
@@ -2866,7 +6710,27 @@
       200,
       260,
       330,
-      420
+      420,
+      470,
+      530,
+      590,
+      660,
+      740,
+      830,
+      930,
+      1000,
+      1200,
+      1300,
+      1500,
+      1600,
+      1800,
+      2100,
+      2300,
+      2600,
+      2900,
+      3200,
+      3600,
+      4100
     ],
     "woundedPct": 60,
     "healCostPct": 40,
@@ -2891,7 +6755,27 @@
       35,
       40,
       45,
-      50
+      50,
+      52,
+      54,
+      56,
+      58,
+      60,
+      62,
+      64,
+      66,
+      68,
+      70,
+      72,
+      74,
+      76,
+      78,
+      80,
+      82,
+      84,
+      86,
+      88,
+      90
     ],
     "defenderWoundedPct": 80,
     "repeatAttackCooldownSec": 28800,

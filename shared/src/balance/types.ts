@@ -99,14 +99,20 @@ export const TROOP_IDS = [
   'inf2',
   'inf3',
   'inf4',
+  'inf5',
+  'inf6',
   'arc1',
   'arc2',
   'arc3',
   'arc4',
+  'arc5',
+  'arc6',
   'cav1',
   'cav2',
   'cav3',
   'cav4',
+  'cav5',
+  'cav6',
 ] as const;
 export type TroopId = (typeof TROOP_IDS)[number];
 
