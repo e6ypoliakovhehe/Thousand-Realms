@@ -1,5 +1,5 @@
 import { ApiError, createApi, telegramInitData } from './api.ts';
-import { LANG_NAMES, chooseLang, confirmLang, initLang, localizeBalance, otherLang, settleLang } from './lang.ts';
+import { chooseLang, confirmLang, initLang, localizeBalance, settleLang } from './lang.ts';
 import { remoteChunkSource } from './chunkSource.ts';
 import { createLive } from './live.ts';
 import { mapEdition } from '../../shared/src/map/constants.ts';
@@ -9,12 +9,12 @@ import { createCityScreen } from './screens/city.ts';
 import { createMailScreen } from './screens/mail.ts';
 import { createMapScreen } from './screens/map.ts';
 import { createResearchScreen } from './screens/research.ts';
+import { createSettingsScreen } from './screens/settings.ts';
 import { createGameStore } from './store.ts';
 import { createHud } from './hud.ts';
 import { followWeek } from './week.ts';
 import type { Hud, TabName } from './hud.ts';
 import { installIcons } from './icons.ts';
-import { el } from './dom.ts';
 import { installErrorReporting } from './errorReport.ts';
 import { setUpApp } from './install.ts';
 import { showLogin } from './login.ts';
@@ -189,25 +189,22 @@ async function start(): Promise<void> {
     onView: (x, y, zone) => hud?.setCenter(x, y, zone),
   });
 
-  // The quick button of the city: the switch to the other language, named in its own language.
-  const langButton = el('button', 'hud-round hud-lang', otherLang().toUpperCase());
-  langButton.type = 'button';
-  langButton.title = LANG_NAMES[otherLang()];
-  langButton.setAttribute('aria-label', LANG_NAMES[otherLang()]);
-  langButton.addEventListener('click', () => {
-    const lang = otherLang();
+  const settingsScreen = createSettingsScreen({
+    root: byId('screen-settings'),
+    api,
     // The server is told first, so the bot and the other devices switch too; the page reloads
     // whether it heard or not, and a choice it did not hear is sent again at the next start.
-    void api.setLang(lang).then(
+    onChooseLang: (lang) => void api.setLang(lang).then(
       () => chooseLang(lang, true),
       () => chooseLang(lang, false),
-    );
+    ),
+    onReportBug: () => hud?.openFeedback(),
   });
   hud = createHud({
     balance,
     api,
     store,
-    quick: { city: langButton, map: byId('map-bar') },
+    quick: { map: byId('map-bar') },
     onSelect: (tab) => select(tab),
     onQuest: () => {
       select('city');
@@ -234,7 +231,7 @@ async function start(): Promise<void> {
     },
     onLoggedOut: () => location.reload(),
   });
-  const screens = { city: cityScreen, research: researchScreen, army: armyScreen, mail: mailScreen, alliance: allianceScreen, map: mapScreen };
+  const screens = { city: cityScreen, research: researchScreen, army: armyScreen, mail: mailScreen, alliance: allianceScreen, settings: settingsScreen, map: mapScreen };
   let current: TabName = 'city';
   // What the player has read in the chat is remembered on this device: a message that came while
   // the game was closed still puts the mark on the tab.
