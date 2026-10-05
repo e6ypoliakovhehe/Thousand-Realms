@@ -120,6 +120,8 @@ if (bot && config.botToken) {
 }
 if (bot) void bot.setup().then(() => bot.run());
 notifier?.resume();
+// The owner's tool puts broadcasts into the queue from another process: look at it every minute.
+if (notifier) setInterval(() => notifier.resume(), 60_000).unref();
 
 const game = createGame({
   store,

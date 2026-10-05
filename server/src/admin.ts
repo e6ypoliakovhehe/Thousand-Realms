@@ -6,6 +6,7 @@ import { dropShield, shieldLeftMs } from '../../shared/src/siege.ts';
 import { addTroops, armyPower, armySize, troopCount } from '../../shared/src/troops.ts';
 import { allianceNameKey, cleanAllianceName, cleanAllianceTag, cleanText } from '../../shared/src/alliance.ts';
 import { weekAnnounceAt, weekIndex, weekStart } from '../../shared/src/weeks.ts';
+import { t, withLang } from '../../shared/src/i18n.ts';
 import type { Store, SupportRow } from './store/store.ts';
 
 /**
@@ -283,4 +284,44 @@ export function weekLines(store: Store, balance: Balance, now: number): string[]
   }
   if (history.length === 0) lines.push('Недель ещё не было: сервер выберет текущую при первом запуске.');
   return lines;
+}
+
+/** An announcement is shown this long when the owner names no time. */
+export const ANNOUNCEMENT_DEFAULT_HOURS = 72;
+/** A line of the HUD holds no more. */
+export const ANNOUNCEMENT_MAX_CHARS = 300;
+/** The bot writes an announcement to players who came to the game within this time. */
+export const BROADCAST_SEEN_DAYS = 30;
+/** A broadcast message not sent within this time is old news and is dropped. */
+const BROADCAST_TTL_MS = 24 * 3600_000;
+
+/** Puts up an announcement. `hours`: how long it stays; by default three days. */
+export function announce(store: Store, ru: string, en: string, hoursArg: string | undefined, now: number): { id: number; endsAt: number } {
+  const clean = (text: string): string => cleanText(text, ANNOUNCEMENT_MAX_CHARS) ?? '';
+  const textRu = clean(ru);
+  if (!textRu) throw new AdminError('Нужен текст объявления');
+  const hours = hoursArg === undefined ? ANNOUNCEMENT_DEFAULT_HOURS : Number(hoursArg);
+  if (!Number.isFinite(hours) || hours <= 0 || hours > 24 * 365) throw new AdminError('Сколько часов показывать: число больше нуля');
+  const endsAt = now + Math.round(hours * 3600_000);
+  return { id: store.addAnnouncement({ ru: textRu, en: clean(en), at: now, endsAt }), endsAt };
+}
+
+/**
+ * Queues the announcement as a message of the bot to every player seen in the last 30 days, in
+ * his language. The running server sends the queue (it looks at it every minute). Once per announcement.
+ */
+export function broadcast(store: Store, id: number, now: number): number {
+  const announcement = store.announcement(id);
+  if (!announcement) throw new AdminError(`Объявления ${id} нет`);
+  if (announcement.broadcastAt !== null) throw new AdminError(`Объявление ${id} уже разослано`);
+  const players = store.playersSeenSince(now - BROADCAST_SEEN_DAYS * 24 * 3600_000);
+  store.transaction(() => {
+    for (const player of players) {
+      const lang = player.lang === 'en' ? 'en' : 'ru';
+      const text = lang === 'en' && announcement.en ? announcement.en : announcement.ru;
+      store.outbox.add({ playerId: player.id, text: `📣 ${text}`, openText: withLang(lang, () => t('Открыть игру')), retried: false, expiresAt: now + BROADCAST_TTL_MS });
+    }
+    store.markAnnouncementBroadcast(id, now);
+  });
+  return players.length;
 }

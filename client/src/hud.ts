@@ -317,6 +317,20 @@ export function createHud(options: HudOptions): Hud {
   }
   const isPlague = (kind: string): boolean => (balance.weeks.list[kind]?.effects ?? []).some((effect) => effect.kind === 'plague');
 
+  // The owner's announcement: one line under the resources until the player closes it.
+  const notice = el('div', 'hud-plate hud-notice');
+  notice.hidden = true;
+  const noticeText = el('span', 'hud-notice-text');
+  const noticeClose = el('button', 'hud-notice-close');
+  noticeClose.type = 'button';
+  noticeClose.setAttribute('aria-label', t('Закрыть'));
+  noticeClose.append(icon('i-close'));
+  notice.append(icon('i-bell', 'hud-notice-icon'), noticeText, noticeClose);
+  noticeClose.addEventListener('click', () => {
+    const shown = store.view().announcement;
+    if (shown) rememberClosed(shown.id);
+    notice.hidden = true;
+  });
   top.append(row, resources, popup, sheet, weekSheet, shop.sheet, rankings.sheet, invites.sheet, tasks.sheet, events.sheet);
 
   // ---- The left and right columns: the queues and the quick buttons
@@ -324,6 +338,9 @@ export function createHud(options: HudOptions): Hud {
   const queues = el('div', 'hud-queues');
   const quick = el('div', 'hud-quick');
   side.append(queues, quick);
+  // The announcement goes above the queues and pushes them down rather than covering them.
+  const sideBox = el('div', 'hud-side-box');
+  sideBox.append(notice, side);
   const float = el('div', 'hud-float');
 
   // ---- Above the tab bar: the tile in the middle of the map, then the last word of the chat
@@ -557,6 +574,9 @@ export function createHud(options: HudOptions): Hud {
     }
     renderPopup(view);
     renderWeek(now);
+    const announcement = response.announcement ?? null;
+    notice.hidden = !announcement || closedNotice() === announcement.id;
+    if (announcement) setText(noticeText, announcement.text);
     events.tick(now);
     shop.tick();
 
@@ -607,9 +627,9 @@ export function createHud(options: HudOptions): Hud {
       }
       const buttons = options.quick[tab];
       if (buttons) quick.append(buttons);
-      if (tab === 'city') options.citySlot.append(side);
-      else if (tab === 'map') float.append(side);
-      else side.remove();
+      if (tab === 'city') options.citySlot.append(sideBox);
+      else if (tab === 'map') float.append(sideBox);
+      else sideBox.remove();
       coords.hidden = tab !== 'map';
       document.body.dataset.screen = tab;
       tick();
@@ -633,4 +653,24 @@ export function createHud(options: HudOptions): Hud {
       renderNews();
     },
   };
+}
+
+const NOTICE_KEY = 'thegame.noticeClosed';
+
+/** The announcement the player closed last. Storage may be off: then it shows again next time. */
+function closedNotice(): number | null {
+  try {
+    const value = Number(localStorage.getItem(NOTICE_KEY));
+    return Number.isSafeInteger(value) && value > 0 ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberClosed(id: number): void {
+  try {
+    localStorage.setItem(NOTICE_KEY, String(id));
+  } catch {
+    // Without storage the line comes back on the next start; nothing else is lost.
+  }
 }

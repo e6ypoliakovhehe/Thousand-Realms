@@ -260,6 +260,8 @@ export interface CityResponse {
   crystals: number;
   /** The week of the astrologers. */
   week: WeekView;
+  /** The owner's announcement in the player's language, while it is on. */
+  announcement?: { id: number; text: string } | null;
 }
 
 /** The week of the astrologers now, and the next one once it is proclaimed (see weeks.ts). Kinds are ids of `balance.weeks.list`. */

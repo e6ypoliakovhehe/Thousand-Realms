@@ -1952,3 +1952,55 @@ body:not(.probe) #info {
   height: 18px;
   color: var(--hud-dim);
 }
+
+/* The owner's announcement: one line under the resources. */
+.hud-notice {
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px 6px 12px;
+}
+
+.hud-notice-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--hud-fg);
+}
+
+.hud-notice-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--hud-fg);
+}
+
+.hud-notice-close {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 13px;
+  background: none;
+  color: var(--hud-dim);
+  display: grid;
+  place-items: center;
+}
+
+.hud-notice-close .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.hud-side-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.hud-side-box > .hud-notice {
+  pointer-events: auto;
+}

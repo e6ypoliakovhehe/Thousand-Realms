@@ -3,7 +3,9 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   AdminError,
+  announce,
   answerSupport,
+  broadcast,
   banPlayer,
   deleteChatMessage,
   grant,
@@ -56,6 +58,10 @@ import { troopCount } from '../shared/src/troops.ts';
  *   npm run admin -- dismiss <номер>          закрыть жалобы на сообщение, не удаляя его
  *   npm run admin -- week                     недели астрологов: сейчас, следующая, прошлые
  *   npm run admin -- week <неделя>            назначить следующую неделю (например plague или calm)
+ *   npm run admin -- announce                 объявления: что показано сейчас и последние
+ *   npm run admin -- announce [часы] "текст" ["text in English"]   показать всем строку в игре (по умолчанию 72 ч)
+ *   npm run admin -- announce off <номер>     снять объявление
+ *   npm run admin -- broadcast <номер>        разослать объявление ботом игрокам, заходившим за 30 дней
  *   npm run admin -- backup                   сделать резервную копию базы сейчас
  *   npm run admin -- sales [сколько]          покупки кристаллов за Stars, последние первыми
  *   npm run admin -- refund <платёж> [номер Telegram]   вернуть Stars (и забрать оставшиеся кристаллы)
@@ -98,7 +104,7 @@ function cityLines(balance: Balance, city: CityState): string[] {
 async function main(args: string[]): Promise<void> {
   const [command, ...rest] = args;
   if (!command || command === 'help') {
-    console.log('Команды: players [сколько] · player <номер> · grant <номер> food=1000 inf1=20 · shield <номер> <часы|off> · crystals <номер> [+N|-N причина] · stats · report [дней] · support [all] · answer <номер> <текст> · delete <номер> yes · ban · mute · rename · alliance-rename · complaints · chat · delmsg · dismiss · week [неделя] · backup · sales · refund · errors [clear]. Подробно — в начале tools/admin.ts');
+    console.log('Команды: players [сколько] · player <номер> · grant <номер> food=1000 inf1=20 · shield <номер> <часы|off> · crystals <номер> [+N|-N причина] · stats · report [дней] · support [all] · answer <номер> <текст> · delete <номер> yes · ban · mute · rename · alliance-rename · complaints · chat · delmsg · dismiss · week [неделя] · announce · broadcast · backup · sales · refund · errors [clear]. Подробно — в начале tools/admin.ts');
     return;
   }
   const dbPath = resolve(rootDir, process.env.DB_PATH || 'data/thegame.db');
@@ -159,6 +165,32 @@ async function main(args: string[]): Promise<void> {
         console.log(`Готово: с ${new Date(set.startsAt).toISOString().slice(0, 10)} — ${balance.weeks.list[rest[0]]!.name}.`);
       }
       for (const line of weekLines(store, balance, now)) console.log(line);
+    } else if (command === 'announce') {
+      if (rest[0] === 'off') {
+        const id = Number(rest[1]);
+        if (!Number.isSafeInteger(id) || !store.endAnnouncement(id, now)) throw new AdminError(`Объявления ${rest[1] ?? ''} нет`);
+        console.log(`Объявление ${id} снято.`);
+      } else if (rest.length > 0) {
+        const hours = rest[0] !== undefined && /^\d+(\.\d+)?$/.test(rest[0]) ? rest.shift() : undefined;
+        const made = announce(store, rest[0] ?? '', rest[1] ?? '', hours, now);
+        console.log(`Объявление ${made.id} в игре до ${new Date(made.endsAt).toISOString().slice(0, 16).replace('T', ' ')} UTC.`);
+        if (!rest[1]) console.log('Английского текста нет: игроки на английском увидят русский.');
+        console.log(`Разослать ботом: npm run admin -- broadcast ${made.id}`);
+      } else {
+        const list = store.announcements(10);
+        if (list.length === 0) console.log('Объявлений не было.');
+        for (const a of list) {
+          const state = a.endsAt > now ? `идёт, ещё ${formatDuration(a.endsAt - now)}` : 'снято';
+          console.log(`${a.id}. ${when(a.createdAt, now)} · ${state}${a.broadcastAt !== null ? ' · разослано ботом' : ''}`);
+          console.log(`   ${a.ru}`);
+          if (a.en) console.log(`   ${a.en}`);
+        }
+      }
+    } else if (command === 'broadcast') {
+      const id = Number(rest[0]);
+      if (!Number.isSafeInteger(id)) throw new AdminError('Номер объявления: npm run admin -- broadcast <номер>');
+      const queued = broadcast(store, id, now);
+      console.log(`В очереди бота: ${fmt(queued)} сообщений. Сервер отправит их в течение минуты после запуска очереди, около 20 в секунду.`);
     } else if (command === 'backup') {
       const dir = resolve(rootDir, process.env.BACKUP_DIR || 'data/backups');
       const keep = Number(process.env.BACKUP_KEEP || 12);

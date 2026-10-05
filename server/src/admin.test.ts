@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AdminError, answerSupport, grant, parseGrant, playerCard, setNextWeek, setShield, telegramSender, weekLines } from './admin.ts';
+import { AdminError, announce, answerSupport, broadcast, grant, parseGrant, playerCard, setNextWeek, setShield, telegramSender, weekLines } from './admin.ts';
 import { weekIndex, weekStart } from '../../shared/src/weeks.ts';
 import { createGame } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
@@ -149,5 +149,47 @@ test('the owner names the next week: the plague, or calm instead of it', () => {
   assert.match(weekLines(store, balance, now).join('\n'), /Неделя чумы \(plague\), назначена владельцем/);
   setNextWeek(store, balance, 'calm', now);
   assert.equal(store.getWeek(set.week)!.kind, 'calm');
+  store.close();
+});
+
+test('an announcement shows in every city in the player\'s language until it ends or is taken off', () => {
+  const { store, clock, game } = world();
+  game.setLang(2, 'en');
+  assert.equal(game.getCity(1).announcement, null);
+  const made = announce(store, '  Обновление в 22:00 UTC  ', 'Update at 22:00 UTC', '2', clock.now);
+  assert.deepEqual(game.getCity(1).announcement, { id: made.id, text: 'Обновление в 22:00 UTC' });
+  assert.deepEqual(game.getCity(2).announcement, { id: made.id, text: 'Update at 22:00 UTC' });
+  // Without English the English players read the Russian text.
+  const second = announce(store, 'Только по-русски', '', undefined, clock.now);
+  assert.equal(game.getCity(2).announcement?.text, 'Только по-русски');
+  assert.equal(store.announcement(second.id)!.endsAt, clock.now + 72 * 3600_000);
+  assert.ok(store.endAnnouncement(second.id, clock.now));
+  assert.equal(game.getCity(2).announcement?.id, made.id, 'the earlier one shows again');
+  clock.now += 2 * 3600_000;
+  assert.equal(game.getCity(1).announcement, null);
+  assert.throws(() => announce(store, '   ', '', undefined, clock.now), AdminError);
+  assert.throws(() => announce(store, 'текст', '', '0', clock.now), AdminError);
+  store.close();
+});
+
+test('a broadcast queues the announcement for the bot once, to players seen in the last 30 days, in their language', () => {
+  const { store, clock, game } = world();
+  game.setLang(2, 'en');
+  clock.now += 31 * 24 * 3600_000;
+  game.ensurePlayer(3, 'Третий', 'en');
+  game.ensurePlayer(2, 'Второй');
+  const { id } = announce(store, 'Привет всем', 'Hello all', undefined, clock.now);
+  assert.equal(broadcast(store, id, clock.now), 2, 'the first player has not come for a month');
+  const queued: { playerId: number; text: string; openText: string }[] = [];
+  for (let item = store.outbox.first(); item; item = store.outbox.first()) {
+    queued.push({ playerId: item.playerId, text: item.text, openText: item.openText });
+    store.outbox.remove(item.id);
+  }
+  assert.deepEqual(queued, [
+    { playerId: 2, text: '📣 Hello all', openText: 'Open the game' },
+    { playerId: 3, text: '📣 Hello all', openText: 'Open the game' },
+  ]);
+  assert.throws(() => broadcast(store, id, clock.now), /уже разослано/);
+  assert.throws(() => broadcast(store, 99, clock.now), /нет/);
   store.close();
 });
