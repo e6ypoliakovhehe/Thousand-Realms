@@ -45,8 +45,8 @@ export interface CityScreenOptions {
   onOpenMap: () => void;
   /** Switches to the research tab. */
   onOpenResearch: () => void;
-  /** Switches to the army tab and shows that part of it. */
-  onOpenArmy: (part: ArmyPart) => void;
+  /** Opens the army screen (it has no tab, Р-114) and shows that part of it; without a part, its top. */
+  onOpenArmy: (part?: ArmyPart) => void;
   /** Switches to the alliance tab. */
   onOpenAlliance: () => void;
   /** Opens the crystal shop: shields are bought there. */
@@ -305,6 +305,7 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
         return [{ id: 'alliance', icon: 'i-alliance', label: t('Альянс'), run: options.onOpenAlliance }];
       case 'castle':
         return [
+          { id: 'army', icon: 'i-troops', label: t('Войско'), run: () => options.onOpenArmy() },
           { id: 'shield', icon: 'i-shield', label: t('Щит'), run: options.onOpenShop },
           { id: 'map', icon: 'i-map', label: t('На карте'), run: options.onOpenMap },
         ];

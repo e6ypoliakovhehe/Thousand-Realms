@@ -17,13 +17,12 @@ import { SPEEDUP_ICONS, gainText, itemName } from './itemText.ts';
 import type { GameStore } from './store.ts';
 
 /**
- * The inventory (Р-113): a round button on the city's quick column and the sheet it opens. On top the
+ * The inventory (Р-113): the panel of the tab «Инвентарь» (Р-114). On top the
  * running orders, each with a button that spends the speedups that fit it; below, what the player
  * has: speedups, and resource packs to open. The rules and the counts are the server's.
  */
 
 export interface ItemsSheet {
-  button: HTMLButtonElement;
   sheet: HTMLElement;
   /** Opens the sheet (the city's "speed up" does). */
   open(): void;
@@ -59,12 +58,6 @@ interface Order {
 export function createItems(options: ItemsOptions): ItemsSheet {
   const { balance, api, store } = options;
 
-  const button = el('button', 'hud-round');
-  button.type = 'button';
-  button.setAttribute('aria-label', t('Предметы'));
-  button.title = t('Предметы');
-  button.append(icon('i-bag'));
-
   const sheet = el('div', 'hud-plate hud-sheet shop items');
   sheet.hidden = true;
   const head = el('div', 'shop-head');
@@ -85,8 +78,6 @@ export function createItems(options: ItemsOptions): ItemsSheet {
   /** What the lists show, so they are rebuilt only when it changes; timers update every tick. */
   let shown = '';
   const timers: { finishAt: number; text: HTMLElement; extra: string }[] = [];
-
-  button.addEventListener('click', () => (sheet.hidden ? open() : close()));
 
   function open(): void {
     if (sheet.hidden) options.onOpen();
@@ -243,5 +234,5 @@ export function createItems(options: ItemsOptions): ItemsSheet {
     for (const timer of timers) setText(timer.text, formatDuration(Math.max(0, timer.finishAt - now)) + timer.extra);
   }
 
-  return { button, sheet, open, close, tick };
+  return { sheet, open, close, tick };
 }

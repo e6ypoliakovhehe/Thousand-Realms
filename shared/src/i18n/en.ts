@@ -1116,6 +1116,7 @@ export const EN: Record<string, string> = {
   'Не получилось скопировать. Нажмите на ссылку и скопируйте её сами.': 'Could not copy. Tap the link and copy it yourself.',
   '🤝 Ваш друг {0} отстроил замок {1} уровня. Награда за приглашение ждёт в игре.': '🤝 Your friend {0} has built their castle up to level {1}. Your invitation reward is waiting in the game.',
   'Почта': 'Mail',
+  'Инвентарь': 'Inventory',
   'Настройки': 'Settings',
   'Язык': 'Language',
   'Язык меняется на всех устройствах и в сообщениях бота.': 'The language changes on all your devices and in the bot\'s messages.',

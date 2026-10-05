@@ -44,7 +44,7 @@ export interface ArmyScreen {
   show(): void;
   hide(): void;
   /** Brings a part of the tab into view: the training of a building, the hospital, the heroes. */
-  focus(part: TrainingBuilding | 'hospital' | 'heroes'): void;
+  focus(part?: TrainingBuilding | 'hospital' | 'heroes'): void;
 }
 
 const TYPE_NAMES: Record<TroopType, string> = { infantry: 'пехота', archers: 'лучники', cavalry: 'кавалерия' };
@@ -705,6 +705,7 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
       if (!timer) timer = setInterval(tick, 500);
     },
     focus(part) {
+      if (!part) return void (scroll.scrollTop = 0);
       const target = part === 'hospital' ? hospital : part === 'heroes' ? heroesBox : buildings.get(part)?.head;
       target?.scrollIntoView({ block: 'start' });
     },
