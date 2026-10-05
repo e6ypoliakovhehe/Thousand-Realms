@@ -17,6 +17,7 @@ import {
   telegramSender,
 } from '../server/src/admin.ts';
 import { createGame } from '../server/src/game.ts';
+import { createPayments, telegramCall } from '../server/src/notify/payments.ts';
 import { buildReport, dayOf, formatReport } from '../server/src/analytics.ts';
 import { listBackups, makeBackup } from '../server/src/backup.ts';
 import { loadBalance } from '../server/src/loadBalance.ts';
@@ -52,6 +53,8 @@ import { troopCount } from '../shared/src/troops.ts';
  *   npm run admin -- delmsg <номер>           удалить сообщение чата (жалобы на него закрываются)
  *   npm run admin -- dismiss <номер>          закрыть жалобы на сообщение, не удаляя его
  *   npm run admin -- backup                   сделать резервную копию базы сейчас
+ *   npm run admin -- sales [сколько]          покупки кристаллов за Stars, последние первыми
+ *   npm run admin -- refund <платёж> [номер Telegram]   вернуть Stars (и забрать оставшиеся кристаллы)
  *   npm run admin -- errors [clear]           ошибки на страницах игроков (clear — забыть все)
  * The database is the one from DB_PATH (.env), by default data/thegame.db.
  */
@@ -60,7 +63,7 @@ const rootDir = fileURLToPath(new URL('../', import.meta.url));
 const envPath = resolve(rootDir, '.env');
 if (existsSync(envPath)) process.loadEnvFile(envPath);
 
-const CRYSTAL_REASONS: Record<string, string> = { admin: 'от владельца', speedup: 'ускорение', shield: 'щит' };
+const CRYSTAL_REASONS: Record<string, string> = { admin: 'от владельца', speedup: 'ускорение', shield: 'щит', stars: 'покупка за Stars', stars_refund: 'возврат Stars' };
 const KINDS: Record<string, string> = { gather: 'обоз', hunt: 'охота', attack: 'нападение', scout: 'разведчик', reinforce: 'подкрепление' };
 const STATES: Record<string, string> = { going: 'идёт к цели', gathering: 'грузится', stationed: 'стоит в замке союзника', returning: 'возвращается' };
 const RANKS: Record<string, string> = { leader: 'глава', officer: 'офицер', member: 'участник' };
@@ -91,7 +94,7 @@ function cityLines(balance: Balance, city: CityState): string[] {
 async function main(args: string[]): Promise<void> {
   const [command, ...rest] = args;
   if (!command || command === 'help') {
-    console.log('Команды: players [сколько] · player <номер> · grant <номер> food=1000 inf1=20 · shield <номер> <часы|off> · crystals <номер> [+N|-N причина] · stats · report [дней] · support [all] · answer <номер> <текст> · delete <номер> yes · ban · mute · rename · alliance-rename · complaints · chat · delmsg · dismiss · backup · errors [clear]. Подробно — в начале tools/admin.ts');
+    console.log('Команды: players [сколько] · player <номер> · grant <номер> food=1000 inf1=20 · shield <номер> <часы|off> · crystals <номер> [+N|-N причина] · stats · report [дней] · support [all] · answer <номер> <текст> · delete <номер> yes · ban · mute · rename · alliance-rename · complaints · chat · delmsg · dismiss · backup · sales · refund · errors [clear]. Подробно — в начале tools/admin.ts');
     return;
   }
   const dbPath = resolve(rootDir, process.env.DB_PATH || 'data/thegame.db');
@@ -153,6 +156,42 @@ async function main(args: string[]): Promise<void> {
       console.log(`Копия сделана: ${result.path} (${fmt(Math.round(result.bytes / 1024))} КБ). Копий в папке: ${listBackups(dir).length}.`);
       console.log('Чтобы вернуться к копии: остановите сервер, удалите рядом с базой файлы thegame.db-wal и thegame.db-shm,');
       console.log('положите копию на место файла базы и запустите сервер.');
+    } else if (command === 'sales') {
+      const limit = rest[0] === undefined ? 30 : Number(rest[0]);
+      if (!Number.isInteger(limit) || limit < 1 || limit > 10_000) throw new AdminError('Сколько покупок показать: число от 1 до 10000');
+      const sales = store.paidStarOrders(limit);
+      if (sales.length === 0) console.log('Покупок пока нет.');
+      for (const o of sales.reverse()) {
+        const refunded = o.refundedAt !== null ? ` · возвращено ${when(o.refundedAt, now)}` : '';
+        console.log(`${when(o.paidAt ?? now, now).padEnd(18)} ${String(o.stars).padStart(6)} Stars → ${fmt(o.crystals).padStart(6)} кристаллов · игрок ${o.playerId} · платёж ${o.chargeId}${refunded}`);
+      }
+      const kept = sales.filter((o) => o.refundedAt === null).reduce((sum, o) => sum + o.stars, 0);
+      if (sales.length > 0) console.log(`Всего в списке: ${fmt(kept)} Stars без возвратов.`);
+    } else if (command === 'refund') {
+      const chargeId = rest[0] ?? '';
+      if (!chargeId) throw new AdminError('Какой платёж вернуть: npm run admin -- refund <платёж> [номер Telegram]. Номера платежей — в sales.');
+      const payerId = rest[1] === undefined ? undefined : Number(rest[1]);
+      if (payerId !== undefined && (!Number.isSafeInteger(payerId) || payerId <= 0)) throw new AdminError('Номер Telegram — положительное число');
+      const botToken = process.env.BOT_TOKEN ?? '';
+      if (!botToken) throw new AdminError('BOT_TOKEN не задан в .env: вернуть Stars можно только через бота');
+      const payments = createPayments({
+        store,
+        balance,
+        call: telegramCall(botToken, (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(15_000) })),
+        now: () => now,
+        langOf: () => 'ru',
+      });
+      const back = await payments.refund(chargeId, payerId);
+      if (!back.ok) {
+        throw new AdminError(
+          back.reason === 'no_order'
+            ? 'Такого платежа нет среди заказов. Если он пришёл без заказа, допишите номер Telegram игрока: refund <платёж> <номер>'
+            : back.reason === 'already_refunded'
+              ? 'Этот платёж уже возвращён.'
+              : `Telegram не вернул Stars: ${back.reason}`,
+        );
+      }
+      console.log(back.order ? `Stars вернулись игроку ${back.order.playerId}: ${back.order.stars}. Забрано кристаллов: ${fmt(back.taken)}.` : 'Stars вернулись.');
     } else if (command === 'errors') {
       if (rest[0] === 'clear') {
         console.log(`Забыто видов ошибок: ${store.clearClientErrors()}.`);

@@ -1,0 +1,164 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createGame } from '../game.ts';
+import { loadBalance } from '../loadBalance.ts';
+import { openStore } from '../store/store.ts';
+import { ORDER_TTL_MS, OPEN_ORDERS_PER_HOUR, createPayments } from './payments.ts';
+import type { TelegramCall } from './payments.ts';
+
+const balance = loadBalance();
+const PACK = balance.crystals.packs[1]!;
+
+function shop(answer: (method: string, params: Record<string, unknown>) => { ok: boolean; result?: unknown; description?: string } = () => ({ ok: true, result: 'https://t.me/$invoice' })) {
+  const store = openStore(':memory:');
+  const clock = { now: 1_800_000_000_000 };
+  const game = createGame({ store, balance, worldSeed: 777, now: () => clock.now });
+  game.ensurePlayer(501, 'Покупатель', 'ru');
+  game.ensurePlayer(502, 'Buyer', 'en');
+  const calls: { method: string; params: Record<string, unknown> }[] = [];
+  const call: TelegramCall = async (method, params) => {
+    calls.push({ method, params });
+    const said = answer(method, params);
+    return { ok: said.ok, result: said.result ?? null, description: said.description ?? '' };
+  };
+  const payments = createPayments({ store, balance, call, now: () => clock.now, langOf: (id) => (id === 502 ? 'en' : 'ru') });
+  return { store, clock, game, calls, payments };
+}
+
+const query = (over: Record<string, unknown> = {}) => ({ id: 'q1', from: { id: 501 }, currency: 'XTR', total_amount: PACK.stars, invoice_payload: 'order:1', ...over });
+const paidMessage = (over: Record<string, unknown> = {}, from = 501) => ({
+  chat: { id: from },
+  from: { id: from },
+  successful_payment: { currency: 'XTR', total_amount: PACK.stars, invoice_payload: 'order:1', telegram_payment_charge_id: 'ch-1', ...over },
+});
+
+test('an invoice is for exactly the pack of the tables, in Stars, in the player language', async () => {
+  const { payments, calls, store } = shop();
+  assert.deepEqual(await payments.invoice(501, 1, PACK.stars), { ok: true, link: 'https://t.me/$invoice', order: 1 });
+  assert.equal(calls[0]!.method, 'createInvoiceLink');
+  const params = calls[0]!.params;
+  assert.equal(params.currency, 'XTR');
+  assert.equal(params.payload, 'order:1');
+  assert.deepEqual(params.prices, [{ label: params.title, amount: PACK.stars }]);
+  assert.match(String(params.title), /кристаллов/);
+  assert.equal(params.provider_token, undefined, 'Stars need no payment provider');
+  assert.deepEqual(store.starOrder(1), { id: 1, playerId: 501, stars: PACK.stars, crystals: PACK.crystals, createdAt: 1_800_000_000_000, paidAt: null, chargeId: null, refundedAt: null });
+  await payments.invoice(502, 0, balance.crystals.packs[0]!.stars);
+  assert.match(String(calls[1]!.params.title), /crystals/);
+});
+
+test('an invoice is refused for a wrong pack, a price the player did not see, or too many open orders', async () => {
+  const { payments, calls } = shop();
+  for (const pack of [-1, balance.crystals.packs.length, 0.5, '1', null]) assert.deepEqual(await payments.invoice(501, pack, PACK.stars), { ok: false, reason: 'bad_pack' });
+  for (const price of [undefined, 0, '50', 1.5]) assert.deepEqual(await payments.invoice(501, 1, price), { ok: false, reason: 'bad_price' });
+  assert.deepEqual(await payments.invoice(501, 1, PACK.stars - 1), { ok: false, reason: 'price_changed' });
+  assert.deepEqual(await payments.invoice(501, 1, PACK.stars + 1), { ok: false, reason: 'price_changed' });
+  assert.equal(calls.length, 0);
+  for (let i = 0; i < OPEN_ORDERS_PER_HOUR; i++) assert.ok((await payments.invoice(501, 1, PACK.stars)).ok);
+  assert.deepEqual(await payments.invoice(501, 1, PACK.stars), { ok: false, reason: 'too_many' });
+  assert.ok((await payments.invoice(502, 1, PACK.stars)).ok, 'another player is not held back');
+  const failing = shop(() => ({ ok: false, description: 'Bad Request' }));
+  assert.deepEqual(await failing.payments.invoice(501, 1, PACK.stars), { ok: false, reason: 'telegram' });
+});
+
+test('Telegram takes the Stars only for an open order of this very payer, at its price, not too old', async () => {
+  const { payments, clock, store } = shop();
+  await payments.invoice(501, 1, PACK.stars);
+  assert.deepEqual(payments.preCheckout(query()), { queryId: 'q1', ok: true });
+  for (const bad of [
+    { invoice_payload: 'order:2' },
+    { invoice_payload: 'order:x' },
+    { invoice_payload: 'order:1 ' },
+    { from: { id: 502 } },
+    { from: {} },
+    { currency: 'USD' },
+    { total_amount: PACK.stars - 1 },
+    { total_amount: String(PACK.stars) },
+  ]) {
+    const said = payments.preCheckout(query(bad));
+    assert.equal(said?.ok, false, JSON.stringify(bad));
+  }
+  const refused = payments.preCheckout(query({ from: { id: 502 } }));
+  assert.ok(refused && !refused.ok && /no longer valid/.test(refused.error), 'told in the payer language');
+  assert.equal(payments.preCheckout({ nothing: true }), null);
+  // A banned player buys nothing.
+  store.setBan(501, clock.now + 1000);
+  assert.equal(payments.preCheckout(query())?.ok, false);
+  store.setBan(501, null);
+  // An old link sells nothing.
+  clock.now += ORDER_TTL_MS + 1;
+  assert.equal(payments.preCheckout(query())?.ok, false);
+});
+
+test('a payment is credited once, with the order marked paid; the payer is told in his language', async () => {
+  const { payments, store } = shop();
+  await payments.invoice(501, 1, PACK.stars);
+  const first = payments.paid(paidMessage());
+  assert.equal(first?.chatId, 501);
+  assert.match(first!.text, /Зачислено/);
+  assert.equal(first!.problem, undefined);
+  assert.equal(store.crystals(501), PACK.crystals);
+  assert.deepEqual(payments.paid(paidMessage()), { chatId: 501, text: '' }, 'Telegram told it twice: nothing more');
+  assert.equal(store.crystals(501), PACK.crystals);
+  const order = store.starOrder(1)!;
+  assert.equal(order.chargeId, 'ch-1');
+  assert.notEqual(order.paidAt, null);
+  assert.deepEqual(store.crystalLedger(501, 5).map((e) => [e.delta, e.reason, e.ref]), [[PACK.crystals, 'stars', 'ch-1']]);
+  // A second payment of the same link is still money: it is credited too, the order keeps its first payment.
+  const second = payments.paid(paidMessage({ telegram_payment_charge_id: 'ch-2' }));
+  assert.match(second!.text, /Зачислено/);
+  assert.equal(store.crystals(501), PACK.crystals * 2);
+  assert.equal(store.starOrder(1)!.chargeId, 'ch-1');
+  // Anything that is not a payment is not ours to answer.
+  assert.equal(payments.paid({ chat: { id: 1 }, from: { id: 1 }, text: 'hi' }), null);
+});
+
+test('a payment that cannot be credited reaches the owner with the way to give the Stars back', async () => {
+  const { payments, store, game } = shop();
+  await payments.invoice(501, 1, PACK.stars);
+  await payments.invoice(502, 1, PACK.stars);
+  const strange = payments.paid(paidMessage({ invoice_payload: 'order:99' }));
+  assert.deepEqual(strange?.problem, { kind: 'not_credited', payerId: 501, stars: PACK.stars, orderId: 99, chargeId: 'ch-1', reason: 'no_order' });
+  assert.match(strange!.text, /не зачислены/);
+  const others = payments.paid(paidMessage({ invoice_payload: 'order:2', telegram_payment_charge_id: 'ch-2' }));
+  assert.equal(others?.problem?.kind === 'not_credited' && others.problem.reason, 'not_his');
+  const noCharge = payments.paid(paidMessage({ telegram_payment_charge_id: '' }));
+  assert.equal(noCharge?.problem?.kind, 'unrecognized');
+  assert.equal(store.crystals(501), 0);
+  // The account is gone between the invoice and the payment: its unpaid order went with it, and
+  // the owner gets the payer's id to give the Stars back.
+  assert.deepEqual(game.deleteAccount(502), { ok: true });
+  assert.equal(store.starOrder(2), null);
+  const gone = payments.paid(paidMessage({ invoice_payload: 'order:2', telegram_payment_charge_id: 'ch-3' }, 502));
+  assert.deepEqual(gone?.problem, { kind: 'not_credited', payerId: 502, stars: PACK.stars, orderId: 2, chargeId: 'ch-3', reason: 'no_order' });
+  assert.match(gone!.text, /not credited/);
+});
+
+test('a refund gives the Stars back and takes back what is left of the crystals, once', async () => {
+  const refused = new Set<string>();
+  const { payments, store, calls, clock } = shop((method, params) =>
+    method === 'refundStarPayment' && refused.has(String(params.telegram_payment_charge_id)) ? { ok: false, description: 'Bad Request: CHARGE_ALREADY_REFUNDED' } : { ok: true, result: method === 'createInvoiceLink' ? 'link' : true },
+  );
+  await payments.invoice(501, 1, PACK.stars);
+  payments.paid(paidMessage());
+  store.changeCrystals({ playerId: 501, delta: -(PACK.crystals - 40), reason: 'speedup', at: clock.now });
+  const back = await payments.refund('ch-1');
+  assert.ok(back.ok);
+  assert.equal(back.taken, 40, 'only what is left');
+  assert.deepEqual(calls.at(-1), { method: 'refundStarPayment', params: { user_id: 501, telegram_payment_charge_id: 'ch-1' } });
+  assert.equal(store.crystals(501), 0);
+  assert.notEqual(store.starOrder(1)!.refundedAt, null);
+  assert.deepEqual(await payments.refund('ch-1'), { ok: false, reason: 'already_refunded' });
+  assert.deepEqual(await payments.refund('nope'), { ok: false, reason: 'no_order' });
+  // A payment that matched no order goes back to the payer named by the owner.
+  const loose = await payments.refund('ch-9', 777);
+  assert.deepEqual(loose, { ok: true, order: null, taken: 0 });
+  assert.deepEqual(calls.at(-1)!.params, { user_id: 777, telegram_payment_charge_id: 'ch-9' });
+  // Refunded by hand before: the order is marked all the same.
+  await payments.invoice(501, 0, balance.crystals.packs[0]!.stars);
+  payments.paid(paidMessage({ invoice_payload: 'order:2', total_amount: balance.crystals.packs[0]!.stars, telegram_payment_charge_id: 'ch-5' }));
+  refused.add('ch-5');
+  const marked = await payments.refund('ch-5');
+  assert.ok(marked.ok);
+  assert.equal(marked.taken, balance.crystals.packs[0]!.crystals);
+});

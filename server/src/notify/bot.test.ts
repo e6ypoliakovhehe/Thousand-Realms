@@ -196,3 +196,56 @@ test('/support and /paysupport pass the message on; an empty one gets told how; 
   await plain.bot.handle(from('/support помогите'));
   assert.match(String(plain.calls.at(-1)!.body.text), /кнопкой «Играть»/);
 });
+
+test('payments: the bot answers Telegram before the Stars are taken and tells the payer after', async () => {
+  const problems: unknown[] = [];
+  const asked: unknown[] = [];
+  const { bot, calls } = harness(undefined, {
+    payments: {
+      preCheckout: (query) => {
+        asked.push(query);
+        const id = (query as { id: string }).id;
+        return id === 'good' ? { queryId: id, ok: true } : { queryId: id, ok: false, error: 'Счёт не действует' };
+      },
+      paid: (msg) => {
+        const charge = (msg as { successful_payment: { telegram_payment_charge_id: string } }).successful_payment.telegram_payment_charge_id;
+        if (charge === 'boom') throw new Error('database is locked');
+        if (charge === 'twice') return { chatId: 42, text: '' };
+        if (charge === 'lost') return { chatId: 42, text: 'Не зачислено', problem: { kind: 'unrecognized', payerId: 42, payment: {} } };
+        return { chatId: 42, text: 'Зачислено' };
+      },
+    },
+    alert: (problem) => problems.push(problem),
+  });
+  await bot.handle({ update_id: 1, pre_checkout_query: { id: 'good' } });
+  await bot.handle({ update_id: 2, pre_checkout_query: { id: 'bad' } });
+  assert.deepEqual(calls.map((c) => [c.method, c.body]), [
+    ['answerPreCheckoutQuery', { pre_checkout_query_id: 'good', ok: true }],
+    ['answerPreCheckoutQuery', { pre_checkout_query_id: 'bad', ok: false, error_message: 'Счёт не действует' }],
+  ]);
+  calls.length = 0;
+  const pay = (charge: string) => ({ update_id: 3, message: { chat: { id: 42, type: 'private' }, from: { id: 42 }, successful_payment: { telegram_payment_charge_id: charge } } });
+  await bot.handle(pay('ok'));
+  await bot.handle(pay('twice'));
+  await bot.handle(pay('lost'));
+  assert.deepEqual(calls.map((c) => [c.method, c.body.text]), [
+    ['sendMessage', 'Зачислено'],
+    ['sendMessage', 'Не зачислено'],
+  ]);
+  assert.deepEqual(problems, [{ kind: 'unrecognized', payerId: 42, payment: {} }]);
+  // A payment the server broke on is never quiet: the owner hears of it with the payment itself.
+  await assert.rejects(bot.handle(pay('boom')), /database is locked/);
+  assert.deepEqual(problems.at(-1), { kind: 'crashed', payment: { telegram_payment_charge_id: 'boom' }, error: 'database is locked' });
+});
+
+test('without payments the bot asks Telegram for messages only and ignores payment updates', async () => {
+  const { bot, calls } = harness((call) => (call.method === 'getUpdates' ? { status: 200, body: { ok: true, result: [] } } : { status: 200 }));
+  await bot.handle({ update_id: 1, pre_checkout_query: { id: 'x' } });
+  assert.deepEqual(calls, []);
+  const withPay = harness((call, n) => {
+    if (call.method === 'getUpdates' && n > 1) withPay.bot.stop();
+    return { status: 200, body: { ok: true, result: [] } };
+  }, { payments: { preCheckout: () => null, paid: () => null } });
+  await withPay.bot.run();
+  assert.deepEqual(withPay.calls[0]!.body.allowed_updates, ['message', 'pre_checkout_query']);
+});

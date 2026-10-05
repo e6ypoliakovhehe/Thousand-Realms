@@ -248,6 +248,8 @@ export interface Store {
    * the order marked paid. A payment is credited once, however often Telegram tells it.
    */
   payStarOrder(payment: { orderId: number; payerId: number; chargeId: string; stars: number; at: number }): StarPayment;
+  /** Paid orders, the latest first. For the owner. */
+  paidStarOrders(limit: number): StarOrder[];
   /** The order paid with this payment, if any. */
   starOrderByCharge(chargeId: string): StarOrder | null;
   /** Takes back the crystals of a refunded payment (as many as are left, up to what it gave) and marks the order. */
@@ -596,6 +598,7 @@ export function openStore(path: string): Store {
   const selectStarOrderByCharge = db.prepare('SELECT * FROM star_orders WHERE charge_id = ?');
   const countOpenStarOrders = db.prepare('SELECT COUNT(*) AS n FROM star_orders WHERE player_id = ? AND paid_at IS NULL AND created_at >= ?');
   const markStarOrderPaid = db.prepare('UPDATE star_orders SET paid_at = ?, charge_id = ? WHERE id = ? AND paid_at IS NULL');
+  const selectPaidStarOrders = db.prepare('SELECT * FROM star_orders WHERE paid_at IS NOT NULL ORDER BY paid_at DESC, id DESC LIMIT ?');
   const markStarOrderRefunded = db.prepare('UPDATE star_orders SET refunded_at = ? WHERE id = ?');
   const starOrderOf = (row: Row | undefined): StarOrder | null =>
     row
@@ -1082,6 +1085,10 @@ export function openStore(path: string): Store {
         markStarOrderPaid.run(at, chargeId, order.id);
         return { ok: true, balance: credited.balance, order: starOrderOf(selectStarOrder.get(orderId) as Row)! };
       });
+    },
+
+    paidStarOrders(limit) {
+      return (selectPaidStarOrders.all(limit) as Row[]).map((row) => starOrderOf(row)!);
     },
 
     starOrderByCharge(chargeId) {

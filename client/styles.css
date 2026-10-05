@@ -1228,6 +1228,12 @@ button.hud-player {
   font-size: 20px;
 }
 
+/* Telegram Stars: the price of a pack, in the plain HUD colour (only resources and crystals are coloured). */
+.shop-star-icon {
+  font-size: 16px;
+  color: var(--hud-fg);
+}
+
 .shop-head .hud-gems-icon {
   font-size: 22px;
 }
