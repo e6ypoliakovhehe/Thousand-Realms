@@ -1,4 +1,4 @@
-import type { Balance, HeroId, TroopBag } from '../../shared/src/balance/types.ts';
+import type { Balance, GearSlot, HeroId, TroopBag } from '../../shared/src/balance/types.ts';
 import type { SpeedupTarget } from '../../shared/src/crystals.ts';
 import { getLang } from '../../shared/src/i18n.ts';
 import type { Lang } from '../../shared/src/i18n.ts';
@@ -76,6 +76,10 @@ export interface Api {
   /** Marches of other players near the rectangle of tiles. */
   mapMarches(x0: number, y0: number, x1: number, y1: number): Promise<PublicMarch[]>;
   heal(): Promise<CityResponse>;
+  /** Hires a hero for hire in the hall of heroes. */
+  hireHero(hero: HeroId): Promise<CityResponse>;
+  /** Forges the next level of the hero's weapon or armour. */
+  forgeGear(hero: HeroId, slot: GearSlot): Promise<CityResponse>;
   /** Finishes a running order at once for crystals: 'build', 'research', 'heal' or a training building. */
   speedup(target: SpeedupTarget, price: number): Promise<CityResponse>;
   /** Puts up the shield the shop offers at this index, for crystals. `price` is the most the player agreed to pay. */
@@ -307,6 +311,12 @@ export function createApi(baseUrl = '', onNewRelease?: () => void): Api {
     },
     async heal() {
       return track(await authed<CityResponse>('/api/hospital/heal', { method: 'POST', body: '{}' }));
+    },
+    async hireHero(hero) {
+      return track(await authed<CityResponse>('/api/heroes/hire', { method: 'POST', body: JSON.stringify({ hero }) }));
+    },
+    async forgeGear(hero, slot) {
+      return track(await authed<CityResponse>('/api/heroes/forge', { method: 'POST', body: JSON.stringify({ hero, slot }) }));
     },
     async speedup(target, price) {
       return track(await authed<CityResponse>('/api/shop/speedup', { method: 'POST', body: JSON.stringify({ target, price }) }));
