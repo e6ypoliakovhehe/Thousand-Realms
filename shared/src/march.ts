@@ -3,9 +3,11 @@ import { caravanCapacityBonus, marchSpeedBonus } from './bonus.ts';
 import { castleLevel } from './city.ts';
 import type { CityState } from './city.ts';
 import type { BattleHero } from './heroes.ts';
+import { routePoint } from './map/route.ts';
+import type { Route } from './map/route.ts';
 
 /**
- * Marches on the world map as pure rules. A march moves in a straight line through any tile.
+ * Marches on the world map as pure rules. A march moves in a straight line through any tile; only a scout keeps to open ground (map/route.ts).
  * Seven kinds share the same stages: a caravan that gathers resources (this file), an army that
  * gathers them the same way, only slower (forage.ts), an army that hunts monsters (hunt.ts), an army that attacks a castle and a scout who looks at one
  * (siege.ts), an army that goes to stand in an ally's castle (reinforce.ts), and the armies
@@ -287,15 +289,15 @@ export function planGather(
 export function marchPosition(
   march: Pick<March, 'state' | 'fromX' | 'fromY' | 'toX' | 'toY' | 'departAt' | 'arriveAt' | 'returnAt'>,
   now: number,
+  route?: Route,
 ): { x: number; y: number } {
   const lerp = (a: number, b: number, t: number): number => a + (b - a) * Math.min(1, Math.max(0, t));
-  if (march.state === 'going') {
-    const t = (now - march.departAt) / Math.max(1, march.arriveAt - march.departAt);
-    return { x: lerp(march.fromX, march.toX, t), y: lerp(march.fromY, march.toY, t) };
-  }
+  // A scout keeps to his road (Р-106); every other march rides straight.
+  const along = (t: number): { x: number; y: number } =>
+    route ? routePoint(route, t) : { x: lerp(march.fromX, march.toX, t), y: lerp(march.fromY, march.toY, t) };
+  if (march.state === 'going') return along((now - march.departAt) / Math.max(1, march.arriveAt - march.departAt));
   if (march.state === 'waiting') return { x: march.fromX, y: march.fromY };
-  if (march.state === 'gathering' || march.state === 'stationed' || march.returnAt === null) return { x: march.toX, y: march.toY };
+  if (march.state === 'gathering' || march.state === 'stationed' || march.returnAt === null) return along(1);
   const travel = Math.max(1, march.arriveAt - march.departAt);
-  const t = (now - (march.returnAt - travel)) / travel;
-  return { x: lerp(march.toX, march.fromX, t), y: lerp(march.toY, march.fromY, t) };
+  return along(1 - (now - (march.returnAt - travel)) / travel);
 }

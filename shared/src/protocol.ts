@@ -538,6 +538,8 @@ export type AttackError =
   | 'cooldown'
   | 'ally'
   | 'no_free_scout'
+  /** Scouts: mountains and water close the castle off, no road leads to it (Р-106). */
+  | 'unreachable'
   | 'bad_army'
   | 'no_troops'
   | 'march_size'

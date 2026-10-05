@@ -1,0 +1,137 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { findRoute, routeBehind, routePoint, scoutRoute, isOpenGround } from './route.ts';
+import { DEFAULT_WORLD_SEED } from './constants.ts';
+
+/** A small map drawn in text: `#` is mountain or water, anything else open ground. */
+function drawn(rows: string[]): (x: number, y: number) => boolean {
+  return (x, y) => y >= 0 && y < rows.length && x >= 0 && x < rows[0]!.length && rows[y]![x] !== '#';
+}
+
+/** Every tile the road crosses, so a test can check none is blocked. */
+function crossed(route: { points: number[] }): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  const p = route.points;
+  for (let j = 2; j < p.length; j += 2) {
+    const steps = Math.max(1, Math.ceil(Math.hypot(p[j]! - p[j - 2]!, p[j + 1]! - p[j - 1]!) * 4));
+    for (let s = 0; s <= steps; s++) {
+      out.push([Math.round(p[j - 2]! + ((p[j]! - p[j - 2]!) * s) / steps), Math.round(p[j - 1]! + ((p[j + 1]! - p[j - 1]!) * s) / steps)]);
+    }
+  }
+  return out;
+}
+
+const WALL = [
+  '..............',
+  '..............',
+  '......#.......',
+  '......#.......',
+  '......#.......',
+  '......#.......',
+  '..............',
+];
+
+test('on open ground the road is the straight line', () => {
+  const route = findRoute(drawn(['..........', '..........', '..........']), 0, 0, 9, 2, 1000);
+  assert.equal(route.reached, true);
+  assert.deepEqual(route.points, [0, 0, 9, 2]);
+  assert.ok(Math.abs(route.length - Math.hypot(9, 2)) < 1e-9);
+});
+
+test('a scout goes round a mountain along its edge, not through it', () => {
+  const open = drawn(WALL);
+  const route = findRoute(open, 1, 4, 12, 4, 1000);
+  assert.equal(route.reached, true);
+  for (const [x, y] of crossed(route)) assert.ok(open(x, y), `rode over ${x}:${y}`);
+  assert.ok(route.length > 11, 'longer than the straight line');
+  assert.deepEqual(route.points.slice(-2), [12, 4]);
+});
+
+test('a lake and a mountain one beside the other: he goes round one, then the other', () => {
+  // The straight line leaves the lake right into the mountain.
+  const open = drawn([
+    '................',
+    '................',
+    '....###.###.....',
+    '....###.###.....',
+    '....###.###.....',
+    '................',
+    '................',
+  ]);
+  const route = findRoute(open, 1, 3, 14, 3, 1000);
+  assert.equal(route.reached, true);
+  for (const [x, y] of crossed(route)) assert.ok(open(x, y), `rode over ${x}:${y}`);
+});
+
+test('a target on a mountain or in water: the scout stops beside it', () => {
+  const open = drawn(WALL);
+  const route = findRoute(open, 1, 3, 6, 3, 1000);
+  assert.equal(route.reached, true);
+  const [x, y] = route.points.slice(-2) as [number, number];
+  assert.ok(Math.max(Math.abs(x - 6), Math.abs(y - 3)) <= 1 && open(x, y));
+});
+
+test('a target nobody can reach: the scout stops at the nearest place and says so', () => {
+  const lake = drawn([
+    '...........',
+    '..#######..',
+    '..#.....#..',
+    '..#.....#..',
+    '..#######..',
+    '...........',
+  ]);
+  const route = findRoute(lake, 0, 3, 5, 3, 1000);
+  assert.equal(route.reached, false);
+  assert.deepEqual(route.points.slice(-2), [5, 5], 'right outside the ring, nearest to the middle');
+  // An island inside the lake is the same.
+  const deep = findRoute(drawn(['.......', '.#####.', '.#####.', '.#####.', '.......']), 0, 2, 3, 2, 1000);
+  assert.equal(deep.reached, false);
+  const [x, y] = deep.points.slice(-2) as [number, number];
+  assert.equal(Math.hypot(x - 3, y - 2), 2, 'on the shore nearest to the target');
+});
+
+test('a scout boxed in by mountains does not ride at all', () => {
+  const route = findRoute(drawn(['###', '#.#', '###', '...']), 1, 1, 1, 3, 1000);
+  assert.equal(route.reached, false);
+  assert.equal(route.length, 0);
+});
+
+test('an obstacle against the edge of the world: he turns back and goes round the other side', () => {
+  const open = drawn([
+    '..........',
+    '..........',
+    '#######...',
+    '..........',
+  ]);
+  const route = findRoute(open, 0, 3, 0, 0, 1000);
+  assert.equal(route.reached, true);
+  for (const [x, y] of crossed(route)) assert.ok(open(x, y), `rode over ${x}:${y}`);
+});
+
+test('the point on the road and the road behind it', () => {
+  const route = findRoute(drawn(WALL), 1, 4, 12, 4, 1000);
+  assert.deepEqual(routePoint(route, 0), { x: 1, y: 4 });
+  assert.deepEqual(routePoint(route, 1), { x: 12, y: 4 });
+  const half = routePoint(route, 0.5);
+  const behind = routeBehind(route, 0.5);
+  assert.deepEqual(behind.slice(0, 2), [1, 4]);
+  assert.deepEqual(behind.slice(-2), [half.x, half.y]);
+  assert.deepEqual(routeBehind(route, 1), route.points);
+});
+
+test('on the world map the road keeps to open ground and is remembered', () => {
+  const seed = DEFAULT_WORLD_SEED;
+  let checked = 0;
+  for (let k = 0; k < 40; k++) {
+    const fx = (k * 211) % 1000;
+    const fy = (k * 379) % 1000;
+    if (!isOpenGround(seed, fx, fy)) continue;
+    const tx = Math.min(999, fx + 150);
+    const ty = Math.min(999, (fy + 90) % 1000);
+    const route = scoutRoute(seed, fx, fy, tx, ty);
+    for (const [x, y] of crossed(route)) assert.ok(isOpenGround(seed, x, y), `rode over ${x}:${y}`);
+    assert.equal(scoutRoute(seed, fx, fy, tx, ty), route);
+    checked++;
+  }
+  assert.ok(checked > 20);
+});

@@ -15,6 +15,8 @@ import { marchSpeedBonus } from './bonus.ts';
 import { shareSurvivors } from './reinforce.ts';
 import { marchPosition, tileDistance, travelMs } from './march.ts';
 import type { March } from './march.ts';
+import { routeBehind } from './map/route.ts';
+import type { Route } from './map/route.ts';
 import { addTroops, armySize, troopCount } from './troops.ts';
 
 /**
@@ -435,9 +437,11 @@ export function planScout(
     targetLevel: number;
     city: CityState;
     now: number;
+    /** The road round mountains and water (`scoutRoute`); without it he rides straight. */
+    route?: Route;
   },
 ): Omit<March, 'id'> {
-  const distance = tileDistance(input.from.x, input.from.y, input.to.x, input.to.y);
+  const distance = input.route?.length ?? tileDistance(input.from.x, input.from.y, input.to.x, input.to.y);
   const travel = scoutTravelMs(balance, input.city, distance);
   return {
     playerId: input.playerId,
@@ -467,7 +471,7 @@ export function planScout(
  */
 export function planExplore(
   balance: Balance,
-  input: { playerId: number; from: { x: number; y: number }; to: { x: number; y: number }; city: CityState; now: number },
+  input: { playerId: number; from: { x: number; y: number }; to: { x: number; y: number }; city: CityState; now: number; route?: Route },
 ): Omit<March, 'id'> {
   return planScout(balance, { ...input, targetLevel: 0 });
 }
@@ -482,12 +486,23 @@ export function arriveExploring(march: March): March {
   return { ...turnHome(march, {}, null), troops: null };
 }
 
-/** What a scout saw on his way: the band along his road and the land around the tile he rode to. */
-export function scoutSight(balance: Balance, march: March): Fog {
+/**
+ * What a scout saw on his way: the band along his road and the land around the place where it
+ * ended. That is the target, or the nearest place to it he could reach (Р-106).
+ */
+export function scoutSight(balance: Balance, march: March, route?: Route): Fog {
   const fog = emptyFog();
-  revealPath(fog, march.fromX, march.fromY, march.toX, march.toY, balance.fog.pathRadius);
-  revealCircle(fog, march.toX, march.toY, balance.fog.scoutRadius);
+  const road = route?.points ?? [march.fromX, march.fromY, march.toX, march.toY];
+  revealRoad(fog, road, balance.fog.pathRadius);
+  revealCircle(fog, road[road.length - 2]!, road[road.length - 1]!, balance.fog.scoutRadius);
   return fog;
+}
+
+function revealRoad(fog: Fog, points: number[], radius: number): void {
+  if (points.length === 2) revealCircle(fog, points[0]!, points[1]!, radius);
+  for (let j = 2; j < points.length; j += 2) {
+    revealPath(fog, Math.round(points[j - 2]!), Math.round(points[j - 1]!), Math.round(points[j]!), Math.round(points[j + 1]!), radius);
+  }
 }
 
 /**
@@ -495,10 +510,20 @@ export function scoutSight(balance: Balance, march: March): Fog {
  * (Р-106). The fog clears as he rides, not only when he arrives. Nothing for a scout riding home:
  * he comes back by the road he has seen already.
  */
-export function revealRidden(fog: Fog, balance: Balance, march: Pick<March, 'kind' | 'state' | 'fromX' | 'fromY' | 'toX' | 'toY' | 'departAt' | 'arriveAt' | 'returnAt'>, now: number): void {
+export function revealRidden(
+  fog: Fog,
+  balance: Balance,
+  march: Pick<March, 'kind' | 'state' | 'fromX' | 'fromY' | 'toX' | 'toY' | 'departAt' | 'arriveAt' | 'returnAt'>,
+  now: number,
+  route?: Route,
+): void {
   if (march.kind !== 'scout' || march.state !== 'going') return;
+  if (route) {
+    revealRoad(fog, routeBehind(route, (now - march.departAt) / Math.max(1, march.arriveAt - march.departAt)), balance.fog.pathRadius);
+    return;
+  }
   const at = marchPosition(march, now);
-  revealPath(fog, march.fromX, march.fromY, at.x, at.y, balance.fog.pathRadius);
+  revealPath(fog, march.fromX, march.fromY, Math.round(at.x), Math.round(at.y), balance.fog.pathRadius);
 }
 
 /** What the scout brings back. */
