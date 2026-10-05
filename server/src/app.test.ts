@@ -8,6 +8,7 @@ import { TILES_PER_CHUNK } from '../../shared/src/map/constants.ts';
 import { chunkFromBytes, chunkToBytes, generateChunk, tileAt } from '../../shared/src/map/generator.ts';
 import { OBJECT, tileLevel, tileObject } from '../../shared/src/map/tiles.ts';
 import { acceptsGzip, createApp, etagMatches } from './app.ts';
+import type { ClientErrorReport } from './app.ts';
 import { signInitData } from './auth/telegram.ts';
 import type {
   AllianceListResponse,
@@ -33,6 +34,7 @@ const config: Config = {
   port: 0,
   worldSeed: 777,
   botToken: BOT_TOKEN,
+  ownerTelegramId: 0,
   appUrl: '',
   sessionSecret: 'test-secret',
   devAuth: false,
@@ -54,7 +56,8 @@ const balance = loadBalance();
 const store = openStore(':memory:');
 const game = createGame({ store, balance, worldSeed: config.worldSeed, now });
 const rootDir = fileURLToPath(new URL('../../', import.meta.url));
-const app = createApp({ config, game, balance, now, rootDir });
+const clientErrors: ClientErrorReport[] = [];
+const app = createApp({ config, game, balance, now, rootDir, onClientError: (error) => clientErrors.push(error) });
 
 async function loginAs(id: number, name: string): Promise<string> {
   const initData = signInitData(
@@ -870,6 +873,13 @@ test('a caller who asks too fast is told to slow down; a player is limited whate
     assert.equal((await fetch(`${url}/api/city`, { headers: from('4.4.4.4', authed(other)) })).status, 200);
     // A request without a session does not spend the player's tokens: it is refused as before.
     assert.equal((await fetch(`${url}/api/city`, { headers: from('5.5.5.5') })).status, 401);
+    // A page that keeps failing reports ten times at once from one address, then is told to wait.
+    const reports: number[] = [];
+    for (let i = 0; i < 11; i++) {
+      const sent = await fetch(`${url}/api/client-error`, { method: 'POST', headers: from('6.6.6.6'), body: JSON.stringify({ message: 'boom' }) });
+      reports.push(sent.status);
+    }
+    assert.deepEqual(reports, [...Array(10).fill(200), 429]);
   } finally {
     clock = NOW_MS;
     await new Promise<void>((resolve) => limited.close(() => resolve()));
@@ -1030,4 +1040,21 @@ test('the shop speaks HTTP: crystals in the city, refusals by name, a speed-up f
   const view = (await fast.json()) as { crystals: number; city: { buildQueue: unknown } };
   assert.ok(view.crystals < 100);
   assert.equal(view.city.buildQueue, null);
+});
+
+test('a page reports its errors without a session; the report is checked and cut to size', async () => {
+  const report = (body: unknown) =>
+    fetch(`${base}/api/client-error`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  clientErrors.length = 0;
+  const ok = await report({ message: '  TypeError: x is undefined ', source: 'hud.ts:10:5', release: 'abc123def456' });
+  assert.deepEqual([ok.status, await ok.json()], [200, { ok: true }]);
+  const long = await report({ message: 'м'.repeat(1000), source: 's'.repeat(1000), release: '<script>' });
+  assert.equal(long.status, 200);
+  for (const bad of [{}, { message: '   ' }, { message: 42 }]) {
+    const refused = await report(bad);
+    assert.deepEqual([refused.status, await refused.json()], [400, { error: 'bad_report' }]);
+  }
+  assert.deepEqual(clientErrors[0], { message: 'TypeError: x is undefined', source: 'hud.ts:10:5', release: 'abc123def456' });
+  assert.deepEqual([clientErrors[1]!.message.length, clientErrors[1]!.source.length, clientErrors[1]!.release], [300, 600, '']);
+  assert.equal(clientErrors.length, 2);
 });

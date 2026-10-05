@@ -89,6 +89,20 @@ export type CrystalOutcome = { ok: true; balance: number } | { ok: false; reason
 /** Ledger reasons that are money: their rows outlive the account, for refunds and disputes. */
 export const PAYMENT_REASONS: readonly string[] = ['stars', 'stars_refund'];
 
+export interface ClientError {
+  message: string;
+  /** Where in the code: the first lines of the stack, or file and line. */
+  source: string;
+  /** The release of the page the latest one came from. */
+  release: string;
+  count: number;
+  firstAt: number;
+  lastAt: number;
+}
+
+/** Kinds of page errors kept; a new kind beyond them is not stored until the owner clears the list. */
+export const CLIENT_ERROR_KINDS = 200;
+
 export interface CrystalEntry {
   id: number;
   delta: number;
@@ -194,6 +208,15 @@ export interface Store {
   crystalLedger(playerId: number, limit: number): CrystalEntry[];
   /** Crystals in the reward fund. */
   crystalFund(): number;
+  /**
+   * Counts a page error. `new` = a kind not seen before, `seen` = counted again,
+   * `full` = the list holds CLIENT_ERROR_KINDS kinds already and this new one was dropped.
+   */
+  recordClientError(error: { message: string; source: string; release: string; at: number }): 'new' | 'seen' | 'full';
+  /** Page errors, the latest first. */
+  clientErrors(limit: number): ClientError[];
+  /** Forgets every page error. Returns how many kinds there were. */
+  clearClientErrors(): number;
   /** Erases the player and everything that is his. His marches must be dealt with first. */
   deletePlayer(id: number): void;
   /** The player asked the server something on this day (UTC day number, see analytics.ts). */
@@ -433,6 +456,19 @@ export const MIGRATIONS: readonly string[] = [
   );
   INSERT INTO crystal_fund (id, amount) VALUES (1, 0);
 `,
+  `
+  -- Errors the players' pages ran into, one row per kind, counted.
+  CREATE TABLE client_errors (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    key TEXT NOT NULL UNIQUE,
+    message TEXT NOT NULL,
+    source TEXT NOT NULL,
+    release TEXT NOT NULL,
+    count INTEGER NOT NULL,
+    first_at INTEGER NOT NULL,
+    last_at INTEGER NOT NULL
+  );
+`,
 ];
 
 /** A player keeps this many reports; older ones are deleted when a new one arrives. */
@@ -499,6 +535,13 @@ export function openStore(path: string): Store {
   const selectLedger = db.prepare('SELECT id, delta, balance, reason, ref, note, at FROM crystal_ledger WHERE player_id = ? ORDER BY id DESC LIMIT ?');
   const selectFund = db.prepare('SELECT amount FROM crystal_fund WHERE id = 1');
   const updateFund = db.prepare('UPDATE crystal_fund SET amount = amount + ? WHERE id = 1');
+  const bumpClientError = db.prepare('UPDATE client_errors SET count = count + 1, last_at = ?, release = ? WHERE key = ?');
+  const countClientErrors = db.prepare('SELECT COUNT(*) AS n FROM client_errors');
+  const insertClientError = db.prepare(
+    'INSERT INTO client_errors (key, message, source, release, count, first_at, last_at) VALUES (?, ?, ?, ?, 1, ?, ?)',
+  );
+  const selectClientErrors = db.prepare('SELECT * FROM client_errors ORDER BY last_at DESC, id DESC LIMIT ?');
+  const deleteClientErrors = db.prepare('DELETE FROM client_errors');
   // Everything that names the player, children first: the foreign keys are on.
   const erasePlayer = [
     // Payments stay on record: a refund or a dispute needs them, and a payment told again must still be known.
@@ -917,6 +960,32 @@ export function openStore(path: string): Store {
 
     crystalFund() {
       return Number((selectFund.get() as Row).amount);
+    },
+
+    recordClientError({ message, source, release, at }) {
+      // The same mistake in the same place is one kind, whatever page release met it.
+      const key = `${message}\n${source}`;
+      return transaction(() => {
+        if (Number(bumpClientError.run(at, release, key).changes) > 0) return 'seen';
+        if (Number((countClientErrors.get() as Row).n) >= CLIENT_ERROR_KINDS) return 'full';
+        insertClientError.run(key, message, source, release, at, at);
+        return 'new';
+      });
+    },
+
+    clientErrors(limit) {
+      return (selectClientErrors.all(limit) as Row[]).map((row) => ({
+        message: String(row.message),
+        source: String(row.source),
+        release: String(row.release),
+        count: Number(row.count),
+        firstAt: Number(row.first_at),
+        lastAt: Number(row.last_at),
+      }));
+    },
+
+    clearClientErrors() {
+      return Number(deleteClientErrors.run().changes);
     },
 
     deletePlayer(id) {

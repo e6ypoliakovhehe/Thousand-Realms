@@ -52,6 +52,7 @@ import { troopCount } from '../shared/src/troops.ts';
  *   npm run admin -- delmsg <номер>           удалить сообщение чата (жалобы на него закрываются)
  *   npm run admin -- dismiss <номер>          закрыть жалобы на сообщение, не удаляя его
  *   npm run admin -- backup                   сделать резервную копию базы сейчас
+ *   npm run admin -- errors [clear]           ошибки на страницах игроков (clear — забыть все)
  * The database is the one from DB_PATH (.env), by default data/thegame.db.
  */
 
@@ -90,7 +91,7 @@ function cityLines(balance: Balance, city: CityState): string[] {
 async function main(args: string[]): Promise<void> {
   const [command, ...rest] = args;
   if (!command || command === 'help') {
-    console.log('Команды: players [сколько] · player <номер> · grant <номер> food=1000 inf1=20 · shield <номер> <часы|off> · crystals <номер> [+N|-N причина] · stats · report [дней] · support [all] · answer <номер> <текст> · delete <номер> yes · ban · mute · rename · alliance-rename · complaints · chat · delmsg · dismiss · backup. Подробно — в начале tools/admin.ts');
+    console.log('Команды: players [сколько] · player <номер> · grant <номер> food=1000 inf1=20 · shield <номер> <часы|off> · crystals <номер> [+N|-N причина] · stats · report [дней] · support [all] · answer <номер> <текст> · delete <номер> yes · ban · mute · rename · alliance-rename · complaints · chat · delmsg · dismiss · backup · errors [clear]. Подробно — в начале tools/admin.ts');
     return;
   }
   const dbPath = resolve(rootDir, process.env.DB_PATH || 'data/thegame.db');
@@ -152,6 +153,19 @@ async function main(args: string[]): Promise<void> {
       console.log(`Копия сделана: ${result.path} (${fmt(Math.round(result.bytes / 1024))} КБ). Копий в папке: ${listBackups(dir).length}.`);
       console.log('Чтобы вернуться к копии: остановите сервер, удалите рядом с базой файлы thegame.db-wal и thegame.db-shm,');
       console.log('положите копию на место файла базы и запустите сервер.');
+    } else if (command === 'errors') {
+      if (rest[0] === 'clear') {
+        console.log(`Забыто видов ошибок: ${store.clearClientErrors()}.`);
+      } else {
+        const list = store.clientErrors(50);
+        if (list.length === 0) console.log('Ошибок на страницах игроков нет.');
+        for (const e of list.reverse()) {
+          console.log(`${String(e.count).padStart(6)} раз · последняя ${when(e.lastAt, now)}, первая ${when(e.firstAt, now)}${e.release ? ` · выпуск ${e.release}` : ''}`);
+          console.log(`  ${e.message}`);
+          if (e.source) console.log(`  ${e.source.replaceAll('\n', '\n  ')}`);
+        }
+        if (list.length > 0) console.log('Исправленные можно забыть: npm run admin -- errors clear');
+      }
     } else if (command === 'stats') {
       const counts = store.counts();
       console.log(`Игроков: ${counts.players}`);
