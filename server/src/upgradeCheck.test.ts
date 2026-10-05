@@ -58,10 +58,10 @@ test('a world of the previous version is brought up to date in the copy only', (
   withDir((dir) => {
     const live = join(dir, 'live.db');
     liveWorld(live);
-    // The last migration is undone: this is the world as the previous release left it.
+    // The last migration is undone: this is the world as the previous release left it. It rebuilds
+    // the table of chat messages, which the world had before it too: nothing to drop.
     const db = new DatabaseSync(live);
     db.exec(`
-      DROP TABLE feedback;
       PRAGMA user_version = ${MIGRATIONS.length - 1};
     `);
     db.close();

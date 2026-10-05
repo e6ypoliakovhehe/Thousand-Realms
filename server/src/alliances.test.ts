@@ -425,6 +425,45 @@ test('the chat of an alliance: members only, in order, not too fast, only the la
   store.close();
 });
 
+test('the world chat: everybody reads and writes, alliance or not, not too fast, apart from the alliances', () => {
+  const store = clearSky(openStore(':memory:'));
+  const clock = { now: 1_000_000 };
+  const small = { ...balance, alliance: { ...balance.alliance, chatKeep: 3 } };
+  const game = createGame({ store, balance: small, worldSeed: 777, now: () => clock.now });
+  for (let id = 1; id <= 3; id++) {
+    game.ensurePlayer(id, NAMES[id - 1]!);
+    store.saveCity(id, { ...store.getCity(id)!.city, buildings: { castle: 4, embassy: 1 } }, clock.now);
+  }
+  const a = game.alliance;
+  assert.deepEqual(a.worldMessages(1, 0), []);
+  for (const bad of ['', '   ', 5, null, { text: 'x' }]) assert.deepEqual(a.sayWorld(1, bad), { ok: false, reason: 'bad_text' }, JSON.stringify(bad));
+  const first = ok(a.sayWorld(1, '  всем привет  ')).id;
+  assert.deepEqual(a.sayWorld(1, 'ещё'), { ok: false, reason: 'too_fast' });
+  clock.now += 2000;
+  assert.deepEqual(a.sayWorld(1, 'ещё'), { ok: false, reason: 'too_fast' }, 'the world chat waits longer than an alliance one');
+  ok(a.sayWorld(2, 'привет'));
+
+  // An alliance chat and the world one do not mix.
+  const allianceId = ok(a.create(3, 'Болтуны', 'БЛ', true)).view.alliance!.id;
+  ok(a.say(3, 'только своим'));
+  assert.deepEqual(a.worldMessages(3, 0).map((m) => `${m.name}:${m.text}:${m.mine}`), ['Анна:всем привет:false', 'Борис:привет:false']);
+  assert.deepEqual(a.messages(3, 0)!.map((m) => m.text), ['только своим']);
+  assert.ok(allianceId > 0);
+  assert.deepEqual(a.worldMessages(1, first).map((m) => m.text), ['привет'], 'only what is newer');
+  assert.equal(a.worldMessages(1, 'abc').length, 2);
+  assert.ok(!JSON.stringify(a.worldMessages(1, 0)).includes('playerId'));
+
+  // Only the latest are kept; a dissolved alliance does not take the world chat with it.
+  for (let i = 0; i < 4; i++) {
+    clock.now += 6000;
+    ok(a.sayWorld(1, `слово ${i}`));
+  }
+  assert.deepEqual(a.worldMessages(2, 0).map((m) => m.text), ['слово 1', 'слово 2', 'слово 3']);
+  ok(a.leave(3));
+  assert.equal(a.worldMessages(2, 0).length, 3);
+  store.close();
+});
+
 test('everything about alliances lives in the database: a restart changes nothing, a backup carries it', () => {
   const { game, store, clock } = world(3);
   const a = game.alliance;

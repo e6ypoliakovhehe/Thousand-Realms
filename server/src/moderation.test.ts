@@ -86,6 +86,24 @@ test('a message is reported once by each ally who saw it; the owner deletes it a
   assert.throws(() => deleteChatMessage(store, said.id, clock.now), /нет/);
 });
 
+test('the world chat: any player reports a message, a muted one is silent there too, the owner deletes it', () => {
+  const { store, clock, game } = world();
+  game.ensurePlayer(5, 'Одиночка');
+  const said = game.alliance.sayWorld(4, 'грубость всем');
+  assert.ok(said.ok);
+  assert.deepEqual(game.alliance.report(5, said.id), { ok: true }, 'no alliance is needed for the world chat');
+  assert.deepEqual(game.alliance.report(4, said.id), { ok: false, reason: 'own_message' });
+  const open = store.listComplaints(10, false);
+  assert.deepEqual([open[0]!.allianceId, open[0]!.authorId, open[0]!.text], [0, 4, 'грубость всем']);
+
+  mutePlayer(store, 4, '1', clock.now);
+  clock.now += 10_000;
+  assert.deepEqual(game.alliance.sayWorld(4, 'ещё'), { ok: false, reason: 'muted' });
+  deleteChatMessage(store, said.id, clock.now);
+  assert.deepEqual(game.alliance.worldMessages(1, 0), []);
+  assert.deepEqual(store.listComplaints(10, false), []);
+});
+
 test('a name the owner gave stays after the next login; an alliance is renamed within its rules', () => {
   const { store, game, first, second } = world();
   assert.equal(renamePlayer(store, 2, '  Новое   имя '), 'Новое имя');

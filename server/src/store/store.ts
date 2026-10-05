@@ -894,6 +894,26 @@ export const MIGRATIONS: readonly string[] = [
   ) WITHOUT ROWID;
 `,
   FEEDBACK_SCHEMA,
+  `
+  -- The world chat: its messages live beside the alliances' ones under alliance_id 0, so that the
+  -- complaints, the owner's commands and the erasing of a player see both. The table is rebuilt
+  -- without the reference to alliances; its ids and their counter stay as they were.
+  CREATE TABLE chat_messages_new (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    alliance_id INTEGER NOT NULL,
+    player_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    text TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  INSERT INTO chat_messages_new (id, alliance_id, player_id, name, text, created_at)
+    SELECT id, alliance_id, player_id, name, text, created_at FROM alliance_messages;
+  DELETE FROM sqlite_sequence WHERE name = 'chat_messages_new';
+  INSERT INTO sqlite_sequence (name, seq) SELECT 'chat_messages_new', seq FROM sqlite_sequence WHERE name = 'alliance_messages';
+  DROP TABLE alliance_messages;
+  ALTER TABLE chat_messages_new RENAME TO alliance_messages;
+  CREATE INDEX alliance_messages_of ON alliance_messages (alliance_id, id);
+`,
 ];
 
 /** An announcement of the owner, in both languages of the game. */
