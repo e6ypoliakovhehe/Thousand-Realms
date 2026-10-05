@@ -1,0 +1,182 @@
+import { langFromCode, t, withLang } from '../../../shared/src/i18n.ts';
+import type { Lang } from '../../../shared/src/i18n.ts';
+
+/**
+ * The bot's own side: it greets a player who writes /start and hands him the button that opens
+ * the game. It asks Telegram for new messages itself (long polling), so the server needs no
+ * webhook. Nothing here can break the game: every failure is waited out and tried again.
+ */
+
+export interface BotDeps {
+  botToken: string;
+  /** Public https address of the game: the button under the greeting and the menu button open it. */
+  appUrl: string;
+  /** A request to Telegram. Must give up on its own well after `POLL_TIMEOUT_SEC`. */
+  fetch: (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{
+    status: number;
+    json: () => Promise<unknown>;
+  }>;
+  /** Waits the given time. Injected so tests do not sleep. */
+  sleep?: (ms: number) => Promise<void>;
+  /** The language a known player plays in; null for somebody who has never opened the game. */
+  playerLang?: (telegramId: number) => Lang | null;
+  /** Told what went wrong. Never gets the bot token. */
+  log?: (message: string) => void;
+}
+
+export interface Bot {
+  /** Puts the commands, the descriptions and the menu button on the bot. Never throws. */
+  setup(): Promise<void>;
+  /** Asks Telegram for new messages and answers them, until `stop`. Never throws. */
+  run(): Promise<void>;
+  /** Ends `run` after the request in flight. */
+  stop(): void;
+  /** Answers one update. Exposed for tests. */
+  handle(update: unknown): Promise<void>;
+}
+
+/** Telegram holds a getUpdates request open this long when there is nothing new. */
+export const POLL_TIMEOUT_SEC = 25;
+const RETRY_MS = 5_000;
+/** Another copy of the server reads the same bot: wait for it to go rather than fight it. */
+const CONFLICT_RETRY_MS = 30_000;
+
+/** Texts in Russian: they are translated when read, in the player's language. */
+const GREETING =
+  'Добро пожаловать в Thousand Realms!\n\nОтстройте замок, соберите войско, найдите союзников и спорьте за земли на одной большой карте вместе с игроками со всего мира.\n\nНажмите «Играть», чтобы начать.';
+const HELP =
+  'Игра открывается кнопкой «Играть» под этим сообщением или кнопкой меню рядом с полем ввода.\n\nБот напишет, когда на ваш замок идёт войско, когда закончится стройка и когда войско вернётся домой.';
+const SHORT_DESCRIPTION = 'Средневековая стратегия: замок, войско, альянсы и одна карта на весь мир.';
+const DESCRIPTION =
+  'Thousand Realms — средневековая стратегия прямо в Telegram. Отстройте замок, обучите войско, охотьтесь на чудовищ, вступайте в альянс и воюйте за земли на одной большой карте.';
+
+function langOf(code: unknown): Lang {
+  return langFromCode(typeof code === 'string' ? code : '');
+}
+
+export function createBot(deps: BotDeps): Bot {
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+  const log = (message: string): void => {
+    try {
+      deps.log?.(message);
+    } catch {
+      // A broken log must not stop the bot.
+    }
+  };
+  const base = `https://api.telegram.org/bot${deps.botToken}/`;
+  let stopped = false;
+  let offset = 0;
+
+  /** Calls a Bot API method. Returns the result, or null when Telegram said no or did not answer. */
+  async function call(method: string, params: Record<string, unknown>): Promise<{ status: number; result: unknown } | null> {
+    try {
+      const response = await deps.fetch(base + method, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(params),
+      });
+      const body = (await response.json().catch(() => null)) as { ok?: unknown; result?: unknown } | null;
+      return { status: response.status, result: body?.ok === true ? body.result : null };
+    } catch {
+      // The error text of a failed request may hold the address, and the address holds the token.
+      return null;
+    }
+  }
+
+  function playButton(lang: Lang): Record<string, unknown> {
+    return { inline_keyboard: [[{ text: withLang(lang, () => t('Играть')), web_app: { url: deps.appUrl } }]] };
+  }
+
+  async function answer(chatId: number, lang: Lang, text: string): Promise<void> {
+    const params: Record<string, unknown> = {
+      chat_id: chatId,
+      text: withLang(lang, () => t(text)),
+      link_preview_options: { is_disabled: true },
+    };
+    if (deps.appUrl) params.reply_markup = playButton(lang);
+    const sent = await call('sendMessage', params);
+    if (!sent || sent.status !== 200) log(`bot: answer to a player was not sent (${sent ? `http_${sent.status}` : 'network'})`);
+  }
+
+  const bot: Bot = {
+    async setup() {
+      // A webhook left from somewhere else would make Telegram refuse getUpdates.
+      await call('deleteWebhook', { drop_pending_updates: false });
+      for (const lang of ['ru', 'en'] as const) {
+        // Russian is the bot's default; English goes to everyone whose Telegram speaks English.
+        const scope = lang === 'ru' ? {} : { language_code: 'en' };
+        const results = await Promise.all([
+          call('setMyCommands', {
+            ...scope,
+            commands: withLang(lang, () => [
+              { command: 'start', description: t('Открыть игру') },
+              { command: 'help', description: t('Как играть и о чём пишет бот') },
+            ]),
+          }),
+          call('setMyShortDescription', { ...scope, short_description: withLang(lang, () => t(SHORT_DESCRIPTION)) }),
+          call('setMyDescription', { ...scope, description: withLang(lang, () => t(DESCRIPTION)) }),
+        ]);
+        if (results.some((r) => !r || r.status !== 200)) log(`bot: commands or descriptions (${lang}) were not set`);
+      }
+      if (deps.appUrl) {
+        const menu = await call('setChatMenuButton', {
+          menu_button: { type: 'web_app', text: withLang('ru', () => t('Играть')), web_app: { url: deps.appUrl } },
+        });
+        if (!menu || menu.status !== 200) log('bot: the menu button was not set');
+      }
+    },
+
+    async handle(update) {
+      const message = (update as { message?: unknown } | null)?.message as
+        | { chat?: { id?: unknown; type?: unknown }; from?: { id?: unknown; language_code?: unknown }; text?: unknown }
+        | undefined;
+      const chatId = message?.chat?.id;
+      // The bot talks only in private chats: in a group it keeps quiet.
+      if (typeof chatId !== 'number' || message?.chat?.type !== 'private') return;
+      const fromId = message.from?.id;
+      const known = typeof fromId === 'number' ? (deps.playerLang?.(fromId) ?? null) : null;
+      const lang = known ?? langOf(message.from?.language_code);
+      const text = typeof message.text === 'string' ? message.text.trim() : '';
+      const command = /^\/([a-z_]+)(?:@\w+)?(?:\s|$)/i.exec(text)?.[1]?.toLowerCase();
+      if (command === 'start') {
+        await answer(chatId, lang, GREETING);
+        // The menu button speaks the player's language too.
+        if (deps.appUrl) {
+          await call('setChatMenuButton', {
+            chat_id: chatId,
+            menu_button: { type: 'web_app', text: withLang(lang, () => t('Играть')), web_app: { url: deps.appUrl } },
+          });
+        }
+        return;
+      }
+      await answer(chatId, lang, HELP);
+    },
+
+    async run() {
+      while (!stopped) {
+        const got = await call('getUpdates', { offset, timeout: POLL_TIMEOUT_SEC, allowed_updates: ['message'] });
+        if (stopped) return;
+        if (!got || got.status !== 200 || !Array.isArray(got.result)) {
+          if (got?.status === 409) log('bot: another server reads this bot; waiting');
+          else if (got?.status === 401) log('bot: Telegram does not accept BOT_TOKEN');
+          else log(`bot: no updates (${got ? `http_${got.status}` : 'network'}); retrying`);
+          await sleep(got?.status === 409 || got?.status === 401 ? CONFLICT_RETRY_MS : RETRY_MS);
+          continue;
+        }
+        for (const update of got.result as { update_id?: unknown }[]) {
+          if (typeof update?.update_id === 'number') offset = Math.max(offset, update.update_id + 1);
+          try {
+            await bot.handle(update);
+          } catch {
+            log('bot: an update could not be answered');
+          }
+        }
+      }
+    },
+
+    stop() {
+      stopped = true;
+    },
+  };
+  return bot;
+}

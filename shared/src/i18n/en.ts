@@ -708,6 +708,12 @@ export const EN: Record<string, string> = {
   'Уже разграблен: {0}': 'Already looted: {0}',
   '↩️ Войско игрока {0} пало, защищая свой замок: сбор распущен, ваше войско возвращается домой.': '↩️ The army of {0} fell defending its castle: the rally is off, your army is returning home.',
   '↩️ Вы уже разграбили замок игрока {0}: войско возвращается без боя.': '↩️ You have already looted the castle of {0}: the army is returning without a battle.',
+  'Играть': 'Play',
+  'Как играть и о чём пишет бот': 'How to play and what the bot tells you',
+  'Добро пожаловать в Thousand Realms!\n\nОтстройте замок, соберите войско, найдите союзников и спорьте за земли на одной большой карте вместе с игроками со всего мира.\n\nНажмите «Играть», чтобы начать.': 'Welcome to Thousand Realms!\n\nBuild up your castle, raise an army, find allies and fight for land on one big map with players from all over the world.\n\nTap “Play” to begin.',
+  'Игра открывается кнопкой «Играть» под этим сообщением или кнопкой меню рядом с полем ввода.\n\nБот напишет, когда на ваш замок идёт войско, когда закончится стройка и когда войско вернётся домой.': 'The game opens with the “Play” button under this message or with the menu button next to the text field.\n\nThe bot tells you when an army marches on your castle, when a building is finished and when your troops come home.',
+  'Средневековая стратегия: замок, войско, альянсы и одна карта на весь мир.': 'A medieval strategy game: a castle, an army, alliances and one map for the whole world.',
+  'Thousand Realms — средневековая стратегия прямо в Telegram. Отстройте замок, обучите войско, охотьтесь на чудовищ, вступайте в альянс и воюйте за земли на одной большой карте.': 'Thousand Realms is a medieval strategy game right inside Telegram. Build up your castle, train an army, hunt monsters, join an alliance and fight for land on one big map.',
 };
 
 /** English nouns for counts, keyed by the first of the three Russian forms: [one, many]. */

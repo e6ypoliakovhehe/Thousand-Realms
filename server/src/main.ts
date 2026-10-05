@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 import { configFromEnv } from './config.ts';
 import { createGame } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
+import { createBot } from './notify/bot.ts';
 import { createTelegramNotifier } from './notify/telegram.ts';
 import { openStore } from './store/store.ts';
 import { isLang } from '../../shared/src/i18n.ts';
@@ -42,6 +43,23 @@ const notifier =
         onError: (playerId, reason) => console.error(`notification to player ${playerId} was not sent: ${reason}`),
       })
     : null;
+// The bot answers /start with the button that opens the game. Same condition as the notifier.
+const bot =
+  config.botToken && !config.devAuth
+    ? createBot({
+        botToken: config.botToken,
+        appUrl: config.appUrl,
+        // Telegram holds a poll open for 25 seconds; a request still silent after 40 is dead.
+        fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(40_000) }),
+        playerLang: (id) => {
+          const lang = store.playerLang(id);
+          return isLang(lang) ? lang : null;
+        },
+        log: (message) => console.error(message),
+      })
+    : null;
+if (bot) void bot.setup().then(() => bot.run());
+
 const game = createGame({
   store,
   balance,
@@ -66,6 +84,7 @@ app.listen(config.port, config.host, () => {
   if (config.devAuth) console.log('Режим разработки: вход без Telegram разрешён (DEV_AUTH=1).');
   if (!config.botToken) console.log('BOT_TOKEN не задан: вход через Telegram выключен.');
   console.log(notifier ? 'Уведомления бота включены.' : 'Уведомления бота выключены (нужен BOT_TOKEN и DEV_AUTH=0).');
+  if (bot) console.log(config.appUrl ? 'Бот отвечает на /start кнопкой «Играть».' : 'Бот отвечает на /start, но без кнопки: задайте APP_URL.');
   console.log(`База данных: ${config.dbPath}. Замков на карте: ${store.totalCastles()}.`);
   console.log(
     config.backupEveryHours > 0
@@ -114,6 +133,7 @@ if (backupTimer && store.totalCastles() > 0) {
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
     clearInterval(ticker);
+    bot?.stop();
     if (backupTimer) clearInterval(backupTimer);
     app.close();
     store.close();
