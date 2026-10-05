@@ -11,7 +11,7 @@ import { armyTravelMs, forecastBattle, forecastHunt, monsterOf, monsterPower } f
 import { bossOf } from '../../../shared/src/boss.ts';
 import { monsterGroups } from '../../../shared/src/battle.ts';
 import { caravanSlots, cityCaravanCapacity, cityTravelMs, isArmyMarch, nodeCapacity, tileDistance } from '../../../shared/src/march.ts';
-import type { PublicMarch } from '../../../shared/src/protocol.ts';
+import type { LiveMapChange, PublicMarch } from '../../../shared/src/protocol.ts';
 import type { ScoutReport } from '../../../shared/src/siege.ts';
 import { forecastSiege, isShielded, raidCooldownLeftMs, scoutTravelMs, shieldLeftMs } from '../../../shared/src/siege.ts';
 import { rallyCapacity } from '../../../shared/src/rally.ts';
@@ -67,6 +67,18 @@ const STATE_REFRESH_MS = 20_000;
 /** Other players' marches are asked for this often while the map is open, and less often after a failure. */
 const OTHERS_REFRESH_MS = 5000;
 const OTHERS_RETRY_MS = 20_000;
+/**
+ * With the live channel open the server says which chunks and marches changed (Р-091): the map
+ * looks again on its own only this rarely, in case a word was lost. Marches are asked for when
+ * told, and when the view leaves the area asked for last, each no more often than its gap.
+ */
+const LIVE_STATE_REFRESH_MS = 120_000;
+const LIVE_OTHERS_REFRESH_MS = 60_000;
+const LIVE_OTHERS_GAP_MS = 1000;
+/** Told that marches nearby changed, the map asks no more often than this: a busy area costs what polling did, a quiet one nothing. */
+const LIVE_OTHERS_TOLD_GAP_MS = 5000;
+/** Tiles around the view added to the area of other players' marches asked for. */
+const OTHERS_MARGIN = 20;
 /** The widest area of other players' marches the server gives in one answer, tiles per side. */
 const OTHERS_MAX_SPAN = 149;
 /** After a failure the scouts' reports are asked for again no sooner than this. */
@@ -168,6 +180,9 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
   let others: PublicMarch[] = [];
   let othersBusy = false;
   let nextOthersAt = 0;
+  /** The area other players' marches were last asked for, and when. */
+  let othersArea = { x0: 0, y0: 0, x1: -1, y1: -1 };
+  let othersAskedAt = -Infinity;
 
   const renderer = createMapRenderer(canvas, options.source, {
     seed: options.seed,
@@ -181,7 +196,22 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     balance: game?.balance,
   });
 
-  // A caravan that arrived or came home changes nodes on the map: load them again.
+  // The live channel: the chunks and marches the server says changed are asked for again; a
+  // reopened channel may have missed something, so everything is.
+  game?.store.live.on('map', (data) => {
+    const chunks = (data as Partial<LiveMapChange> | null)?.chunks;
+    if (Array.isArray(chunks)) renderer.refreshChunks(chunks.filter((key) => Number.isInteger(key)));
+  });
+  game?.store.live.on('marches', () => {
+    nextOthersAt = Math.min(nextOthersAt, othersAskedAt + LIVE_OTHERS_TOLD_GAP_MS);
+  });
+  game?.store.live.on('open', () => {
+    renderer.refreshState();
+    nextOthersAt = 0;
+  });
+
+  // A caravan that arrived or came home changes nodes on the map: load them again. With the live
+  // channel open the server names the chunks itself.
   let knownMarches = '';
   game?.store.subscribe(() => {
     const signature = game.store
@@ -190,7 +220,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       .join(',');
     if (signature !== knownMarches) {
       knownMarches = signature;
-      renderer.refreshState();
+      if (!game.store.live.connected()) renderer.refreshState();
     }
   });
 
@@ -1135,9 +1165,8 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       });
   }
 
-  /** Asks for the marches of other players around what the screen shows. */
-  function refreshOthers(nowMs: number): void {
-    if (!game || !home || othersBusy) return;
+  /** The area of other players' marches for what the screen shows: the view with a margin, within what the server gives. */
+  function othersAreaNow(): { x0: number; y0: number; x1: number; y1: number } {
     const a = screenToWorld(cam, 0, 0);
     const b = screenToWorld(cam, cam.viewW, cam.viewH);
     const clamp = (v: number): number => Math.min(MAP_SIZE - 1, Math.max(0, Math.floor(v)));
@@ -1154,8 +1183,28 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       y0 = clamp(cam.y - OTHERS_MAX_SPAN / 2);
       y1 = Math.min(MAP_SIZE - 1, y0 + OTHERS_MAX_SPAN);
     }
+    // A margin, so that a small pan needs no new question.
+    const padX = Math.floor(Math.min(OTHERS_MARGIN, (OTHERS_MAX_SPAN - (x1 - x0)) / 2));
+    const padY = Math.floor(Math.min(OTHERS_MARGIN, (OTHERS_MAX_SPAN - (y1 - y0)) / 2));
+    return { x0: clamp(x0 - padX), y0: clamp(y0 - padY), x1: clamp(x1 + padX), y1: clamp(y1 + padY) };
+  }
+
+  /** The screen shows something outside the area asked for last. */
+  function leftOthersArea(): boolean {
+    const a = screenToWorld(cam, 0, 0);
+    const b = screenToWorld(cam, cam.viewW, cam.viewH);
+    const area = othersArea;
+    return Math.max(0, a.x) < area.x0 || Math.max(0, a.y) < area.y0 || Math.min(MAP_SIZE - 1, b.x) > area.x1 + 1 || Math.min(MAP_SIZE - 1, b.y) > area.y1 + 1;
+  }
+
+  /** Asks for the marches of other players around what the screen shows. */
+  function refreshOthers(nowMs: number): void {
+    if (!game || !home || othersBusy) return;
+    const { x0, y0, x1, y1 } = othersAreaNow();
+    othersArea = { x0, y0, x1, y1 };
+    othersAskedAt = nowMs;
     othersBusy = true;
-    nextOthersAt = nowMs + OTHERS_REFRESH_MS;
+    nextOthersAt = nowMs + (game.store.live.connected() ? LIVE_OTHERS_REFRESH_MS : OTHERS_REFRESH_MS);
     game.api
       .mapMarches(x0, y0, x1, y1)
       .then((list) => {
@@ -1198,7 +1247,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     if (game) {
       game.store.poll();
       // Other players empty and free nodes too: look again from time to time.
-      if (nowMs - lastStateRefreshAt > STATE_REFRESH_MS) {
+      if (nowMs - lastStateRefreshAt > (game.store.live.connected() ? LIVE_STATE_REFRESH_MS : STATE_REFRESH_MS)) {
         lastStateRefreshAt = nowMs;
         renderer.refreshState();
       }
@@ -1214,7 +1263,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       // A guard that stands in a castle moves nowhere.
       const moving = game.store.view().marches.some((march) => march.state !== 'stationed');
       if (moving || game.store.view().incoming.length > 0 || others.length > 0) dirty = true;
-      if (nowMs >= nextOthersAt) refreshOthers(nowMs);
+      if (nowMs >= nextOthersAt || (nowMs - othersAskedAt >= LIVE_OTHERS_GAP_MS && leftOthersArea())) refreshOthers(nowMs);
       refreshScouts(nowMs);
     }
 

@@ -1,0 +1,246 @@
+import type { CityState } from '../../../shared/src/city.ts';
+import type { March } from '../../../shared/src/march.ts';
+import type { AllianceStore } from '../store/allianceStore.ts';
+import type { Store } from '../store/store.ts';
+import type { Live } from './hub.ts';
+
+/**
+ * The store as the game sees it, telling the live channel what each write changed. The game
+ * does not know about the channel: whatever path a change takes (a request, a march event, the
+ * plague), it ends in a write here. A write this file does not know is still saved; pages see it
+ * at their next safety look.
+ */
+
+/** Marches that stand at a castle or go to one: its owner sees them in his city. */
+const AT_CASTLE = new Set<string>(['attack', 'scout', 'reinforce', 'rally']);
+
+export function watchStore(store: Store, live: Live): Store {
+  /** player → his castle's tile. Kept for the life of the server: a castle moves only by the writes below. */
+  const castles = new Map<number, { x: number; y: number }>();
+  /** player → what the map shows of his castle, as it was last saved. */
+  const looks = new Map<number, string>();
+
+  function castleOf(playerId: number): { x: number; y: number } | null {
+    let at = castles.get(playerId);
+    if (!at) {
+      const record = store.getCity(playerId);
+      if (!record) return null;
+      at = { x: record.x, y: record.y };
+      castles.set(playerId, at);
+    }
+    return at;
+  }
+
+  function castleTile(playerId: number): void {
+    const at = castleOf(playerId);
+    if (at) live.tile(at.x, at.y);
+  }
+
+  /** The owner of the castle on the tile, if there is one. */
+  function ownerAt(x: number, y: number): number | null {
+    return store.castlesIn(x, y, x, y, 0)[0]?.playerId ?? null;
+  }
+
+  function allianceOf(playerId: number): number | null {
+    return store.alliances.membership(playerId)?.allianceId ?? null;
+  }
+
+  function marchChanged(march: March): void {
+    live.march(march.playerId, march.fromX, march.fromY, march.toX, march.toY);
+    if (AT_CASTLE.has(march.kind)) {
+      const owner = ownerAt(march.toX, march.toY);
+      if (owner !== null && owner !== march.playerId) live.player(owner);
+    }
+    // A guard in an ally's castle changes the room left there, which allies see on the map.
+    if (march.kind === 'reinforce') live.tile(march.toX, march.toY);
+    if (march.kind === 'rally' || march.rallyId !== undefined) {
+      if (march.rallyId !== undefined) {
+        const leader = store.getMarch(march.rallyId);
+        if (leader) live.player(leader.playerId);
+      }
+      const alliance = allianceOf(march.playerId);
+      if (alliance !== null) live.alliance(alliance);
+    }
+  }
+
+  function memberChanged(playerId: number, allianceId: number | null): void {
+    live.player(playerId);
+    if (allianceId !== null) live.alliance(allianceId);
+    // The tag and the colour of the banner on the map.
+    castleTile(playerId);
+  }
+
+  function helpChanged(helpId: number): void {
+    const help = store.alliances.help(helpId);
+    if (!help) return;
+    live.alliance(help.allianceId);
+    live.player(help.playerId);
+  }
+
+  const a = store.alliances;
+  const alliances: AllianceStore = {
+    ...a,
+    create(input) {
+      const id = a.create(input);
+      live.alliance(id);
+      return id;
+    },
+    update(id, open, notice) {
+      a.update(id, open, notice);
+      live.alliance(id);
+    },
+    rename(id, name, nameKey, tag, tagKey) {
+      a.rename(id, name, nameKey, tag, tagKey);
+      live.alliance(id);
+      for (const member of a.members(id)) {
+        live.player(member.playerId);
+        live.tile(member.x, member.y);
+      }
+    },
+    addMember(allianceId, playerId, rank, now) {
+      a.addMember(allianceId, playerId, rank, now);
+      memberChanged(playerId, allianceId);
+    },
+    removeMember(playerId) {
+      const was = allianceOf(playerId);
+      a.removeMember(playerId);
+      memberChanged(playerId, was);
+    },
+    setRank(playerId, rank) {
+      a.setRank(playerId, rank);
+      memberChanged(playerId, allianceOf(playerId));
+    },
+    addRequest(allianceId, playerId, now) {
+      a.addRequest(allianceId, playerId, now);
+      live.alliance(allianceId);
+      live.player(playerId);
+    },
+    removeRequest(allianceId, playerId) {
+      a.removeRequest(allianceId, playerId);
+      live.alliance(allianceId);
+      live.player(playerId);
+    },
+    removeRequestsOf(playerId) {
+      const asked = a.appliedTo(playerId);
+      a.removeRequestsOf(playerId);
+      for (const id of asked) live.alliance(id);
+    },
+    addHelp(help) {
+      const id = a.addHelp(help);
+      live.alliance(help.allianceId);
+      return id;
+    },
+    bumpHelp(id, finishAt, count) {
+      a.bumpHelp(id, finishAt, count);
+      helpChanged(id);
+    },
+    removeHelp(id) {
+      const help = a.help(id);
+      a.removeHelp(id);
+      if (help) live.alliance(help.allianceId);
+    },
+    removeHelpsOf(playerId) {
+      a.removeHelpsOf(playerId);
+      const alliance = allianceOf(playerId);
+      if (alliance !== null) live.alliance(alliance);
+    },
+    removeHelpOfOrder(playerId, kind, startedAt) {
+      a.removeHelpOfOrder(playerId, kind, startedAt);
+      const alliance = allianceOf(playerId);
+      if (alliance !== null) live.alliance(alliance);
+    },
+    markHelpGiven(helpId, helperId) {
+      a.markHelpGiven(helpId, helperId);
+      helpChanged(helpId);
+      live.player(helperId);
+    },
+    addMessage(allianceId, playerId, name, text, now, keep) {
+      const id = a.addMessage(allianceId, playerId, name, text, now, keep);
+      live.chat(allianceId);
+      return id;
+    },
+  };
+
+  return {
+    ...store,
+    alliances,
+
+    createPlayerWithCity(id, name, city, x, y, now) {
+      store.createPlayerWithCity(id, name, city, x, y, now);
+      castles.set(id, { x, y });
+      live.tile(x, y);
+    },
+    touchPlayer(id, name, now) {
+      const before = store.getPlayer(id)?.name;
+      store.touchPlayer(id, name, now);
+      if (before !== undefined && before !== store.getPlayer(id)?.name) castleTile(id);
+    },
+    saveCity(playerId: number, city: CityState, now: number) {
+      store.saveCity(playerId, city, now);
+      live.player(playerId);
+      const order = city.buildQueue?.building === 'castle' ? city.buildQueue : null;
+      const look = `${city.buildings.castle ?? 0}|${order?.toLevel}|${order?.finishAt}|${city.shieldUntil}|${city.shieldNewbie}`;
+      if (looks.get(playerId) === look) return;
+      looks.set(playerId, look);
+      const at = castleOf(playerId);
+      if (!at) return;
+      live.tile(at.x, at.y);
+      live.tileAt(playerId, at.x, at.y, [order?.finishAt ?? 0, city.shieldUntil ?? 0]);
+    },
+    deletePlayer(id) {
+      const at = castleOf(id);
+      const alliance = allianceOf(id);
+      store.deletePlayer(id);
+      castles.delete(id);
+      looks.delete(id);
+      if (at) live.tile(at.x, at.y);
+      if (alliance !== null) live.alliance(alliance);
+    },
+    putToSleep(playerId, at) {
+      const tile = castleOf(playerId);
+      store.putToSleep(playerId, at);
+      castles.delete(playerId);
+      if (tile) live.tile(tile.x, tile.y);
+    },
+    wake(playerId, x, y) {
+      store.wake(playerId, x, y);
+      castles.set(playerId, { x, y });
+      live.tile(x, y);
+      live.player(playerId);
+    },
+
+    insertMarch(march) {
+      const made = store.insertMarch(march);
+      marchChanged(made);
+      return made;
+    },
+    updateMarch(march) {
+      store.updateMarch(march);
+      marchChanged(march);
+    },
+    deleteMarch(id) {
+      const march = store.getMarch(id);
+      store.deleteMarch(id);
+      if (march) marchChanged(march);
+    },
+
+    saveNode(x, y, node) {
+      store.saveNode(x, y, node);
+      live.tile(x, y);
+    },
+    markMonsterKilled(x, y, at) {
+      store.markMonsterKilled(x, y, at);
+      live.tile(x, y);
+    },
+    addReport(playerId, at, report) {
+      const id = store.addReport(playerId, at, report);
+      live.player(playerId);
+      return id;
+    },
+    changeCrystals(change) {
+      const outcome = store.changeCrystals(change);
+      live.player(change.playerId);
+      return outcome;
+    },
+  };
+}

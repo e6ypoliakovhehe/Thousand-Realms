@@ -17,7 +17,8 @@
     "sim:economy": "node tools/economy/report.ts",
     "sim:economy:write": "node tools/economy/report.ts --write",
     "admin": "node tools/admin.ts",
-    "load": "node tools/load/run.ts"
+    "load": "node tools/load/run.ts",
+    "load:live": "node tools/load/live.ts"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

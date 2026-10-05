@@ -385,6 +385,25 @@ export interface Balance {
     /** Packs of crystals sold for Telegram Stars, the smallest first. */
     packs: { stars: number; crystals: number }[];
   };
+  /**
+   * Power: one number for everything a player has (see power.ts). Soldiers count by their
+   * strength, buildings and research by what they cost, heroes by level, VIP by its level's row.
+   */
+  power: {
+    /** Resources spent on buildings and research that make one point of power. */
+    resourcesPerPoint: number;
+    /** Power of each level of each hero who has joined. */
+    heroPerLevel: number;
+  };
+  /** VIP status: levels grow from points, points come from crystals spent and from coming to the game (see vip.ts). */
+  vip: {
+    /** VIP points for each crystal spent in the shop. */
+    pointsPerCrystal: number;
+    /** VIP points of the reward for coming to the game, by day of the login calendar. */
+    loginPointsByDay: number[];
+    /** Levels 1..10, the lowest first. */
+    levels: VipLevelDef[];
+  };
   /** Action points: hunting spends them, time brings them back. */
   stamina: {
     max: number;
@@ -478,6 +497,20 @@ export interface EventDef {
   points: Partial<Record<EventCounter, number>>;
   /** Rewards of the player's own points: hours of production, the cheapest first. */
   goals: { points: number; hours: number }[];
+}
+
+/** One VIP level: the points it takes and what it gives. Bonuses are in percent and do not add up across levels. */
+export interface VipLevelDef {
+  points: number;
+  /** All four resources. */
+  productionPct: number;
+  buildSpeedPct: number;
+  marchSpeedPct: number;
+  caravanCapacityPct: number;
+  /** A build or research order with this many minutes left or fewer is finished for no crystals. */
+  freeSpeedupMin: number;
+  /** Power the level adds. */
+  power: number;
 }
 
 export interface DailyTaskDef {

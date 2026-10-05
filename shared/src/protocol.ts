@@ -388,6 +388,24 @@ export interface BossOnMap {
   backAt: number | null;
 }
 
+/**
+ * What the live channel (`GET /api/live`, decision Р-091) says. It carries no state, only which
+ * part of it to ask for again: the city, the alliance, its chat, chunks of the map, other players' marches.
+ */
+export type LiveKind = 'city' | 'alliance' | 'chat' | 'map' | 'marches';
+
+/** The first message of the live channel. */
+export interface LiveHello {
+  /** A comment comes down the stream at least this often; a longer silence means it is dead. */
+  heartbeatMs: number;
+  release: string;
+}
+
+/** A `map` message of the live channel: the chunks whose state changed, as `cy * 40 + cx`. */
+export interface LiveMapChange {
+  chunks: number[];
+}
+
 export interface ErrorResponse {
   error: string;
 }

@@ -1,9 +1,10 @@
 import type { Balance, ResearchEffect, ResearchId, ResourceId } from './balance/types.ts';
 import type { CityState } from './city.ts';
+import { vipRow } from './vip.ts';
 
 /**
- * Bonuses a city has earned. Most come from research, the march size also from the centre of the
- * player's alliance; later sources (heroes, VIP) add here, and every rule keeps asking this one place.
+ * Bonuses a city has earned: from research, from VIP status, and the march size also from the
+ * centre of the player's alliance. Later sources add here, and every rule keeps asking this one place.
  * A bonus is a fraction: 0.15 means +15 %.
  */
 
@@ -21,20 +22,25 @@ function sumBonus(city: CityState, balance: Balance, matches: (effect: ResearchE
   return pct / 100;
 }
 
+/** The VIP level's bonus of this kind, as a fraction. */
+function vipBonus(city: CityState, balance: Balance, key: 'productionPct' | 'buildSpeedPct' | 'marchSpeedPct' | 'caravanCapacityPct'): number {
+  return (vipRow(city, balance)?.[key] ?? 0) / 100;
+}
+
 export function productionBonus(city: CityState, balance: Balance, resource: ResourceId): number {
-  return sumBonus(city, balance, (effect) => effect.kind === 'production' && effect.resource === resource);
+  return sumBonus(city, balance, (effect) => effect.kind === 'production' && effect.resource === resource) + vipBonus(city, balance, 'productionPct');
 }
 
 export function buildSpeedBonus(city: CityState, balance: Balance): number {
-  return sumBonus(city, balance, (effect) => effect.kind === 'buildSpeed');
+  return sumBonus(city, balance, (effect) => effect.kind === 'buildSpeed') + vipBonus(city, balance, 'buildSpeedPct');
 }
 
 export function caravanCapacityBonus(city: CityState, balance: Balance): number {
-  return sumBonus(city, balance, (effect) => effect.kind === 'caravanCapacity');
+  return sumBonus(city, balance, (effect) => effect.kind === 'caravanCapacity') + vipBonus(city, balance, 'caravanCapacityPct');
 }
 
 export function marchSpeedBonus(city: CityState, balance: Balance): number {
-  return sumBonus(city, balance, (effect) => effect.kind === 'marchSpeed');
+  return sumBonus(city, balance, (effect) => effect.kind === 'marchSpeed') + vipBonus(city, balance, 'marchSpeedPct');
 }
 
 /**

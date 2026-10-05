@@ -130,7 +130,9 @@ async function main(args: string[]): Promise<void> {
       console.log(card.shieldLeftMs > 0 ? `Под щитом ещё ${formatDuration(card.shieldLeftMs)}` : 'Щита нет');
       for (const line of cityLines(balance, card.city)) console.log(line);
       if (card.guests > 0) console.log(`В замке стоят подкрепления союзников: ${fmt(card.guests)} воинов`);
-      console.log(`Сила войска дома: ${fmt(card.power)} · отчётов: ${card.reports}`);
+      const p = card.power;
+      console.log(`Могущество: ${fmt(p.total)} (постройки ${fmt(p.buildings)}, наука ${fmt(p.research)}, войско ${fmt(p.troops)}, герои ${fmt(p.heroes)}, VIP ${fmt(p.vip)}) · отчётов: ${card.reports}`);
+      console.log(`VIP: уровень ${card.vipLevel}, очков ${fmt(card.vipPoints)}`);
       for (const m of card.marches) {
         // A guard in an ally's castle waits for no clock.
         const next = m.state === 'stationed' ? 'ждёт команды' : `следующее событие через ${formatDuration(Math.max(0, m.nextEventAt - now))}`;
@@ -235,7 +237,7 @@ async function main(args: string[]): Promise<void> {
               : `Telegram не вернул Stars: ${back.reason}`,
         );
       }
-      console.log(back.payment ? `Stars вернулись игроку ${back.payment.payerId}${back.payment.stars ? `: ${back.payment.stars}` : ''}. Забрано кристаллов: ${fmt(back.taken)}.` : 'Stars вернулись.');
+      console.log(back.payment ? `Stars вернулись игроку ${back.payment.payerId}${back.payment.stars ? `: ${back.payment.stars}` : ''}. Забрано кристаллов: ${fmt(back.taken)}, очков VIP: ${fmt(back.vipTaken)}.` : 'Stars вернулись.');
     } else if (command === 'errors') {
       if (rest[0] === 'clear') {
         console.log(`Забыто видов ошибок: ${store.clearClientErrors()}.`);

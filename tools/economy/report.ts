@@ -7,6 +7,7 @@ import type { Balance, BuildingId, ResourceBag, TroopBag } from '../../shared/sr
 import { formatAmount, formatDuration } from '../../shared/src/format.ts';
 import { monsterGroups, resolveBattle, troopGroups } from '../../shared/src/battle.ts';
 import { monsterOf, monsterPower } from '../../shared/src/hunt.ts';
+import { fighterPower } from '../../shared/src/troops.ts';
 import { gatherMs } from '../../shared/src/march.ts';
 import { hashCoords } from '../../shared/src/rng.ts';
 import { drawWeek, plagueLossPct } from '../../shared/src/weeks.ts';
@@ -438,6 +439,39 @@ function buildReport(balance: Balance): string {
       `Все сундуки дня — ${chestHours} ч добычи; за неделю с входом каждый день — ${(loginHours + 7 * chestHours).toFixed(1)} ч, ` +
       `около ${(((loginHours + 7 * chestHours) / (7 * 24)) * 100).toFixed(0)} % к добыче недели.`,
   );
+  lines.push('');
+
+  lines.push('## VIP-статус и могущество');
+  lines.push('');
+  const loginWeek = balance.vip.loginPointsByDay.reduce((a, b) => a + b, 0);
+  lines.push(
+    `Очки VIP: ${balance.vip.pointsPerCrystal} за потраченный кристалл, за вход по дням календаря ${balance.vip.loginPointsByDay.join(', ')} ` +
+      `(за 7 дней — ${loginWeek}). Бонусы уровня заменяют бонусы младшего.`,
+  );
+  lines.push('');
+  lines.push('| VIP | Очков | Дней входа | Добыча | Стройка | Марш | Груз обозов | Бесплатно, мин | Могущество |');
+  lines.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+  balance.vip.levels.forEach((row, i) => {
+    const days = Math.ceil((row.points / loginWeek) * 7);
+    lines.push(
+      `| ${i + 1} | ${fmt(row.points)} | ${fmt(days)} | +${row.productionPct} % | +${row.buildSpeedPct} % | +${row.marchSpeedPct} % | ` +
+        `+${row.caravanCapacityPct} % | ${row.freeSpeedupMin} | ${fmt(row.power)} |`,
+    );
+  });
+  lines.push('');
+  lines.push(
+    `Могущество: постройки и исследования — 1 за ${fmt(balance.power.resourcesPerPoint)} потраченных ресурсов, ` +
+      `герой — ${fmt(balance.power.heroPerLevel)} за уровень, войско — по силе воинов, VIP — по таблице выше.`,
+  );
+  lines.push('');
+  lines.push('| Замок | Могущество замка (все уровни) | Столько же даст войско из пехотинцев I |');
+  lines.push('| --- | --- | --- |');
+  const infPower = fighterPower(balance.troops.inf1.attack, balance.troops.inf1.defense, balance.troops.inf1.health);
+  for (const level of [5, 10, 15, 20, 25, 30].filter((l) => l <= balance.buildings.castle.levels.length)) {
+    const spentOn = balance.buildings.castle.levels.slice(0, level).reduce((a, l) => a + Object.values(l.cost).reduce((x, y) => x + (y ?? 0), 0), 0);
+    const castlePower = Math.floor(spentOn / balance.power.resourcesPerPoint);
+    lines.push(`| ${level} | ${fmt(castlePower)} | ${fmt(Math.ceil(castlePower / infPower))} |`);
+  }
   lines.push('');
 
   lines.push('## Мероприятия');
