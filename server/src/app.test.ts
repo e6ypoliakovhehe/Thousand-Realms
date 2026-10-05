@@ -7,7 +7,7 @@ import { buildingLevel } from '../../shared/src/city.ts';
 import { TILES_PER_CHUNK } from '../../shared/src/map/constants.ts';
 import { chunkFromBytes, chunkToBytes, generateChunk, tileAt } from '../../shared/src/map/generator.ts';
 import { OBJECT, tileLevel, tileObject } from '../../shared/src/map/tiles.ts';
-import { acceptsGzip, createApp } from './app.ts';
+import { acceptsGzip, createApp, etagMatches } from './app.ts';
 import { signInitData } from './auth/telegram.ts';
 import type {
   AllianceListResponse,
@@ -169,6 +169,40 @@ test('the client is served with TypeScript stripped, and nothing outside client/
   assert.equal((await fetch(`${base}/shared/src/city.test.ts`)).status, 404);
   assert.equal((await fetch(`${base}/shared/src/city.TEST.ts`)).status, 404);
   assert.equal((await fetch(`${base}/shared/src/map/zones.ts/`)).status, 404);
+});
+
+test('a client file the browser already has is answered with 304 and no body', async () => {
+  const first = await fetch(`${base}/client/src/main.ts`);
+  assert.equal(first.status, 200);
+  const etag = first.headers.get('etag') ?? '';
+  assert.match(etag, /^"[\w-]{22}"$/);
+  assert.equal(first.headers.get('cache-control'), 'no-cache');
+  await first.text();
+
+  const again = await fetch(`${base}/client/src/main.ts`, { headers: { 'if-none-match': etag } });
+  assert.equal(again.status, 304);
+  assert.equal(await again.text(), '');
+  const weak = await fetch(`${base}/client/src/main.ts`, { headers: { 'if-none-match': `"old", W/${etag}` } });
+  assert.equal(weak.status, 304);
+  await weak.text();
+  const other = await fetch(`${base}/client/src/main.ts`, { headers: { 'if-none-match': '"something-else"' } });
+  assert.equal(other.status, 200);
+  assert.ok((await other.text()).length > 0);
+
+  // Another file has another tag.
+  const index = await fetch(`${base}/`);
+  assert.notEqual(index.headers.get('etag'), etag);
+  await index.text();
+});
+
+test('If-None-Match is read the way browsers write it', () => {
+  assert.equal(etagMatches(undefined, '"a"'), false);
+  assert.equal(etagMatches('', '"a"'), false);
+  assert.equal(etagMatches('"a"', '"a"'), true);
+  assert.equal(etagMatches('"b" , "a"', '"a"'), true);
+  assert.equal(etagMatches('W/"a"', '"a"'), true);
+  assert.equal(etagMatches('*', '"a"'), true);
+  assert.equal(etagMatches('"ab"', '"a"'), false);
 });
 
 test('an oversized body gets 413 and the server keeps answering', async () => {

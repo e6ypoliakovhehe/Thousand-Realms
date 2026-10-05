@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import * as nodeModule from 'node:module';
 import { extname, join, normalize, sep } from 'node:path';
@@ -26,6 +27,8 @@ const CONTENT_TYPES: Record<string, string> = {
 export interface StaticFile {
   body: Buffer | string;
   contentType: string;
+  /** Names this exact content: a browser that already has it is told so instead of getting it again. */
+  etag: string;
   /** The body packed with gzip, made on the first request that can take it. */
   gzip?: Buffer;
 }
@@ -86,7 +89,8 @@ export function createStaticServer(rootDir: string, allowedDirs: readonly string
         if (!stripTypes) throw new Error('Node 22.13 or newer is required to serve TypeScript to the browser');
         body = stripTypes(body.toString('utf8'), { mode: 'strip' });
       }
-      const file: StaticFile = { body, contentType };
+      const etag = `"${createHash('sha256').update(body).digest('base64url').slice(0, 22)}"`;
+      const file: StaticFile = { body, contentType, etag };
       cache.set(fullPath, { mtimeMs, file });
       return file;
     },
