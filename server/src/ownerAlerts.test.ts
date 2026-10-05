@@ -158,8 +158,7 @@ test('copies leave the owner chat after a day and a half; one Telegram no longer
 test('a payment problem reads with the command that gives the Stars back', () => {
   const lost = paymentProblemText({ kind: 'not_credited', payerId: 42, stars: 250, orderId: 7, chargeId: 'ch-1', reason: 'no_order' });
   assert.match(lost, /250 Stars от 42 не зачислена: заказ не найден \(заказ 7\)/);
-  assert.match(lost, /npm run admin -- refund ch-1 42$/);
-  assert.match(paymentProblemText({ kind: 'not_credited', payerId: 42, stars: 50, orderId: 7, chargeId: 'ch-2', reason: 'no_player' }), /refund ch-2$/);
-  assert.match(paymentProblemText({ kind: 'crashed', payment: { telegram_payment_charge_id: 'c' }, error: 'locked' }), /ошибки сервера: .*"c".* — locked/);
+  assert.match(lost, /npm run admin -- refund ch-1$/);
+  assert.match(paymentProblemText({ kind: 'crashed', payerId: 42, payment: { telegram_payment_charge_id: 'c' }, error: 'locked' }), /от 42 .*ошибки сервера: .*"c".* — locked\. Вернуть Stars: npm run admin -- refund c 42$/);
   assert.match(paymentProblemText({ kind: 'unrecognized', payerId: 9, payment: { x: 1 } }), /от 9: \{"x":1\}/);
 });

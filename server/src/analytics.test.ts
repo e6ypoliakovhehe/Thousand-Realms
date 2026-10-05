@@ -185,6 +185,7 @@ test('players from before the analytics count as active on the day they came and
     const db = new DatabaseSync(path);
     const version = Number((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
     db.exec(`
+      DROP TABLE star_payments;
       DROP TABLE star_orders;
       DROP TABLE client_errors;
       DROP TABLE crystal_fund;

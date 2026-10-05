@@ -757,6 +757,7 @@ export const EN: Record<string, string> = {
   'Открыто много неоплаченных счетов. Попробуйте через час.': 'Too many unpaid invoices are open. Try again in an hour.',
   'Покупка кристаллов сейчас выключена.': 'Buying crystals is turned off right now.',
   'Telegram не ответил. Попробуйте ещё раз.': 'Telegram did not answer. Please try again.',
+  'Покупка кристаллов сейчас выключена. Stars не списаны.': 'Crystal purchases are turned off right now. No Stars were taken.',
   'Этот счёт уже не действует. Откройте магазин в игре и выберите набор снова.': 'This invoice is no longer valid. Open the shop in the game and pick a pack again.',
   'Покупка недоступна для этого аккаунта. Вопросы — командой /paysupport.': 'Purchases are not available for this account. Questions: /paysupport.',
   'Кристаллы для Thousand Realms: закончить стройку сразу, поставить щит.': 'Crystals for Thousand Realms: finish building at once, put up a shield.',

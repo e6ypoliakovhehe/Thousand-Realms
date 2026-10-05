@@ -9,7 +9,10 @@ import type { TelegramCall } from './payments.ts';
 const balance = loadBalance();
 const PACK = balance.crystals.packs[1]!;
 
-function shop(answer: (method: string, params: Record<string, unknown>) => { ok: boolean; result?: unknown; description?: string } = () => ({ ok: true, result: 'https://t.me/$invoice' })) {
+function shop(
+  answer: (method: string, params: Record<string, unknown>) => { ok: boolean; result?: unknown; description?: string } = () => ({ ok: true, result: 'https://t.me/$invoice' }),
+  selling = true,
+) {
   const store = openStore(':memory:');
   const clock = { now: 1_800_000_000_000 };
   const game = createGame({ store, balance, worldSeed: 777, now: () => clock.now });
@@ -21,7 +24,7 @@ function shop(answer: (method: string, params: Record<string, unknown>) => { ok:
     const said = answer(method, params);
     return { ok: said.ok, result: said.result ?? null, description: said.description ?? '' };
   };
-  const payments = createPayments({ store, balance, call, now: () => clock.now, langOf: (id) => (id === 502 ? 'en' : 'ru') });
+  const payments = createPayments({ store, balance, call, now: () => clock.now, langOf: (id) => (id === 502 ? 'en' : 'ru'), selling });
   return { store, clock, game, calls, payments };
 }
 
@@ -42,7 +45,7 @@ test('an invoice is for exactly the pack of the tables, in Stars, in the player 
   assert.deepEqual(params.prices, [{ label: params.title, amount: PACK.stars }]);
   assert.match(String(params.title), /кристаллов/);
   assert.equal(params.provider_token, undefined, 'Stars need no payment provider');
-  assert.deepEqual(store.starOrder(1), { id: 1, playerId: 501, stars: PACK.stars, crystals: PACK.crystals, createdAt: 1_800_000_000_000, paidAt: null, chargeId: null, refundedAt: null });
+  assert.deepEqual(store.starOrder(1), { id: 1, playerId: 501, stars: PACK.stars, crystals: PACK.crystals, createdAt: 1_800_000_000_000, paidAt: null });
   await payments.invoice(502, 0, balance.crystals.packs[0]!.stars);
   assert.match(String(calls[1]!.params.title), /crystals/);
 });
@@ -100,15 +103,16 @@ test('a payment is credited once, with the order marked paid; the payer is told 
   assert.equal(store.crystals(501), PACK.crystals);
   assert.deepEqual(payments.paid(paidMessage()), { chatId: 501, text: '' }, 'Telegram told it twice: nothing more');
   assert.equal(store.crystals(501), PACK.crystals);
-  const order = store.starOrder(1)!;
-  assert.equal(order.chargeId, 'ch-1');
-  assert.notEqual(order.paidAt, null);
+  assert.notEqual(store.starOrder(1)!.paidAt, null);
+  assert.deepEqual(store.starPayment('ch-1'), { chargeId: 'ch-1', payerId: 501, orderId: 1, stars: PACK.stars, credited: PACK.crystals, paidAt: 1_800_000_000_000, refundedAt: null, takenBack: null });
   assert.deepEqual(store.crystalLedger(501, 5).map((e) => [e.delta, e.reason, e.ref]), [[PACK.crystals, 'stars', 'ch-1']]);
-  // A second payment of the same link is still money: it is credited too, the order keeps its first payment.
+  // A second payment of the same link (two devices, both let through) is still money: it is
+  // credited and written down too, so it can be refunded on its own.
   const second = payments.paid(paidMessage({ telegram_payment_charge_id: 'ch-2' }));
   assert.match(second!.text, /Зачислено/);
   assert.equal(store.crystals(501), PACK.crystals * 2);
-  assert.equal(store.starOrder(1)!.chargeId, 'ch-1');
+  assert.equal(store.starPayment('ch-2')?.credited, PACK.crystals);
+  assert.deepEqual(store.starPayments(10).map((p) => p.chargeId).sort(), ['ch-1', 'ch-2']);
   // Anything that is not a payment is not ours to answer.
   assert.equal(payments.paid({ chat: { id: 1 }, from: { id: 1 }, text: 'hi' }), null);
 });
@@ -119,6 +123,8 @@ test('a payment that cannot be credited reaches the owner with the way to give t
   await payments.invoice(502, 1, PACK.stars);
   const strange = payments.paid(paidMessage({ invoice_payload: 'order:99' }));
   assert.deepEqual(strange?.problem, { kind: 'not_credited', payerId: 501, stars: PACK.stars, orderId: 99, chargeId: 'ch-1', reason: 'no_order' });
+  // Not credited, but written down: the owner refunds it by its number alone.
+  assert.deepEqual(store.starPayment('ch-1'), { chargeId: 'ch-1', payerId: 501, orderId: null, stars: PACK.stars, credited: 0, paidAt: 1_800_000_000_000, refundedAt: null, takenBack: null });
   assert.match(strange!.text, /не зачислены/);
   const others = payments.paid(paidMessage({ invoice_payload: 'order:2', telegram_payment_charge_id: 'ch-2' }));
   assert.equal(others?.problem?.kind === 'not_credited' && others.problem.reason, 'not_his');
@@ -132,6 +138,16 @@ test('a payment that cannot be credited reaches the owner with the way to give t
   const gone = payments.paid(paidMessage({ invoice_payload: 'order:2', telegram_payment_charge_id: 'ch-3' }, 502));
   assert.deepEqual(gone?.problem, { kind: 'not_credited', payerId: 502, stars: PACK.stars, orderId: 2, chargeId: 'ch-3', reason: 'no_order' });
   assert.match(gone!.text, /not credited/);
+  assert.equal(store.starPayment('ch-3')?.payerId, 502);
+});
+
+test('with the shop turned off no new payment is let through, but one already made is credited', async () => {
+  const { payments, store } = shop(undefined, false);
+  await payments.invoice(501, 1, PACK.stars);
+  const said = payments.preCheckout(query());
+  assert.ok(said && !said.ok && /выключена/.test(said.error));
+  assert.match(payments.paid(paidMessage())!.text, /Зачислено/);
+  assert.equal(store.crystals(501), PACK.crystals);
 });
 
 test('a refund gives the Stars back and takes back what is left of the crystals, once', async () => {
@@ -147,13 +163,15 @@ test('a refund gives the Stars back and takes back what is left of the crystals,
   assert.equal(back.taken, 40, 'only what is left');
   assert.deepEqual(calls.at(-1), { method: 'refundStarPayment', params: { user_id: 501, telegram_payment_charge_id: 'ch-1' } });
   assert.equal(store.crystals(501), 0);
-  assert.notEqual(store.starOrder(1)!.refundedAt, null);
+  assert.equal(store.starPayment('ch-1')?.takenBack, 40);
+  assert.notEqual(store.starPayment('ch-1')?.refundedAt, null);
   assert.deepEqual(await payments.refund('ch-1'), { ok: false, reason: 'already_refunded' });
-  assert.deepEqual(await payments.refund('nope'), { ok: false, reason: 'no_order' });
-  // A payment that matched no order goes back to the payer named by the owner.
+  assert.deepEqual(await payments.refund('nope'), { ok: false, reason: 'no_payment' });
+  // A payment the server never wrote down goes back to the payer named by the owner, and is written down.
   const loose = await payments.refund('ch-9', 777);
-  assert.deepEqual(loose, { ok: true, order: null, taken: 0 });
+  assert.ok(loose.ok && loose.taken === 0 && loose.payment?.refundedAt !== null);
   assert.deepEqual(calls.at(-1)!.params, { user_id: 777, telegram_payment_charge_id: 'ch-9' });
+  assert.deepEqual(await payments.refund('ch-9', 777), { ok: false, reason: 'already_refunded' });
   // Refunded by hand before: the order is marked all the same.
   await payments.invoice(501, 0, balance.crystals.packs[0]!.stars);
   payments.paid(paidMessage({ invoice_payload: 'order:2', total_amount: balance.crystals.packs[0]!.stars, telegram_payment_charge_id: 'ch-5' }));
@@ -161,4 +179,19 @@ test('a refund gives the Stars back and takes back what is left of the crystals,
   const marked = await payments.refund('ch-5');
   assert.ok(marked.ok);
   assert.equal(marked.taken, balance.crystals.packs[0]!.crystals);
+});
+
+test('a refund takes nothing from an account made after the payment', async () => {
+  const { payments, store, game, clock } = shop((method) => ({ ok: true, result: method === 'createInvoiceLink' ? 'link' : true }));
+  await payments.invoice(501, 1, PACK.stars);
+  payments.paid(paidMessage());
+  assert.ok(game.alliance.view(501));
+  assert.deepEqual(game.deleteAccount(501), { ok: true });
+  clock.now += 60_000;
+  game.ensurePlayer(501, 'Снова');
+  store.changeCrystals({ playerId: 501, delta: 500, reason: 'admin', at: clock.now });
+  const back = await payments.refund('ch-1');
+  assert.ok(back.ok);
+  assert.equal(back.taken, 0);
+  assert.equal(store.crystals(501), 500);
 });

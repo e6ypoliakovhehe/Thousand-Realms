@@ -158,15 +158,16 @@ async function main(args: string[]): Promise<void> {
       console.log('положите копию на место файла базы и запустите сервер.');
     } else if (command === 'sales') {
       const limit = rest[0] === undefined ? 30 : Number(rest[0]);
-      if (!Number.isInteger(limit) || limit < 1 || limit > 10_000) throw new AdminError('Сколько покупок показать: число от 1 до 10000');
-      const sales = store.paidStarOrders(limit);
-      if (sales.length === 0) console.log('Покупок пока нет.');
-      for (const o of sales.reverse()) {
-        const refunded = o.refundedAt !== null ? ` · возвращено ${when(o.refundedAt, now)}` : '';
-        console.log(`${when(o.paidAt ?? now, now).padEnd(18)} ${String(o.stars).padStart(6)} Stars → ${fmt(o.crystals).padStart(6)} кристаллов · игрок ${o.playerId} · платёж ${o.chargeId}${refunded}`);
+      if (!Number.isInteger(limit) || limit < 1 || limit > 10_000) throw new AdminError('Сколько платежей показать: число от 1 до 10000');
+      const list = store.starPayments(limit);
+      if (list.length === 0) console.log('Платежей пока нет.');
+      for (const p of list.reverse()) {
+        const what = p.credited > 0 ? `${fmt(p.credited)} кристаллов` : 'НЕ ЗАЧИСЛЕН';
+        const refunded = p.refundedAt !== null ? ` · возвращён ${when(p.refundedAt, now)}, забрано ${fmt(p.takenBack ?? 0)}` : '';
+        console.log(`${when(p.paidAt, now).padEnd(18)} ${String(p.stars).padStart(6)} Stars → ${what} · игрок ${p.payerId}${p.orderId !== null ? ` · заказ ${p.orderId}` : ''} · платёж ${p.chargeId}${refunded}`);
       }
-      const kept = sales.filter((o) => o.refundedAt === null).reduce((sum, o) => sum + o.stars, 0);
-      if (sales.length > 0) console.log(`Всего в списке: ${fmt(kept)} Stars без возвратов.`);
+      const kept = list.filter((p) => p.refundedAt === null).reduce((sum, p) => sum + p.stars, 0);
+      if (list.length > 0) console.log(`Всего в списке без возвратов: ${fmt(kept)} Stars. Вернуть: npm run admin -- refund <платёж>`);
     } else if (command === 'refund') {
       const chargeId = rest[0] ?? '';
       if (!chargeId) throw new AdminError('Какой платёж вернуть: npm run admin -- refund <платёж> [номер Telegram]. Номера платежей — в sales.');
@@ -180,18 +181,19 @@ async function main(args: string[]): Promise<void> {
         call: telegramCall(botToken, (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(15_000) })),
         now: () => now,
         langOf: () => 'ru',
+        selling: false,
       });
       const back = await payments.refund(chargeId, payerId);
       if (!back.ok) {
         throw new AdminError(
-          back.reason === 'no_order'
-            ? 'Такого платежа нет среди заказов. Если он пришёл без заказа, допишите номер Telegram игрока: refund <платёж> <номер>'
+          back.reason === 'no_payment'
+            ? 'Такого платежа сервер не записал (так бывает, если он сломался на нём). Допишите номер Telegram игрока из сообщения бота: refund <платёж> <номер>'
             : back.reason === 'already_refunded'
               ? 'Этот платёж уже возвращён.'
               : `Telegram не вернул Stars: ${back.reason}`,
         );
       }
-      console.log(back.order ? `Stars вернулись игроку ${back.order.playerId}: ${back.order.stars}. Забрано кристаллов: ${fmt(back.taken)}.` : 'Stars вернулись.');
+      console.log(back.payment ? `Stars вернулись игроку ${back.payment.payerId}${back.payment.stars ? `: ${back.payment.stars}` : ''}. Забрано кристаллов: ${fmt(back.taken)}.` : 'Stars вернулись.');
     } else if (command === 'errors') {
       if (rest[0] === 'clear') {
         console.log(`Забыто видов ошибок: ${store.clearClientErrors()}.`);

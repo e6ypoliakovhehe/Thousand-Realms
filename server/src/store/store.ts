@@ -95,19 +95,33 @@ export interface StarOrder {
   stars: number;
   crystals: number;
   createdAt: number;
+  /** When it was first paid; null while open. */
   paidAt: number | null;
+}
+
+/** A payment Telegram told about, whatever came of it. */
+export interface StarPayment {
   /** Telegram's id of the payment: the key of a refund. */
-  chargeId: string | null;
+  chargeId: string;
+  /** The Telegram user who paid: a refund goes back to him. */
+  payerId: number;
+  orderId: number | null;
+  stars: number;
+  /** Crystals it gave; 0 when it could not be credited. */
+  credited: number;
+  paidAt: number;
   refundedAt: number | null;
+  /** Crystals taken back at the refund. */
+  takenBack: number | null;
 }
 
 /**
- * What a payment did. `credited` = crystals added; `duplicate` = this payment was credited before
- * (Telegram told it twice); `no_order` = the payment names no order of ours; `no_player` = the
- * account is gone, the money must go back by hand.
+ * What came of a payment. `duplicate` = Telegram told it before; `no_order` = it names no open
+ * order of ours at this price; `not_his` = the order is another player's; `no_player` = the account
+ * is gone. Every payment but a duplicate is written down, credited or not, so it can be refunded.
  */
-export type StarPayment =
-  | { ok: true; balance: number; order: StarOrder }
+export type StarPaymentOutcome =
+  | { ok: true; balance: number; crystals: number }
   | { ok: false; reason: 'duplicate' | 'no_order' | 'no_player' | 'not_his' };
 
 export interface ClientError {
@@ -244,16 +258,22 @@ export interface Store {
   /** Unpaid orders the player made since the given moment: a page that keeps asking is stopped. */
   openStarOrdersSince(playerId: number, since: number): number;
   /**
-   * Credits a payment to its order, in one step: the crystals with the payment in the ledger, and
-   * the order marked paid. A payment is credited once, however often Telegram tells it.
+   * Writes down a payment and credits it to its order, in one step: the payment, the crystals with
+   * their ledger entry, and the order marked paid. A payment is counted once, however often
+   * Telegram tells it; one that cannot be credited is still written down, for a refund.
    */
-  payStarOrder(payment: { orderId: number; payerId: number; chargeId: string; stars: number; at: number }): StarPayment;
-  /** Paid orders, the latest first. For the owner. */
-  paidStarOrders(limit: number): StarOrder[];
-  /** The order paid with this payment, if any. */
-  starOrderByCharge(chargeId: string): StarOrder | null;
-  /** Takes back the crystals of a refunded payment (as many as are left, up to what it gave) and marks the order. */
-  refundStarOrder(chargeId: string, at: number): { taken: number; order: StarOrder } | null;
+  recordStarPayment(payment: { orderId: number | null; payerId: number; chargeId: string; stars: number; at: number }): StarPaymentOutcome;
+  /** Writes down a payment the server never managed to record (it broke on it), already refunded by the owner. */
+  recordLostStarRefund(payment: { payerId: number; chargeId: string; at: number }): void;
+  /** Payments, the latest first. For the owner. */
+  starPayments(limit: number): StarPayment[];
+  starPayment(chargeId: string): StarPayment | null;
+  /**
+   * Marks a payment refunded and takes back its crystals: as many as are left, up to what it gave,
+   * and none from an account made after the payment (the one that paid was deleted). Null when the
+   * payment is unknown or refunded already.
+   */
+  refundStarPayment(chargeId: string, at: number): { taken: number; payment: StarPayment } | null;
   /** Erases the player and everything that is his. His marches must be dealt with first. */
   deletePlayer(id: number): void;
   /** The player asked the server something on this day (UTC day number, see analytics.ts). */
@@ -507,18 +527,28 @@ export const MIGRATIONS: readonly string[] = [
   );
 `,
   `
-  -- Orders of crystals for Telegram Stars. A paid one stays when the account is deleted: refunds need it.
+  -- Orders of crystals for Telegram Stars, and every payment Telegram told about, one row per payment.
+  -- Payments stay when the account is deleted: refunds and disputes need them.
   CREATE TABLE star_orders (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     player_id INTEGER NOT NULL,
     stars INTEGER NOT NULL CHECK (stars > 0),
     crystals INTEGER NOT NULL CHECK (crystals > 0),
     created_at INTEGER NOT NULL,
-    paid_at INTEGER,
-    charge_id TEXT UNIQUE,
-    refunded_at INTEGER
+    paid_at INTEGER
   );
   CREATE INDEX star_orders_player ON star_orders (player_id, created_at);
+  CREATE TABLE star_payments (
+    charge_id TEXT PRIMARY KEY,
+    payer_id INTEGER NOT NULL,
+    order_id INTEGER,
+    stars INTEGER NOT NULL,
+    credited INTEGER NOT NULL,
+    paid_at INTEGER NOT NULL,
+    refunded_at INTEGER,
+    taken_back INTEGER
+  );
+  CREATE INDEX star_payments_paid ON star_payments (paid_at);
 `,
 ];
 
@@ -595,11 +625,27 @@ export function openStore(path: string): Store {
   const deleteClientErrors = db.prepare('DELETE FROM client_errors');
   const insertStarOrder = db.prepare('INSERT INTO star_orders (player_id, stars, crystals, created_at) VALUES (?, ?, ?, ?)');
   const selectStarOrder = db.prepare('SELECT * FROM star_orders WHERE id = ?');
-  const selectStarOrderByCharge = db.prepare('SELECT * FROM star_orders WHERE charge_id = ?');
   const countOpenStarOrders = db.prepare('SELECT COUNT(*) AS n FROM star_orders WHERE player_id = ? AND paid_at IS NULL AND created_at >= ?');
-  const markStarOrderPaid = db.prepare('UPDATE star_orders SET paid_at = ?, charge_id = ? WHERE id = ? AND paid_at IS NULL');
-  const selectPaidStarOrders = db.prepare('SELECT * FROM star_orders WHERE paid_at IS NOT NULL ORDER BY paid_at DESC, id DESC LIMIT ?');
-  const markStarOrderRefunded = db.prepare('UPDATE star_orders SET refunded_at = ? WHERE id = ?');
+  const markStarOrderPaid = db.prepare('UPDATE star_orders SET paid_at = ? WHERE id = ? AND paid_at IS NULL');
+  const insertStarPayment = db.prepare(
+    'INSERT INTO star_payments (charge_id, payer_id, order_id, stars, credited, paid_at, refunded_at, taken_back) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  );
+  const selectStarPayment = db.prepare('SELECT * FROM star_payments WHERE charge_id = ?');
+  const selectStarPayments = db.prepare('SELECT * FROM star_payments ORDER BY paid_at DESC, rowid DESC LIMIT ?');
+  const markStarPaymentRefunded = db.prepare('UPDATE star_payments SET refunded_at = ?, taken_back = ? WHERE charge_id = ?');
+  const starPaymentOf = (row: Row | undefined): StarPayment | null =>
+    row
+      ? {
+          chargeId: String(row.charge_id),
+          payerId: Number(row.payer_id),
+          orderId: row.order_id === null ? null : Number(row.order_id),
+          stars: Number(row.stars),
+          credited: Number(row.credited),
+          paidAt: Number(row.paid_at),
+          refundedAt: row.refunded_at === null ? null : Number(row.refunded_at),
+          takenBack: row.taken_back === null ? null : Number(row.taken_back),
+        }
+      : null;
   const starOrderOf = (row: Row | undefined): StarOrder | null =>
     row
       ? {
@@ -609,8 +655,6 @@ export function openStore(path: string): Store {
           crystals: Number(row.crystals),
           createdAt: Number(row.created_at),
           paidAt: row.paid_at === null ? null : Number(row.paid_at),
-          chargeId: row.charge_id === null ? null : String(row.charge_id),
-          refundedAt: row.refunded_at === null ? null : Number(row.refunded_at),
         }
       : null;
   // Everything that names the player, children first: the foreign keys are on.
@@ -1068,41 +1112,47 @@ export function openStore(path: string): Store {
       return Number((countOpenStarOrders.get(playerId, since) as Row).n);
     },
 
-    payStarOrder({ orderId, payerId, chargeId, stars, at }) {
-      return transaction((): StarPayment => {
-        if (selectLedgerRef.get('stars', chargeId)) return { ok: false, reason: 'duplicate' };
-        const order = starOrderOf(selectStarOrder.get(orderId) as Row | undefined);
+    recordStarPayment({ orderId, payerId, chargeId, stars, at }) {
+      return transaction((): StarPaymentOutcome => {
+        if (selectStarPayment.get(chargeId) || selectLedgerRef.get('stars', chargeId)) return { ok: false, reason: 'duplicate' };
+        const order = orderId === null ? null : starOrderOf(selectStarOrder.get(orderId) as Row | undefined);
         // Telegram checked the amount against the order before taking it; a payment that does not match is not ours.
-        if (!order || order.stars !== stars) return { ok: false, reason: 'no_order' };
-        if (order.playerId !== payerId) return { ok: false, reason: 'not_his' };
-        const credited = store.changeCrystals({ playerId: order.playerId, delta: order.crystals, reason: 'stars', ref: chargeId, note: `заказ ${order.id}`, at });
-        if (!credited.ok) {
-          // The Stars are taken and the account is gone: the order keeps the payment, so the owner can give them back.
-          markStarOrderPaid.run(at, chargeId, order.id);
-          return { ok: false, reason: 'no_player' };
-        }
-        // An order paid twice (one link, two payments) keeps its first payment; the ledger has both.
-        markStarOrderPaid.run(at, chargeId, order.id);
-        return { ok: true, balance: credited.balance, order: starOrderOf(selectStarOrder.get(orderId) as Row)! };
+        const why = !order || order.stars !== stars ? 'no_order' : order.playerId !== payerId ? 'not_his' : null;
+        const credited =
+          why === null ? store.changeCrystals({ playerId: payerId, delta: order!.crystals, reason: 'stars', ref: chargeId, note: `заказ ${order!.id}`, at }) : null;
+        // Credited or not, the payment is written down: a refund or a dispute starts from it.
+        insertStarPayment.run(chargeId, payerId, order?.id ?? null, stars, credited?.ok ? order!.crystals : 0, at, null, null);
+        if (why !== null) return { ok: false, reason: why };
+        if (!credited!.ok) return { ok: false, reason: 'no_player' };
+        // An order paid twice (one link, two payments) stays paid from the first; each payment has its row.
+        markStarOrderPaid.run(at, order!.id);
+        return { ok: true, balance: credited!.balance, crystals: order!.crystals };
       });
     },
 
-    paidStarOrders(limit) {
-      return (selectPaidStarOrders.all(limit) as Row[]).map((row) => starOrderOf(row)!);
+    recordLostStarRefund({ payerId, chargeId, at }) {
+      insertStarPayment.run(chargeId, payerId, null, 0, 0, at, at, 0);
     },
 
-    starOrderByCharge(chargeId) {
-      return starOrderOf(selectStarOrderByCharge.get(chargeId) as Row | undefined);
+    starPayments(limit) {
+      return (selectStarPayments.all(limit) as Row[]).map((row) => starPaymentOf(row)!);
     },
 
-    refundStarOrder(chargeId, at) {
+    starPayment(chargeId) {
+      return starPaymentOf(selectStarPayment.get(chargeId) as Row | undefined);
+    },
+
+    refundStarPayment(chargeId, at) {
       return transaction(() => {
-        const order = starOrderOf(selectStarOrderByCharge.get(chargeId) as Row | undefined);
-        if (!order || order.refundedAt !== null) return null;
-        markStarOrderRefunded.run(at, order.id);
-        const taken = Math.min(order.crystals, store.crystals(order.playerId));
-        if (taken > 0) store.changeCrystals({ playerId: order.playerId, delta: -taken, reason: 'stars_refund', ref: chargeId, note: `заказ ${order.id}`, at });
-        return { taken, order: { ...order, refundedAt: at } };
+        const payment = starPaymentOf(selectStarPayment.get(chargeId) as Row | undefined);
+        if (!payment || payment.refundedAt !== null) return null;
+        const player = store.getPlayer(payment.payerId);
+        // An account made after the payment is another account: it never had these crystals.
+        const same = player !== null && player.createdAt <= payment.paidAt;
+        const taken = same ? Math.min(payment.credited, store.crystals(payment.payerId)) : 0;
+        if (taken > 0) store.changeCrystals({ playerId: payment.payerId, delta: -taken, reason: 'stars_refund', ref: chargeId, note: payment.orderId === null ? null : `заказ ${payment.orderId}`, at });
+        markStarPaymentRefunded.run(at, taken, chargeId);
+        return { taken, payment: { ...payment, refundedAt: at, takenBack: taken } };
       });
     },
 

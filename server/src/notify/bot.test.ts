@@ -200,7 +200,8 @@ test('/support and /paysupport pass the message on; an empty one gets told how; 
 test('payments: the bot answers Telegram before the Stars are taken and tells the payer after', async () => {
   const problems: unknown[] = [];
   const asked: unknown[] = [];
-  const { bot, calls } = harness(undefined, {
+  let flaky = 0;
+  const { bot, calls, sleeps } = harness(undefined, {
     payments: {
       preCheckout: (query) => {
         asked.push(query);
@@ -210,6 +211,7 @@ test('payments: the bot answers Telegram before the Stars are taken and tells th
       paid: (msg) => {
         const charge = (msg as { successful_payment: { telegram_payment_charge_id: string } }).successful_payment.telegram_payment_charge_id;
         if (charge === 'boom') throw new Error('database is locked');
+        if (charge === 'flaky' && ++flaky < 3) throw new Error('database is locked');
         if (charge === 'twice') return { chatId: 42, text: '' };
         if (charge === 'lost') return { chatId: 42, text: 'Не зачислено', problem: { kind: 'unrecognized', payerId: 42, payment: {} } };
         return { chatId: 42, text: 'Зачислено' };
@@ -235,7 +237,19 @@ test('payments: the bot answers Telegram before the Stars are taken and tells th
   assert.deepEqual(problems, [{ kind: 'unrecognized', payerId: 42, payment: {} }]);
   // A payment the server broke on is never quiet: the owner hears of it with the payment itself.
   await assert.rejects(bot.handle(pay('boom')), /database is locked/);
-  assert.deepEqual(problems.at(-1), { kind: 'crashed', payment: { telegram_payment_charge_id: 'boom' }, error: 'database is locked' });
+  assert.deepEqual(problems.at(-1), { kind: 'crashed', payerId: 42, payment: { telegram_payment_charge_id: 'boom' }, error: 'database is locked' });
+  assert.equal(sleeps.length, 2, 'tried three times before giving up');
+  // A passing failure is tried again: the third try credits, and the owner is not bothered.
+  calls.length = 0;
+  const told = problems.length;
+  await bot.handle(pay('flaky'));
+  assert.equal(flaky, 3);
+  assert.deepEqual(calls.map((c) => c.body.text), ['Зачислено']);
+  assert.equal(problems.length, told);
+  // Telegram's note about a refund the owner made is not a payment.
+  calls.length = 0;
+  await bot.handle({ update_id: 4, message: { chat: { id: 42, type: 'private' }, from: { id: 42 }, refunded_payment: { telegram_payment_charge_id: 'ok' } } });
+  assert.deepEqual(calls, []);
 });
 
 test('without payments the bot asks Telegram for messages only and ignores payment updates', async () => {

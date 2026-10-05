@@ -3,7 +3,7 @@ import { formatAmount, plural } from '../../../shared/src/format.ts';
 import { t, withLang } from '../../../shared/src/i18n.ts';
 import type { Lang } from '../../../shared/src/i18n.ts';
 import type { PaymentProblem } from '../ownerAlerts.ts';
-import type { StarOrder, Store } from '../store/store.ts';
+import type { StarPayment, Store } from '../store/store.ts';
 
 /**
  * Crystals for Telegram Stars (decision Р-073). The player picks a pack; the server writes down an
@@ -67,6 +67,11 @@ export interface PaymentsDeps {
   now: () => number;
   /** The language the player plays in. */
   langOf: (playerId: number) => Lang;
+  /**
+   * The shop sells now (PAYMENTS=1). When it does not, no new payment is let through; a payment
+   * already made is still credited: the Stars are taken either way.
+   */
+  selling: boolean;
 }
 
 export interface Payments {
@@ -78,15 +83,17 @@ export interface Payments {
   paid(message: unknown): PaidAnswer | null;
   /**
    * Gives the Stars of a payment back and takes back what is left of its crystals. For the owner.
-   * A payment that matched no order is given back to the Telegram user named by `payerId`.
+   * A payment the server never wrote down (it broke on it) is given back to the Telegram user
+   * named by `payerId`, and written down as refunded.
    */
-  refund(chargeId: string, payerId?: number): Promise<{ ok: true; order: StarOrder | null; taken: number } | { ok: false; reason: string }>;
+  refund(chargeId: string, payerId?: number): Promise<{ ok: true; payment: StarPayment | null; taken: number } | { ok: false; reason: string }>;
 }
 
 /** Texts in Russian: they are translated when read, in the player's language. */
 const REFUSED = {
   order: 'Этот счёт уже не действует. Откройте магазин в игре и выберите набор снова.',
   player: 'Покупка недоступна для этого аккаунта. Вопросы — командой /paysupport.',
+  off: 'Покупка кристаллов сейчас выключена. Stars не списаны.',
 };
 
 function orderIdOf(payload: unknown): number | null {
@@ -134,6 +141,7 @@ export function createPayments(deps: PaymentsDeps): Payments {
         ok: false,
         error: typeof payerId === 'number' ? inLang(payerId, () => t(text)) : t(text),
       });
+      if (!deps.selling) return refuse(REFUSED.off);
       if (!order || typeof payerId !== 'number' || order.playerId !== payerId) return refuse(REFUSED.order);
       if (query.currency !== 'XTR' || query.total_amount !== order.stars) return refuse(REFUSED.order);
       if (order.paidAt !== null || now() - order.createdAt > ORDER_TTL_MS) return refuse(REFUSED.order);
@@ -156,11 +164,10 @@ export function createPayments(deps: PaymentsDeps): Payments {
       if (typeof chargeId !== 'string' || chargeId === '' || typeof stars !== 'number' || payment.currency !== 'XTR') {
         return { chatId, text: inLang(payerId, () => t('Оплата получена, но не распознана. Напишите /paysupport — разберёмся и всё вернём.')), problem: { kind: 'unrecognized', payerId, payment } };
       }
-      const orderId = orderIdOf(payment.invoice_payload) ?? 0;
-      const result = store.payStarOrder({ orderId, payerId, chargeId, stars, at: now() });
+      const orderId = orderIdOf(payment.invoice_payload);
+      const result = store.recordStarPayment({ orderId, payerId, chargeId, stars, at: now() });
       if (result.ok) {
-        const { crystals } = result.order;
-        const { balance: left } = result;
+        const { crystals, balance: left } = result;
         return { chatId, text: inLang(payerId, () => t`Зачислено: ${crystalsText(crystals)}. Теперь у вас ${formatAmount(left)}. Спасибо за поддержку игры!`) };
       }
       // Told twice: the crystals are already there, the player heard about them the first time.
@@ -168,24 +175,25 @@ export function createPayments(deps: PaymentsDeps): Payments {
       return {
         chatId,
         text: inLang(payerId, () => t('Оплата получена, но кристаллы не зачислены. Мы уже знаем и вернём Stars или зачислим вручную.')),
-        problem: { kind: 'not_credited', payerId, stars, orderId, chargeId, reason: result.reason },
+        problem: { kind: 'not_credited', payerId, stars, orderId: orderId ?? 0, chargeId, reason: result.reason },
       };
     },
 
     async refund(chargeId, payerId) {
-      const order = store.starOrderByCharge(chargeId);
-      if (!order) {
-        if (payerId === undefined) return { ok: false, reason: 'no_order' };
-        const back = await call('refundStarPayment', { user_id: payerId, telegram_payment_charge_id: chargeId });
-        return back.ok ? { ok: true, order: null, taken: 0 } : { ok: false, reason: back.description };
-      }
-      if (order.refundedAt !== null) return { ok: false, reason: 'already_refunded' };
-      const done = await call('refundStarPayment', { user_id: order.playerId, telegram_payment_charge_id: chargeId });
+      const payment = store.starPayment(chargeId);
+      if (!payment && payerId === undefined) return { ok: false, reason: 'no_payment' };
+      if (payment?.refundedAt != null) return { ok: false, reason: 'already_refunded' };
+      const to = payment?.payerId ?? payerId!;
+      const done = await call('refundStarPayment', { user_id: to, telegram_payment_charge_id: chargeId });
       // Telegram says it was refunded before (by hand, or a refund whose answer was lost): mark it all the same.
       if (!done.ok && !/CHARGE_ALREADY_REFUNDED/i.test(done.description)) return { ok: false, reason: done.description };
-      const taken = store.refundStarOrder(chargeId, now());
-      if (!taken) return { ok: false, reason: 'already_refunded' };
-      return { ok: true, order: taken.order, taken: taken.taken };
+      if (!payment) {
+        store.recordLostStarRefund({ payerId: to, chargeId, at: now() });
+        return { ok: true, payment: store.starPayment(chargeId), taken: 0 };
+      }
+      const back = store.refundStarPayment(chargeId, now());
+      if (!back) return { ok: false, reason: 'already_refunded' };
+      return { ok: true, payment: back.payment, taken: back.taken };
     },
   };
 }

@@ -63,15 +63,17 @@ const playerLang = (id: number): Lang => {
   const lang = store.playerLang(id);
   return isLang(lang) ? lang : 'ru';
 };
-// Crystals for Stars: only on a real server, and only when the owner has turned it on (PAYMENTS=1).
+// Crystals for Stars: only on a real server. The bot always takes a payment Telegram tells about
+// (the Stars are taken); the shop sells only when the owner has turned it on (PAYMENTS=1).
 const payments =
-  config.botToken && !config.devAuth && config.payments
+  config.botToken && !config.devAuth
     ? createPayments({
         store,
         balance,
         call: telegramCall(config.botToken, (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(15_000) })),
         now,
         langOf: playerLang,
+        selling: config.payments,
       })
     : undefined;
 /** Money is never kept quiet: every message about a payment reaches the owner, and the log. */
@@ -131,7 +133,7 @@ const app = createApp({
   balance,
   now,
   rootDir,
-  payments,
+  payments: config.payments ? payments : undefined,
   // Counted in the database; the owner hears of a new kind at once (npm run admin -- errors lists them).
   onClientError: (error) => {
     const seen = store.recordClientError({ ...error, at: now() });
@@ -148,7 +150,8 @@ app.listen(config.port, config.host, () => {
   console.log(owner ? 'Владелец получает от бота копии базы и сообщения о сбоях.' : 'OWNER_TELEGRAM_ID не задан: копии базы лежат только на этом сервере.');
   // A restart nobody asked for (a crash, a reboot) is worth knowing about.
   owner?.alert('started', `Игра запущена. Замков на карте: ${store.totalCastles()}.`);
-  console.log(payments ? 'Покупка кристаллов за Stars включена.' : 'Покупка кристаллов за Stars выключена (PAYMENTS=1 включает).');
+  console.log(payments && config.payments ? 'Покупка кристаллов за Stars включена.' : 'Покупка кристаллов за Stars выключена (PAYMENTS=1 включает).');
+  if (payments && config.payments && !owner) console.warn('ВНИМАНИЕ: покупка включена, а OWNER_TELEGRAM_ID не задан — о сбоях с оплатой вы узнаете только из журнала.');
   if (bot) console.log(config.appUrl ? 'Бот отвечает на /start кнопкой «Играть».' : 'Бот отвечает на /start, но без кнопки: задайте APP_URL.');
   console.log(`База данных: ${config.dbPath}. Замков на карте: ${store.totalCastles()}.`);
   console.log(
