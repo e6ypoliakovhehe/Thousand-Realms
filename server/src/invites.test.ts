@@ -59,6 +59,36 @@ test('a newcomer by a link finds a gift, and the inviter sees him among his frie
   store.close();
 });
 
+test('friends by the link settle beside the inviter, and on the outskirts when there is no room by him', () => {
+  const { store, game } = world();
+  game.ensurePlayer(1, 'Хозяин');
+  const home = store.getCity(1)!;
+  const param = paramOf(game.invites(1).link);
+  const near = base.invites.nearTiles;
+  for (let id = 2; id <= 6; id++) {
+    game.ensurePlayer(id, `Друг ${id}`, 'ru', param);
+    const friend = store.getCity(id)!;
+    const distance = Math.max(Math.abs(friend.x - home.x), Math.abs(friend.y - home.y));
+    assert.ok(distance >= 2 && distance <= near, `friend ${id} is ${distance} tiles away`);
+  }
+  game.ensurePlayer(7, 'Сам по себе', 'ru');
+  const stranger = store.getCity(7)!;
+  assert.ok(Math.max(Math.abs(stranger.x - home.x), Math.abs(stranger.y - home.y)) > near, 'a player without a link goes anywhere');
+
+  // Every tile around the inviter taken: the friend still gets a castle, farther away.
+  const crowded = world();
+  crowded.game.ensurePlayer(1, 'Хозяин');
+  const at = crowded.store.getCity(1)!;
+  const realOccupied = crowded.store.isOccupied.bind(crowded.store);
+  crowded.store.isOccupied = (x, y) => (Math.abs(x - at.x) <= near && Math.abs(y - at.y) <= near) || realOccupied(x, y);
+  crowded.game.ensurePlayer(2, 'Друг', 'ru', paramOf(crowded.game.invites(1).link));
+  const far = crowded.store.getCity(2)!;
+  assert.ok(Math.max(Math.abs(far.x - at.x), Math.abs(far.y - at.y)) > near);
+  assert.equal(crowded.game.invites(2).invitedBy, 'Хозяин', 'the invitation counts all the same');
+  crowded.store.close();
+  store.close();
+});
+
 test('only a new player is invited: not one already in the game, not by a strange code, not by his own', () => {
   const { store, game } = world();
   game.ensurePlayer(1, 'Хозяин');

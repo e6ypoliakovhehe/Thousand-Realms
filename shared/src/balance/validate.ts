@@ -277,6 +277,7 @@ export function validateBalance(raw: unknown): Balance {
   asPositive(invites.inviterHours, 'invites.inviterHours');
   asPositive(invites.inviteeHours, 'invites.inviteeHours');
   asInt(invites.maxRewarded, 'invites.maxRewarded', 1);
+  asInt(invites.nearTiles, 'invites.nearTiles', 2);
   checkEvents(root.events);
 
   const monsters = asObject(root.monsters, 'monsters');

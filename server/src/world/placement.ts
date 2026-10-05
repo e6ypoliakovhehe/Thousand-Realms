@@ -1,4 +1,4 @@
-import { CHUNKS_PER_SIDE, CHUNK_SIZE } from '../../../shared/src/map/constants.ts';
+import { CHUNKS_PER_SIDE, CHUNK_SIZE, MAP_SIZE } from '../../../shared/src/map/constants.ts';
 import { tileAt } from '../../../shared/src/map/generator.ts';
 import { isBuildable } from '../../../shared/src/map/tiles.ts';
 import { zoneAt } from '../../../shared/src/map/zones.ts';
@@ -57,6 +57,23 @@ export function findCastleSpot(world: PlacementWorld, rng: () => number): { x: n
   for (const chunk of sampled) {
     const spot = freeTileIn(world, chunk.cx, chunk.cy, rng);
     if (spot) return spot;
+  }
+  return null;
+}
+
+const TRIES_NEAR = 80;
+
+/**
+ * A free buildable tile no farther than `radius` from (x, y) on either axis, never right next
+ * to it: a friend's castle goes beside the inviter's. Null when nothing was found nearby.
+ */
+export function findSpotNear(world: PlacementWorld, x: number, y: number, radius: number, rng: () => number): { x: number; y: number } | null {
+  for (let i = 0; i < TRIES_NEAR; i++) {
+    const tx = x + Math.floor(rng() * (2 * radius + 1)) - radius;
+    const ty = y + Math.floor(rng() * (2 * radius + 1)) - radius;
+    if (tx < 0 || ty < 0 || tx >= MAP_SIZE || ty >= MAP_SIZE) continue;
+    if (Math.max(Math.abs(tx - x), Math.abs(ty - y)) < 2) continue;
+    if (isBuildable(tileAt(world.seed, tx, ty)) && !world.isOccupied(tx, ty)) return { x: tx, y: ty };
   }
   return null;
 }
