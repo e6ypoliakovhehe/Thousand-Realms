@@ -217,7 +217,7 @@ const app = createApp({
   payments: config.payments ? payments : undefined,
   pushKey: vapid.publicKey,
   live,
-  // Every action of a player is written down for 30 days, to look for cheating (Р-096).
+  // Every action of a player is written down for 30 days, to look for cheating (Р-101).
   journal: (row) => store.anticheat.logAction(row),
   // Counted in the database; the owner hears of a new kind at once (npm run admin -- errors lists them).
   onClientError: (error) => {
@@ -285,7 +285,7 @@ function sleepAbandoned(): void {
 const sleepTimer = setInterval(sleepAbandoned, 3_600_000);
 
 // Once an hour the journal of actions drops what it no longer keeps, and the search looks for second
-// accounts that feed a main one (Р-096). It only tells the owner: nobody is punished by the server.
+// accounts that feed a main one (Р-101). It only tells the owner: nobody is punished by the server.
 function watchCheats(): void {
   try {
     const at = Date.now();

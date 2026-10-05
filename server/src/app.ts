@@ -64,7 +64,7 @@ export interface AppDeps {
   /** The live channel (Р-091). Absent = `/api/live` answers 404 and pages keep polling. */
   live?: Live;
   /**
-   * The journal of actions (Р-096): every POST of a known player and every login, after the answer.
+   * The journal of actions (Р-101): every POST of a known player and every login, after the answer.
    * Absent = nothing is written.
    */
   journal?: (row: ActionRow) => void;

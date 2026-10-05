@@ -107,7 +107,7 @@ export function checkUpgrade(livePath: string, copyPath: string, balance: Balanc
           note('рейтинг', error);
         }
       }
-      // The hourly round of the anticheat (Р-096) on the old journal and referrals: it only reads and writes its own tables.
+      // The hourly round of the anticheat (Р-101) on the old journal and referrals: it only reads and writes its own tables.
       try {
         anticheatRound(store, now, null);
       } catch (error) {

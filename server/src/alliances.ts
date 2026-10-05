@@ -205,7 +205,7 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
     }
     ctx.saveCity(row.playerId, applied.city, at);
     db.markHelpGiven(row.id, helperId);
-    // For the search of second accounts (Р-096): only written down.
+    // For the search of second accounts (Р-101): only written down.
     store.anticheat.logTransfer({ at, kind: 'help', fromId: helperId, toId: row.playerId, amount: 1 });
     // The helper's own count, for the day's tasks.
     const helper = store.getCity(helperId);

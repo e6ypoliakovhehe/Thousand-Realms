@@ -493,7 +493,7 @@ export function createGame(deps: GameDeps): Game {
     return true;
   }
   /**
-   * Writes down how one player made another stronger, for the search of second accounts (Р-096).
+   * Writes down how one player made another stronger, for the search of second accounts (Р-101).
    * Only written: nobody is punished by the server. The journal never stops the game.
    */
   function noteTransfer(row: TransferRow): void {

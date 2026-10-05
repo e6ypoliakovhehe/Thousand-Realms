@@ -4,7 +4,7 @@ import type { Store } from './store/store.ts';
 import type { SuspectRow, TransferRow } from './store/anticheatStore.ts';
 
 /**
- * The search for second accounts that feed a main one (Р-096). It reads the journal of transfers
+ * The search for second accounts that feed a main one (Р-101). It reads the journal of transfers
  * between players and the networks they came from, and gives each suspicious pair a score with
  * its reasons in words. It never punishes anybody: the owner reads the pairs and decides.
  *

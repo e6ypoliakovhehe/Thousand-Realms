@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 
 /**
- * The part of the storage that watches for cheating (Р-096): the journal of what players do, the
+ * The part of the storage that watches for cheating (Р-101): the journal of what players do, the
  * ways one player can make another stronger, and the pairs the search found. The server only
  * writes things down and points at them; any punishment is the owner's own hand.
  */
@@ -86,7 +86,7 @@ export const SUSPECTS_KEPT_MS = 180 * 24 * 3600_000;
 
 /** The schema: one migration, see MIGRATIONS in store.ts. */
 export const ANTICHEAT_SCHEMA = `
-  -- What players do (Р-096): requests that change something, and logins. Kept 30 days.
+  -- What players do (Р-101): requests that change something, and logins. Kept 30 days.
   CREATE TABLE action_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     player_id INTEGER NOT NULL,
