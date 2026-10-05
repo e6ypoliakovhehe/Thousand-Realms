@@ -776,7 +776,7 @@ export const MIGRATIONS: readonly string[] = [
 `,
   ACCOUNT_SCHEMA,
   `
-  -- Bosses that have been fought: their wounds, and when they were last killed (Р-096).
+  -- Bosses that have been fought: their wounds, and when they were last killed (Р-100).
   -- A boss with no row is whole. The alliance centre and the trophies it is built with.
   CREATE TABLE bosses (
     x INTEGER NOT NULL,
@@ -1074,7 +1074,7 @@ export function openStore(path: string): Store {
   const selectMarchesOf = db.prepare(`SELECT ${MARCH_COLUMNS} FROM marches WHERE player_id = ? ORDER BY id`);
   const countCaravansOf = db.prepare("SELECT COUNT(*) AS n FROM marches WHERE player_id = ? AND kind = 'gather'");
   const selectMarchById = db.prepare(`SELECT ${MARCH_COLUMNS} FROM marches WHERE id = ?`);
-  const countArmiesOf = db.prepare("SELECT COUNT(*) AS n FROM marches WHERE player_id = ? AND kind IN ('hunt', 'attack', 'reinforce', 'rally')");
+  const countArmiesOf = db.prepare("SELECT COUNT(*) AS n FROM marches WHERE player_id = ? AND kind IN ('hunt', 'attack', 'reinforce', 'rally', 'forage')");
   const countScoutsOf = db.prepare("SELECT COUNT(*) AS n FROM marches WHERE player_id = ? AND kind = 'scout'");
   const selectIncoming = db.prepare(
     `SELECT ${MARCH_COLUMNS} FROM marches

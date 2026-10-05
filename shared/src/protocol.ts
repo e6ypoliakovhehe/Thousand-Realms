@@ -403,7 +403,7 @@ export interface GuestView {
 
 /** A march of another player as everyone sees it on the map: where it goes, not whose it is or what is in it. */
 export interface PublicMarch {
-  kind: 'gather' | 'hunt' | 'attack' | 'reinforce' | 'rally';
+  kind: 'gather' | 'forage' | 'hunt' | 'attack' | 'reinforce' | 'rally';
   state: 'going' | 'returning';
   fromX: number;
   fromY: number;
@@ -543,6 +543,19 @@ export type GatherError =
   | 'already_sent'
   | 'node_busy'
   | 'node_depleted';
+
+/** Error codes of POST /api/march/forage: an army sent to gather at a node (А-10). */
+export type ForageError =
+  | 'not_a_node'
+  | 'resource_locked'
+  | 'already_sent'
+  | 'node_busy'
+  | 'node_depleted'
+  | 'bad_army'
+  | 'no_troops'
+  | 'march_size'
+  | 'no_free_march'
+  | HeroBlock;
 
 /** One of the armies in a rally, as the allies see it. */
 export interface RallyMemberView {
