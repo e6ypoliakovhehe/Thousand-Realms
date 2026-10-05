@@ -1421,6 +1421,7 @@ test('a database from the previous version is upgraded in place', async () => {
     fresh.close();
     const v2 = new DatabaseSync(v2path);
     v2.exec(`
+      DROP TABLE player_sources; DROP TABLE source_pending;
       DROP TABLE email_limits; DROP TABLE server_keys;
       DROP TABLE push_subs;
       DROP TABLE link_codes;
@@ -1499,6 +1500,7 @@ test('a database from the previous version is upgraded in place', async () => {
     openStore(v3path).close();
     const v3 = new DatabaseSync(v3path);
     v3.exec(`
+      DROP TABLE player_sources; DROP TABLE source_pending;
       DROP TABLE email_limits; DROP TABLE server_keys;
       DROP TABLE push_subs;
       DROP TABLE link_codes;
@@ -1581,6 +1583,7 @@ test('a database from the previous version is upgraded in place', async () => {
     };
     const idle = { resources: { food: 0, wood: 0, stone: 0, gold: 0 }, resourcesAt: 5000, buildings: { castle: 1 }, buildQueue: null };
     v4.exec(`
+      DROP TABLE player_sources; DROP TABLE source_pending;
       DROP TABLE email_limits; DROP TABLE server_keys;
       DROP TABLE push_subs;
       DROP TABLE link_codes;
@@ -1650,6 +1653,7 @@ test('a database from the previous version is upgraded in place', async () => {
     openStore(v5path).close();
     const v5 = new DatabaseSync(v5path);
     v5.exec(`
+      DROP TABLE player_sources; DROP TABLE source_pending;
       DROP TABLE email_limits; DROP TABLE server_keys;
       DROP TABLE push_subs;
       DROP TABLE link_codes;

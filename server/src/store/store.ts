@@ -321,6 +321,14 @@ export interface Store {
   markActive(playerId: number, day: number): void;
   /** Everything the launch report is made of. For the admin tool. */
   analyticsRows(): AnalyticsRows;
+  /** Writes down the first time the player did something the report counts (see analytics.ts). Later times are ignored. */
+  markMilestone(playerId: number, key: string, at: number): void;
+  /** Writes down the tag of the link the player came by. The first tag stays. */
+  setPlayerSource(playerId: number, source: string): void;
+  /** Keeps a tag the bot heard from somebody with no account yet, for when he opens the game. */
+  setPendingSource(telegramId: number, source: string, at: number): void;
+  /** The tag heard from this Telegram user not before `since`, forgotten as it is read. */
+  takePendingSource(telegramId: number, since: number): string | null;
 
   insertMarch(march: Omit<March, 'id'>): March;
   updateMarch(march: March): void;
@@ -776,7 +784,20 @@ export const MIGRATIONS: readonly string[] = [
 `,
   ACCOUNT_SCHEMA,
   `
-  -- Bosses that have been fought: their wounds, and when they were last killed (Р-100).
+  -- Where each player came from: the tag of the link he first opened the game by (src_…), and the
+  -- tags the bot heard from somebody who has not opened the game yet (see analytics.ts).
+  CREATE TABLE player_sources (
+    player_id INTEGER PRIMARY KEY,
+    source TEXT NOT NULL
+  );
+  CREATE TABLE source_pending (
+    telegram_id INTEGER PRIMARY KEY,
+    source TEXT NOT NULL,
+    at INTEGER NOT NULL
+  );
+`,
+  `
+  -- Bosses that have been fought: their wounds, and when they were last killed (Р-101).
   -- A boss with no row is whole. The alliance centre and the trophies it is built with.
   CREATE TABLE bosses (
     x INTEGER NOT NULL,
@@ -907,6 +928,13 @@ export function openStore(path: string): Store {
   );
   const selectPending = db.prepare('SELECT inviter_id, at FROM invite_pending WHERE telegram_id = ?');
   const deletePending = db.prepare('DELETE FROM invite_pending WHERE telegram_id = ?');
+  const insertSource = db.prepare('INSERT OR IGNORE INTO player_sources (player_id, source) VALUES (?, ?)');
+  const deleteOldPendingSources = db.prepare('DELETE FROM source_pending WHERE at < ?');
+  const upsertPendingSource = db.prepare(
+    'INSERT INTO source_pending (telegram_id, source, at) VALUES (?, ?, ?) ON CONFLICT (telegram_id) DO UPDATE SET source = excluded.source, at = excluded.at',
+  );
+  const selectPendingSource = db.prepare('SELECT source, at FROM source_pending WHERE telegram_id = ?');
+  const deletePendingSource = db.prepare('DELETE FROM source_pending WHERE telegram_id = ?');
   const insertAnnouncement = db.prepare('INSERT INTO announcements (text_ru, text_en, created_at, ends_at) VALUES (?, ?, ?, ?)');
   const selectCurrentAnnouncement = db.prepare('SELECT * FROM announcements WHERE created_at <= ? AND ends_at > ? ORDER BY id DESC LIMIT 1');
   const selectAnnouncements = db.prepare('SELECT * FROM announcements ORDER BY id DESC LIMIT ?');
@@ -995,6 +1023,8 @@ export function openStore(path: string): Store {
     'DELETE FROM referrals WHERE inviter_id = ?',
     'DELETE FROM invite_pending WHERE telegram_id = ?',
     'DELETE FROM invite_pending WHERE inviter_id = ?',
+    'DELETE FROM player_sources WHERE player_id = ?',
+    'DELETE FROM source_pending WHERE telegram_id = ?',
     'DELETE FROM bot_outbox WHERE player_id = ?',
     'DELETE FROM reports WHERE player_id = ?',
     'DELETE FROM marches WHERE player_id = ?',
@@ -1591,7 +1621,31 @@ export function openStore(path: string): Store {
           key: String(r.key),
           at: Number(r.at),
         })),
+        sources: (db.prepare('SELECT player_id, source FROM player_sources').all() as Row[]).map((r) => ({ playerId: Number(r.player_id), source: String(r.source) })),
+        invited: (db.prepare('SELECT invitee_id FROM referrals').all() as Row[]).map((r) => Number(r.invitee_id)),
       };
+    },
+
+    markMilestone(playerId, key, at) {
+      insertMilestone.run(playerId, key, at);
+    },
+
+    setPlayerSource(playerId, source) {
+      insertSource.run(playerId, source);
+    },
+
+    setPendingSource(telegramId, source, at) {
+      transaction(() => {
+        deleteOldPendingSources.run(at - PENDING_INVITE_MS);
+        upsertPendingSource.run(telegramId, source, at);
+      });
+    },
+
+    takePendingSource(telegramId, since) {
+      const row = selectPendingSource.get(telegramId) as Row | undefined;
+      if (!row) return null;
+      deletePendingSource.run(telegramId);
+      return Number(row.at) >= since ? String(row.source) : null;
     },
 
     totalCastles() {

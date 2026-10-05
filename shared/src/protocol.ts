@@ -689,7 +689,17 @@ export interface InvitesResponse {
   rewarded: number;
   /** The name of whoever invited the player, if anybody did. */
   invitedBy: string | null;
+  /** The bot can prepare a ready invitation message (`POST /api/invites/message`); absent from an older server. */
+  message?: boolean;
 }
+
+/** POST /api/invites/message: a prepared message for Telegram's `shareMessage`. */
+export interface InvitesMessageResponse {
+  id: string;
+}
+
+/** How the player shared the game, for the owner's report: POST /api/invites/shared. */
+export type ShareKind = 'story' | 'message';
 
 /** POST /api/invites/claim: the city with the reward in it. */
 export interface InvitesClaimResponse extends CityResponse {
