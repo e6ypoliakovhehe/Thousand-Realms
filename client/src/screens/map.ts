@@ -13,6 +13,7 @@ import { monsterGroups, troopGroups } from '../../../shared/src/battle.ts';
 import type { BattleGroup } from '../../../shared/src/battle.ts';
 import { caravanSlots, cityCaravanCapacity, cityTravelMs, gatherRate, isArmyMarch, nodeCapacity, tileDistance } from '../../../shared/src/march.ts';
 import { forageCapacity } from '../../../shared/src/forage.ts';
+import { gatherProgressKey, gatherProgressLines, ownGatherAt } from '../gatherProgress.ts';
 import { armyBoost, armyLoadBonus } from '../../../shared/src/bonus.ts';
 import type { LiveMapChange, PublicMarch } from '../../../shared/src/protocol.ts';
 import type { ScoutReport } from '../../../shared/src/siege.ts';
@@ -39,7 +40,7 @@ import type { GameStore } from '../store.ts';
 import { STRESS_DURATION_MS, stressCameraAt, summarize } from '../stressTest.ts';
 import { t } from '../../../shared/src/i18n.ts';
 import { decodeFog } from '../../../shared/src/fog.ts';
-import { areaRoute, scoutRoute } from '../../../shared/src/map/route.ts';
+import { areaRoute, areaSquare, scoutRoute } from '../../../shared/src/map/route.ts';
 import type { Fog } from '../../../shared/src/fog.ts';
 
 /** The world map screen: pan, zoom, tap a tile, send a caravan, find your castle. */
@@ -496,7 +497,9 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
         ].join(':')
       : '';
     const alliance = view?.alliance ? `${view.alliance.centerLevel}` : 'none';
-    return `${state ? `${state.remaining}:${state.busy}:${state.depleted}` : 'full'}|${dead}|${bossState}|${fortState}|${alliance}|${marches}|${city}|${rested}|${siege}`;
+    // The own caravan or army on the node: its load and time left change by the second.
+    const gathering = view ? gatherProgressKey(game!.balance, ownGatherAt(view.marches, x, y), game!.store.now()) : '';
+    return `${state ? `${state.remaining}:${state.busy}:${state.depleted}` : 'full'}|${dead}|${bossState}|${fortState}|${alliance}|${marches}|${city}|${rested}|${siege}|${gathering}`;
   }
 
   /** The panel for a resource node: what a caravan would bring and how long the trip takes. */
@@ -523,6 +526,10 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
         ? t('Точка исчерпана и восстановится позже')
         : t`Запас ${formatCompact(remaining)} · дорога ${formatDuration(travel)} в одну сторону`,
     ];
+    // The player's own caravan or army here: whose it is, how much is loaded and how long is left.
+    const own = ownGatherAt(view.marches, x, y);
+    if (own) lines.push(...gatherProgressLines(balance, own, store.now()));
+    else if (state?.busy) lines.push(t('Здесь собирает другой игрок'));
     let label = t`Отправить обоз: ${resourceName} +${formatCompact(load)}`;
     let enabled = true;
     const unlockAt = balance.resources[resource].unlockCastleLevel;
@@ -603,6 +610,21 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       };
     }
 
+    // The own caravan or army can be called home right from its node.
+    if (own) {
+      showInfo(lines.join('\n'), {
+        label: t('Вернуть домой'),
+        enabled: true,
+        run: () => {
+          infoAction.disabled = true;
+          store
+            .run(() => api.recall(own.id))
+            .catch(() => showInfo(t('Не получилось вернуть: попробуйте ещё раз')))
+            .finally(requestDraw);
+        },
+      });
+      return;
+    }
     showInfo(lines.join('\n'), {
       label,
       enabled,
@@ -1154,9 +1176,13 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       lines.push(t`Дороги туда нет: горы и вода. Разведчик доедет до ${formatCoords(end[0], end[1])} и осмотрится оттуда.`);
     }
     const side = balance.fog.areaSide;
+    renderer.setArea({ ...areaSquare(x, y, side), side });
     // Or he combs the whole square around the tile, lane by lane, and comes home.
     const sweep = areaRoute(options.seed, home.x, home.y, x, y, side, balance.fog.areaLaneGap);
-    lines.push(t`Область ${side}×${side}: разведчик прочешет её полосами, обходя горы и воду, и вернётся домой.`);
+    const square = areaSquare(x, y, side);
+    lines.push(
+      t`Квадрат ${formatCoords(square.x0, square.y0)} – ${formatCoords(square.x1, square.y1)}: разведчик прочешет его полосами, обходя горы и воду, и вернётся домой.`,
+    );
     const busy = view.marches.filter((m) => m.kind === 'scout').length >= balance.pvp.scoutSlots;
     const send = (area: boolean) => (): void => {
       infoAction.disabled = true;
@@ -1166,7 +1192,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
         .then(() => {
           showInfo(
             area
-              ? t`Разведчик выехал прочесать область у ${formatCoords(x, y)}. Туман рассеивается по его пути.`
+              ? t`Разведчик выехал прочесать квадрат ${formatCoords(square.x0, square.y0)} – ${formatCoords(square.x1, square.y1)}. Туман рассеивается по его пути.`
               : t`Разведчик выехал к ${formatCoords(x, y)}. Туман рассеивается по его пути.`,
           );
           renderer.setSelected(null);
@@ -1186,7 +1212,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
         run: send(false),
       },
       {
-        label: busy ? t('Разведчик уже в пути') : t`Область ${side}×${side} · ${formatDuration(scoutTravelMs(balance, city, sweep.length))}`,
+        label: busy ? t('Разведчик уже в пути') : t`Квадрат ${side}×${side} · ${formatDuration(scoutTravelMs(balance, city, sweep.length))}`,
         enabled: !busy,
         run: send(true),
       },
