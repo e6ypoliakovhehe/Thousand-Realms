@@ -6,7 +6,7 @@ import type { Notifier } from './telegram.ts';
 import type { PushSubRow } from '../store/accountStore.ts';
 
 /**
- * Notifications to browsers (Web Push, Р-092) for players who play outside Telegram. The same
+ * Notifications to browsers (Web Push, Р-093) for players who play outside Telegram. The same
  * events the bot writes about, in the same language and with the same pauses. Written on Node's
  * own crypto, no package: the message is encrypted for the browser (RFC 8291, aes128gcm of
  * RFC 8188) and the request is signed with the server's key (VAPID, RFC 8292).

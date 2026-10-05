@@ -120,6 +120,8 @@ export interface MapRenderer {
   refreshState(): void;
   /** The same for the one chunk that holds the tile: a tap on a tile needs no more. */
   refreshStateAt(x: number, y: number): void;
+  /** The same for chunks by key (`cy * CHUNKS_PER_SIDE + cx`): the server said they changed. */
+  refreshChunks(keys: number[]): void;
 }
 
 /** A chunk whose state failed to load is asked for again no sooner than this. */
@@ -149,6 +151,8 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
   const stateFailedAt = new Map<number, number>();
   // Bumped on every refresh, so an answer that was requested before the refresh is dropped.
   let stateEpoch = 0;
+  // Chunks said to have changed while their state was on its way: that answer may be older.
+  const staleOnArrival = new Set<number>();
 
   function requestState(cx: number, cy: number): void {
     const key = chunkKey(cx, cy);
@@ -163,7 +167,8 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
       .then((state) => {
         if (epoch !== stateEpoch) return;
         stateData.set(key, state);
-        stateStale.delete(key);
+        if (staleOnArrival.delete(key)) stateStale.add(key);
+        else stateStale.delete(key);
         stateFailedAt.delete(key);
         options.onNeedsRedraw();
       })
@@ -263,6 +268,10 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
     for (let cx = 0; cx < CHUNKS_PER_SIDE; cx++) {
       // The far view shows terrain only, so the client generates it from the seed itself.
       const tiles = generateChunk(options.seed, cx, cy);
+      // The same tiles the server would send for the chunk (the generator is shared and exact):
+      // kept for the near views too, so the map asks the server for no chunk it has made here (Р-091).
+      const key = chunkKey(cx, cy);
+      if (!chunkData.has(key)) chunkData.set(key, tiles);
       for (let i = 0; i < tiles.length; i++) {
         const lx = i % CHUNK_SIZE;
         const ly = (i - lx) / CHUNK_SIZE;
@@ -727,6 +736,15 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
       const key = chunkKey(Math.floor(x / CHUNK_SIZE), Math.floor(y / CHUNK_SIZE));
       if (stateData.has(key)) stateStale.add(key);
       stateFailedAt.delete(key);
+      options.onNeedsRedraw();
+    },
+    refreshChunks(keys) {
+      for (const key of keys) {
+        if (stateInFlight.has(key)) staleOnArrival.add(key);
+        if (!stateData.has(key)) continue;
+        stateStale.add(key);
+        stateFailedAt.delete(key);
+      }
       options.onNeedsRedraw();
     },
     refreshState() {

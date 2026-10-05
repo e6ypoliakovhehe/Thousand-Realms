@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { buildingLevel } from '../../shared/src/city.ts';
-import { TILES_PER_CHUNK } from '../../shared/src/map/constants.ts';
+import { MAP_VERSION, TILES_PER_CHUNK } from '../../shared/src/map/constants.ts';
 import { chunkFromBytes, chunkToBytes, generateChunk, tileAt } from '../../shared/src/map/generator.ts';
 import { OBJECT, tileLevel, tileObject } from '../../shared/src/map/tiles.ts';
 import { acceptsGzip, createApp, etagMatches } from './app.ts';
@@ -104,7 +104,7 @@ test('health and map meta respond', async () => {
   const health = await answer.json();
   assert.deepEqual(health, { ok: true, time: NOW_MS });
   const meta = await (await fetch(`${base}/api/map/meta`)).json();
-  assert.deepEqual(meta, { size: 1000, chunkSize: 25, chunksPerSide: 40, seed: 777 });
+  assert.deepEqual(meta, { size: 1000, chunkSize: 25, chunksPerSide: 40, seed: 777, version: MAP_VERSION });
 });
 
 test('a chunk from the server equals the chunk generated from the seed', async () => {

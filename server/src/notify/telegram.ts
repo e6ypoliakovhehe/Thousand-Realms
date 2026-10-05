@@ -30,7 +30,7 @@ export interface TelegramNotifierDeps {
   /** Told about a message that could not be sent. Never gets the bot token. */
   onError?: (playerId: number, reason: string) => void;
   /**
-   * The Telegram chat of a player, null when his account has no Telegram (Р-091). Asked when the
+   * The Telegram chat of a player, null when his account has no Telegram (Р-092). Asked when the
    * message leaves. Without it a player id is taken for his Telegram id, as it was before accounts.
    */
   chatOf?: (playerId: number) => number | null;

@@ -1,6 +1,8 @@
 import { ApiError, createApi, telegramInitData } from './api.ts';
 import { LANG_NAMES, chooseLang, confirmLang, initLang, localizeBalance, otherLang, settleLang } from './lang.ts';
 import { remoteChunkSource } from './chunkSource.ts';
+import { createLive } from './live.ts';
+import { mapEdition } from '../../shared/src/map/constants.ts';
 import { createAllianceScreen } from './screens/alliance.ts';
 import { createArmyScreen } from './screens/army.ts';
 import { createCityScreen } from './screens/city.ts';
@@ -46,7 +48,7 @@ function loadTelegramSdk(): void {
   document.head.append(script);
 }
 
-/** What the player is told about a link that ties Telegram to his account (Р-091). */
+/** What the player is told about a link that ties Telegram to his account (Р-092). */
 const LOGIN_NOTICES: Record<string, string> = {
   telegram_linked: 'Telegram привязан к аккаунту: теперь бот пишет сюда, а кристаллы можно покупать за Stars.',
   telegram_taken: 'У этого Telegram уже есть свой замок, поэтому он не привязан. Вы вошли в замок этого Telegram.',
@@ -91,13 +93,13 @@ async function start(): Promise<void> {
   installErrorReporting((report) => api.reportError(report.message, report.source));
   loadTelegramSdk();
   installIcons();
-  // Outside Telegram the game is an app of the browser: it opens without a network and takes notifications (Р-092).
+  // Outside Telegram the game is an app of the browser: it opens without a network and takes notifications (Р-093).
   if (!api.inTelegram()) setUpApp();
 
   initLang();
   splashText.textContent = t('Вход…');
   if (!api.canLogIn()) {
-    // Outside Telegram with nothing on this device: the player chooses how to come in (Р-091).
+    // Outside Telegram with nothing on this device: the player chooses how to come in (Р-092).
     await showLogin({ splash, api, onOpenLink: (url) => window.open(url, '_blank', 'noopener') });
   } else if (api.inTelegram() || !api.hasSession()) {
     try {
@@ -120,11 +122,13 @@ async function start(): Promise<void> {
     fetch('/api/map/meta').then((res) => {
       // Without the seed the map would be drawn of another world.
       if (!res.ok) throw new ApiError(res.status, res.status === 429 ? 'rate_limited' : `http_${res.status}`);
-      return res.json() as Promise<{ seed: number }>;
+      return res.json() as Promise<{ seed: number; version?: number }>;
     }),
   ]);
 
-  const store = createGameStore(api, city);
+  // The live channel (Р-091): the server says when to look again; without it the screens poll.
+  const live = createLive((signal) => api.live(signal));
+  const store = createGameStore(api, city, live);
   followWeek(balance, store);
   let hud: Hud | null = null;
   let select = (_name: TabName): void => {};
@@ -163,7 +167,7 @@ async function start(): Promise<void> {
   });
   const mapScreen = createMapScreen({
     root: byId('screen-map'),
-    source: remoteChunkSource(),
+    source: remoteChunkSource('', mapEdition(meta.seed)),
     seed: meta.seed,
     mode: t('сервер'),
     game: { balance, api, store },
@@ -265,9 +269,16 @@ async function start(): Promise<void> {
   };
 
   // A phone that slept shows old numbers: ask the server as soon as the game is visible again.
+  // A hidden page closes the channel: the server then knows the player is away, and the bot writes to him.
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') void store.refresh();
+    if (document.visibilityState === 'visible') {
+      void store.refresh();
+      live.start();
+    } else {
+      live.stop();
+    }
   });
+  if (document.visibilityState !== 'hidden') live.start();
 
   splash.hidden = true;
   select('city');
@@ -284,7 +295,7 @@ start().catch((error: unknown) => {
   const code = error instanceof ApiError ? error.code : '';
   splashText.textContent = t(START_ERRORS[code] ?? 'Не удалось запустить игру. Откройте её заново.');
   splash.hidden = false;
-  // The game opened from the browser's cache without a network (Р-092): it tries again by itself
+  // The game opened from the browser's cache without a network (Р-093): it tries again by itself
   // when the network is back, and the player can try at once.
   if (code === 'network' || code === 'rate_limited') {
     const retry = document.createElement('button');

@@ -144,6 +144,8 @@ export interface Api {
   /** Takes the rewards for the friends whose castles have grown. */
   claimInvites(): Promise<InvitesClaimResponse>;
   mapState(cx: number, cy: number): Promise<MapStateResponse>;
+  /** Opens the live channel (Р-091): the stream of Server-Sent Events. Rejects with ApiError. */
+  live(signal: AbortSignal): Promise<ReadableStream<Uint8Array>>;
   /** The player's alliance, or what he needs to find one. */
   alliance(): Promise<AllianceView>;
   /** Alliances whose name or tag holds the query; all of them for an empty one. */
@@ -160,7 +162,7 @@ export interface Api {
 }
 
 const TOKEN_KEY = 'thegame.token';
-/** The secret that brings a guest back to his account on this device (Р-091). */
+/** The secret that brings a guest back to his account on this device (Р-092). */
 const GUEST_KEY = 'thegame.guest';
 
 function readStored(key: string): string | null {
@@ -190,9 +192,9 @@ export function telegramInitData(): string {
 /**
  * @param onNewRelease told once when the server answers from a newer release than the one this
  *   page was loaded from: the page should reload itself (decision Р-069).
- * @param onLoggedOut told when the session is over and this device cannot log in by itself (Р-091).
+ * @param onLoggedOut told when the session is over and this device cannot log in by itself (Р-092).
  * @param askLink asks the player whether to tie this Telegram to the named account: the game was
- *   opened by a link made for that (Р-091). Without it the answer is no.
+ *   opened by a link made for that (Р-092). Without it the answer is no.
  */
 export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?: () => void, askLink?: (name: string) => Promise<boolean>): Api {
   let token = readStored(TOKEN_KEY) ?? '';
@@ -518,6 +520,18 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     },
     mapState(cx, cy) {
       return authed<MapStateResponse>(`/api/map/state/${cx}/${cy}`, { method: 'GET' });
+    },
+    async live(signal) {
+      if (deleted) throw new ApiError(0, 'account_deleted');
+      if (!token) await login();
+      let res = await send('/api/live', { method: 'GET', signal }, true);
+      if (res.status === 401) {
+        await login();
+        res = await send('/api/live', { method: 'GET', signal }, true);
+      }
+      if (!res.ok || !res.body) await parse<never>(res);
+      if (!res.body) throw new ApiError(res.status, 'no_stream');
+      return res.body;
     },
     now() {
       return syncedServerNow + (performance.now() - syncedAt);

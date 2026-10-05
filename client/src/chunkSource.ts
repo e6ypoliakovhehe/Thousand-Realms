@@ -5,11 +5,15 @@ export interface ChunkSource {
   load(cx: number, cy: number): Promise<Uint16Array>;
 }
 
-/** Chunks from the game server: the normal mode. */
-export function remoteChunkSource(baseUrl = ''): ChunkSource {
+/**
+ * Chunks from the game server: the normal mode. Asked for under the name of the world and the
+ * generator version (`mapEdition`), a chunk is kept by the browser for good (Р-091).
+ */
+export function remoteChunkSource(baseUrl = '', edition = ''): ChunkSource {
+  const query = edition ? `?v=${encodeURIComponent(edition)}` : '';
   return {
     async load(cx, cy) {
-      const res = await fetch(`${baseUrl}/api/map/chunk/${cx}/${cy}`);
+      const res = await fetch(`${baseUrl}/api/map/chunk/${cx}/${cy}${query}`);
       if (!res.ok) throw new Error(`chunk ${cx}:${cy} failed with ${res.status}`);
       return chunkFromBytes(new Uint8Array(await res.arrayBuffer()));
     },

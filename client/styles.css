@@ -2031,7 +2031,7 @@ body:not(.probe) #info {
   pointer-events: auto;
 }
 
-/* The way into the game outside Telegram (Р-091): under the logo of the loading screen. */
+/* The way into the game outside Telegram (Р-092): under the logo of the loading screen. */
 .login {
   width: min(100%, 340px);
   display: flex;
@@ -2136,7 +2136,7 @@ body:not(.probe) #info {
   width: min(100%, 340px);
 }
 
-/* The account in the player's sheet (Р-091, Р-092). */
+/* The account in the player's sheet (Р-092, Р-093). */
 .account {
   display: flex;
   flex-direction: column;

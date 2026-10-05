@@ -156,7 +156,7 @@ export interface GameDeps {
   onNoticeError?: (playerId: number, error: unknown) => void;
   /** The link that opens the game with a start parameter; absent or null while the bot is unknown. */
   gameLink?: (startParam: string) => string | null;
-  /** Sends the codes of e-mail login (Р-091). Absent = no mail. */
+  /** Sends the codes of e-mail login (Р-092). Absent = no mail. */
   mailer?: Mailer | null;
   /** Local development: with no mailer an e-mail code goes to the log and back to the page. */
   devCodes?: boolean;
@@ -221,7 +221,7 @@ export class GameError extends Error {
 export interface Game {
   /** Alliances: founding, joining, ranks, help, chat. */
   alliance: AllianceActions;
-  /** Accounts: the ways into an account, e-mail codes, links to Telegram (Р-091). */
+  /** Accounts: the ways into an account, e-mail codes, links to Telegram (Р-092). */
   accounts: Accounts;
   /**
    * The player leaves the game for good: his castle, army, reports, chat messages and every
@@ -328,6 +328,8 @@ export interface Game {
   mapState(cx: number, cy: number, viewerId: number): MapStateResponse;
   /** Settles every march event whose time has come. Safe to call as often as needed. */
   processDue(): void;
+  /** The player has the game open (the live channel holds his page): he is in the game, not away. */
+  here(playerId: number): void;
   /** The strongest players and alliances, and where the player and his alliance stand. */
   rankings(playerId: number): RankingsResponse;
   /** The last event that has begun: its best players and the player's place. */
@@ -1562,6 +1564,7 @@ export function createGame(deps: GameDeps): Game {
     alliance,
     accounts,
     processDue,
+    here: seen,
 
     lang(playerId) {
       const stored = store.playerLang(playerId);

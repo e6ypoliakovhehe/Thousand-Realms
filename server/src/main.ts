@@ -15,6 +15,8 @@ import { createOwnerAlerts, paymentProblemText } from './ownerAlerts.ts';
 import type { PaymentProblem } from './ownerAlerts.ts';
 import { createPayments, telegramCall } from './notify/payments.ts';
 import { openStore } from './store/store.ts';
+import { createLive } from './live/hub.ts';
+import { watchStore } from './live/watch.ts';
 import { isLang } from '../../shared/src/i18n.ts';
 import type { Lang } from '../../shared/src/i18n.ts';
 
@@ -37,6 +39,20 @@ const balance = loadBalance(config.balancePath ? resolve(rootDir, config.balance
 
 const now = (): number => Date.now();
 const store = openStore(resolve(rootDir, config.dbPath));
+// The live channel (Р-091): open pages hear through it when to look again. The game and the
+// payments write through `watched`, which tells the channel what each write changed.
+const live = createLive({
+  now,
+  membersOf: (allianceId) => store.alliances.members(allianceId).map((member) => member.playerId),
+  onPresent: (playerId) => {
+    try {
+      game.here(playerId);
+    } catch (error) {
+      console.error(`player ${playerId} could not be marked present:`, error);
+    }
+  },
+});
+const watched = watchStore(store, live);
 // The bot writes to players only on a real server: with dev login a player id is not a Telegram id.
 const notifier =
   config.botToken && !config.devAuth
@@ -49,11 +65,11 @@ const notifier =
         outbox: store.outbox,
         maxQueue: 20_000,
         onError: (playerId, reason) => console.error(`notification to player ${playerId} was not sent: ${reason}`),
-        // A player is written to in the Telegram linked to his account (Р-091), if there is one.
+        // A player is written to in the Telegram linked to his account (Р-092), if there is one.
         chatOf: (playerId) => store.accounts.telegramOf(playerId),
       })
     : null;
-// Notifications to browsers (Р-092). The keys are made once and kept in the database: a new pair
+// Notifications to browsers (Р-093). The keys are made once and kept in the database: a new pair
 // would leave every browser that subscribed with the old one deaf.
 const vapid = ((): { publicKey: string; privateKey: string } => {
   const kept = store.accounts.serverKey('vapid');
@@ -77,7 +93,7 @@ const push = createPushNotifier({
   now,
   onError: (playerId, reason) => console.error(`push to player ${playerId} was not sent: ${reason}`),
 });
-// The codes of e-mail login (Р-091, Р-093). Without SMTP settings the server sends none:
+// The codes of e-mail login (Р-092, Р-094). Without SMTP settings the server sends none:
 // on a real server e-mail login is then hidden; in development the code goes to the log.
 const mailer = config.smtp ? createSmtpMailer(config.smtp, { onError: (reason) => console.error(`письмо не отправлено: ${reason}`) }) : null;
 // The bot tells the owner about trouble and keeps the backup copies in his chat. Same condition, and his id.
@@ -102,7 +118,7 @@ const playerLang = (id: number): Lang => {
 const payments =
   config.botToken && !config.devAuth
     ? createPayments({
-        store,
+        store: watched,
         balance,
         call: telegramCall(config.botToken, (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(15_000) })),
         now,
@@ -156,7 +172,7 @@ notifier?.resume();
 if (notifier) setInterval(() => notifier.resume(), 60_000).unref();
 
 const game = createGame({
-  store,
+  store: watched,
   balance,
   worldSeed: config.worldSeed,
   now,
@@ -198,6 +214,7 @@ const app = createApp({
   rootDir,
   payments: config.payments ? payments : undefined,
   pushKey: vapid.publicKey,
+  live,
   // Counted in the database; the owner hears of a new kind at once (npm run admin -- errors lists them).
   onClientError: (error) => {
     const seen = store.recordClientError({ ...error, at: now() });
@@ -248,6 +265,8 @@ const ticker = setInterval(() => {
     console.error('Event processing failed', error);
     owner?.alert('process_due', `События мира не исполняются: ${firstLine(error)}. Подробности — в журнале сервера.`);
   }
+  // Heartbeats of the live channel, and castles whose look on the map changes by the clock.
+  live.tick();
 }, 1000);
 
 // Castles of players long away leave the map once an hour (Р-085); they come back with their owners.
@@ -289,6 +308,8 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     clearInterval(sleepTimer);
     bot?.stop();
     if (backupTimer) clearInterval(backupTimer);
+    // Open pages reconnect to the next server by themselves; the streams must not hold this one.
+    live.closeAll();
     app.close();
     store.close();
     // Messages already queued for the bot get a moment to leave.

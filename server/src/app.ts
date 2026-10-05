@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { gzipSync } from 'node:zlib';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
-import { CHUNKS_PER_SIDE, CHUNK_SIZE, MAP_SIZE } from '../../shared/src/map/constants.ts';
+import { CHUNKS_PER_SIDE, CHUNK_SIZE, MAP_SIZE, MAP_VERSION, mapEdition } from '../../shared/src/map/constants.ts';
 import { chunkToBytes, generateChunk } from '../../shared/src/map/generator.ts';
 import type { Balance } from '../../shared/src/balance/types.ts';
 import type {
@@ -34,6 +34,7 @@ import { verifyInitData } from './auth/telegram.ts';
 import type { Config } from './config.ts';
 import type { AllianceOutcome, HelpAllOutcome } from './alliances.ts';
 import { GameError } from './game.ts';
+import type { Live } from './live/hub.ts';
 import type { Game } from './game.ts';
 import { createRateLimiter } from './http/rateLimit.ts';
 import type { Payments } from './notify/payments.ts';
@@ -56,8 +57,10 @@ export interface AppDeps {
   onClientError?: (error: ClientErrorReport) => void;
   /** Sales of crystals for Stars. Absent = the shop sells none. */
   payments?: Pick<Payments, 'invoice'>;
-  /** The public key of Web Push (Р-092). Absent = the server sends nothing to browsers. */
+  /** The public key of Web Push (Р-093). Absent = the server sends nothing to browsers. */
   pushKey?: string;
+  /** The live channel (Р-091). Absent = `/api/live` answers 404 and pages keep polling. */
+  live?: Live;
 }
 
 export interface ClientErrorReport {
@@ -155,7 +158,14 @@ export function etagMatches(header: string | undefined, etag: string): boolean {
   });
 }
 
+/**
+ * Requests of a player with a session: told when the answer carries his whole city, so that the
+ * live channel does not send him "look again" about a change he has just been given.
+ */
+const viewHooks = new WeakMap<IncomingMessage, () => void>();
+
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
+  if (status === 200 && typeof body === 'object' && body !== null && 'city' in body && 'marches' in body) viewHooks.get(res.req)?.();
   sendBody(res, status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, JSON.stringify(body));
 }
 
@@ -182,7 +192,7 @@ function numberOf(value: unknown): number {
 }
 
 export function createApp(deps: AppDeps): Server {
-  const { config, now, game } = deps;
+  const { config, now, game, live } = deps;
   // The balance never changes while the server runs, so it is serialized once.
   const balanceJson = Buffer.from(JSON.stringify(deps.balance), 'utf8');
   const balanceGzip = gzipSync(balanceJson);
@@ -274,6 +284,7 @@ export function createApp(deps: AppDeps): Server {
     if (game.bannedUntil(session.playerId) !== null) throw new HttpError(403, 'banned');
     // One player is one phone: whatever address he comes from, he asks no faster than a person plays.
     if (playerLimiter && !playerLimiter.take(String(session.playerId), now())) throw new HttpError(429, 'rate_limited');
+    if (live) viewHooks.set(req, () => live.served(session.playerId));
     return session;
   }
 
@@ -336,6 +347,7 @@ export function createApp(deps: AppDeps): Server {
           chunkSize: CHUNK_SIZE,
           chunksPerSide: CHUNKS_PER_SIDE,
           seed: config.worldSeed,
+          version: MAP_VERSION,
         });
       }
 
@@ -351,7 +363,17 @@ export function createApp(deps: AppDeps): Server {
           chunk = { raw, gzip: gzipSync(raw) };
           chunks.set(key, chunk);
         }
-        return sendBody(res, 200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' }, chunk.raw, chunk.gzip);
+        // A chunk asked for under the name of this world and generator never changes: the browser
+        // keeps it for good (Р-091). Without the name it is asked again, and "not modified" is short.
+        const edition = mapEdition(config.worldSeed);
+        const etag = `"${edition}-${key}"`;
+        const headers = { 'cache-control': url.searchParams.get('v') === edition ? 'public, max-age=31536000, immutable' : 'no-cache', etag };
+        if (etagMatches(req.headers['if-none-match'], etag)) {
+          res.writeHead(304, headers);
+          res.end();
+          return;
+        }
+        return sendBody(res, 200, { 'content-type': 'application/octet-stream', ...headers }, chunk.raw, chunk.gzip);
       }
 
       if (method === 'POST' && path === '/api/auth/telegram') {
@@ -496,7 +518,18 @@ export function createApp(deps: AppDeps): Server {
         const cy = Number(stateMatch[2]);
         const session = requireSession(req);
         if (cx >= CHUNKS_PER_SIDE || cy >= CHUNKS_PER_SIDE) throw new HttpError(404, 'no_such_chunk');
+        live?.watchChunk(session.playerId, cx, cy);
         return sendJson(res, 200, game.mapState(cx, cy, session.playerId) satisfies MapStateResponse);
+      }
+
+      // The live channel: one long answer that says when to look again (Р-091).
+      if (method === 'GET' && path === '/api/live') {
+        if (!live) throw new HttpError(404, 'not_found');
+        const session = requireSession(req);
+        // The page is in the game: a castle that slept comes back, the bot keeps quiet.
+        game.here(session.playerId);
+        if (!live.open(session.playerId, res, release)) throw new HttpError(503, 'live_full');
+        return;
       }
 
       if (method === 'GET' && path === '/api/city') {
@@ -630,6 +663,7 @@ export function createApp(deps: AppDeps): Server {
         if (!inside || x1 < x0 || y1 < y0 || x1 - x0 >= MAX_MARCHES_SPAN || y1 - y0 >= MAX_MARCHES_SPAN) {
           throw new HttpError(400, 'bad_area');
         }
+        live?.watchArea(session.playerId, x0, y0, x1, y1);
         const marches = game.mapMarches(session.playerId, x0, y0, x1, y1);
         return sendJson(res, 200, { marches } satisfies MapMarchesResponse);
       }
@@ -795,7 +829,7 @@ export function createApp(deps: AppDeps): Server {
     }
 
     if (method !== 'GET' && method !== 'HEAD') throw new HttpError(405, 'method_not_allowed');
-    // The service worker (Р-092) lives at the root so that it serves the whole game; the browser checks it for changes itself.
+    // The service worker (Р-093) lives at the root so that it serves the whole game; the browser checks it for changes itself.
     if (path === '/sw.js') {
       const worker = await statics.resolve('/client/sw.js');
       if (!worker) throw new HttpError(404, 'not_found');

@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { LoginKind } from '../../../shared/src/protocol.ts';
 
 /**
- * The part of the storage that keeps accounts (Р-091): the ways into each account, the codes
+ * The part of the storage that keeps accounts (Р-092): the ways into each account, the codes
  * sent by e-mail, the links that tie a Telegram account to an account, and the browsers that
  * asked for notifications. Lives in the same database and the same transactions as the rest.
  */
@@ -43,7 +43,7 @@ export const ACCOUNT_ID_FROM = 2 ** 52;
 
 /** The schema of accounts: one migration, see MIGRATIONS in store.ts. */
 export const ACCOUNT_SCHEMA = `
-  -- Ways into an account (Р-091). Every player who came from Telegram gets his Telegram login here.
+  -- Ways into an account. Every player who came from Telegram gets his Telegram login here.
   CREATE TABLE logins (
     kind TEXT NOT NULL,
     key TEXT NOT NULL,

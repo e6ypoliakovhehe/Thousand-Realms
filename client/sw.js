@@ -1,4 +1,4 @@
-// The service worker of Thousand Realms (decision Р-092). Plain JavaScript: the browser runs it as it is.
+// The service worker of Thousand Realms (decision Р-093). Plain JavaScript: the browser runs it as it is.
 //
 // - The game opens from the cache: without a network the page starts, says "no connection" and
 //   logs in by itself when the network is back. The game itself is never played from the cache.

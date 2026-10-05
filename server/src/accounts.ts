@@ -10,7 +10,7 @@ import type { LoginKind } from './store/accountStore.ts';
 import type { Store } from './store/store.ts';
 
 /**
- * Accounts (Р-091): one account, several ways into it. Telegram, an e-mail address that gets a
+ * Accounts (Р-092): one account, several ways into it. Telegram, an e-mail address that gets a
  * code, and a guest login that lives on one device. Ways are linked to an account and unlinked
  * from it; the castle, the crystals and everything else belong to the account, not to the way in.
  */

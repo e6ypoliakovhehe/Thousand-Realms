@@ -6,6 +6,7 @@ import { nextOrderEnd } from '../../../shared/src/city.ts';
 import type { CityState } from '../../../shared/src/city.ts';
 import type { BattleHero } from '../../../shared/src/heroes.ts';
 import { NEVER } from '../../../shared/src/march.ts';
+import { removeVipPoints, vipPoints } from '../../../shared/src/vip.ts';
 import type { March, MarchKind, MarchState, NodeState } from '../../../shared/src/march.ts';
 import type { Report, StoredReport } from '../../../shared/src/protocol.ts';
 import type { Outbox } from '../notify/telegram.ts';
@@ -213,7 +214,7 @@ export interface StoredNode extends NodeState {
 export interface Store {
   /** Alliances: members, requests, help, chat. */
   alliances: AllianceStore;
-  /** Ways into accounts, e-mail codes, browsers that take notifications (Р-091, Р-092). */
+  /** Ways into accounts, e-mail codes, browsers that take notifications (Р-092, Р-093). */
   accounts: AccountStore;
   /** Runs the function as one transaction: everything it writes is saved together or not at all. */
   transaction<T>(fn: () => T): T;
@@ -308,10 +309,11 @@ export interface Store {
   starPayment(chargeId: string): StarPayment | null;
   /**
    * Marks a payment refunded and takes back its crystals: as many as are left, up to what it gave,
-   * and none from an account made after the payment (the one that paid was deleted). Null when the
-   * payment is unknown or refunded already.
+   * and none from an account made after the payment (the one that paid was deleted). Its crystals
+   * already spent have brought VIP points: `pointsPerCrystal` of them for each such crystal are
+   * taken back too, in the same transaction. Null when the payment is unknown or refunded already.
    */
-  refundStarPayment(chargeId: string, at: number): { taken: number; payment: StarPayment } | null;
+  refundStarPayment(chargeId: string, at: number, pointsPerCrystal: number): { taken: number; vipTaken: number; payment: StarPayment } | null;
   /** Erases the player and everything that is his. His marches must be dealt with first. */
   deletePlayer(id: number): void;
   /** The player asked the server something on this day (UTC day number, see analytics.ts). */
@@ -1478,7 +1480,7 @@ export function openStore(path: string): Store {
         if (selectStarPayment.get(chargeId) || selectLedgerRef.get('stars', chargeId)) return { ok: false, reason: 'duplicate' };
         const order = orderId === null ? null : starOrderOf(selectStarOrder.get(orderId) as Row | undefined);
         // Telegram checked the amount against the order before taking it; a payment that does not match is not ours.
-        // The payer is a Telegram user; the crystals go to the account his Telegram is linked to (Р-091).
+        // The payer is a Telegram user; the crystals go to the account his Telegram is linked to (Р-092).
         const account = store.accounts.playerOfTelegram(payerId);
         const why = !order || order.stars !== stars ? 'no_order' : account === null || order.playerId !== account ? 'not_his' : null;
         const credited =
@@ -1505,7 +1507,7 @@ export function openStore(path: string): Store {
       return starPaymentOf(selectStarPayment.get(chargeId) as Row | undefined);
     },
 
-    refundStarPayment(chargeId, at) {
+    refundStarPayment(chargeId, at, pointsPerCrystal) {
       return transaction(() => {
         const payment = starPaymentOf(selectStarPayment.get(chargeId) as Row | undefined);
         if (!payment || payment.refundedAt !== null) return null;
@@ -1517,8 +1519,17 @@ export function openStore(path: string): Store {
         const same = player !== null && player.createdAt <= payment.paidAt;
         const taken = same ? Math.min(payment.credited, store.crystals(accountId)) : 0;
         if (taken > 0) store.changeCrystals({ playerId: accountId, delta: -taken, reason: 'stars_refund', ref: chargeId, note: payment.orderId === null ? null : `заказ ${payment.orderId}`, at });
+        // The crystals not found on the balance were spent, and spending brought VIP points (Р-090).
+        let vipTaken = 0;
+        const record = same ? store.getCity(accountId) : null;
+        if (record) {
+          const before = vipPoints(record.city);
+          const city = removeVipPoints(record.city, (payment.credited - taken) * pointsPerCrystal);
+          vipTaken = before - vipPoints(city);
+          if (vipTaken > 0) store.saveCity(accountId, city, at);
+        }
         markStarPaymentRefunded.run(at, taken, chargeId);
-        return { taken, payment: { ...payment, refundedAt: at, takenBack: taken } };
+        return { taken, vipTaken, payment: { ...payment, refundedAt: at, takenBack: taken } };
       });
     },
 

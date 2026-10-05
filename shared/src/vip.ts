@@ -2,8 +2,8 @@ import type { Balance, VipLevelDef } from './balance/types.ts';
 import type { CityState } from './city.ts';
 
 /**
- * VIP status. Points only grow: crystals spent in the shop and the reward for coming to the game
- * bring them, nothing takes them away. The level is the highest row of the table the points reach,
+ * VIP status. Points grow from crystals spent in the shop and the reward for coming to the game;
+ * only a refunded payment takes back the points its spent crystals brought. The level is the highest row of the table the points reach,
  * 0 below the first. A level's bonuses replace the lower level's, they do not add up.
  * The bonuses themselves are read through bonus.ts, like every other bonus of a city.
  */
@@ -39,6 +39,15 @@ export function vipPointsToNext(city: CityState, balance: Balance): number | nul
 export function addVipPoints(city: CityState, points: number): CityState {
   const add = Number.isFinite(points) ? Math.floor(points) : 0;
   return add > 0 ? { ...city, vipPoints: vipPoints(city) + add } : city;
+}
+
+/**
+ * The city with fewer VIP points, never below zero: only for points that should never have been
+ * given, like those for crystals of a payment refunded later. The level follows the points down.
+ */
+export function removeVipPoints(city: CityState, points: number): CityState {
+  const take = Number.isFinite(points) ? Math.floor(points) : 0;
+  return take > 0 ? { ...city, vipPoints: Math.max(0, vipPoints(city) - take) } : city;
 }
 
 /** VIP points for crystals spent in the shop. */

@@ -360,7 +360,7 @@ test('crystals bought with Stars go to the account the paying Telegram is linked
   assert.deepEqual(w.store.recordStarPayment({ orderId: other, payerId: 5151, chargeId: 'ch2', stars: 50, at: T0 }), { ok: false, reason: 'not_his' });
   // A refund takes the crystals back from the account, and the Stars go to the Telegram that paid.
   assert.equal(w.store.starPayment('ch1')!.payerId, 4242);
-  assert.equal(w.store.refundStarPayment('ch1', T0 + 1)!.taken, 500);
+  assert.equal(w.store.refundStarPayment('ch1', T0 + 1, 1)!.taken, 500);
   assert.equal(w.store.crystals(guest.player.id), 0);
 });
 
