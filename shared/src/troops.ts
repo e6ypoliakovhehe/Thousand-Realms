@@ -1,6 +1,6 @@
 import { RESOURCE_IDS, TROOP_IDS } from './balance/types.ts';
-import type { Balance, ResourceBag, TrainingBuilding, TroopBag, TroopId } from './balance/types.ts';
-import { allianceMarchBonus } from './bonus.ts';
+import type { Balance, ResearchId, ResourceBag, TrainingBuilding, TroopBag, TroopId } from './balance/types.ts';
+import { allianceMarchBonus, marchSizeBonus, tierOpen, tierResearch, trainSpeedBonus } from './bonus.ts';
 import { advance, buildingLevel, castleLevel } from './city.ts';
 import type { CityState, TrainOrder } from './city.ts';
 
@@ -55,10 +55,20 @@ export function armyMarchSlots(balance: Balance, castle: number): number {
  * How many soldiers one march takes: the castle decides, the centre of the player's alliance adds
  * to it. `centerLevel` is that centre's level, 0 for a player without an alliance.
  */
-export function armyMarchSize(balance: Balance, castle: number, centerLevel = 0): number {
+export function armyMarchSize(balance: Balance, castle: number, centerLevel = 0, researchBonus = 0): number {
   // Whole percent in whole numbers: 1.15 × 100 is not quite 115 in floating point.
-  const pct = Math.round(allianceMarchBonus(balance, centerLevel) * 100);
+  const pct = Math.round((allianceMarchBonus(balance, centerLevel) + researchBonus) * 100);
   return Math.floor((byLevel(balance.army.marchSizeByCastleLevel, castle) * (100 + pct)) / 100);
+}
+
+/** How many soldiers one march of this city takes: its castle, its research and the centre of its alliance. */
+export function marchSizeOf(city: CityState, balance: Balance, centerLevel = 0): number {
+  return armyMarchSize(balance, castleLevel(city), centerLevel, marchSizeBonus(city, balance));
+}
+
+/** Training time of a batch: the table's time, shortened by the research of drill. */
+export function trainTimeSec(city: CityState, balance: Balance, troop: TroopId, count: number): number {
+  return Math.ceil((balance.troops[troop].trainSec * count) / (1 + trainSpeedBonus(city, balance)));
 }
 
 export function trainCost(balance: Balance, troop: TroopId, count: number): ResourceBag {
@@ -70,11 +80,11 @@ export function trainCost(balance: Balance, troop: TroopId, count: number): Reso
   return cost;
 }
 
-export type TrainBlock = 'no_building' | 'building_level' | 'queue_busy' | 'bad_count' | 'batch_size' | 'resources';
+export type TrainBlock = 'no_building' | 'building_level' | 'research' | 'queue_busy' | 'bad_count' | 'batch_size' | 'resources';
 
 export type TrainCheck =
   | { ok: true; cost: ResourceBag; timeSec: number }
-  | { ok: false; reason: TrainBlock; needLevel?: number; maxCount?: number };
+  | { ok: false; reason: TrainBlock; needLevel?: number; maxCount?: number; needResearch?: ResearchId };
 
 /** Can this batch be put into training right now? Call on a city already advanced to now. */
 export function checkTrain(city: CityState, balance: Balance, troop: TroopId, count: number): TrainCheck {
@@ -82,6 +92,7 @@ export function checkTrain(city: CityState, balance: Balance, troop: TroopId, co
   const level = buildingLevel(city, def.building);
   if (level < 1) return { ok: false, reason: 'no_building' };
   if (level < def.buildingLevel) return { ok: false, reason: 'building_level', needLevel: def.buildingLevel };
+  if (!tierOpen(city, balance, def.tier)) return { ok: false, reason: 'research', needResearch: tierResearch(balance, def.tier) ?? undefined };
   if (city.training?.[def.building]) return { ok: false, reason: 'queue_busy' };
   if (!Number.isInteger(count) || count < 1) return { ok: false, reason: 'bad_count' };
   const maxCount = maxBatch(city, balance, def.building);
@@ -90,7 +101,7 @@ export function checkTrain(city: CityState, balance: Balance, troop: TroopId, co
   for (const res of RESOURCE_IDS) {
     if (city.resources[res] < (cost[res] ?? 0)) return { ok: false, reason: 'resources' };
   }
-  return { ok: true, cost, timeSec: def.trainSec * count };
+  return { ok: true, cost, timeSec: trainTimeSec(city, balance, troop, count) };
 }
 
 /** The largest batch the city can both fit into one order and pay for. */
@@ -134,7 +145,7 @@ export function startTraining(
  * the strongest soldiers first, up to the march size of the castle.
  */
 export function pickArmy(city: CityState, balance: Balance, centerLevel = 0): TroopBag {
-  let room = armyMarchSize(balance, castleLevel(city), centerLevel);
+  let room = marchSizeOf(city, balance, centerLevel);
   const strongestFirst = [...TROOP_IDS].sort((a, b) => {
     const pa = fighterPower(balance.troops[a].attack, balance.troops[a].defense, balance.troops[a].health);
     const pb = fighterPower(balance.troops[b].attack, balance.troops[b].defense, balance.troops[b].health);

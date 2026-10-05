@@ -1,5 +1,5 @@
 {
-  "version": 24,
+  "version": 25,
   "maxLevel": 30,
   "resources": {
     "food": {
@@ -5886,6 +5886,7 @@
     "farming": {
       "name": "Земледелие",
       "description": "Фермы дают больше провианта",
+      "branch": "economy",
       "effect": {
         "kind": "production",
         "resource": "food"
@@ -6007,6 +6008,7 @@
     "forestry": {
       "name": "Лесное дело",
       "description": "Лесопилки дают больше дерева",
+      "branch": "economy",
       "effect": {
         "kind": "production",
         "resource": "wood"
@@ -6128,6 +6130,7 @@
     "wagons": {
       "name": "Крепкие повозки",
       "description": "Обоз везёт больше груза",
+      "branch": "economy",
       "effect": {
         "kind": "caravanCapacity"
       },
@@ -6249,6 +6252,7 @@
     "architecture": {
       "name": "Зодчество",
       "description": "Здания строятся быстрее",
+      "branch": "economy",
       "effect": {
         "kind": "buildSpeed"
       },
@@ -6369,7 +6373,8 @@
     },
     "roads": {
       "name": "Дороги",
-      "description": "Обозы идут быстрее",
+      "description": "Войска и обозы идут быстрее",
+      "branch": "economy",
       "effect": {
         "kind": "marchSpeed"
       },
@@ -6492,6 +6497,7 @@
     "masonry": {
       "name": "Каменотёсы",
       "description": "Каменоломня даёт больше камня",
+      "branch": "economy",
       "effect": {
         "kind": "production",
         "resource": "stone"
@@ -6610,6 +6616,1685 @@
           "timeSec": 760500,
           "bonusPct": 50,
           "power": 213300
+        }
+      ]
+    },
+    "infAttack": {
+      "name": "Закалка мечей",
+      "description": "Атака пехоты",
+      "branch": "military",
+      "effect": {
+        "kind": "troopStat",
+        "troop": "infantry",
+        "stat": "attack"
+      },
+      "levels": [
+        {
+          "academyLevel": 3,
+          "cost": {
+            "food": 21,
+            "wood": 21
+          },
+          "timeSec": 90,
+          "bonusPct": 2,
+          "power": 3.5
+        },
+        {
+          "academyLevel": 4,
+          "cost": {
+            "food": 37,
+            "wood": 37
+          },
+          "timeSec": 180,
+          "bonusPct": 3,
+          "power": 8
+        },
+        {
+          "academyLevel": 6,
+          "cost": {
+            "food": 390,
+            "wood": 390,
+            "stone": 110
+          },
+          "timeSec": 5400,
+          "bonusPct": 5,
+          "power": 159
+        },
+        {
+          "academyLevel": 8,
+          "cost": {
+            "food": 1070,
+            "wood": 1070,
+            "stone": 434
+          },
+          "timeSec": 34200,
+          "bonusPct": 6,
+          "power": 770
+        },
+        {
+          "academyLevel": 10,
+          "cost": {
+            "food": 2560,
+            "wood": 2560,
+            "stone": 1120
+          },
+          "timeSec": 138600,
+          "bonusPct": 8,
+          "power": 3120
+        },
+        {
+          "academyLevel": 13,
+          "cost": {
+            "food": 5250,
+            "wood": 5250,
+            "stone": 2620,
+            "gold": 140
+          },
+          "timeSec": 189900,
+          "bonusPct": 9,
+          "power": 6630
+        },
+        {
+          "academyLevel": 16,
+          "cost": {
+            "food": 11000,
+            "wood": 11000,
+            "stone": 5500,
+            "gold": 380
+          },
+          "timeSec": 242100,
+          "bonusPct": 11,
+          "power": 13940
+        },
+        {
+          "academyLevel": 20,
+          "cost": {
+            "food": 29400,
+            "wood": 29400,
+            "stone": 14700,
+            "gold": 1410
+          },
+          "timeSec": 362700,
+          "bonusPct": 12,
+          "power": 37455
+        },
+        {
+          "academyLevel": 24,
+          "cost": {
+            "food": 79000,
+            "wood": 79000,
+            "stone": 39700,
+            "gold": 4830
+          },
+          "timeSec": 570600,
+          "bonusPct": 14,
+          "power": 101265
+        },
+        {
+          "academyLevel": 28,
+          "cost": {
+            "food": 213000,
+            "wood": 213000,
+            "stone": 106000,
+            "gold": 15600
+          },
+          "timeSec": 829800,
+          "bonusPct": 15,
+          "power": 273800
+        }
+      ]
+    },
+    "infDefense": {
+      "name": "Щитовой строй",
+      "description": "Защита пехоты",
+      "branch": "military",
+      "effect": {
+        "kind": "troopStat",
+        "troop": "infantry",
+        "stat": "defense"
+      },
+      "levels": [
+        {
+          "academyLevel": 4,
+          "cost": {
+            "food": 37,
+            "wood": 37
+          },
+          "timeSec": 180,
+          "bonusPct": 2,
+          "power": 8
+        },
+        {
+          "academyLevel": 5,
+          "cost": {
+            "food": 230,
+            "wood": 230
+          },
+          "timeSec": 1920,
+          "bonusPct": 3,
+          "power": 64
+        },
+        {
+          "academyLevel": 7,
+          "cost": {
+            "food": 646,
+            "wood": 646,
+            "stone": 237
+          },
+          "timeSec": 17100,
+          "bonusPct": 5,
+          "power": 355
+        },
+        {
+          "academyLevel": 9,
+          "cost": {
+            "food": 1650,
+            "wood": 1650,
+            "stone": 749
+          },
+          "timeSec": 69300,
+          "bonusPct": 6,
+          "power": 1570
+        },
+        {
+          "academyLevel": 11,
+          "cost": {
+            "food": 3200,
+            "wood": 3200,
+            "stone": 1600,
+            "gold": 64
+          },
+          "timeSec": 155700,
+          "bonusPct": 8,
+          "power": 4032
+        },
+        {
+          "academyLevel": 14,
+          "cost": {
+            "food": 6690,
+            "wood": 6690,
+            "stone": 3330,
+            "gold": 190
+          },
+          "timeSec": 207000,
+          "bonusPct": 9,
+          "power": 8450
+        },
+        {
+          "academyLevel": 17,
+          "cost": {
+            "food": 14000,
+            "wood": 14000,
+            "stone": 7040,
+            "gold": 540
+          },
+          "timeSec": 264600,
+          "bonusPct": 11,
+          "power": 17790
+        },
+        {
+          "academyLevel": 21,
+          "cost": {
+            "food": 37800,
+            "wood": 37800,
+            "stone": 18800,
+            "gold": 1950
+          },
+          "timeSec": 414900,
+          "bonusPct": 12,
+          "power": 48175
+        },
+        {
+          "academyLevel": 25,
+          "cost": {
+            "food": 101000,
+            "wood": 101000,
+            "stone": 50600,
+            "gold": 6500
+          },
+          "timeSec": 621900,
+          "bonusPct": 14,
+          "power": 129550
+        },
+        {
+          "academyLevel": 29,
+          "cost": {
+            "food": 273000,
+            "wood": 273000,
+            "stone": 136000,
+            "gold": 20900
+          },
+          "timeSec": 933300,
+          "bonusPct": 15,
+          "power": 351450
+        }
+      ]
+    },
+    "infHealth": {
+      "name": "Выносливость пехоты",
+      "description": "Здоровье пехоты",
+      "branch": "military",
+      "effect": {
+        "kind": "troopStat",
+        "troop": "infantry",
+        "stat": "health"
+      },
+      "levels": [
+        {
+          "academyLevel": 5,
+          "cost": {
+            "food": 230,
+            "wood": 230
+          },
+          "timeSec": 1920,
+          "bonusPct": 2,
+          "power": 64
+        },
+        {
+          "academyLevel": 6,
+          "cost": {
+            "food": 390,
+            "wood": 390,
+            "stone": 110
+          },
+          "timeSec": 5400,
+          "bonusPct": 3,
+          "power": 159
+        },
+        {
+          "academyLevel": 8,
+          "cost": {
+            "food": 1070,
+            "wood": 1070,
+            "stone": 434
+          },
+          "timeSec": 34200,
+          "bonusPct": 5,
+          "power": 770
+        },
+        {
+          "academyLevel": 10,
+          "cost": {
+            "food": 2560,
+            "wood": 2560,
+            "stone": 1120
+          },
+          "timeSec": 138600,
+          "bonusPct": 6,
+          "power": 3120
+        },
+        {
+          "academyLevel": 12,
+          "cost": {
+            "food": 4100,
+            "wood": 4100,
+            "stone": 2050,
+            "gold": 93
+          },
+          "timeSec": 172800,
+          "bonusPct": 8,
+          "power": 5171.5
+        },
+        {
+          "academyLevel": 15,
+          "cost": {
+            "food": 8580,
+            "wood": 8580,
+            "stone": 4290,
+            "gold": 290
+          },
+          "timeSec": 225000,
+          "bonusPct": 9,
+          "power": 10870
+        },
+        {
+          "academyLevel": 18,
+          "cost": {
+            "food": 18000,
+            "wood": 18000,
+            "stone": 8990,
+            "gold": 740
+          },
+          "timeSec": 293400,
+          "bonusPct": 11,
+          "power": 22865
+        },
+        {
+          "academyLevel": 22,
+          "cost": {
+            "food": 48300,
+            "wood": 48300,
+            "stone": 24200,
+            "gold": 2660
+          },
+          "timeSec": 466200,
+          "bonusPct": 12,
+          "power": 61730
+        },
+        {
+          "academyLevel": 26,
+          "cost": {
+            "food": 130000,
+            "wood": 130000,
+            "stone": 64600,
+            "gold": 8740
+          },
+          "timeSec": 691200,
+          "bonusPct": 14,
+          "power": 166670
+        },
+        {
+          "academyLevel": 30,
+          "cost": {
+            "food": 349000,
+            "wood": 349000,
+            "stone": 174000,
+            "gold": 27800
+          },
+          "timeSec": 1036800,
+          "bonusPct": 15,
+          "power": 449900
+        }
+      ]
+    },
+    "arcAttack": {
+      "name": "Боевые луки",
+      "description": "Атака лучников",
+      "branch": "military",
+      "effect": {
+        "kind": "troopStat",
+        "troop": "archers",
+        "stat": "attack"
+      },
+      "levels": [
+        {
+          "academyLevel": 3,
+          "cost": {
+            "food": 21,
+            "wood": 21
+          },
+          "timeSec": 90,
+          "bonusPct": 2,
+          "power": 3.5
+        },
+        {
+          "academyLevel": 4,
+          "cost": {
+            "food": 37,
+            "wood": 37
+          },
+          "timeSec": 180,
+          "bonusPct": 3,
+          "power": 8
+        },
+        {
+          "academyLevel": 6,
+          "cost": {
+            "food": 390,
+            "wood": 390,
+            "stone": 110
+          },
+          "timeSec": 5400,
+          "bonusPct": 5,
+          "power": 159
+        },
+        {
+          "academyLevel": 8,
+          "cost": {
+            "food": 1070,
+            "wood": 1070,
+            "stone": 434
+          },
+          "timeSec": 34200,
+          "bonusPct": 6,
+          "power": 770
+        },
+        {
+          "academyLevel": 10,
+          "cost": {
+            "food": 2560,
+            "wood": 2560,
+            "stone": 1120
+          },
+          "timeSec": 138600,
+          "bonusPct": 8,
+          "power": 3120
+        },
+        {
+          "academyLevel": 13,
+          "cost": {
+            "food": 5250,
+            "wood": 5250,
+            "stone": 2620,
+            "gold": 140
+          },
+          "timeSec": 189900,
+          "bonusPct": 9,
+          "power": 6630
+        },
+        {
+          "academyLevel": 16,
+          "cost": {
+            "food": 11000,
+            "wood": 11000,
+            "stone": 5500,
+            "gold": 380
+          },
+          "timeSec": 242100,
+          "bonusPct": 11,
+          "power": 13940
+        },
+        {
+          "academyLevel": 20,
+          "cost": {
+            "food": 29400,
+            "wood": 29400,
+            "stone": 14700,
+            "gold": 1410
+          },
+          "timeSec": 362700,
+          "bonusPct": 12,
+          "power": 37455
+        },
+        {
+          "academyLevel": 24,
+          "cost": {
+            "food": 79000,
+            "wood": 79000,
+            "stone": 39700,
+            "gold": 4830
+          },
+          "timeSec": 570600,
+          "bonusPct": 14,
+          "power": 101265
+        },
+        {
+          "academyLevel": 28,
+          "cost": {
+            "food": 213000,
+            "wood": 213000,
+            "stone": 106000,
+            "gold": 15600
+          },
+          "timeSec": 829800,
+          "bonusPct": 15,
+          "power": 273800
+        }
+      ]
+    },
+    "arcDefense": {
+      "name": "Стёганые куртки",
+      "description": "Защита лучников",
+      "branch": "military",
+      "effect": {
+        "kind": "troopStat",
+        "troop": "archers",
+        "stat": "defense"
+      },
+      "levels": [
+        {
+          "academyLevel": 4,
+          "cost": {
+            "food": 37,
+            "wood": 37
+          },
+          "timeSec": 180,
+          "bonusPct": 2,
+          "power": 8
+        },
+        {
+          "academyLevel": 5,
+          "cost": {
+            "food": 230,
+            "wood": 230
+          },
+          "timeSec": 1920,
+          "bonusPct": 3,
+          "power": 64
+        },
+        {
+          "academyLevel": 7,
+          "cost": {
+            "food": 646,
+            "wood": 646,
+            "stone": 237
+          },
+          "timeSec": 17100,
+          "bonusPct": 5,
+          "power": 355
+        },
+        {
+          "academyLevel": 9,
+          "cost": {
+            "food": 1650,
+            "wood": 1650,
+            "stone": 749
+          },
+          "timeSec": 69300,
+          "bonusPct": 6,
+          "power": 1570
+        },
+        {
+          "academyLevel": 11,
+          "cost": {
+            "food": 3200,
+            "wood": 3200,
+            "stone": 1600,
+            "gold": 64
+          },
+          "timeSec": 155700,
+          "bonusPct": 8,
+          "power": 4032
+        },
+        {
+          "academyLevel": 14,
+          "cost": {
+            "food": 6690,
+            "wood": 6690,
+            "stone": 3330,
+            "gold": 190
+          },
+          "timeSec": 207000,
+          "bonusPct": 9,
+          "power": 8450
+        },
+        {
+          "academyLevel": 17,
+          "cost": {
+            "food": 14000,
+            "wood": 14000,
+            "stone": 7040,
+            "gold": 540
+          },
+          "timeSec": 264600,
+          "bonusPct": 11,
+          "power": 17790
+        },
+        {
+          "academyLevel": 21,
+          "cost": {
+            "food": 37800,
+            "wood": 37800,
+            "stone": 18800,
+            "gold": 1950
+          },
+          "timeSec": 414900,
+          "bonusPct": 12,
+          "power": 48175
+        },
+        {
+          "academyLevel": 25,
+          "cost": {
+            "food": 101000,
+            "wood": 101000,
+            "stone": 50600,
+            "gold": 6500
+          },
+          "timeSec": 621900,
+          "bonusPct": 14,
+          "power": 129550
+        },
+        {
+          "academyLevel": 29,
+          "cost": {
+            "food": 273000,
+            "wood": 273000,
+            "stone": 136000,
+            "gold": 20900
+          },
+          "timeSec": 933300,
+          "bonusPct": 15,
+          "power": 351450
+        }
+      ]
+    },
+    "arcHealth": {
+      "name": "Выносливость лучников",
+      "description": "Здоровье лучников",
+      "branch": "military",
+      "effect": {
+        "kind": "troopStat",
+        "troop": "archers",
+        "stat": "health"
+      },
+      "levels": [
+        {
+          "academyLevel": 5,
+          "cost": {
+            "food": 230,
+            "wood": 230
+          },
+          "timeSec": 1920,
+          "bonusPct": 2,
+          "power": 64
+        },
+        {
+          "academyLevel": 6,
+          "cost": {
+            "food": 390,
+            "wood": 390,
+            "stone": 110
+          },
+          "timeSec": 5400,
+          "bonusPct": 3,
+          "power": 159
+        },
+        {
+          "academyLevel": 8,
+          "cost": {
+            "food": 1070,
+            "wood": 1070,
+            "stone": 434
+          },
+          "timeSec": 34200,
+          "bonusPct": 5,
+          "power": 770
+        },
+        {
+          "academyLevel": 10,
+          "cost": {
+            "food": 2560,
+            "wood": 2560,
+            "stone": 1120
+          },
+          "timeSec": 138600,
+          "bonusPct": 6,
+          "power": 3120
+        },
+        {
+          "academyLevel": 12,
+          "cost": {
+            "food": 4100,
+            "wood": 4100,
+            "stone": 2050,
+            "gold": 93
+          },
+          "timeSec": 172800,
+          "bonusPct": 8,
+          "power": 5171.5
+        },
+        {
+          "academyLevel": 15,
+          "cost": {
+            "food": 8580,
+            "wood": 8580,
+            "stone": 4290,
+            "gold": 290
+          },
+          "timeSec": 225000,
+          "bonusPct": 9,
+          "power": 10870
+        },
+        {
+          "academyLevel": 18,
+          "cost": {
+            "food": 18000,
+            "wood": 18000,
+            "stone": 8990,
+            "gold": 740
+          },
+          "timeSec": 293400,
+          "bonusPct": 11,
+          "power": 22865
+        },
+        {
+          "academyLevel": 22,
+          "cost": {
+            "food": 48300,
+            "wood": 48300,
+            "stone": 24200,
+            "gold": 2660
+          },
+          "timeSec": 466200,
+          "bonusPct": 12,
+          "power": 61730
+        },
+        {
+          "academyLevel": 26,
+          "cost": {
+            "food": 130000,
+            "wood": 130000,
+            "stone": 64600,
+            "gold": 8740
+          },
+          "timeSec": 691200,
+          "bonusPct": 14,
+          "power": 166670
+        },
+        {
+          "academyLevel": 30,
+          "cost": {
+            "food": 349000,
+            "wood": 349000,
+            "stone": 174000,
+            "gold": 27800
+          },
+          "timeSec": 1036800,
+          "bonusPct": 15,
+          "power": 449900
+        }
+      ]
+    },
+    "cavAttack": {
+      "name": "Тяжёлые копья",
+      "description": "Атака конницы",
+      "branch": "military",
+      "effect": {
+        "kind": "troopStat",
+        "troop": "cavalry",
+        "stat": "attack"
+      },
+      "levels": [
+        {
+          "academyLevel": 3,
+          "cost": {
+            "food": 21,
+            "wood": 21
+          },
+          "timeSec": 90,
+          "bonusPct": 2,
+          "power": 3.5
+        },
+        {
+          "academyLevel": 4,
+          "cost": {
+            "food": 37,
+            "wood": 37
+          },
+          "timeSec": 180,
+          "bonusPct": 3,
+          "power": 8
+        },
+        {
+          "academyLevel": 6,
+          "cost": {
+            "food": 390,
+            "wood": 390,
+            "stone": 110
+          },
+          "timeSec": 5400,
+          "bonusPct": 5,
+          "power": 159
+        },
+        {
+          "academyLevel": 8,
+          "cost": {
+            "food": 1070,
+            "wood": 1070,
+            "stone": 434
+          },
+          "timeSec": 34200,
+          "bonusPct": 6,
+          "power": 770
+        },
+        {
+          "academyLevel": 10,
+          "cost": {
+            "food": 2560,
+            "wood": 2560,
+            "stone": 1120
+          },
+          "timeSec": 138600,
+          "bonusPct": 8,
+          "power": 3120
+        },
+        {
+          "academyLevel": 13,
+          "cost": {
+            "food": 5250,
+            "wood": 5250,
+            "stone": 2620,
+            "gold": 140
+          },
+          "timeSec": 189900,
+          "bonusPct": 9,
+          "power": 6630
+        },
+        {
+          "academyLevel": 16,
+          "cost": {
+            "food": 11000,
+            "wood": 11000,
+            "stone": 5500,
+            "gold": 380
+          },
+          "timeSec": 242100,
+          "bonusPct": 11,
+          "power": 13940
+        },
+        {
+          "academyLevel": 20,
+          "cost": {
+            "food": 29400,
+            "wood": 29400,
+            "stone": 14700,
+            "gold": 1410
+          },
+          "timeSec": 362700,
+          "bonusPct": 12,
+          "power": 37455
+        },
+        {
+          "academyLevel": 24,
+          "cost": {
+            "food": 79000,
+            "wood": 79000,
+            "stone": 39700,
+            "gold": 4830
+          },
+          "timeSec": 570600,
+          "bonusPct": 14,
+          "power": 101265
+        },
+        {
+          "academyLevel": 28,
+          "cost": {
+            "food": 213000,
+            "wood": 213000,
+            "stone": 106000,
+            "gold": 15600
+          },
+          "timeSec": 829800,
+          "bonusPct": 15,
+          "power": 273800
+        }
+      ]
+    },
+    "cavDefense": {
+      "name": "Конская броня",
+      "description": "Защита конницы",
+      "branch": "military",
+      "effect": {
+        "kind": "troopStat",
+        "troop": "cavalry",
+        "stat": "defense"
+      },
+      "levels": [
+        {
+          "academyLevel": 4,
+          "cost": {
+            "food": 37,
+            "wood": 37
+          },
+          "timeSec": 180,
+          "bonusPct": 2,
+          "power": 8
+        },
+        {
+          "academyLevel": 5,
+          "cost": {
+            "food": 230,
+            "wood": 230
+          },
+          "timeSec": 1920,
+          "bonusPct": 3,
+          "power": 64
+        },
+        {
+          "academyLevel": 7,
+          "cost": {
+            "food": 646,
+            "wood": 646,
+            "stone": 237
+          },
+          "timeSec": 17100,
+          "bonusPct": 5,
+          "power": 355
+        },
+        {
+          "academyLevel": 9,
+          "cost": {
+            "food": 1650,
+            "wood": 1650,
+            "stone": 749
+          },
+          "timeSec": 69300,
+          "bonusPct": 6,
+          "power": 1570
+        },
+        {
+          "academyLevel": 11,
+          "cost": {
+            "food": 3200,
+            "wood": 3200,
+            "stone": 1600,
+            "gold": 64
+          },
+          "timeSec": 155700,
+          "bonusPct": 8,
+          "power": 4032
+        },
+        {
+          "academyLevel": 14,
+          "cost": {
+            "food": 6690,
+            "wood": 6690,
+            "stone": 3330,
+            "gold": 190
+          },
+          "timeSec": 207000,
+          "bonusPct": 9,
+          "power": 8450
+        },
+        {
+          "academyLevel": 17,
+          "cost": {
+            "food": 14000,
+            "wood": 14000,
+            "stone": 7040,
+            "gold": 540
+          },
+          "timeSec": 264600,
+          "bonusPct": 11,
+          "power": 17790
+        },
+        {
+          "academyLevel": 21,
+          "cost": {
+            "food": 37800,
+            "wood": 37800,
+            "stone": 18800,
+            "gold": 1950
+          },
+          "timeSec": 414900,
+          "bonusPct": 12,
+          "power": 48175
+        },
+        {
+          "academyLevel": 25,
+          "cost": {
+            "food": 101000,
+            "wood": 101000,
+            "stone": 50600,
+            "gold": 6500
+          },
+          "timeSec": 621900,
+          "bonusPct": 14,
+          "power": 129550
+        },
+        {
+          "academyLevel": 29,
+          "cost": {
+            "food": 273000,
+            "wood": 273000,
+            "stone": 136000,
+            "gold": 20900
+          },
+          "timeSec": 933300,
+          "bonusPct": 15,
+          "power": 351450
+        }
+      ]
+    },
+    "cavHealth": {
+      "name": "Выносливость конницы",
+      "description": "Здоровье конницы",
+      "branch": "military",
+      "effect": {
+        "kind": "troopStat",
+        "troop": "cavalry",
+        "stat": "health"
+      },
+      "levels": [
+        {
+          "academyLevel": 5,
+          "cost": {
+            "food": 230,
+            "wood": 230
+          },
+          "timeSec": 1920,
+          "bonusPct": 2,
+          "power": 64
+        },
+        {
+          "academyLevel": 6,
+          "cost": {
+            "food": 390,
+            "wood": 390,
+            "stone": 110
+          },
+          "timeSec": 5400,
+          "bonusPct": 3,
+          "power": 159
+        },
+        {
+          "academyLevel": 8,
+          "cost": {
+            "food": 1070,
+            "wood": 1070,
+            "stone": 434
+          },
+          "timeSec": 34200,
+          "bonusPct": 5,
+          "power": 770
+        },
+        {
+          "academyLevel": 10,
+          "cost": {
+            "food": 2560,
+            "wood": 2560,
+            "stone": 1120
+          },
+          "timeSec": 138600,
+          "bonusPct": 6,
+          "power": 3120
+        },
+        {
+          "academyLevel": 12,
+          "cost": {
+            "food": 4100,
+            "wood": 4100,
+            "stone": 2050,
+            "gold": 93
+          },
+          "timeSec": 172800,
+          "bonusPct": 8,
+          "power": 5171.5
+        },
+        {
+          "academyLevel": 15,
+          "cost": {
+            "food": 8580,
+            "wood": 8580,
+            "stone": 4290,
+            "gold": 290
+          },
+          "timeSec": 225000,
+          "bonusPct": 9,
+          "power": 10870
+        },
+        {
+          "academyLevel": 18,
+          "cost": {
+            "food": 18000,
+            "wood": 18000,
+            "stone": 8990,
+            "gold": 740
+          },
+          "timeSec": 293400,
+          "bonusPct": 11,
+          "power": 22865
+        },
+        {
+          "academyLevel": 22,
+          "cost": {
+            "food": 48300,
+            "wood": 48300,
+            "stone": 24200,
+            "gold": 2660
+          },
+          "timeSec": 466200,
+          "bonusPct": 12,
+          "power": 61730
+        },
+        {
+          "academyLevel": 26,
+          "cost": {
+            "food": 130000,
+            "wood": 130000,
+            "stone": 64600,
+            "gold": 8740
+          },
+          "timeSec": 691200,
+          "bonusPct": 14,
+          "power": 166670
+        },
+        {
+          "academyLevel": 30,
+          "cost": {
+            "food": 349000,
+            "wood": 349000,
+            "stone": 174000,
+            "gold": 27800
+          },
+          "timeSec": 1036800,
+          "bonusPct": 15,
+          "power": 449900
+        }
+      ]
+    },
+    "drill": {
+      "name": "Строевая подготовка",
+      "description": "Войска обучаются быстрее",
+      "branch": "military",
+      "effect": {
+        "kind": "trainSpeed"
+      },
+      "levels": [
+        {
+          "academyLevel": 3,
+          "cost": {
+            "food": 21,
+            "wood": 21
+          },
+          "timeSec": 90,
+          "bonusPct": 3,
+          "power": 3.5
+        },
+        {
+          "academyLevel": 5,
+          "cost": {
+            "food": 230,
+            "wood": 230
+          },
+          "timeSec": 1920,
+          "bonusPct": 6,
+          "power": 64
+        },
+        {
+          "academyLevel": 7,
+          "cost": {
+            "food": 646,
+            "wood": 646,
+            "stone": 237
+          },
+          "timeSec": 17100,
+          "bonusPct": 9,
+          "power": 355
+        },
+        {
+          "academyLevel": 9,
+          "cost": {
+            "food": 1650,
+            "wood": 1650,
+            "stone": 749
+          },
+          "timeSec": 69300,
+          "bonusPct": 12,
+          "power": 1570
+        },
+        {
+          "academyLevel": 12,
+          "cost": {
+            "food": 4100,
+            "wood": 4100,
+            "stone": 2050,
+            "gold": 93
+          },
+          "timeSec": 172800,
+          "bonusPct": 15,
+          "power": 5171.5
+        },
+        {
+          "academyLevel": 15,
+          "cost": {
+            "food": 8580,
+            "wood": 8580,
+            "stone": 4290,
+            "gold": 290
+          },
+          "timeSec": 225000,
+          "bonusPct": 18,
+          "power": 10870
+        },
+        {
+          "academyLevel": 18,
+          "cost": {
+            "food": 18000,
+            "wood": 18000,
+            "stone": 8990,
+            "gold": 740
+          },
+          "timeSec": 293400,
+          "bonusPct": 21,
+          "power": 22865
+        },
+        {
+          "academyLevel": 22,
+          "cost": {
+            "food": 48300,
+            "wood": 48300,
+            "stone": 24200,
+            "gold": 2660
+          },
+          "timeSec": 466200,
+          "bonusPct": 24,
+          "power": 61730
+        },
+        {
+          "academyLevel": 26,
+          "cost": {
+            "food": 130000,
+            "wood": 130000,
+            "stone": 64600,
+            "gold": 8740
+          },
+          "timeSec": 691200,
+          "bonusPct": 27,
+          "power": 166670
+        },
+        {
+          "academyLevel": 30,
+          "cost": {
+            "food": 349000,
+            "wood": 349000,
+            "stone": 174000,
+            "gold": 27800
+          },
+          "timeSec": 1036800,
+          "bonusPct": 30,
+          "power": 449900
+        }
+      ]
+    },
+    "medics": {
+      "name": "Полевые лекари",
+      "description": "В лазарете больше мест",
+      "branch": "military",
+      "effect": {
+        "kind": "hospitalCapacity"
+      },
+      "levels": [
+        {
+          "academyLevel": 4,
+          "cost": {
+            "food": 37,
+            "wood": 37
+          },
+          "timeSec": 180,
+          "bonusPct": 5,
+          "power": 8
+        },
+        {
+          "academyLevel": 6,
+          "cost": {
+            "food": 390,
+            "wood": 390,
+            "stone": 110
+          },
+          "timeSec": 5400,
+          "bonusPct": 10,
+          "power": 159
+        },
+        {
+          "academyLevel": 8,
+          "cost": {
+            "food": 1070,
+            "wood": 1070,
+            "stone": 434
+          },
+          "timeSec": 34200,
+          "bonusPct": 15,
+          "power": 770
+        },
+        {
+          "academyLevel": 10,
+          "cost": {
+            "food": 2560,
+            "wood": 2560,
+            "stone": 1120
+          },
+          "timeSec": 138600,
+          "bonusPct": 20,
+          "power": 3120
+        },
+        {
+          "academyLevel": 13,
+          "cost": {
+            "food": 5250,
+            "wood": 5250,
+            "stone": 2620,
+            "gold": 140
+          },
+          "timeSec": 189900,
+          "bonusPct": 25,
+          "power": 6630
+        },
+        {
+          "academyLevel": 16,
+          "cost": {
+            "food": 11000,
+            "wood": 11000,
+            "stone": 5500,
+            "gold": 380
+          },
+          "timeSec": 242100,
+          "bonusPct": 30,
+          "power": 13940
+        },
+        {
+          "academyLevel": 19,
+          "cost": {
+            "food": 23000,
+            "wood": 23000,
+            "stone": 11500,
+            "gold": 1020
+          },
+          "timeSec": 328500,
+          "bonusPct": 35,
+          "power": 29260
+        },
+        {
+          "academyLevel": 23,
+          "cost": {
+            "food": 61800,
+            "wood": 61800,
+            "stone": 30900,
+            "gold": 3580
+          },
+          "timeSec": 518400,
+          "bonusPct": 40,
+          "power": 79040
+        },
+        {
+          "academyLevel": 27,
+          "cost": {
+            "food": 166000,
+            "wood": 166000,
+            "stone": 82900,
+            "gold": 11700
+          },
+          "timeSec": 760500,
+          "bonusPct": 45,
+          "power": 213300
+        },
+        {
+          "academyLevel": 30,
+          "cost": {
+            "food": 349000,
+            "wood": 349000,
+            "stone": 174000,
+            "gold": 27800
+          },
+          "timeSec": 1036800,
+          "bonusPct": 50,
+          "power": 449900
+        }
+      ]
+    },
+    "columns": {
+      "name": "Походные колонны",
+      "description": "В поход уходит больше воинов",
+      "branch": "military",
+      "effect": {
+        "kind": "marchSize"
+      },
+      "levels": [
+        {
+          "academyLevel": 5,
+          "cost": {
+            "food": 230,
+            "wood": 230
+          },
+          "timeSec": 1920,
+          "bonusPct": 2,
+          "power": 64
+        },
+        {
+          "academyLevel": 7,
+          "cost": {
+            "food": 646,
+            "wood": 646,
+            "stone": 237
+          },
+          "timeSec": 17100,
+          "bonusPct": 4,
+          "power": 355
+        },
+        {
+          "academyLevel": 9,
+          "cost": {
+            "food": 1650,
+            "wood": 1650,
+            "stone": 749
+          },
+          "timeSec": 69300,
+          "bonusPct": 6,
+          "power": 1570
+        },
+        {
+          "academyLevel": 11,
+          "cost": {
+            "food": 3200,
+            "wood": 3200,
+            "stone": 1600,
+            "gold": 64
+          },
+          "timeSec": 155700,
+          "bonusPct": 8,
+          "power": 4032
+        },
+        {
+          "academyLevel": 14,
+          "cost": {
+            "food": 6690,
+            "wood": 6690,
+            "stone": 3330,
+            "gold": 190
+          },
+          "timeSec": 207000,
+          "bonusPct": 10,
+          "power": 8450
+        },
+        {
+          "academyLevel": 17,
+          "cost": {
+            "food": 14000,
+            "wood": 14000,
+            "stone": 7040,
+            "gold": 540
+          },
+          "timeSec": 264600,
+          "bonusPct": 12,
+          "power": 17790
+        },
+        {
+          "academyLevel": 20,
+          "cost": {
+            "food": 29400,
+            "wood": 29400,
+            "stone": 14700,
+            "gold": 1410
+          },
+          "timeSec": 362700,
+          "bonusPct": 14,
+          "power": 37455
+        },
+        {
+          "academyLevel": 23,
+          "cost": {
+            "food": 61800,
+            "wood": 61800,
+            "stone": 30900,
+            "gold": 3580
+          },
+          "timeSec": 518400,
+          "bonusPct": 16,
+          "power": 79040
+        },
+        {
+          "academyLevel": 26,
+          "cost": {
+            "food": 130000,
+            "wood": 130000,
+            "stone": 64600,
+            "gold": 8740
+          },
+          "timeSec": 691200,
+          "bonusPct": 18,
+          "power": 166670
+        },
+        {
+          "academyLevel": 29,
+          "cost": {
+            "food": 273000,
+            "wood": 273000,
+            "stone": 136000,
+            "gold": 20900
+          },
+          "timeSec": 933300,
+          "bonusPct": 20,
+          "power": 351450
+        }
+      ]
+    },
+    "packs": {
+      "name": "Вьючные сумы",
+      "description": "Войско уносит больше добычи и ресурсов",
+      "branch": "military",
+      "effect": {
+        "kind": "armyLoad"
+      },
+      "levels": [
+        {
+          "academyLevel": 3,
+          "cost": {
+            "food": 21,
+            "wood": 21
+          },
+          "timeSec": 90,
+          "bonusPct": 5,
+          "power": 3.5
+        },
+        {
+          "academyLevel": 5,
+          "cost": {
+            "food": 230,
+            "wood": 230
+          },
+          "timeSec": 1920,
+          "bonusPct": 10,
+          "power": 64
+        },
+        {
+          "academyLevel": 7,
+          "cost": {
+            "food": 646,
+            "wood": 646,
+            "stone": 237
+          },
+          "timeSec": 17100,
+          "bonusPct": 15,
+          "power": 355
+        },
+        {
+          "academyLevel": 9,
+          "cost": {
+            "food": 1650,
+            "wood": 1650,
+            "stone": 749
+          },
+          "timeSec": 69300,
+          "bonusPct": 20,
+          "power": 1570
+        },
+        {
+          "academyLevel": 11,
+          "cost": {
+            "food": 3200,
+            "wood": 3200,
+            "stone": 1600,
+            "gold": 64
+          },
+          "timeSec": 155700,
+          "bonusPct": 25,
+          "power": 4032
+        },
+        {
+          "academyLevel": 14,
+          "cost": {
+            "food": 6690,
+            "wood": 6690,
+            "stone": 3330,
+            "gold": 190
+          },
+          "timeSec": 207000,
+          "bonusPct": 30,
+          "power": 8450
+        },
+        {
+          "academyLevel": 17,
+          "cost": {
+            "food": 14000,
+            "wood": 14000,
+            "stone": 7040,
+            "gold": 540
+          },
+          "timeSec": 264600,
+          "bonusPct": 35,
+          "power": 17790
+        },
+        {
+          "academyLevel": 20,
+          "cost": {
+            "food": 29400,
+            "wood": 29400,
+            "stone": 14700,
+            "gold": 1410
+          },
+          "timeSec": 362700,
+          "bonusPct": 40,
+          "power": 37455
+        },
+        {
+          "academyLevel": 24,
+          "cost": {
+            "food": 79000,
+            "wood": 79000,
+            "stone": 39700,
+            "gold": 4830
+          },
+          "timeSec": 570600,
+          "bonusPct": 45,
+          "power": 101265
+        },
+        {
+          "academyLevel": 28,
+          "cost": {
+            "food": 213000,
+            "wood": 213000,
+            "stone": 106000,
+            "gold": 15600
+          },
+          "timeSec": 829800,
+          "bonusPct": 50,
+          "power": 273800
+        }
+      ]
+    },
+    "guards": {
+      "name": "Гвардия",
+      "description": "Открывает воинов 5 ранга",
+      "branch": "military",
+      "effect": {
+        "kind": "troopTier",
+        "tier": 5
+      },
+      "levels": [
+        {
+          "academyLevel": 14,
+          "cost": {
+            "food": 20070,
+            "wood": 20070,
+            "stone": 9990,
+            "gold": 570
+          },
+          "timeSec": 207000,
+          "bonusPct": 100,
+          "power": 25350
+        }
+      ]
+    },
+    "throneGuards": {
+      "name": "Стража трона",
+      "description": "Открывает воинов 6 ранга",
+      "branch": "military",
+      "effect": {
+        "kind": "troopTier",
+        "tier": 6
+      },
+      "levels": [
+        {
+          "academyLevel": 21,
+          "cost": {
+            "food": 113400,
+            "wood": 113400,
+            "stone": 56400,
+            "gold": 5850
+          },
+          "timeSec": 414900,
+          "bonusPct": 100,
+          "power": 144525
         }
       ]
     }

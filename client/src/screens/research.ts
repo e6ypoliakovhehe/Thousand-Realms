@@ -1,5 +1,5 @@
 import { RESEARCH_IDS, RESOURCE_IDS } from '../../../shared/src/balance/types.ts';
-import type { Balance, ResearchDef, ResearchId, ResourceId } from '../../../shared/src/balance/types.ts';
+import type { Balance, ResearchBranch, ResearchDef, ResearchId, ResourceId } from '../../../shared/src/balance/types.ts';
 import { researchLevel } from '../../../shared/src/bonus.ts';
 import { advance, buildingLevel } from '../../../shared/src/city.ts';
 import type { CityState } from '../../../shared/src/city.ts';
@@ -46,6 +46,7 @@ const ERROR_TEXT: Record<string, string> = {
 };
 
 interface RowRefs {
+  row: HTMLElement;
   level: HTMLElement;
   effect: HTMLElement;
   cost: HTMLElement;
@@ -56,9 +57,11 @@ interface RowRefs {
 }
 
 function effectText(def: ResearchDef, level: number): string {
+  // A tier opens with its one level: there is no percent to show.
+  if (def.effect.kind === 'troopTier') return level > 0 ? t`${def.description}: изучено` : def.description;
   const now = level > 0 ? (def.levels[level - 1]?.bonusPct ?? 0) : 0;
   const next = def.levels[level]?.bonusPct;
-  return next === undefined ? `${def.description}: +${now} %` : `${def.description}: +${now} % → +${next} %`;
+  return next === undefined ? `${def.description}: +${now}\u00a0%` : `${def.description}: +${now}\u00a0% → +${next}\u00a0%`;
 }
 
 export function createResearchScreen(options: ResearchScreenOptions): ResearchScreen {
@@ -93,8 +96,26 @@ export function createResearchScreen(options: ResearchScreenOptions): ResearchSc
   queueHelp.hidden = true;
   queueCard.append(queueText, queueTrack, queueHelp);
 
+  // Two tabs of the academy (Р-108): the economy and the art of war.
+  const tabs = el('div', 'research-tabs');
+  const tabButtons = new Map<ResearchBranch, HTMLButtonElement>();
+  let branch: ResearchBranch = 'economy';
+  for (const [id, label] of [
+    ['economy', t('Экономика')],
+    ['military', t('Военное дело')],
+  ] as const) {
+    const button = el('button', 'research-tab', label);
+    button.type = 'button';
+    button.addEventListener('click', () => {
+      branch = id;
+      tick();
+    });
+    tabButtons.set(id, button);
+    tabs.append(button);
+  }
+
   const list = el('section', 'b-list');
-  scroll.append(title, emptyCard, queueCard, list);
+  scroll.append(title, emptyCard, queueCard, tabs, list);
   const toast = el('div', 'toast');
   toast.hidden = true;
   root.append(scroll, toast);
@@ -125,7 +146,7 @@ export function createResearchScreen(options: ResearchScreenOptions): ResearchSc
     action.append(button, note);
     row.append(head, effect, cost, action);
     list.append(row);
-    rows.set(id, { level, effect, cost, button, note, builtLevel: -1 });
+    rows.set(id, { row, level, effect, cost, button, note, builtLevel: -1 });
   }
 
   function buildCost(refs: RowRefs, def: ResearchDef, level: number): void {
@@ -175,7 +196,9 @@ export function createResearchScreen(options: ResearchScreenOptions): ResearchSc
     title.hidden = academy < 1;
     emptyCard.hidden = academy > 0;
     queueCard.hidden = academy < 1;
+    tabs.hidden = academy < 1;
     list.hidden = academy < 1;
+    for (const [id, button] of tabButtons) button.classList.toggle('research-tab-on', id === branch);
     if (academy < 1) {
       const building = view.buildQueue?.building === 'academy';
       setText(
@@ -211,6 +234,8 @@ export function createResearchScreen(options: ResearchScreenOptions): ResearchSc
 
     for (const [id, refs] of rows) {
       const def = balance.research[id];
+      refs.row.hidden = def.branch !== branch;
+      if (refs.row.hidden) continue;
       const level = researchLevel(view, id);
       if (refs.builtLevel !== level) buildCost(refs, def, level);
       setText(refs.level, t`ур. ${level} из ${def.levels.length}`);

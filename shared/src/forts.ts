@@ -3,6 +3,7 @@ import { resolveBattle, survivors, troopGroups } from './battle.ts';
 import type { BattleResult } from './battle.ts';
 import { armyGroups, battleXp } from './heroes.ts';
 import type { BattleHero } from './heroes.ts';
+import type { TroopBoost } from './bonus.ts';
 import type { ReportHero } from './hunt.ts';
 import { STRONGHOLDS } from './map/generator.ts';
 import { shareSurvivors } from './reinforce.ts';
@@ -115,9 +116,10 @@ export function fightFort(
   hero: BattleHero | null | undefined,
   defenders: readonly TroopBag[],
   seed: number,
+  boost?: TroopBoost,
 ): FortFight {
   const together = defenders.reduce<TroopBag>((sum, part) => addTroops(sum, part), {});
-  const battle = resolveBattle(balance.battle, armyGroups(balance, troops, hero), troopGroups(balance, together), seed);
+  const battle = resolveBattle(balance.battle, armyGroups(balance, troops, hero, boost), troopGroups(balance, together), seed);
   const left = survivors(battle.attacker);
   const standing = survivors(battle.defender);
   return {

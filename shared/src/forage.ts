@@ -1,6 +1,7 @@
 import type { Balance, ResourceId, TroopBag } from './balance/types.ts';
 import type { CityState } from './city.ts';
 import type { BattleHero } from './heroes.ts';
+import { armyLoadBonus } from './bonus.ts';
 import { armyLoad, armyTravelMs } from './hunt.ts';
 import { cityCaravanCapacity, cityTravelMs, gatherMs, tileDistance } from './march.ts';
 import type { March } from './march.ts';
@@ -13,14 +14,14 @@ import type { March } from './march.ts';
  * better way per hour; the army is for a player whose caravans are all out. It takes an army slot,
  * and soldiers away do not defend the castle.
  *
- * What changes the load: the soldiers' load and a hero with the load skill. The research and the
- * VIP bonus to the load are for wagons and stay with caravans. What changes the speed: research,
+ * What changes the load: the soldiers' load, a hero with the load skill and the military research of
+ * pack bags (Р-108). The research of wagons and the VIP bonus to the load stay with caravans. What changes the speed: research,
  * VIP, a hero with the speed skill and the land of one's alliance, as for every army.
  */
 
 /** How much this army can bring from a node. */
-export function forageCapacity(balance: Balance, troops: TroopBag, hero?: BattleHero | null): number {
-  return armyLoad(balance, troops, hero);
+export function forageCapacity(balance: Balance, troops: TroopBag, hero?: BattleHero | null, researchLoad = 0): number {
+  return armyLoad(balance, troops, hero, researchLoad);
 }
 
 /** A new army leaving the castle at `now` to gather at a node. The id is assigned by the storage. */
@@ -51,7 +52,7 @@ export function planForage(
     toY: input.to.y,
     resource: input.resource,
     nodeLevel: input.nodeLevel,
-    capacity: forageCapacity(balance, input.troops, input.hero),
+    capacity: forageCapacity(balance, input.troops, input.hero, armyLoadBonus(input.city, balance)),
     amount: 0,
     troops: input.troops,
     loot: null,
@@ -86,6 +87,6 @@ export function foragePerHour(
   nodeLevel = 1,
   remaining = Infinity,
 ): number {
-  const load = Math.min(forageCapacity(balance, troops, hero), remaining);
+  const load = Math.min(forageCapacity(balance, troops, hero, armyLoadBonus(city, balance)), remaining);
   return perHourOfTrip(load, armyTravelMs(balance, city, troops, distance, hero), gatherMs(balance, load, 'forage', nodeLevel));
 }

@@ -6,12 +6,13 @@ import { resolveBattle, survivors, troopGroups } from './battle.ts';
 import type { BattleGroup, BattleResult } from './battle.ts';
 import { buildingLevel, castleLevel } from './city.ts';
 import type { CityState } from './city.ts';
-import { armyGroups, battleXp, defenceHeroes, defenceTeachers, grantHeroXp, sparedOf, withHeroes } from './heroes.ts';
+import { armyGroups, battleXp, defenceHeroes, defenceTeachers, grantHeroXp, sparedOf, withHeroes, withResearch } from './heroes.ts';
 import type { BattleHero } from './heroes.ts';
 import { admitWounded, hospitalFree, splitLosses } from './hospital.ts';
 import { armyLoad, armyTravelMs, forecastBattle } from './hunt.ts';
 import type { HuntForecast, ReportHero } from './hunt.ts';
-import { marchSpeedBonus } from './bonus.ts';
+import { armyBoost, marchSpeedBonus } from './bonus.ts';
+import type { ArmyBoost, TroopBoost } from './bonus.ts';
 import { shareSurvivors } from './reinforce.ts';
 import { tileDistance, travelMs } from './march.ts';
 import type { March } from './march.ts';
@@ -81,10 +82,19 @@ export function wallBonusAt(balance: Balance, level: number): number {
   return (table[Math.min(Math.floor(level), table.length) - 1] ?? 0) / 100;
 }
 
-/** The soldiers at home as they fight: behind a wall of the given level, led by the heroes who are in the castle. */
-export function garrisonGroups(balance: Balance, garrison: TroopBag, wallLevel: number, heroes: readonly BattleHero[] = []): BattleGroup[] {
+/**
+ * The soldiers at home as they fight: as the research of the castle makes them, behind a wall of
+ * the given level, led by the heroes who are in the castle.
+ */
+export function garrisonGroups(
+  balance: Balance,
+  garrison: TroopBag,
+  wallLevel: number,
+  heroes: readonly BattleHero[] = [],
+  boost?: TroopBoost,
+): BattleGroup[] {
   const wall = 1 + wallBonusAt(balance, wallLevel);
-  const walled = troopGroups(balance, garrison).map((group) => ({ ...group, defense: group.defense * wall }));
+  const walled = withResearch(troopGroups(balance, garrison), boost).map((group) => ({ ...group, defense: group.defense * wall }));
   return withHeroes(balance, walled, heroes);
 }
 
@@ -99,8 +109,9 @@ export function forecastSiege(
   wallLevel: number,
   hero?: BattleHero | null,
   defenders: readonly BattleHero[] = [],
+  boost?: TroopBoost,
 ): HuntForecast {
-  return forecastBattle(balance, troops, garrisonGroups(balance, garrison, wallLevel, defenders), hero);
+  return forecastBattle(balance, troops, garrisonGroups(balance, garrison, wallLevel, defenders), hero, boost);
 }
 
 /** Amount of each resource an attacker cannot take. */
@@ -309,6 +320,8 @@ export function arriveAtCastle(
     cooldown?: boolean;
     /** Reinforcements standing in the castle: they fight together with the garrison. */
     guests?: readonly GuestInput[];
+    /** The research of the attacker (of the caller, for a rally). The garrison and its guests fight with the host's. */
+    attackerBoost?: ArmyBoost;
   },
 ): SiegeStep {
   const at = march.arriveAt;
@@ -341,8 +354,8 @@ export function arriveAtCastle(
   let everybody = garrison;
   for (const guest of guestsIn) everybody = addTroops(everybody, guest.troops);
   const homeHeroes = defenceHeroes(defender, balance);
-  const defenders = garrisonGroups(balance, everybody, buildingLevel(defender, 'wall'), homeHeroes);
-  const battle = resolveBattle(balance.battle, armyGroups(balance, troops, march.hero), defenders, seed);
+  const defenders = garrisonGroups(balance, everybody, buildingLevel(defender, 'wall'), homeHeroes, armyBoost(defender, balance).troops);
+  const battle = resolveBattle(balance.battle, armyGroups(balance, troops, march.hero, info.attackerBoost?.troops), defenders, seed);
 
   const attackersLeft = survivors(battle.attacker);
   // The hero's skill brings some of the fallen attackers back: they walk home, but carry nothing.
@@ -362,7 +375,7 @@ export function arriveAtCastle(
   const defenderWounded = splitLosses(balance, defenderLost, hospitalFree(defender, balance), balance.pvp.defenderWoundedPct).wounded;
 
   const won = battle.winner === 'attacker';
-  const loot = won ? plunder(balance, defender, armyLoad(balance, attackersLeft, march.hero)) : {};
+  const loot = won ? plunder(balance, defender, armyLoad(balance, attackersLeft, march.hero, info.attackerBoost?.load)) : {};
 
   let city: CityState = admitWounded({ ...defender, troops: defendersLeft }, defenderWounded);
   // The heroes who led somebody on the wall share what the fight taught. Shared, not multiplied:

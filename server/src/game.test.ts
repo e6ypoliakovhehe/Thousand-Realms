@@ -2492,3 +2492,35 @@ test('a camp fights as the kind the map gives it: its name and troops in the rep
   }
   store.close();
 });
+
+test('military research: the game refuses tier 5 without it and fights with it (Р-108)', () => {
+  const w = world();
+  const { game, store } = w;
+  game.ensurePlayer(1, 'А');
+  const rich = { food: 1e6, wood: 1e6, stone: 1e6, gold: 1e6 };
+  equip(w, 1, { buildings: { castle: 15, barracks: 15 }, resources: rich });
+  assert.deepEqual(game.train(1, 'inf5', 1), { ok: false, reason: 'research' });
+  equip(w, 1, { research: { guards: 1 } });
+  assert.ok(game.train(1, 'inf5', 1).ok);
+  store.close();
+
+  // The same army against the same camp with the same seed: the research keeps more soldiers alive.
+  const lost = (research: CityState['research']): number => {
+    const v = world();
+    v.game.ensurePlayer(1, 'А');
+    equip(v, 1, { buildings: { castle: 3, barracks: 1 }, troops: { inf1: 30 }, research });
+    const home = v.game.getCity(1).position;
+    const camp = nearestCamp(home, 3, 3);
+    const sent = v.game.sendHunt(1, camp.x, camp.y);
+    assert.ok(sent.ok);
+    v.clock.now = sent.view.marches[0]!.arriveAt;
+    v.game.getCity(1);
+    const report = fight(v.game.reports(1)[0]!.report);
+    v.store.close();
+    return armySize(report.lost);
+  };
+  const raw = lost({});
+  assert.ok(raw > 0, 'the camp is strong enough to kill somebody');
+  const trained = lost({ infAttack: 10, infDefense: 10, infHealth: 10 });
+  assert.ok(trained < raw, `${trained} < ${raw}`);
+});

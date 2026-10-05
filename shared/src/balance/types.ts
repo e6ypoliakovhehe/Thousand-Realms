@@ -68,15 +68,53 @@ export interface BuildingDef {
   levels: BuildingLevel[];
 }
 
-export const RESEARCH_IDS = ['farming', 'forestry', 'wagons', 'architecture', 'roads', 'masonry'] as const;
+export const RESEARCH_IDS = [
+  'farming',
+  'forestry',
+  'wagons',
+  'architecture',
+  'roads',
+  'masonry',
+  'infAttack',
+  'infDefense',
+  'infHealth',
+  'arcAttack',
+  'arcDefense',
+  'arcHealth',
+  'cavAttack',
+  'cavDefense',
+  'cavHealth',
+  'drill',
+  'medics',
+  'columns',
+  'packs',
+  'guards',
+  'throneGuards',
+] as const;
 export type ResearchId = (typeof RESEARCH_IDS)[number];
 
-/** What a research improves. Bonuses of the same kind add up. */
+/** The two tabs of the academy: the economy and the art of war. */
+export const RESEARCH_BRANCHES = ['economy', 'military'] as const;
+export type ResearchBranch = (typeof RESEARCH_BRANCHES)[number];
+
+export const TROOP_STATS = ['attack', 'defense', 'health'] as const;
+export type TroopStat = (typeof TROOP_STATS)[number];
+
+/**
+ * What a research improves. Bonuses of the same kind add up. A `troopTier` research has one level:
+ * it opens the troops of that tier for training, on top of the level of their building.
+ */
 export type ResearchEffect =
   | { kind: 'production'; resource: ResourceId }
   | { kind: 'buildSpeed' }
   | { kind: 'caravanCapacity' }
-  | { kind: 'marchSpeed' };
+  | { kind: 'marchSpeed' }
+  | { kind: 'troopStat'; troop: TroopType; stat: TroopStat }
+  | { kind: 'trainSpeed' }
+  | { kind: 'hospitalCapacity' }
+  | { kind: 'marchSize' }
+  | { kind: 'armyLoad' }
+  | { kind: 'troopTier'; tier: number };
 
 export interface ResearchLevel {
   /** Academy level needed to start this research level. */
@@ -93,6 +131,7 @@ export interface ResearchDef {
   name: string;
   /** One line for the player: what gets better. */
   description: string;
+  branch: ResearchBranch;
   effect: ResearchEffect;
   /** levels[0] describes level 1. */
   levels: ResearchLevel[];

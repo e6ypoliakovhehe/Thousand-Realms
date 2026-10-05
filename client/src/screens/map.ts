@@ -13,12 +13,13 @@ import { monsterGroups, troopGroups } from '../../../shared/src/battle.ts';
 import type { BattleGroup } from '../../../shared/src/battle.ts';
 import { caravanSlots, cityCaravanCapacity, cityTravelMs, gatherRate, isArmyMarch, nodeCapacity, tileDistance } from '../../../shared/src/march.ts';
 import { forageCapacity } from '../../../shared/src/forage.ts';
+import { armyBoost, armyLoadBonus } from '../../../shared/src/bonus.ts';
 import type { LiveMapChange, PublicMarch } from '../../../shared/src/protocol.ts';
 import type { ScoutReport } from '../../../shared/src/siege.ts';
 import { forecastSiege, isShielded, raidCooldownLeftMs, revealRidden, scoutTravelMs, shieldLeftMs } from '../../../shared/src/siege.ts';
 import { rallyCapacity } from '../../../shared/src/rally.ts';
 import { staminaAt, staminaWaitMs } from '../../../shared/src/stamina.ts';
-import { armyMarchSize, armyMarchSlots, armyPower, armySize, clampArmy, pickArmy, troopCount } from '../../../shared/src/troops.ts';
+import { marchSizeOf, armyMarchSlots, armyPower, armySize, clampArmy, pickArmy, troopCount } from '../../../shared/src/troops.ts';
 import { RESOURCE_IDS, TROOP_IDS } from '../../../shared/src/balance/types.ts';
 import type { HeroId, TroopBag, TroopId, TroopType } from '../../../shared/src/balance/types.ts';
 import type { CityState } from '../../../shared/src/city.ts';
@@ -546,7 +547,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     // The second way (А-10): an army gathers too, slower than a caravan, in an army slot.
     const open = castle >= unlockAt && !ownOnTheWay && !state?.depleted && !state?.busy;
     const center = view.alliance?.centerLevel ?? 0;
-    const marchSize = armyMarchSize(balance, castle, center);
+    const marchSize = marchSizeOf(city, balance, center);
     const army = pickedArmy ? clampArmy(balance, pickedArmy, city.troops, marchSize) : pickArmy(city, balance, center);
     const soldiers = armySize(army);
     let forage: InfoAction | undefined;
@@ -568,7 +569,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
         const leader = leaderOf(balance, city, army);
         heroesHome = leader.home.length;
         leading = leader.led?.id;
-        const carry = Math.min(forageCapacity(balance, army, leader.led), remaining);
+        const carry = Math.min(forageCapacity(balance, army, leader.led, armyLoadBonus(city, balance)), remaining);
         const walk = armyTravelMs(balance, city, army, tileDistance(home.x, home.y, x, y), leader.led);
         lines.push(
           t`Войском: ${counted(soldiers, SOLDIERS)} унесут ${formatCompact(carry)} · дорога ${formatDuration(walk)} · грузят ${formatCompact(gatherRate(balance, 'forage', level))} в час`,
@@ -718,7 +719,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     const level = tileLevel(tile);
     const monster = monsterOf(balance, level, tileSubtype(tile));
     const center = view.alliance?.centerLevel ?? 0;
-    const marchSize = armyMarchSize(balance, castleLevel(city), center);
+    const marchSize = marchSizeOf(city, balance, center);
     const army = pickedArmy ? clampArmy(balance, pickedArmy, city.troops, marchSize) : pickArmy(city, balance, center);
     const soldiers = armySize(army);
     const inCastle = armySize(city.troops);
@@ -766,7 +767,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       heroesHome = leader.home.length;
       if (heroesHome > 0) lines.push(led ? t`Во главе: ${heroLine(balance, led)}` : t('Войско идёт без героя'));
       // The forecast plays the real battle rules, so it knows that archers cut infantry down.
-      const forecast = forecastHunt(balance, army, monster, led);
+      const forecast = forecastHunt(balance, army, monster, led, armyBoost(city, balance).troops);
       if (forecast.verdict === 'win') {
         lines.push(forecast.losses > 0 ? t`Прогноз: победа, потери около ${forecast.losses}` : t('Прогноз: победа без потерь'));
       } else if (forecast.verdict === 'risky') {
@@ -863,7 +864,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     const center = view.alliance?.centerLevel ?? 0;
     const waits = balance.alliance.rallyWaitMinutes;
     const wait = waits[rallyWaitIndex % waits.length]!;
-    const marchSize = Math.min(gathers, armyMarchSize(balance, castleLevel(city), center));
+    const marchSize = Math.min(gathers, marchSizeOf(city, balance, center));
     const army = clampArmy(balance, pickedArmy ?? pickArmy(city, balance, center), city.troops, marchSize);
     const soldiers = armySize(army);
     const onTheWay = view.marches.filter(isArmyMarch);
@@ -893,7 +894,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       heroesHome = leader.home.length;
       if (heroesHome > 0) lines.push(led ? t`Во главе сбора: ${heroLine(balance, led)}` : t('Сбор идёт без героя'));
       // The forecast is for the caller's own army: every ally who joins makes the rally stronger.
-      const forecast = enemy ? forecastBattle(balance, army, enemy, led) : null;
+      const forecast = enemy ? forecastBattle(balance, army, enemy, led, armyBoost(city, balance).troops) : null;
       if (forecast?.verdict === 'win') lines.push(t('Прогноз: ваше войско справится и одно'));
       else if (forecast?.verdict === 'risky') lines.push(t('Прогноз: одному войску исход неясен, позовите союзников'));
       else if (forecast) lines.push(t('Прогноз: одному войску не одолеть. Союзники присоединятся на вкладке «Альянс»'));
@@ -1005,7 +1006,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       return showInfo(lines.join('\n'));
     }
     const center = view.alliance?.centerLevel ?? 0;
-    const marchSize = Math.min(armyMarchSize(balance, castleLevel(city), center), room);
+    const marchSize = Math.min(marchSizeOf(city, balance, center), room);
     const army = clampArmy(balance, pickedArmy ?? pickArmy(city, balance, center), city.troops, marchSize);
     const soldiers = armySize(army);
     const onTheWay = view.marches.filter(isArmyMarch);
@@ -1078,7 +1079,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     }
     // No more soldiers go than the march holds and than the castle of the ally takes in.
     const center = view.alliance?.centerLevel ?? 0;
-    const marchSize = Math.min(armyMarchSize(balance, castleLevel(city), center), room);
+    const marchSize = Math.min(marchSizeOf(city, balance, center), room);
     const army = clampArmy(balance, pickedArmy ?? pickArmy(city, balance, center), city.troops, marchSize);
     const soldiers = armySize(army);
     const onTheWay = view.marches.filter(isArmyMarch);
@@ -1246,7 +1247,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     const waits = balance.alliance.rallyWaitMinutes;
     const wait = waits[rallyWaitIndex % waits.length]!;
     const center = view.alliance?.centerLevel ?? 0;
-    const ownSize = armyMarchSize(balance, castleLevel(city), center);
+    const ownSize = marchSizeOf(city, balance, center);
     const marchSize = rally ? Math.min(gathers, ownSize) : ownSize;
     const army = clampArmy(balance, pickedArmy ?? pickArmy(city, balance, center), city.troops, marchSize);
     const soldiers = armySize(army);
@@ -1285,7 +1286,8 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
         );
         const defenders = seen.report.heroes ?? [];
         if (defenders.length > 0) lines.push(t`Во главе обороны: ${heroNames(balance, defenders)}`);
-        const forecast = forecastSiege(balance, army, seen.report.troops, seen.report.wallLevel, led, defenders);
+        // The research of the castle is not seen by a scout: the forecast counts only the attacker's.
+        const forecast = forecastSiege(balance, army, seen.report.troops, seen.report.wallLevel, led, defenders, armyBoost(city, balance).troops);
         if (forecast.verdict === 'win') {
           lines.push(forecast.losses > 0 ? t`Прогноз по разведке: победа, потери около ${forecast.losses}` : t('Прогноз по разведке: победа без потерь'));
         } else if (forecast.verdict === 'risky') {
