@@ -15,7 +15,8 @@ import { armyMarchSize } from '../../shared/src/troops.ts';
 import { hashCoords } from '../../shared/src/rng.ts';
 import { drawWeek, plagueLossPct } from '../../shared/src/weeks.ts';
 import type { PastWeek } from '../../shared/src/weeks.ts';
-import { DEFAULT_SIM_OPTIONS, simulateEconomy } from './simulate.ts';
+import { simulateEconomy } from './simulate.ts';
+import type { SimOptions } from './simulate.ts';
 
 /**
  * Prints the balance tables and the economy simulation as Markdown.
@@ -24,10 +25,12 @@ import { DEFAULT_SIM_OPTIONS, simulateEconomy } from './simulate.ts';
  * docs/balance.md is generated: edit shared/balance/balance.json, then run this again.
  */
 
-const PROFILES: { name: string; sessionHours: number[] }[] = [
-  { name: 'Редкий игрок, 2 захода в день', sessionHours: [9, 21] },
-  { name: 'Обычный игрок, 5 заходов в день', sessionHours: DEFAULT_SIM_OPTIONS.sessionHours },
-  { name: 'Активный игрок, 8 заходов в день', sessionHours: [8, 10, 12, 14, 16, 18, 20, 22] },
+const PROFILES: { name: string; options: Partial<SimOptions> }[] = [
+  { name: 'Редкий игрок, 2 захода в день', options: { sessionHours: [9, 21] } },
+  { name: 'Обычный игрок, 5 заходов в день', options: {} },
+  { name: 'Активный игрок, 8 заходов в день', options: { sessionHours: [8, 10, 12, 14, 16, 18, 20, 22] } },
+  { name: 'Обычный игрок с VIP 6', options: { vipPoints: 6000 } },
+  { name: 'Обычный игрок с VIP 10', options: { vipPoints: 100_000 } },
 ];
 
 const fmt = (n: number): string => formatAmount(n).replaceAll(String.fromCharCode(0xa0), ' ');
@@ -57,9 +60,11 @@ function buildReport(balance: Balance): string {
   lines.push('но не тратит на науку половину того, что нужно на следующий уровень замка.');
   lines.push('На свободном участке двора он ставит ту постройку, которой меньше всего против цены следующего уровня замка');
   lines.push('(камня нужно вдвое меньше провианта, золота — ещё меньше), затем поднимает самую низкую постройку.');
-  lines.push('Войска ещё не входят в модель, поэтому копится излишек провианта и дерева.');
+  lines.push('Раз в день он берёт награду за вход (ресурсы и очки VIP) и открывает сундуки дня, которые заработал стройкой,');
+  lines.push('наукой и обозами. Игрок с VIP получает очки VIP сразу. Войска, помощь альянса, недели астрологов и');
+  lines.push('мероприятия в модель не входят, поэтому копится излишек провианта и дерева.');
   lines.push('');
-  const results = PROFILES.map((profile) => simulateEconomy(balance, { sessionHours: profile.sessionHours }));
+  const results = PROFILES.map((profile) => simulateEconomy(balance, profile.options));
   lines.push(`| Уровень замка | ${PROFILES.map((p) => p.name).join(' | ')} |`);
   lines.push(`| --- | ${PROFILES.map(() => '---').join(' | ')} |`);
   for (let level = 2; level <= balance.maxLevel; level++) {
@@ -71,8 +76,8 @@ function buildReport(balance: Balance): string {
   }
   lines.push('');
   lines.push(
-    'Цель: обычный игрок получает замок 4 уровня за первые 15 минут, 10 уровня — за 5–8 дней, 15 — за 2–4 недели, ' +
-      '20 — за 1–2 месяца, 30 — за 4–7 месяцев. Ни один уровень не ждёт дольше трёх недель, а каждые пять уровней даются дольше предыдущих пяти.',
+    'Цель (Р-096): обычный игрок без VIP получает замок 4 уровня за первые 15 минут, 10 уровня — за 10–20 дней, 15 — за 5–10 недель, ' +
+      '20 — за 3–5 месяцев, 30 — примерно за год (10–14 месяцев). Ни один уровень не ждёт дольше семи недель, а каждые пять уровней даются дольше предыдущих пяти.',
   );
   lines.push('');
   const regular = results[1]!;
@@ -85,7 +90,8 @@ function buildReport(balance: Balance): string {
     `Обычный игрок за это время отправляет ${regular.caravansSent} обозов (привозят провианта ${fmt(regular.gathered.food)}, ` +
       `дерева ${fmt(regular.gathered.wood)}) и заканчивает ${regular.researchOrders.length} исследований. ` +
       `Без обозов и науки тот же игрок доходит до замка 10 за ${reached(bare, 10)} вместо ${reached(regular, 10)}, ` +
-      `до замка ${balance.maxLevel} — за ${reached(bare, balance.maxLevel)} вместо ${reached(regular, balance.maxLevel)}.`,
+      `до замка ${balance.maxLevel} — за ${reached(bare, balance.maxLevel)} вместо ${reached(regular, balance.maxLevel)}. ` +
+      `Без награды за вход и сундуков дня замок ${balance.maxLevel} приходит за ${reached(simulateEconomy(balance, { dailyRewards: false }), balance.maxLevel)}.`,
   );
   lines.push('');
 
