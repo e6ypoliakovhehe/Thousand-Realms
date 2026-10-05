@@ -331,6 +331,16 @@ export interface Balance {
   };
   /** The newcomer's quest chain, in order. */
   quests: QuestDef[];
+  /** The day's tasks and their chests (see daily.ts). */
+  daily: {
+    /** A reward of hours of production is never less than this per hour, for each open resource. */
+    minPerHour: number;
+    tasks: DailyTaskDef[];
+    /** Opened by points of done tasks, the cheapest first. */
+    chests: { points: number; hours: number }[];
+  };
+  /** The reward for coming to the game: hours of production, by day of the calendar; it goes round. */
+  login: { hoursByDay: number[] };
   /** Weeks the astrologers proclaim: one for the whole world each week (see weeks.ts). */
   weeks: {
     /** The next week is drawn and proclaimed this long before it begins. */
@@ -338,6 +348,20 @@ export interface Balance {
     /** Id -> week. Ids are kept in the database: never removed, a week that should not come gets weight 0. */
     list: Record<string, WeekDef>;
   };
+}
+
+/** Counters of the city a day's task can count. */
+export const DAILY_COUNTERS = ['buildsStarted', 'researchStarted', 'troopsTrained', 'monstersKilled', 'caravansSent', 'helpsGiven'] as const;
+export type DailyCounter = (typeof DAILY_COUNTERS)[number];
+
+export interface DailyTaskDef {
+  /** Never reused for another task. */
+  id: string;
+  /** Shown to the player as is. */
+  title: string;
+  counter: DailyCounter;
+  need: number;
+  points: number;
 }
 
 /**

@@ -52,5 +52,5 @@ export function startResearch(city: CityState, balance: Balance, id: ResearchId,
     startedAt,
     finishAt: startedAt + check.timeSec * 1000,
   };
-  return { ok: true, order, city: { ...current, resources, researchQueue: order } };
+  return { ok: true, order, city: { ...current, resources, researchQueue: order, researchStarted: (current.researchStarted ?? 0) + 1 } };
 }

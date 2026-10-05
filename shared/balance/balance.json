@@ -6933,5 +6933,85 @@
         ]
       }
     }
+  },
+  "daily": {
+    "minPerHour": 200,
+    "tasks": [
+      {
+        "id": "build",
+        "title": "Начать стройку",
+        "counter": "buildsStarted",
+        "need": 2,
+        "points": 20
+      },
+      {
+        "id": "research",
+        "title": "Начать исследование",
+        "counter": "researchStarted",
+        "need": 1,
+        "points": 20
+      },
+      {
+        "id": "train",
+        "title": "Обучить воинов",
+        "counter": "troopsTrained",
+        "need": 30,
+        "points": 20
+      },
+      {
+        "id": "hunt",
+        "title": "Разбить лагеря чудовищ",
+        "counter": "monstersKilled",
+        "need": 2,
+        "points": 20
+      },
+      {
+        "id": "gather",
+        "title": "Собрать ресурсы обозами",
+        "counter": "caravansSent",
+        "need": 3,
+        "points": 20
+      },
+      {
+        "id": "help",
+        "title": "Помочь союзникам",
+        "counter": "helpsGiven",
+        "need": 5,
+        "points": 20
+      }
+    ],
+    "chests": [
+      {
+        "points": 20,
+        "hours": 0.25
+      },
+      {
+        "points": 40,
+        "hours": 0.5
+      },
+      {
+        "points": 60,
+        "hours": 1
+      },
+      {
+        "points": 80,
+        "hours": 1.5
+      },
+      {
+        "points": 100,
+        "hours": 2
+      }
+    ]
+  },
+  "login": {
+    "hoursByDay": [
+      1,
+      1,
+      2,
+      2,
+      3,
+      3,
+      6
+    ]
   }
 }

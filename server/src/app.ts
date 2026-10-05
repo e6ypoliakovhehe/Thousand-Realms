@@ -14,6 +14,7 @@ import type {
   MapMarchesResponse,
   MapStateResponse,
   RalliesResponse,
+  RankingsResponse,
   ReportsResponse,
 } from '../../shared/src/protocol.ts';
 import { issueSession, verifySession } from './auth/session.ts';
@@ -460,9 +461,29 @@ export function createApp(deps: AppDeps): Server {
         return sendJson(res, 200, outcome.view satisfies CityResponse);
       }
 
+      if (method === 'GET' && path === '/api/rankings') {
+        const session = requireSession(req);
+        return sendJson(res, 200, game.rankings(session.playerId) satisfies RankingsResponse);
+      }
+
       if (method === 'GET' && path === '/api/reports') {
         const session = requireSession(req);
         return sendJson(res, 200, { reports: game.reports(session.playerId) } satisfies ReportsResponse);
+      }
+
+      if (method === 'POST' && path === '/api/daily/chest') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.openChest(session.playerId, body.chest);
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'bad_chest' ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/daily/login') {
+        const session = requireSession(req);
+        const outcome = game.claimLogin(session.playerId);
+        if (!outcome.ok) throw new HttpError(409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
       }
 
       if (method === 'POST' && path === '/api/quest/claim') {

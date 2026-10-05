@@ -13,6 +13,7 @@ import type {
 import { buildSpeedBonus, productionBonus } from './bonus.ts';
 import { defaultPlot, highestPlotLevel, plotCount, plotsOf, withPlots } from './plots.ts';
 import type { Plot } from './plots.ts';
+import type { DailyState } from './daily.ts';
 
 /**
  * City rules as pure functions: (state, balance, time) -> new state.
@@ -110,6 +111,16 @@ export interface CityState {
   monstersKilled?: number;
   /** Caravans that reached a resource node and started loading, since the city was founded. */
   caravansSent?: number;
+  /** Build orders started since this counter appeared. */
+  buildsStarted?: number;
+  /** Research orders started since this counter appeared. */
+  researchStarted?: number;
+  /** Times the player helped an ally with an order, since this counter appeared. */
+  helpsGiven?: number;
+  /** The day's tasks: where the counters stood when the day began, and the chests opened (see daily.ts). */
+  daily?: DailyState;
+  /** The reward for coming to the game: how many days it was taken, and the last of them (see daily.ts). */
+  login?: { count: number; lastDay: number };
 }
 
 export type UpgradeBlock =
@@ -413,7 +424,7 @@ export function startUpgrade(
     startedAt,
     finishAt: startedAt + check.timeSec * 1000,
   };
-  return { ok: true, order, city: { ...current, resources, buildQueue: order } };
+  return { ok: true, order, city: { ...current, resources, buildQueue: order, buildsStarted: (current.buildsStarted ?? 0) + 1 } };
 }
 
 export type DemolishBlock = 'bad_plot' | 'plot_empty' | 'plot_busy';

@@ -1,4 +1,4 @@
-import { BUILDING_IDS, HERO_IDS, RESEARCH_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS, TROOP_TYPES, WEEK_SCALES, isProductionBuilding } from './types.ts';
+import { BUILDING_IDS, HERO_IDS, RESEARCH_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS, TROOP_TYPES, WEEK_SCALES, DAILY_COUNTERS, isProductionBuilding } from './types.ts';
 import type { Balance, BuildingId, ResearchId, ResourceBag, ResourceId, TroopType } from './types.ts';
 
 /**
@@ -262,6 +262,7 @@ export function validateBalance(raw: unknown): Balance {
   if (huntCost > stamina.max) throw new Error('stamina.huntCost: more than stamina.max, no hunt would ever be possible');
 
   checkWeeks(root.weeks);
+  checkDaily(root.daily, root.login);
 
   const monsters = asObject(root.monsters, 'monsters');
   asInt(monsters.respawnSec, 'monsters.respawnSec', 0);
@@ -425,4 +426,37 @@ function checkWeeks(raw: unknown): void {
       }
     });
   }
+}
+
+function checkDaily(rawDaily: unknown, rawLogin: unknown): void {
+  const daily = asObject(rawDaily, 'daily');
+  asInt(daily.minPerHour, 'daily.minPerHour', 0);
+  if (!Array.isArray(daily.tasks) || daily.tasks.length === 0) throw new Error('daily.tasks: expected a list');
+  const ids = new Set<string>();
+  let points = 0;
+  (daily.tasks as unknown[]).forEach((raw, i) => {
+    const path = `daily.tasks[${i}]`;
+    const task = asObject(raw, path);
+    const id = asString(task.id, `${path}.id`);
+    if (ids.has(id)) throw new Error(`${path}.id: repeated`);
+    ids.add(id);
+    asString(task.title, `${path}.title`);
+    if (!(DAILY_COUNTERS as readonly string[]).includes(task.counter)) throw new Error(`${path}.counter: unknown counter`);
+    asInt(task.need, `${path}.need`, 1);
+    points += asInt(task.points, `${path}.points`, 1);
+  });
+  if (!Array.isArray(daily.chests) || daily.chests.length === 0) throw new Error('daily.chests: expected a list');
+  let last = 0;
+  (daily.chests as unknown[]).forEach((raw, i) => {
+    const path = `daily.chests[${i}]`;
+    const chest = asObject(raw, path);
+    const need = asInt(chest.points, `${path}.points`, 1);
+    if (need <= last) throw new Error(`${path}.points: must grow`);
+    if (need > points) throw new Error(`${path}.points: more than all the tasks give`);
+    last = need;
+    asPositive(chest.hours, `${path}.hours`);
+  });
+  const login = asObject(rawLogin, 'login');
+  if (!Array.isArray(login.hoursByDay) || login.hoursByDay.length === 0) throw new Error('login.hoursByDay: expected a list');
+  (login.hoursByDay as unknown[]).forEach((hours, i) => asPositive(hours, `login.hoursByDay[${i}]`));
 }

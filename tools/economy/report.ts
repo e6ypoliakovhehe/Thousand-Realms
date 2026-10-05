@@ -356,6 +356,30 @@ function buildReport(balance: Balance): string {
   });
   lines.push('');
 
+  lines.push('## Ежедневные задания и награда за вход');
+  lines.push('');
+  lines.push(
+    `Награды — часы добычи своего города, не меньше ${fmt(balance.daily.minPerHour)} в час каждого открытого ресурса. ` +
+      'Сутки — по UTC.',
+  );
+  lines.push('');
+  lines.push('| Задание | Нужно | Очки |');
+  lines.push('| --- | --- | --- |');
+  for (const task of balance.daily.tasks) lines.push(`| ${task.title} | ${fmt(task.need)} | ${task.points} |`);
+  lines.push('');
+  lines.push('| Сундук на очках | Часов добычи |');
+  lines.push('| --- | --- |');
+  for (const chest of balance.daily.chests) lines.push(`| ${chest.points} | ${chest.hours} |`);
+  lines.push('');
+  const loginHours = balance.login.hoursByDay.reduce((a, b) => a + b, 0);
+  const chestHours = balance.daily.chests.reduce((a, b) => a + b.hours, 0);
+  lines.push(
+    `Награда за вход по дням календаря: ${balance.login.hoursByDay.join(', ')} ч (за 7 дней — ${loginHours} ч). ` +
+      `Все сундуки дня — ${chestHours} ч добычи; за неделю с входом каждый день — ${(loginHours + 7 * chestHours).toFixed(1)} ч, ` +
+      `около ${(((loginHours + 7 * chestHours) / (7 * 24)) * 100).toFixed(0)} % к добыче недели.`,
+  );
+  lines.push('');
+
   lines.push('## Недели астрологов');
   lines.push('');
   lines.push(
