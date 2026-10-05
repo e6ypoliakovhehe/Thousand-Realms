@@ -57,7 +57,7 @@ const ERROR_TEXT: Record<string, string> = {
   rate_limited: 'Слишком часто. Подождите секунду и повторите',
 };
 
-const KNOWN_REPORTS: readonly string[] = ['hunt', 'attack', 'defense', 'scout', 'scouted', 'reinforce'];
+const KNOWN_REPORTS: readonly string[] = ['hunt', 'attack', 'defense', 'scout', 'scouted', 'reinforce', 'plague'];
 const SOLDIERS = ['воин', 'воина', 'воинов'] as const;
 const ROUNDS = ['раунд', 'раунда', 'раундов'] as const;
 const PLAYERS = ['игрок', 'игрока', 'игроков'] as const;
@@ -700,6 +700,14 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
         title: report.outcome === 'draw' ? t`Пали все: ${castle}` : t`Оборона пала: ${castle}`,
         tone: 'bad',
         lines: [stood, t`${losses} Из подкрепления не уцелел никто.`, place],
+      };
+    }
+
+    if (report.kind === 'plague') {
+      return {
+        title: t('Чума'),
+        tone: 'bad',
+        lines: [t`Астрологи не ошиблись: чума унесла ${counted(armySize(report.lost), SOLDIERS)} — ${troopsText(balance, report.lost)}.`, t('Учившиеся в казармах и герои не пострадали.')],
       };
     }
 

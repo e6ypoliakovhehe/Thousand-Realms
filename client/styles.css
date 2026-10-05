@@ -1677,3 +1677,24 @@ body:not(.probe) #info {
   top: -26px;
   left: calc(50% + 16px);
 }
+
+/* The week of the astrologers: its card in the queues and the sheet it opens. */
+.hud-card-icon.hud-card-alert {
+  color: var(--alert);
+}
+
+.hud-week-title {
+  margin: 2px 2px 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.hud-week-next {
+  padding-top: 6px;
+  border-top: 1px solid var(--hud-line);
+  color: var(--hud-dim);
+}
+
+.hud-week-next.hud-week-danger {
+  color: var(--alert);
+}

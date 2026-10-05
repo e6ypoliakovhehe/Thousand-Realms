@@ -6,7 +6,7 @@ import type { PaymentProblem } from '../ownerAlerts.ts';
 import type { StarPayment, Store } from '../store/store.ts';
 
 /**
- * Crystals for Telegram Stars (decision Р-073). The player picks a pack; the server writes down an
+ * Crystals for Telegram Stars (decision Р-074). The player picks a pack; the server writes down an
  * order and asks Telegram for an invoice of exactly that many Stars. Telegram asks the bot before it
  * takes the Stars (pre-checkout) and tells it after (successful payment); only then are the crystals
  * credited, once per payment, however often Telegram tells it. Every number is the server's own:

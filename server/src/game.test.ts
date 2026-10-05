@@ -26,7 +26,7 @@ const SEED = 777;
 
 /** A report of a battle or of an attack, never one of a scout. */
 function fight(report: Report | undefined): HuntReport | AttackReport | DefenseReport {
-  assert.ok(report && report.kind !== 'scout' && report.kind !== 'scouted' && report.kind !== 'reinforce');
+  assert.ok(report && report.kind !== 'scout' && report.kind !== 'scouted' && report.kind !== 'reinforce' && report.kind !== 'plague');
   return report;
 }
 
@@ -1422,6 +1422,7 @@ test('a database from the previous version is upgraded in place', async () => {
     v2.exec(`
       DROP TABLE star_payments;
       DROP TABLE star_orders;
+      DROP TABLE weeks;
       DROP TABLE client_errors;
       DROP TABLE crystal_fund;
       DROP TABLE crystal_ledger;
@@ -1483,6 +1484,7 @@ test('a database from the previous version is upgraded in place', async () => {
     v3.exec(`
       DROP TABLE star_payments;
       DROP TABLE star_orders;
+      DROP TABLE weeks;
       DROP TABLE client_errors;
       DROP TABLE crystal_fund;
       DROP TABLE crystal_ledger;
@@ -1548,6 +1550,7 @@ test('a database from the previous version is upgraded in place', async () => {
     v4.exec(`
       DROP TABLE star_payments;
       DROP TABLE star_orders;
+      DROP TABLE weeks;
       DROP TABLE client_errors;
       DROP TABLE crystal_fund;
       DROP TABLE crystal_ledger;
@@ -1600,6 +1603,7 @@ test('a database from the previous version is upgraded in place', async () => {
     v5.exec(`
       DROP TABLE star_payments;
       DROP TABLE star_orders;
+      DROP TABLE weeks;
       DROP TABLE client_errors;
       DROP TABLE crystal_fund;
       DROP TABLE crystal_ledger;

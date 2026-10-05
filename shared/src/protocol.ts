@@ -204,7 +204,7 @@ export interface IncomingAttack {
 }
 
 /** Everything a player can find in the reports list. */
-export type Report = HuntReport | AttackReport | DefenseReport | ScoutReport | ScoutedReport | ReinforceReport;
+export type Report = HuntReport | AttackReport | DefenseReport | ScoutReport | ScoutedReport | ReinforceReport | PlagueReport;
 
 export interface StoredReport {
   id: number;
@@ -258,6 +258,21 @@ export interface CityResponse {
   guestRoom: number;
   /** The player's crystals. */
   crystals: number;
+  /** The week of the astrologers. */
+  week: WeekView;
+}
+
+/** The week of the astrologers now, and the next one once it is proclaimed (see weeks.ts). Kinds are ids of `balance.weeks.list`. */
+export interface WeekView {
+  kind: string;
+  endsAt: number;
+  next: { kind: string; startsAt: number } | null;
+}
+
+/** The plague of a week has struck: the soldiers the player lost, at home, on the road and in the hospital. */
+export interface PlagueReport {
+  kind: 'plague';
+  lost: TroopBag;
 }
 
 /** A reinforcement of an ally in the player's castle, or on its way there. Account ids never leave the server: the march id names it. */

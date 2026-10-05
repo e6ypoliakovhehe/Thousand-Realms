@@ -6818,5 +6818,138 @@
         "crystals": 2400
       }
     ]
+  },
+  "weeks": {
+    "announceHours": 24,
+    "list": {
+      "calm": {
+        "name": "Тихая неделя",
+        "description": "Звёзды молчат: неделя проходит без перемен.",
+        "weight": 3,
+        "minGapWeeks": 1,
+        "effects": []
+      },
+      "builders": {
+        "name": "Неделя зодчих",
+        "description": "Стройка идёт на 20 % быстрее.",
+        "weight": 4,
+        "minGapWeeks": 2,
+        "effects": [
+          {
+            "kind": "buildTime",
+            "pct": -20
+          }
+        ]
+      },
+      "sages": {
+        "name": "Неделя мудрецов",
+        "description": "Исследования идут на 20 % быстрее.",
+        "weight": 4,
+        "minGapWeeks": 2,
+        "effects": [
+          {
+            "kind": "researchTime",
+            "pct": -20
+          }
+        ]
+      },
+      "militia": {
+        "name": "Неделя ополчения",
+        "description": "Воины обучаются и лечатся на 25 % быстрее.",
+        "weight": 4,
+        "minGapWeeks": 2,
+        "effects": [
+          {
+            "kind": "trainTime",
+            "pct": -25
+          }
+        ]
+      },
+      "healers": {
+        "name": "Неделя лекарей",
+        "description": "Лечение вдвое дешевле и вдвое быстрее.",
+        "weight": 3,
+        "minGapWeeks": 2,
+        "effects": [
+          {
+            "kind": "heal",
+            "pct": -50
+          }
+        ]
+      },
+      "bounty": {
+        "name": "Неделя щедрой земли",
+        "description": "Обозы грузят ресурсы на карте на 50 % быстрее.",
+        "weight": 4,
+        "minGapWeeks": 2,
+        "effects": [
+          {
+            "kind": "gatherSpeed",
+            "pct": 50
+          }
+        ]
+      },
+      "monsters": {
+        "name": "Неделя чудовищ",
+        "description": "Чудовища отдают вдвое больше добычи.",
+        "weight": 3,
+        "minGapWeeks": 2,
+        "effects": [
+          {
+            "kind": "monsterLoot",
+            "pct": 100
+          }
+        ]
+      },
+      "hunter": {
+        "name": "Неделя охотника",
+        "description": "Поход на чудовищ стоит вдвое меньше очков действий.",
+        "weight": 3,
+        "minGapWeeks": 2,
+        "effects": [
+          {
+            "kind": "huntCost",
+            "pct": -50
+          }
+        ]
+      },
+      "roads": {
+        "name": "Неделя дорог",
+        "description": "Все марши идут на 25 % быстрее.",
+        "weight": 3,
+        "minGapWeeks": 2,
+        "effects": [
+          {
+            "kind": "marchSpeed",
+            "pct": 25
+          }
+        ]
+      },
+      "marauders": {
+        "name": "Неделя мародёров",
+        "description": "Склады прячут от грабежа вдвое меньше.",
+        "weight": 2,
+        "minGapWeeks": 4,
+        "effects": [
+          {
+            "kind": "protection",
+            "pct": -50
+          }
+        ]
+      },
+      "plague": {
+        "name": "Неделя чумы",
+        "description": "В первую минуту недели умирает половина всех воинов мира: дома, в походах и в лазаретах.",
+        "weight": 4,
+        "minGapWeeks": 8,
+        "notBeforeWeeks": 4,
+        "effects": [
+          {
+            "kind": "plague",
+            "lossPct": 50
+          }
+        ]
+      }
+    }
   }
 }

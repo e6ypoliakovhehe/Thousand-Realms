@@ -1,5 +1,7 @@
 import { BUILDING_IDS, RESEARCH_IDS, RESOURCE_IDS, TROOP_IDS } from '../../shared/src/balance/types.ts';
-import type { Balance, BuildingId, ResearchId, TroopId } from '../../shared/src/balance/types.ts';
+import type { Balance, BuildingId, ResearchId, TroopBag, TroopId } from '../../shared/src/balance/types.ts';
+import { CALM_WEEK } from '../../shared/src/balance/validate.ts';
+import { applyWeek, drawWeek, plagueCity, plagueLossPct, thinOut, weekAnnounceAt, weekIndex, weekStart } from '../../shared/src/weeks.ts';
 import { advance, castleLevel, createCity, demolishPlot, finishedOrders, nextOrderEnd, startUpgrade } from '../../shared/src/city.ts';
 import type { CityState, DemolishBlock, UpgradeBlock } from '../../shared/src/city.ts';
 import { CHUNKS_PER_SIDE, CHUNK_SIZE } from '../../shared/src/map/constants.ts';
@@ -43,6 +45,7 @@ import type {
   RecallError,
   ReinforceError,
   StoredReport,
+  WeekView,
 } from '../../shared/src/protocol.ts';
 import { arriveAsReinforcement, leaveCastle, planReinforce, reinforceCapacity } from '../../shared/src/reinforce.ts';
 import {
@@ -122,6 +125,13 @@ export interface GameDeps {
    * the outcome of a siege. Called after the change is saved, never from inside a transaction.
    */
   notify?: (playerId: number, event: NotifyEvent) => void;
+  /** Told about a week of the astrologers that could not be drawn or begun. It is tried again later. */
+  onWeekError?: (week: number, error: unknown) => void;
+  /**
+   * The seed the week is drawn with. Like the battle seed, it must depend on a secret the players
+   * do not have: nobody may know the weeks before the astrologers proclaim them. Tests may leave it out.
+   */
+  weekSeed?: (week: number) => number;
   /** Told about a city whose finished orders could not be written down. It is looked at again later. */
   onNoticeError?: (playerId: number, error: unknown) => void;
 }
@@ -138,6 +148,7 @@ export interface CityView {
   guests: GuestView[];
   guestRoom: number;
   crystals: number;
+  week: WeekView;
 }
 
 export type UpgradeOutcome = { ok: true; view: CityView } | { ok: false; reason: UpgradeBlock | 'unknown_building' };
@@ -281,6 +292,8 @@ const ALARM_MAX_GAP_MS = 2 * 3600_000;
  * a thousand messages about what ended hours ago, and they must not crowd out a fresh alarm.
  */
 const NEWS_FRESH_MS = 30 * 60_000;
+/** The coming plague is told to the players who were in the game this recently. */
+const PLAGUE_WARN_SEEN_MS = 7 * 24 * 3600_000;
 
 /** Removes control characters, squeezes spaces and cuts by whole characters, never inside an emoji. */
 function cleanName(name: string, id: number, lang: Lang): string {
@@ -308,7 +321,33 @@ function toMarchView(march: March): MarchView {
 }
 
 export function createGame(deps: GameDeps): Game {
-  const { store, balance, worldSeed, now } = deps;
+  const { store, worldSeed, now } = deps;
+  /** The balance tables as they are, without the week. */
+  const baseBalance = deps.balance;
+  /**
+   * The tables of the moment being dealt with: the week of the astrologers changes them (weeks.ts).
+   * Every action and every march event sets it to its own moment first (`useRulesOf`): the game is
+   * synchronous, so nothing else runs between that and the end of the step.
+   */
+  let balance = baseBalance;
+  /** Week number -> its kind, for the weeks that have begun: those never change any more. */
+  const startedWeeks = new Map<number, string>();
+
+  function weekKindAt(at: number): string | null {
+    const week = weekIndex(at);
+    const known = startedWeeks.get(week);
+    if (known !== undefined) return known;
+    const row = store.getWeek(week);
+    if (!row || row.startedAt === null) return null;
+    startedWeeks.set(week, row.kind);
+    return row.kind;
+  }
+
+  /** The rules of the week the moment falls in. A week that has not begun yet changes nothing. */
+  function useRulesOf(at: number): void {
+    const kind = weekKindAt(at);
+    balance = kind === null ? baseBalance : applyWeek(baseBalance, kind);
+  }
 
   /** player → when he last asked the server for anything. Kept in memory: after a restart everyone counts as away. */
   const lastSeen = new Map<number, number>();
@@ -365,6 +404,7 @@ export function createGame(deps: GameDeps): Game {
    */
   function act<T>(fn: () => T): T {
     processDue();
+    useRulesOf(now());
     try {
       return store.transaction(fn);
     } catch (error) {
@@ -1006,22 +1046,130 @@ export function createGame(deps: GameDeps): Game {
    * Each event is its own transaction. One that fails is rolled back, reported and put off,
    * and the queue moves on: a single broken march must not stop the game for everyone.
    */
+  function weekSeedOf(week: number): number {
+    return deps.weekSeed ? deps.weekSeed(week) : hashCoords(worldSeed, week, 0, 305);
+  }
+
+  /**
+   * Draws the weeks that are due and proclaims them: the current one if it was never drawn (the
+   * server was down, or the weeks are new to this world), and the next one from a day before it begins.
+   */
+  function prepareWeeks(at: number): void {
+    const current = weekIndex(at);
+    const due = [current];
+    if (at >= weekAnnounceAt(baseBalance, current + 1)) due.push(current + 1);
+    for (const week of due) {
+      try {
+        store.transaction(() => {
+          let row = store.getWeek(week);
+          if (!row) {
+            const late = at >= weekStart(week);
+            const kind = drawWeek(baseBalance, week, store.weekHistory(), weekSeedOf(week), late);
+            store.setWeek(week, kind, at, false, late);
+            row = store.getWeek(week)!;
+          }
+          if (row.announcedAt === null) {
+            store.markWeekAnnounced(week, at);
+            // Of the weeks only the plague is worth a message: there is still time to send the army into battle.
+            const loss = plagueLossPct(baseBalance, row.kind);
+            if (loss > 0 && at < weekStart(week)) {
+              for (const playerId of store.playersSeenSince(at - PLAGUE_WARN_SEEN_MS)) {
+                tell(playerId, { kind: 'plague_coming', startsIn: weekStart(week) - at, lossPct: loss }, at);
+              }
+            }
+          }
+        });
+      } catch (error) {
+        outbox = [];
+        deps.onWeekError?.(week, error);
+      }
+      flushOutbox();
+    }
+  }
+
+  /**
+   * The week begins. The plague strikes everybody at that moment: the soldiers in every castle,
+   * hospital and march lose their share, and each player gets a report of his losses.
+   */
+  function beginWeek(week: number, kind: string): void {
+    const at = weekStart(week);
+    const loss = plagueLossPct(baseBalance, kind);
+    store.transaction(() => {
+      if (loss > 0) plague(at, loss);
+      store.markWeekStarted(week, now());
+    });
+  }
+
+  function plague(at: number, lossPct: number): void {
+    const lostBy = new Map<number, TroopBag>();
+    for (const march of store.armyMarches()) {
+      const { left, lost } = thinOut(march.troops ?? {}, lossPct);
+      if (armySize(lost) === 0) continue;
+      store.updateMarch({ ...march, troops: left });
+      lostBy.set(march.playerId, addTroops(lostBy.get(march.playerId), lost));
+    }
+    for (const playerId of store.cityPlayerIds()) {
+      const stored = store.getCity(playerId);
+      if (!stored) continue;
+      const before = advance(stored.city, baseBalance, Math.max(at, stored.city.resourcesAt));
+      const { city, lost } = plagueCity(before, lossPct);
+      if (city !== before) saveCity(playerId, city, at);
+      const total = addTroops(lostBy.get(playerId), lost);
+      if (armySize(total) > 0) store.addReport(playerId, at, { kind: 'plague', lost: total });
+    }
+  }
+
+  /** The week now and the next one once it is proclaimed, as the player sees them. */
+  function weekView(at: number): WeekView {
+    const current = weekIndex(at);
+    const next = at >= weekAnnounceAt(baseBalance, current + 1) ? store.getWeek(current + 1) : null;
+    return {
+      kind: weekKindAt(at) ?? CALM_WEEK,
+      endsAt: weekStart(current + 1),
+      next: next ? { kind: next.kind, startsAt: weekStart(current + 1) } : null,
+    };
+  }
+
   function processDue(): void {
     const at = now();
     // Whatever a request of a player left to be told goes out first.
     flushOutbox();
-    for (let march = store.nextDueMarch(at); march; march = store.nextDueMarch(at)) {
-      const due = march;
-      try {
-        store.transaction(() => settle(due));
-      } catch (error) {
-        // Nothing of the failed event happened, so nobody is told about it.
-        outbox = [];
-        store.postponeMarch(due.id, at + EVENT_RETRY_MS);
-        deps.onEventError?.(due, error);
+    prepareWeeks(at);
+    // March events and the beginnings of weeks, strictly in the order of time: a battle fought before
+    // the plague is fought with every soldier, one fought after it with the survivors.
+    for (;;) {
+      const pending = store.nextUnstartedWeek();
+      const boundary = pending && weekStart(pending.week) <= at ? weekStart(pending.week) : Infinity;
+      const march = store.nextDueMarch(Math.min(at, boundary - 1));
+      if (march) {
+        const due = march;
+        useRulesOf(due.nextEventAt);
+        try {
+          store.transaction(() => settle(due));
+        } catch (error) {
+          // Nothing of the failed event happened, so nobody is told about it.
+          outbox = [];
+          store.postponeMarch(due.id, at + EVENT_RETRY_MS);
+          deps.onEventError?.(due, error);
+        }
+        flushOutbox();
+        continue;
       }
-      flushOutbox();
+      if (pending && boundary <= at) {
+        try {
+          beginWeek(pending.week, pending.kind);
+        } catch (error) {
+          // Nothing later may happen before it: the events after the week's beginning wait for the next try.
+          outbox = [];
+          deps.onWeekError?.(pending.week, error);
+          break;
+        }
+        flushOutbox();
+        continue;
+      }
+      break;
     }
+    useRulesOf(at);
     // Cities whose order has ended are brought up to date, so their owners hear of it
     // even if nobody asks for the city for days.
     for (let due = store.nextCityNotice(at); due !== null; due = store.nextCityNotice(at)) {
@@ -1127,6 +1275,7 @@ export function createGame(deps: GameDeps): Game {
       })),
       guestRoom: reinforceCapacity(balance, city),
       crystals: store.crystals(playerId),
+      week: weekView(at),
     };
   }
 

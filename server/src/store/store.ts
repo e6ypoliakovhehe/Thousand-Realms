@@ -162,6 +162,20 @@ export interface PlayerOnList extends PlayerRow {
   castleLevel: number;
 }
 
+/** A week of the astrologers as the database keeps it. */
+export interface WeekRow {
+  week: number;
+  kind: string;
+  drawnAt: number;
+  /** Set by the owner, not by lot. */
+  byOwner: boolean;
+  /** Drawn after it had begun: nobody was warned. */
+  late: boolean;
+  announcedAt: number | null;
+  /** When the server carried out its beginning (the plague). Null until then. */
+  startedAt: number | null;
+}
+
 export interface StoreCounts {
   players: number;
   marches: Record<string, number>;
@@ -327,6 +341,26 @@ export interface Store {
   deleteReport(id: number): void;
   /** Id of the player's newest report, or 0. */
   lastReportId(playerId: number): number;
+
+  /** The week of the astrologers with this number, if it has been drawn (see weeks.ts). */
+  getWeek(week: number): WeekRow | null;
+  /** Every week drawn so far, oldest first. */
+  weekHistory(): WeekRow[];
+  /**
+   * Writes the week drawn by lot, or set by the owner. A week that has begun is never changed:
+   * then nothing is written and false comes back.
+   */
+  setWeek(week: number, kind: string, at: number, byOwner: boolean, late: boolean): boolean;
+  markWeekAnnounced(week: number, at: number): void;
+  markWeekStarted(week: number, at: number): void;
+  /** The earliest week whose beginning has not been carried out yet. */
+  nextUnstartedWeek(): WeekRow | null;
+  /** Every player who has a castle, by id. */
+  cityPlayerIds(): number[];
+  /** Every march that carries soldiers. */
+  armyMarches(): March[];
+  /** Players who asked the server for anything at `since` or later. */
+  playersSeenSince(since: number): number[];
 
   /** Writes a whole, consistent copy of the database into a new file. The file must not exist. */
   backupTo(path: string): void;
@@ -525,6 +559,19 @@ export const MIGRATIONS: readonly string[] = [
     first_at INTEGER NOT NULL,
     last_at INTEGER NOT NULL
   );
+`,
+  `
+  -- Weeks of the astrologers: one row a week, drawn a day before it begins (see shared/src/weeks.ts).
+  CREATE TABLE weeks (
+    week INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,
+    drawn_at INTEGER NOT NULL,
+    by_owner INTEGER NOT NULL DEFAULT 0,
+    late INTEGER NOT NULL DEFAULT 0,
+    announced_at INTEGER,
+    started_at INTEGER
+  );
+  CREATE INDEX weeks_pending ON weeks (started_at, week);
 `,
   `
   -- Orders of crystals for Telegram Stars, and every payment Telegram told about, one row per payment.
@@ -791,6 +838,31 @@ export function openStore(path: string): Store {
     `SELECT ${MARCH_COLUMNS} FROM marches WHERE next_event_at <= ?
       ORDER BY next_event_at, CASE state WHEN 'going' THEN 1 ELSE 0 END, id LIMIT 1`,
   );
+  const WEEK_COLUMNS = 'week, kind, drawn_at, by_owner, late, announced_at, started_at';
+  const selectWeek = db.prepare(`SELECT ${WEEK_COLUMNS} FROM weeks WHERE week = ?`);
+  const selectWeeks = db.prepare(`SELECT ${WEEK_COLUMNS} FROM weeks ORDER BY week`);
+  const selectPendingWeek = db.prepare(`SELECT ${WEEK_COLUMNS} FROM weeks WHERE started_at IS NULL ORDER BY week LIMIT 1`);
+  // A new kind is a new proclamation: it is told again.
+  const upsertWeek = db.prepare(
+    `INSERT INTO weeks (week, kind, drawn_at, by_owner, late) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (week) DO UPDATE SET kind = excluded.kind, drawn_at = excluded.drawn_at, by_owner = excluded.by_owner,
+                                     announced_at = CASE WHEN weeks.kind = excluded.kind THEN weeks.announced_at END
+      WHERE weeks.started_at IS NULL`,
+  );
+  const updateWeekAnnounced = db.prepare('UPDATE weeks SET announced_at = ? WHERE week = ?');
+  const updateWeekStarted = db.prepare('UPDATE weeks SET started_at = ? WHERE week = ? AND started_at IS NULL');
+  const toWeek = (row: Row): WeekRow => ({
+    week: Number(row.week),
+    kind: String(row.kind),
+    drawnAt: Number(row.drawn_at),
+    byOwner: Number(row.by_owner) === 1,
+    late: Number(row.late) === 1,
+    announcedAt: row.announced_at === null ? null : Number(row.announced_at),
+    startedAt: row.started_at === null ? null : Number(row.started_at),
+  });
+  const selectCityPlayers = db.prepare('SELECT player_id FROM cities ORDER BY player_id');
+  const selectArmyMarches = db.prepare(`SELECT ${MARCH_COLUMNS} FROM marches WHERE troops IS NOT NULL ORDER BY id`);
+  const selectSeenSince = db.prepare('SELECT id FROM players WHERE last_seen_at >= ? ORDER BY id');
   const selectNode = db.prepare('SELECT remaining, busy_by, depleted_at FROM nodes WHERE x = ? AND y = ?');
   const upsertNode = db.prepare(
     `INSERT INTO nodes (x, y, remaining, busy_by, depleted_at) VALUES (?, ?, ?, ?, ?)
@@ -1362,6 +1434,44 @@ export function openStore(path: string): Store {
 
     lastReportId(playerId) {
       return Number((selectLastReport.get(playerId) as Row).id ?? 0);
+    },
+
+    getWeek(week) {
+      const row = selectWeek.get(week) as Row | undefined;
+      return row ? toWeek(row) : null;
+    },
+
+    weekHistory() {
+      return (selectWeeks.all() as Row[]).map(toWeek);
+    },
+
+    setWeek(week, kind, at, byOwner, late) {
+      return Number(upsertWeek.run(week, kind, at, byOwner ? 1 : 0, late ? 1 : 0).changes) === 1;
+    },
+
+    markWeekAnnounced(week, at) {
+      updateWeekAnnounced.run(at, week);
+    },
+
+    markWeekStarted(week, at) {
+      updateWeekStarted.run(at, week);
+    },
+
+    nextUnstartedWeek() {
+      const row = selectPendingWeek.get() as Row | undefined;
+      return row ? toWeek(row) : null;
+    },
+
+    cityPlayerIds() {
+      return (selectCityPlayers.all() as Row[]).map((row) => Number(row.player_id));
+    },
+
+    armyMarches() {
+      return (selectArmyMarches.all() as Row[]).map(toMarch);
+    },
+
+    playersSeenSince(since) {
+      return (selectSeenSince.all(since) as Row[]).map((row) => Number(row.id));
     },
 
     backupTo(path) {

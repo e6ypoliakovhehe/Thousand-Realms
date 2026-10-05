@@ -13,8 +13,10 @@ import {
   playerCard,
   renameAlliance,
   renamePlayer,
+  setNextWeek,
   setShield,
   telegramSender,
+  weekLines,
 } from '../server/src/admin.ts';
 import { createGame } from '../server/src/game.ts';
 import { createPayments, telegramCall } from '../server/src/notify/payments.ts';
@@ -52,6 +54,8 @@ import { troopCount } from '../shared/src/troops.ts';
  *   npm run admin -- chat <номер альянса> [сколько]   последние сообщения чата альянса
  *   npm run admin -- delmsg <номер>           удалить сообщение чата (жалобы на него закрываются)
  *   npm run admin -- dismiss <номер>          закрыть жалобы на сообщение, не удаляя его
+ *   npm run admin -- week                     недели астрологов: сейчас, следующая, прошлые
+ *   npm run admin -- week <неделя>            назначить следующую неделю (например plague или calm)
  *   npm run admin -- backup                   сделать резервную копию базы сейчас
  *   npm run admin -- sales [сколько]          покупки кристаллов за Stars, последние первыми
  *   npm run admin -- refund <платёж> [номер Telegram]   вернуть Stars (и забрать оставшиеся кристаллы)
@@ -94,7 +98,7 @@ function cityLines(balance: Balance, city: CityState): string[] {
 async function main(args: string[]): Promise<void> {
   const [command, ...rest] = args;
   if (!command || command === 'help') {
-    console.log('Команды: players [сколько] · player <номер> · grant <номер> food=1000 inf1=20 · shield <номер> <часы|off> · crystals <номер> [+N|-N причина] · stats · report [дней] · support [all] · answer <номер> <текст> · delete <номер> yes · ban · mute · rename · alliance-rename · complaints · chat · delmsg · dismiss · backup · sales · refund · errors [clear]. Подробно — в начале tools/admin.ts');
+    console.log('Команды: players [сколько] · player <номер> · grant <номер> food=1000 inf1=20 · shield <номер> <часы|off> · crystals <номер> [+N|-N причина] · stats · report [дней] · support [all] · answer <номер> <текст> · delete <номер> yes · ban · mute · rename · alliance-rename · complaints · chat · delmsg · dismiss · week [неделя] · backup · sales · refund · errors [clear]. Подробно — в начале tools/admin.ts');
     return;
   }
   const dbPath = resolve(rootDir, process.env.DB_PATH || 'data/thegame.db');
@@ -149,6 +153,12 @@ async function main(args: string[]): Promise<void> {
           console.log(`  ${when(e.at, now).padEnd(18)} ${`${sign}${fmt(Math.abs(e.delta))}`.padStart(9)}  → ${fmt(e.balance).padStart(8)}  ${CRYSTAL_REASONS[e.reason] ?? e.reason}${e.note ? `: ${e.note}` : ''}`);
         }
       }
+    } else if (command === 'week') {
+      if (rest[0] !== undefined) {
+        const set = setNextWeek(store, balance, rest[0], now);
+        console.log(`Готово: с ${new Date(set.startsAt).toISOString().slice(0, 10)} — ${balance.weeks.list[rest[0]]!.name}.`);
+      }
+      for (const line of weekLines(store, balance, now)) console.log(line);
     } else if (command === 'backup') {
       const dir = resolve(rootDir, process.env.BACKUP_DIR || 'data/backups');
       const keep = Number(process.env.BACKUP_KEEP || 12);

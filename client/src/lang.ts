@@ -146,5 +146,9 @@ export function localizeBalance(balance: Balance): Balance {
   for (const def of Object.values(copy.heroes.list)) def.name = t(def.name);
   for (const def of copy.monsters.levels) def.name = t(def.name);
   for (const quest of copy.quests) quest.title = t(quest.title);
+  for (const week of Object.values(copy.weeks.list)) {
+    week.name = t(week.name);
+    week.description = t(week.description);
+  }
   return copy;
 }
