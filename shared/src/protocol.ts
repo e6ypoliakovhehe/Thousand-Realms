@@ -4,6 +4,7 @@ import type { CityState, DemolishBlock, UpgradeBlock } from './city.ts';
 import type { ForgeBlock, HeroBlock, HireBlock } from './heroes.ts';
 import type { Lang } from './i18n.ts';
 import type { HealBlock } from './hospital.ts';
+import type { BossReport } from './boss.ts';
 import type { HuntReport } from './hunt.ts';
 import type { March } from './march.ts';
 import type { ReinforceReport } from './reinforce.ts';
@@ -93,6 +94,8 @@ export interface MyAlliance {
   lastMessageId: number;
   /** Rallies of allies still gathering that the player has not joined. Absent when there are none. */
   rallies?: number;
+  /** Level of the alliance centre: it makes every member's march bigger. */
+  centerLevel: number;
 }
 
 /** An alliance in a list. Ids of alliances are public; ids of players never are. */
@@ -157,6 +160,10 @@ export interface AllianceView {
         flags: FlagView[];
         /** How many banners the alliance may have with its members now. */
         flagLimit: number;
+        /** Level of the alliance centre, 0 until it is first raised. */
+        centerLevel: number;
+        /** Trophies from bosses in the treasury, not yet spent on the centre. */
+        trophies: number;
       })
     | null;
   /** Ids of the alliances the player has asked to join. */
@@ -210,6 +217,10 @@ export type AllianceError =
   | 'no_message'
   | 'own_message'
   | 'already_reported'
+  /** The alliance centre is at its top level. */
+  | 'center_max'
+  /** The treasury has fewer trophies than the next level of the centre costs. */
+  | 'not_enough_trophies'
   | AskHelpBlock
   /** Banners (Р-087): see FlagBlock in territory.ts. */
   | 'bad_tile'
@@ -268,8 +279,10 @@ export interface CastleOnMap {
 
 /** The player's own march. The account id stays on the server. */
 export type MarchView = Omit<March, 'playerId'> & {
-  /** Attacks and rallies: the name of the castle's owner. */
+  /** Attacks and rallies: the name of the castle's owner, or of the boss (in Russian, from the table). */
   targetName?: string;
+  /** A rally on a boss, not on a castle. */
+  targetBoss?: true;
   /** An ally's army in a rally: who called it and the castle it is called on. */
   rallyLeader?: string;
   rallyX?: number;
@@ -292,7 +305,7 @@ export interface IncomingAttack {
 }
 
 /** Everything a player can find in the reports list. */
-export type Report = HuntReport | AttackReport | DefenseReport | ScoutReport | ScoutedReport | ReinforceReport | PlagueReport | EventReport;
+export type Report = HuntReport | AttackReport | DefenseReport | ScoutReport | ScoutedReport | ReinforceReport | PlagueReport | EventReport | BossReport;
 
 export interface StoredReport {
   id: number;
@@ -413,6 +426,18 @@ export interface MapStateResponse {
   nodes: NodeOnMap[];
   /** Monster camps that are destroyed right now. */
   deadMonsters: { x: number; y: number }[];
+  /** Bosses that are dead or wounded right now; the others are whole. Absent from older servers. */
+  bosses?: BossOnMap[];
+}
+
+/** A boss that is not whole: dead until `backAt`, or wounded with `left` of its `count` fighters. */
+export interface BossOnMap {
+  x: number;
+  y: number;
+  left: number;
+  count: number;
+  /** While it is dead: when it comes back. */
+  backAt: number | null;
 }
 
 /**
@@ -459,6 +484,8 @@ export type TrainError = TrainBlock;
 /** Error codes of POST /api/march/hunt with status 409. */
 export type HuntError =
   | 'not_a_monster'
+  /** A boss is attacked only by a rally of an alliance. */
+  | 'boss_rally_only'
   | 'bad_army'
   | 'no_troops'
   | 'march_size'
@@ -546,11 +573,13 @@ export interface RallyView {
   /** Where the caller's castle stands: the armies of the allies gather there. */
   fromX: number;
   fromY: number;
-  /** The castle under attack. */
+  /** The castle under attack, or the lair of the boss. */
   x: number;
   y: number;
   targetName: string;
   targetLevel: number;
+  /** The rally goes against a boss, not a castle. Absent for a castle. */
+  boss?: true;
   /** `waiting` until it sets out at `departAt`, then `marching` until the battle at `arriveAt`. */
   state: 'waiting' | 'marching';
   departAt: number;
@@ -577,6 +606,8 @@ export interface RalliesResponse {
 /** Error codes of POST /api/rally/call with status 409 (400 for `bad_army` and `bad_wait`). */
 export type CallRallyError =
   | AttackError
+  /** The boss on the tile is dead: it comes back later. */
+  | 'boss_dead'
   | 'not_in_alliance'
   /** A rally is called from the embassy. */
   | 'no_embassy'

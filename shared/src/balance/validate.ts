@@ -1,5 +1,6 @@
 import { BUILDING_IDS, GEAR_SLOTS, HERO_IDS, HERO_SKILLS, RESEARCH_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS, TROOP_TYPES, WEEK_SCALES, DAILY_COUNTERS, EVENT_COUNTERS, isProductionBuilding } from './types.ts';
 import type { Balance, BuildingId, ResearchId, ResourceBag, ResourceId, TroopType } from './types.ts';
+import { BOSS_LEVELS, MONSTER_KINDS } from '../map/tiles.ts';
 
 /**
  * Checks a parsed balance file and returns it typed.
@@ -301,6 +302,17 @@ export function validateBalance(raw: unknown): Balance {
   const waits = alliance.rallyWaitMinutes;
   if (!Array.isArray(waits) || waits.length === 0) throw new Error('alliance.rallyWaitMinutes: expected a list of minutes');
   waits.forEach((item: unknown, i: number) => asInt(item, `alliance.rallyWaitMinutes[${i}]`, 1));
+  const centerCosts = alliance.centerTrophies;
+  if (!Array.isArray(centerCosts) || centerCosts.length === 0) throw new Error('alliance.centerTrophies: expected a list of prices');
+  centerCosts.forEach((item: unknown, i: number) => asInt(item, `alliance.centerTrophies[${i}]`, 1));
+  const centerPct = alliance.centerMarchPct;
+  if (!Array.isArray(centerPct) || centerPct.length !== centerCosts.length) {
+    throw new Error('alliance.centerMarchPct: expected one bonus per level of alliance.centerTrophies');
+  }
+  centerPct.forEach((item: unknown, i: number) => {
+    asInt(item, `alliance.centerMarchPct[${i}]`, 0);
+    if (i > 0 && (item as number) < (centerPct[i - 1] as number)) throw new Error('alliance.centerMarchPct: a level never gives less than the one below');
+  });
 
   const territory = asObject(root.territory, 'territory');
   checkBag(territory.flagCost, 'territory.flagCost');
@@ -337,6 +349,18 @@ export function validateBalance(raw: unknown): Balance {
 
   const monsters = asObject(root.monsters, 'monsters');
   asInt(monsters.respawnSec, 'monsters.respawnSec', 0);
+  asInt(monsters.bandLevels, 'monsters.bandLevels', 1);
+  // The kind of a camp is the subtype of its tile: the map generator places this many kinds.
+  if (!Array.isArray(monsters.kinds) || monsters.kinds.length !== MONSTER_KINDS) {
+    throw new Error(`monsters.kinds: expected ${MONSTER_KINDS} kinds`);
+  }
+  monsters.kinds.forEach((kindRaw: unknown, i: number) => {
+    const path = `monsters.kinds[${i}]`;
+    const kind = asObject(kindRaw, path);
+    if (!isTroopType(kind.type)) throw new Error(`${path}.type: unknown troop type`);
+    if (!Array.isArray(kind.names) || kind.names.length === 0) throw new Error(`${path}.names: expected at least one name`);
+    kind.names.forEach((name: unknown, j: number) => asString(name, `${path}.names[${j}]`));
+  });
   // The map generator places monsters up to level 30.
   if (!Array.isArray(monsters.levels) || monsters.levels.length < 30) {
     throw new Error('monsters.levels: expected at least 30 levels');
@@ -344,11 +368,24 @@ export function validateBalance(raw: unknown): Balance {
   monsters.levels.forEach((levelRaw: unknown, i: number) => {
     const path = `monsters.levels[${i}]`;
     const def = asObject(levelRaw, path);
+    asInt(def.count, `${path}.count`, 1);
+    for (const stat of ['attack', 'defense', 'health'] as const) asPositive(def[stat], `${path}.${stat}`);
+    checkBag(def.reward, `${path}.reward`);
+  });
+
+  const bosses = asObject(root.bosses, 'bosses');
+  asInt(bosses.respawnSec, 'bosses.respawnSec', 1);
+  asInt(bosses.healSec, 'bosses.healSec', 1);
+  if (!Array.isArray(bosses.levels) || bosses.levels.length < BOSS_LEVELS) throw new Error(`bosses.levels: expected at least ${BOSS_LEVELS} levels`);
+  bosses.levels.forEach((levelRaw: unknown, i: number) => {
+    const path = `bosses.levels[${i}]`;
+    const def = asObject(levelRaw, path);
     asString(def.name, `${path}.name`);
     if (!isTroopType(def.type)) throw new Error(`${path}.type: unknown troop type`);
     asInt(def.count, `${path}.count`, 1);
     for (const stat of ['attack', 'defense', 'health'] as const) asPositive(def[stat], `${path}.${stat}`);
     checkBag(def.reward, `${path}.reward`);
+    asInt(def.trophies, `${path}.trophies`, 1);
   });
 
   if (!Array.isArray(root.quests)) throw new Error('quests: expected an array');

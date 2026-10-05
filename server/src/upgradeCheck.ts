@@ -91,6 +91,8 @@ export function checkUpgrade(livePath: string, copyPath: string, balance: Balanc
           if (store.accounts.loginsOf(player.id).length === 0 && store.accounts.telegramOf(player.id) === null) {
             throw new Error('у аккаунта нет ни одного способа входа');
           }
+          // The rallies of his alliance as he sees them, on castles and on bosses.
+          game.rallies(player.id);
         } catch (error) {
           note(`игрок ${player.id}`, error);
         }

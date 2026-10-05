@@ -951,7 +951,7 @@ test('alliances over HTTP: found, join, talk; nobody without a session, no accou
 
   // The city answer and the map carry the alliance.
   const city = await get<CityResponse>(friend, '/api/city');
-  assert.deepEqual(city.json.alliance, { id, name: 'Первые', tag: 'ПР', rank: 'member', toHelp: 0, waiting: 0, lastMessageId: 0 });
+  assert.deepEqual(city.json.alliance, { id, name: 'Первые', tag: 'ПР', rank: 'member', toHelp: 0, waiting: 0, lastMessageId: 0, centerLevel: 0 });
   const p = city.json.position;
   const onMap = await get<MapStateResponse>(leader, `/api/map/state/${Math.floor(p.x / 25)}/${Math.floor(p.y / 25)}`);
   const castle = onMap.json.castles.find((c) => c.x === p.x && c.y === p.y)!;

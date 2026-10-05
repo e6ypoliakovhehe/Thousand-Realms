@@ -28,6 +28,8 @@ export type NotifyEvent =
   | { kind: 'guard_sent_home'; hostName: string }
   // Rallies: a rally the player called or joined will not take his army to the battle. `mine`: he called it.
   | { kind: 'rally_off'; leaderName: string; mine: boolean; reason: RallyOffReason }
+  // A rally on a boss has fought it, or found it killed by others. `boss` is its Russian name.
+  | { kind: 'boss'; boss: string; outcome: 'won' | 'lost' | 'draw' | 'gone'; loot: ResourceBag; trophies: number }
   // The plague came unannounced and took `lost` of the player's soldiers.
   | { kind: 'plague_struck'; lost: number }
   // The event has ended and the player took a rewarded place in it; `event` is its Russian name.
@@ -40,9 +42,10 @@ export type NotifyEvent =
  * two are no longer in one alliance. `gone`, `shielded`, `allied`: what the target turned out to be when
  * the rally was to set out. `cooldown`: the caller looted that castle not long ago. `late`: the army did
  * not reach the caller's castle in time. `own_cooldown`: the player himself looted it not long ago.
- * `fallen`: the caller's army waiting at home fell defending his castle.
+ * `fallen`: the caller's army waiting at home fell defending his castle. `boss_dead`: the boss of a
+ * rally was killed by others before it set out.
  */
-export type RallyOffReason = 'cancelled' | 'left' | 'gone' | 'shielded' | 'allied' | 'cooldown' | 'late' | 'own_cooldown' | 'fallen';
+export type RallyOffReason = 'cancelled' | 'left' | 'gone' | 'shielded' | 'allied' | 'cooldown' | 'late' | 'own_cooldown' | 'fallen' | 'boss_dead';
 
 /**
  * The kind of a message and what it is about. A player gets one message with the same key in a
@@ -51,7 +54,7 @@ export type RallyOffReason = 'cancelled' | 'left' | 'gone' | 'shielded' | 'allie
  */
 export function notifyKey(event: NotifyEvent): string {
   const subject =
-    event.kind === 'defense' || event.kind === 'attack'
+    event.kind === 'defense' || event.kind === 'attack' || event.kind === 'boss'
       ? event.outcome
       : event.kind === 'built'
         ? event.building
@@ -70,8 +73,9 @@ export function notifyKey(event: NotifyEvent): string {
   return `${event.kind}:${subject}`;
 }
 
-const RALLY_OFF: Record<'left' | 'gone' | 'shielded' | 'allied' | 'cooldown', string> = {
+const RALLY_OFF: Record<'left' | 'gone' | 'shielded' | 'allied' | 'cooldown' | 'boss_dead', string> = {
   left: 'вы больше не в одном альянсе',
+  boss_dead: 'босса уже убили',
   gone: 'замка на месте не оказалось',
   shielded: 'замок под щитом',
   allied: 'цель теперь ваш союзник',
@@ -154,6 +158,7 @@ function compose(event: NotifyEvent): string {
     return t`🔥 Замок игрока ${who} пал, ваше подкрепление погибло в бою. ${lost}.`;
   }
   if (event.kind === 'rally_off') return rallyOffText(event.leaderName, event.mine, event.reason);
+  if (event.kind === 'boss') return bossText(event.boss, event.outcome, event.loot, event.trophies);
   if (event.kind === 'event_place') return t`🏆 Мероприятие «${t(event.event)}» окончено: вы на ${event.place} месте. Награда уже в замке.`;
   if (event.kind === 'friend_grew') {
     return t`🤝 Ваш друг ${nameOf(event.friendName)} отстроил замок ${event.castle} уровня. Награда за приглашение ждёт в игре.`;
@@ -173,6 +178,17 @@ function compose(event: NotifyEvent): string {
   if (event.outcome === 'allied') return t`🤝 Игрок ${who} теперь ваш союзник: войско возвращается без боя.`;
   if (event.outcome === 'cooldown') return t`↩️ Вы уже разграбили замок игрока ${who}: войско возвращается без боя.`;
   return t('Замка на месте не оказалось: войско возвращается без боя.');
+}
+
+function bossText(boss: string, outcome: 'won' | 'lost' | 'draw' | 'gone', loot: ResourceBag, trophies: number): string {
+  const name = t(boss);
+  if (outcome === 'gone') return t`↩️ Босса «${name}» убили до прихода сбора: войско возвращается без боя.`;
+  if (outcome === 'lost') return t`💀 Сбор не одолел босса «${name}». Он ранен: следующий сбор добьёт остаток, если успеет до его исцеления.`;
+  if (outcome === 'draw') return t`💀 Босс «${name}» повержен, но из сбора не уцелел никто. Трофеи альянсу: ${trophies}.`;
+  const carried = lootText(loot);
+  return carried
+    ? t`🏆 Босс «${name}» повержен! Трофеи альянсу: ${trophies}. Ваша добыча: ${carried}.`
+    : t`🏆 Босс «${name}» повержен! Трофеи альянсу: ${trophies}.`;
 }
 
 function rallyOffText(leaderName: string, mine: boolean, reason: RallyOffReason): string {

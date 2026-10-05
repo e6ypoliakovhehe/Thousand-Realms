@@ -14,6 +14,10 @@ export interface AllianceRow {
   open: boolean;
   notice: string;
   createdAt: number;
+  /** Level of the alliance centre: 0 until it is first raised. */
+  centerLevel: number;
+  /** Trophies from bosses in the treasury, not yet spent on the centre. */
+  trophies: number;
 }
 
 export interface AllianceListRow extends AllianceRow {
@@ -87,6 +91,10 @@ export interface AllianceStore {
   nameTaken(nameKey: string): boolean;
   tagTaken(tagKey: string): boolean;
   update(id: number, open: boolean, notice: string): void;
+  /** Adds trophies from a killed boss to the treasury. */
+  addTrophies(id: number, trophies: number): void;
+  /** Writes the centre's new level and what is left in the treasury after paying for it. */
+  setCenter(id: number, level: number, trophies: number): void;
   /** The owner of the game renames an alliance. The keys must be free. */
   rename(id: number, name: string, nameKey: string, tag: string, tagKey: string): void;
   /** Ids of the alliances whose name has the name key or whose tag has the tag key. */
@@ -228,6 +236,8 @@ export function createAllianceStore(db: DatabaseSync): AllianceStore {
     open: Number(row.open) === 1,
     notice: String(row.notice),
     createdAt: Number(row.created_at),
+    centerLevel: Number(row.center_level ?? 0),
+    trophies: Number(row.trophies ?? 0),
   });
   const toHelp = (row: Row): HelpRow => ({
     id: Number(row.id),
@@ -244,13 +254,15 @@ export function createAllianceStore(db: DatabaseSync): AllianceStore {
   });
 
   const insertAlliance = db.prepare('INSERT INTO alliances (name, name_key, tag, tag_key, open, notice, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
-  const selectAlliance = db.prepare('SELECT id, name, tag, open, notice, created_at FROM alliances WHERE id = ?');
+  const selectAlliance = db.prepare('SELECT id, name, tag, open, notice, created_at, center_level, trophies FROM alliances WHERE id = ?');
+  const addAllianceTrophies = db.prepare('UPDATE alliances SET trophies = trophies + ? WHERE id = ?');
+  const updateCenter = db.prepare('UPDATE alliances SET center_level = ?, trophies = ? WHERE id = ?');
   const selectByKey = db.prepare('SELECT 1 AS hit FROM alliances WHERE name_key = ?');
   const selectByTag = db.prepare('SELECT 1 AS hit FROM alliances WHERE tag_key = ?');
   const updateAlliance = db.prepare('UPDATE alliances SET open = ?, notice = ? WHERE id = ?');
   const renameAlliance = db.prepare('UPDATE alliances SET name = ?, name_key = ?, tag = ?, tag_key = ? WHERE id = ?');
   const selectByEither = db.prepare('SELECT id FROM alliances WHERE name_key = ? OR tag_key = ?');
-  const LIST = `SELECT a.id, a.name, a.tag, a.open, a.notice, a.created_at,
+  const LIST = `SELECT a.id, a.name, a.tag, a.open, a.notice, a.created_at, a.center_level, a.trophies,
                        (SELECT COUNT(*) FROM alliance_members m WHERE m.alliance_id = a.id) AS members,
                        COALESCE((SELECT p.name FROM alliance_members m JOIN players p ON p.id = m.player_id
                                   WHERE m.alliance_id = a.id AND m.rank = 'leader' LIMIT 1), '') AS leader_name
@@ -362,6 +374,12 @@ export function createAllianceStore(db: DatabaseSync): AllianceStore {
     },
     rename(id, name, nameKey, tag, tagKey) {
       renameAlliance.run(name, nameKey, tag, tagKey, id);
+    },
+    addTrophies(id, trophies) {
+      addAllianceTrophies.run(trophies, id);
+    },
+    setCenter(id, level, trophies) {
+      updateCenter.run(level, trophies, id);
     },
     byKey(nameKey, tagKey) {
       return (selectByEither.all(nameKey, tagKey) as Row[]).map((row) => Number(row.id));

@@ -5095,6 +5095,30 @@
       10,
       30,
       60
+    ],
+    "centerTrophies": [
+      10,
+      20,
+      35,
+      55,
+      80,
+      110,
+      150,
+      200,
+      260,
+      330
+    ],
+    "centerMarchPct": [
+      3,
+      6,
+      9,
+      12,
+      15,
+      18,
+      21,
+      24,
+      27,
+      30
     ]
   },
   "territory": {
@@ -6456,10 +6480,41 @@
   },
   "monsters": {
     "respawnSec": 3600,
+    "bandLevels": 6,
+    "kinds": [
+      {
+        "type": "infantry",
+        "names": [
+          "Разбойники",
+          "Орки",
+          "Огры",
+          "Тролли",
+          "Драконьи стражи"
+        ]
+      },
+      {
+        "type": "archers",
+        "names": [
+          "Гоблины-стрелки",
+          "Тёмные лучники",
+          "Культисты",
+          "Некроманты",
+          "Призрачные стрелки"
+        ]
+      },
+      {
+        "type": "cavalry",
+        "names": [
+          "Волки",
+          "Варги",
+          "Кентавры",
+          "Грифоны",
+          "Виверны"
+        ]
+      }
+    ],
     "levels": [
       {
-        "name": "Разбойники",
-        "type": "infantry",
         "count": 6,
         "attack": 10,
         "defense": 10,
@@ -6470,8 +6525,6 @@
         }
       },
       {
-        "name": "Разбойники",
-        "type": "infantry",
         "count": 7,
         "attack": 11,
         "defense": 11,
@@ -6482,8 +6535,6 @@
         }
       },
       {
-        "name": "Разбойники",
-        "type": "infantry",
         "count": 9,
         "attack": 12,
         "defense": 12,
@@ -6494,8 +6545,6 @@
         }
       },
       {
-        "name": "Волки",
-        "type": "cavalry",
         "count": 11,
         "attack": 14,
         "defense": 14,
@@ -6506,8 +6555,6 @@
         }
       },
       {
-        "name": "Волки",
-        "type": "cavalry",
         "count": 13,
         "attack": 15,
         "defense": 15,
@@ -6519,8 +6566,6 @@
         }
       },
       {
-        "name": "Волки",
-        "type": "cavalry",
         "count": 16,
         "attack": 16,
         "defense": 16,
@@ -6532,8 +6577,6 @@
         }
       },
       {
-        "name": "Гоблины-стрелки",
-        "type": "archers",
         "count": 20,
         "attack": 17,
         "defense": 17,
@@ -6545,8 +6588,6 @@
         }
       },
       {
-        "name": "Гоблины-стрелки",
-        "type": "archers",
         "count": 24,
         "attack": 18,
         "defense": 18,
@@ -6558,8 +6599,6 @@
         }
       },
       {
-        "name": "Гоблины-стрелки",
-        "type": "archers",
         "count": 29,
         "attack": 20,
         "defense": 20,
@@ -6571,8 +6610,6 @@
         }
       },
       {
-        "name": "Орки",
-        "type": "infantry",
         "count": 36,
         "attack": 21,
         "defense": 21,
@@ -6584,8 +6621,6 @@
         }
       },
       {
-        "name": "Орки",
-        "type": "infantry",
         "count": 44,
         "attack": 22,
         "defense": 22,
@@ -6597,8 +6632,6 @@
         }
       },
       {
-        "name": "Орки",
-        "type": "infantry",
         "count": 53,
         "attack": 23,
         "defense": 23,
@@ -6610,8 +6643,6 @@
         }
       },
       {
-        "name": "Варги",
-        "type": "cavalry",
         "count": 65,
         "attack": 24,
         "defense": 24,
@@ -6623,8 +6654,6 @@
         }
       },
       {
-        "name": "Варги",
-        "type": "cavalry",
         "count": 80,
         "attack": 26,
         "defense": 26,
@@ -6636,8 +6665,6 @@
         }
       },
       {
-        "name": "Варги",
-        "type": "cavalry",
         "count": 97,
         "attack": 27,
         "defense": 27,
@@ -6650,8 +6677,6 @@
         }
       },
       {
-        "name": "Тёмные лучники",
-        "type": "archers",
         "count": 118,
         "attack": 28,
         "defense": 28,
@@ -6664,8 +6689,6 @@
         }
       },
       {
-        "name": "Тёмные лучники",
-        "type": "archers",
         "count": 145,
         "attack": 29,
         "defense": 29,
@@ -6678,8 +6701,6 @@
         }
       },
       {
-        "name": "Тёмные лучники",
-        "type": "archers",
         "count": 176,
         "attack": 30,
         "defense": 30,
@@ -6692,8 +6713,6 @@
         }
       },
       {
-        "name": "Огры",
-        "type": "infantry",
         "count": 215,
         "attack": 32,
         "defense": 32,
@@ -6706,8 +6725,6 @@
         }
       },
       {
-        "name": "Огры",
-        "type": "infantry",
         "count": 262,
         "attack": 33,
         "defense": 33,
@@ -6720,8 +6737,6 @@
         }
       },
       {
-        "name": "Огры",
-        "type": "infantry",
         "count": 320,
         "attack": 34,
         "defense": 34,
@@ -6734,8 +6749,6 @@
         }
       },
       {
-        "name": "Грифоны",
-        "type": "cavalry",
         "count": 391,
         "attack": 35,
         "defense": 35,
@@ -6748,8 +6761,6 @@
         }
       },
       {
-        "name": "Грифоны",
-        "type": "cavalry",
         "count": 477,
         "attack": 36,
         "defense": 36,
@@ -6762,8 +6773,6 @@
         }
       },
       {
-        "name": "Грифоны",
-        "type": "cavalry",
         "count": 581,
         "attack": 38,
         "defense": 38,
@@ -6776,8 +6785,6 @@
         }
       },
       {
-        "name": "Некроманты",
-        "type": "archers",
         "count": 709,
         "attack": 39,
         "defense": 39,
@@ -6790,8 +6797,6 @@
         }
       },
       {
-        "name": "Некроманты",
-        "type": "archers",
         "count": 865,
         "attack": 40,
         "defense": 40,
@@ -6804,8 +6809,6 @@
         }
       },
       {
-        "name": "Некроманты",
-        "type": "archers",
         "count": 1056,
         "attack": 41,
         "defense": 41,
@@ -6818,8 +6821,6 @@
         }
       },
       {
-        "name": "Драконьи стражи",
-        "type": "infantry",
         "count": 1288,
         "attack": 42,
         "defense": 42,
@@ -6832,8 +6833,6 @@
         }
       },
       {
-        "name": "Драконьи стражи",
-        "type": "infantry",
         "count": 1571,
         "attack": 44,
         "defense": 44,
@@ -6846,8 +6845,6 @@
         }
       },
       {
-        "name": "Драконьи стражи",
-        "type": "infantry",
         "count": 1917,
         "attack": 45,
         "defense": 45,
@@ -6858,6 +6855,86 @@
           "stone": 112000,
           "gold": 37000
         }
+      }
+    ]
+  },
+  "bosses": {
+    "respawnSec": 14400,
+    "healSec": 3600,
+    "levels": [
+      {
+        "name": "Атаман разбойников",
+        "type": "infantry",
+        "count": 400,
+        "attack": 30,
+        "defense": 40,
+        "health": 100,
+        "reward": {
+          "food": 40000,
+          "wood": 40000,
+          "stone": 12000
+        },
+        "trophies": 3
+      },
+      {
+        "name": "Вожак варгов",
+        "type": "cavalry",
+        "count": 900,
+        "attack": 40,
+        "defense": 45,
+        "health": 120,
+        "reward": {
+          "food": 90000,
+          "wood": 90000,
+          "stone": 30000,
+          "gold": 6000
+        },
+        "trophies": 6
+      },
+      {
+        "name": "Тролль-великан",
+        "type": "infantry",
+        "count": 1800,
+        "attack": 55,
+        "defense": 65,
+        "health": 170,
+        "reward": {
+          "food": 180000,
+          "wood": 180000,
+          "stone": 60000,
+          "gold": 15000
+        },
+        "trophies": 10
+      },
+      {
+        "name": "Владыка нежити",
+        "type": "archers",
+        "count": 3500,
+        "attack": 75,
+        "defense": 80,
+        "health": 220,
+        "reward": {
+          "food": 350000,
+          "wood": 350000,
+          "stone": 120000,
+          "gold": 35000
+        },
+        "trophies": 16
+      },
+      {
+        "name": "Древний дракон",
+        "type": "cavalry",
+        "count": 6000,
+        "attack": 100,
+        "defense": 110,
+        "health": 300,
+        "reward": {
+          "food": 700000,
+          "wood": 700000,
+          "stone": 240000,
+          "gold": 80000
+        },
+        "trophies": 25
       }
     ]
   },
@@ -7222,9 +7299,18 @@
     "nearTiles": 8
   },
   "asleep": [
-    { "castle": 1, "days": 3 },
-    { "castle": 6, "days": 14 },
-    { "castle": 15, "days": 30 }
+    {
+      "castle": 1,
+      "days": 3
+    },
+    {
+      "castle": 6,
+      "days": 14
+    },
+    {
+      "castle": 15,
+      "days": 30
+    }
   ],
   "events": {
     "startDay": 4,

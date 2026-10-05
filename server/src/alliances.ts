@@ -12,6 +12,7 @@ import {
   cleanAllianceTag,
   cleanText,
   isHelpKind,
+  upgradeCenter,
 } from '../../shared/src/alliance.ts';
 import type { AllianceRank } from '../../shared/src/alliance.ts';
 import type { Balance, BuildingId, ResearchId } from '../../shared/src/balance/types.ts';
@@ -84,6 +85,10 @@ export interface AllianceActions {
   askHelp(playerId: number, kind: unknown): AllianceOutcome;
   help(playerId: number, helpId: unknown): AllianceOutcome;
   helpAll(playerId: number): HelpAllOutcome;
+  /** The leader or an officer raises the alliance centre by one level for trophies from the treasury. */
+  upgradeCenter(playerId: number): AllianceOutcome;
+  /** Trophies of a killed boss go to the treasury of the alliance. */
+  addTrophies(allianceId: number, trophies: number): void;
   say(playerId: number, text: unknown): ChatOutcome;
   /** The player reports a message of his alliance's chat to the owner of the game. */
   report(playerId: number, messageId: unknown): { ok: true } | { ok: false; reason: AllianceError };
@@ -163,6 +168,8 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
         helps: helps.map((h) => helpView(h, playerId, given)),
         flags: db.flagsOf(row.id).map((f) => ({ id: f.id, x: f.x, y: f.y, readyAt: f.readyAt })),
         flagLimit: flagLimit(balance, members.length),
+        centerLevel: row.centerLevel,
+        trophies: row.trophies,
       },
       applied: [],
       canFound: founding,
@@ -246,6 +253,7 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
         toHelp: news.toHelp,
         waiting: canManage(membership.rank) ? news.waiting : 0,
         lastMessageId: news.lastMessageId,
+        centerLevel: row.centerLevel,
       };
     },
 
@@ -484,6 +492,24 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
         }
         return { ok: true, view: viewOf(playerId), helped };
       });
+    },
+
+    upgradeCenter(playerId) {
+      ctx.seen(playerId);
+      return ctx.act(() => {
+        ctx.requirePlayer(playerId);
+        const membership = db.membership(playerId);
+        const row = membership ? db.byId(membership.allianceId) : null;
+        if (!membership || !row) return refuse('not_in_alliance');
+        const result = upgradeCenter(balance, membership.rank, row.centerLevel, row.trophies);
+        if (!result.ok) return refuse(result.reason);
+        db.setCenter(row.id, result.level, result.trophies);
+        return done(playerId);
+      });
+    },
+
+    addTrophies(allianceId, trophies) {
+      if (trophies > 0 && db.byId(allianceId)) db.addTrophies(allianceId, trophies);
     },
 
     say(playerId, rawText) {

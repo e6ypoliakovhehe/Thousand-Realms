@@ -1,5 +1,6 @@
 import { RESOURCE_IDS, TROOP_IDS } from './balance/types.ts';
 import type { Balance, ResourceBag, TrainingBuilding, TroopBag, TroopId } from './balance/types.ts';
+import { allianceMarchBonus } from './bonus.ts';
 import { advance, buildingLevel, castleLevel } from './city.ts';
 import type { CityState, TrainOrder } from './city.ts';
 
@@ -50,8 +51,14 @@ export function armyMarchSlots(balance: Balance, castle: number): number {
   return byLevel(balance.army.marchSlotsByCastleLevel, castle);
 }
 
-export function armyMarchSize(balance: Balance, castle: number): number {
-  return byLevel(balance.army.marchSizeByCastleLevel, castle);
+/**
+ * How many soldiers one march takes: the castle decides, the centre of the player's alliance adds
+ * to it. `centerLevel` is that centre's level, 0 for a player without an alliance.
+ */
+export function armyMarchSize(balance: Balance, castle: number, centerLevel = 0): number {
+  // Whole percent in whole numbers: 1.15 × 100 is not quite 115 in floating point.
+  const pct = Math.round(allianceMarchBonus(balance, centerLevel) * 100);
+  return Math.floor((byLevel(balance.army.marchSizeByCastleLevel, castle) * (100 + pct)) / 100);
 }
 
 export function trainCost(balance: Balance, troop: TroopId, count: number): ResourceBag {
@@ -126,8 +133,8 @@ export function startTraining(
  * The army a city sends on a march when the player does not pick soldiers one by one:
  * the strongest soldiers first, up to the march size of the castle.
  */
-export function pickArmy(city: CityState, balance: Balance): TroopBag {
-  let room = armyMarchSize(balance, castleLevel(city));
+export function pickArmy(city: CityState, balance: Balance, centerLevel = 0): TroopBag {
+  let room = armyMarchSize(balance, castleLevel(city), centerLevel);
   const strongestFirst = [...TROOP_IDS].sort((a, b) => {
     const pa = fighterPower(balance.troops[a].attack, balance.troops[a].defense, balance.troops[a].health);
     const pb = fighterPower(balance.troops[b].attack, balance.troops[b].defense, balance.troops[b].health);

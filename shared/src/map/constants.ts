@@ -14,7 +14,7 @@ export const DEFAULT_WORLD_SEED = 20261004;
  * under this number and the seed (Р-091): any change in what the generator makes must raise it.
  * The fingerprint test in map.test.ts fails until it is raised and the fingerprint renewed.
  */
-export const MAP_VERSION = 1;
+export const MAP_VERSION = 2;
 
 /** The name under which the chunks of a world are kept: the seed and the generator version. */
 export function mapEdition(seed: number): string {

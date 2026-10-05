@@ -65,7 +65,7 @@ const ERROR_TEXT: Record<string, string> = {
 /** What a piece of gear raises. */
 const GEAR_STAT: Record<string, string> = { weapon: 'атаки', armor: 'защиты' };
 
-const KNOWN_REPORTS: readonly string[] = ['hunt', 'attack', 'defense', 'scout', 'scouted', 'reinforce', 'plague'];
+const KNOWN_REPORTS: readonly string[] = ['hunt', 'attack', 'defense', 'scout', 'scouted', 'reinforce', 'plague', 'boss'];
 const SOLDIERS = ['воин', 'воина', 'воинов'] as const;
 const ROUNDS = ['раунд', 'раунда', 'раундов'] as const;
 const PLAYERS = ['игрок', 'игрока', 'игроков'] as const;
@@ -361,7 +361,9 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
     }
     const soldiers = counted(armySize(march.troops ?? {}), SOLDIERS);
     if (march.kind === 'rally' && march.state !== 'returning') {
-      const castle = t`замок игрока ${march.targetName ?? ''} ${formatCoords(march.rallyX ?? march.toX, march.rallyY ?? march.toY)}`;
+      const castle = march.targetBoss
+        ? t`босса ${t(march.targetName ?? '')} ${formatCoords(march.rallyX ?? march.toX, march.rallyY ?? march.toY)}`
+        : t`замок игрока ${march.targetName ?? ''} ${formatCoords(march.rallyX ?? march.toX, march.rallyY ?? march.toY)}`;
       // An ally's army rides with the rally and has no event of its own: the battle comes at the arrival.
       const strike = formatDuration(Math.max(0, march.arriveAt - now));
       if (march.state === 'waiting') return t`Ваш сбор на ${castle}: ${soldiers} ждут союзников, выступление через ${left}`;
@@ -392,7 +394,7 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
       const target =
         march.kind === 'attack'
           ? t`Замок игрока ${march.targetName ?? ''} ${formatCoords(march.toX, march.toY)}`
-          : t`${monsterOf(balance, march.nodeLevel).name}, ур. ${march.nodeLevel}`;
+          : t`${march.targetName ? t(march.targetName) : monsterOf(balance, march.nodeLevel).name}, ур. ${march.nodeLevel}`;
       const leader = march.hero ? t`, во главе ${balance.heroes.list[march.hero.id]?.name ?? t('герой')}` : '';
       return t`${target} — ${soldiers} в пути${leader}, ещё ${left}`;
     }
@@ -804,6 +806,28 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
         tone: 'bad',
         lines: [t`Чума пришла без предупреждения и унесла ${counted(armySize(report.lost), SOLDIERS)} — ${troopsText(balance, report.lost)}.`, t('Учившиеся в казармах и герои не пострадали.')],
       };
+    }
+
+    if (report.kind === 'boss') {
+      const target = t`${t(report.bossName)}, ур. ${report.bossLevel}`;
+      const place = t`Клетка ${formatCoords(report.x, report.y)}`;
+      const together = t`Сбор игрока ${report.rally.leaderName}: ${counted(report.rally.members, PLAYERS)}, ${counted(report.rally.soldiers, SOLDIERS)}.`;
+      if (!report.battle || report.outcome === 'gone') {
+        return { title: t`Босса уже убили: ${target}`, tone: 'plain', lines: [t('Его убили до прихода сбора. Войско вернулось без боя.'), place] };
+      }
+      const rounds = t`Бой шёл ${counted(report.battle.rounds.length, ROUNDS)}.`;
+      const field = t`Бойцов босса: ${report.bossBefore} из ${report.bossCount}, осталось ${report.bossAfter}.`;
+      const own = `${lossesText(report.lost, report.wounded, t('Ваши потери'))}.`;
+      const lines = [together, `${field} ${own}`];
+      if (report.outcome === 'won' || report.outcome === 'draw') {
+        const loot = report.outcome === 'won' ? t`Ваша доля добычи: ${bagText(balance, report.loot) || t('ничего')}.` : t('Нести добычу некому.');
+        return {
+          title: t`Босс повержен: ${target}`,
+          tone: report.outcome === 'won' ? 'good' : 'bad',
+          lines: [...lines, `${loot} ${t`Трофеев альянсу: ${report.trophies}.`} ${rounds}`, place],
+        };
+      }
+      return { title: t`Босс устоял: ${target}`, tone: 'bad', lines: [...lines, t`Раны босса заживут, если его не добить. ${rounds}`, place] };
     }
 
     if (report.kind === 'event') {

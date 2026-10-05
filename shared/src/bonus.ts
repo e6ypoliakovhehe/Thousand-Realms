@@ -3,8 +3,8 @@ import type { CityState } from './city.ts';
 import { vipRow } from './vip.ts';
 
 /**
- * Bonuses a city has earned: from research and from VIP status. Later sources (alliance)
- * add here, and every rule keeps asking this one place.
+ * Bonuses a city has earned: from research, from VIP status, and the march size also from the
+ * centre of the player's alliance. Later sources add here, and every rule keeps asking this one place.
  * A bonus is a fraction: 0.15 means +15 %.
  */
 
@@ -41,4 +41,14 @@ export function caravanCapacityBonus(city: CityState, balance: Balance): number 
 
 export function marchSpeedBonus(city: CityState, balance: Balance): number {
   return sumBonus(city, balance, (effect) => effect.kind === 'marchSpeed') + vipBonus(city, balance, 'marchSpeedPct');
+}
+
+/**
+ * The centre of the player's alliance makes his marches bigger. Level 0 (no centre built, or no
+ * alliance at all) gives nothing; levels above the table give its last row.
+ */
+export function allianceMarchBonus(balance: Balance, centerLevel: number): number {
+  const table = balance.alliance.centerMarchPct;
+  if (!(centerLevel >= 1) || table.length === 0) return 0;
+  return (table[Math.min(Math.floor(centerLevel), table.length) - 1] ?? 0) / 100;
 }

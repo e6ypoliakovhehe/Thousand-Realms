@@ -10,7 +10,12 @@ import { t } from '../i18n.ts';
  */
 
 export const TERRAIN = { plain: 0, mountain: 1, water: 2 } as const;
-export const OBJECT = { none: 0, resource: 1, monster: 2, crystalMine: 3, stronghold: 4 } as const;
+export const OBJECT = { none: 0, resource: 1, monster: 2, crystalMine: 3, stronghold: 4, boss: 5 } as const;
+
+/** Kinds of monster camps: the subtype of a monster tile is one of 0..MONSTER_KINDS-1 (see `monsters.kinds`). */
+export const MONSTER_KINDS = 3;
+/** Bosses have levels 1..BOSS_LEVELS (see `bosses.levels`). */
+export const BOSS_LEVELS = 5;
 
 export const RESOURCE_NODE_TYPES = ['food', 'wood', 'stone', 'gold'] as const;
 export type ResourceNodeType = (typeof RESOURCE_NODE_TYPES)[number];
@@ -67,6 +72,8 @@ export function describeTile(tile: number): string {
     }
     case OBJECT.monster:
       return t`Чудовище, ур. ${level}`;
+    case OBJECT.boss:
+      return t`Логово босса, ур. ${level}`;
     case OBJECT.crystalMine:
       return t`Кристальная шахта, ур. ${level}`;
     case OBJECT.stronghold: {

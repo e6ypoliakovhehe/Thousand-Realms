@@ -276,6 +276,7 @@ export function createApp(deps: AppDeps): Server {
     ['help/all', (id) => game.alliance.helpAll(id)],
     ['flag', (id, body) => game.alliance.placeFlag(id, body.x, body.y)],
     ['flag/remove', (id, body) => game.alliance.removeFlag(id, body.id)],
+    ['center', (id) => game.alliance.upgradeCenter(id)],
   ]);
 
   /** Who made the request, once the session or the login says so. */

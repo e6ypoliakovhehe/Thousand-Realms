@@ -3,10 +3,10 @@ import { fileURLToPath } from 'node:url';
 import { loadBalance } from '../../server/src/loadBalance.ts';
 import { helpCutMs } from '../../shared/src/alliance.ts';
 import { HERO_IDS, RESOURCE_IDS, TROOP_IDS } from '../../shared/src/balance/types.ts';
-import type { Balance, BuildingId, ResourceBag } from '../../shared/src/balance/types.ts';
+import type { Balance, BuildingId, ResourceBag, TroopBag } from '../../shared/src/balance/types.ts';
 import { formatAmount, formatDuration } from '../../shared/src/format.ts';
 import { monsterGroups, resolveBattle, troopGroups } from '../../shared/src/battle.ts';
-import { monsterPower } from '../../shared/src/hunt.ts';
+import { monsterOf, monsterPower } from '../../shared/src/hunt.ts';
 import { fighterPower } from '../../shared/src/troops.ts';
 import { gatherMs, gatherRate } from '../../shared/src/march.ts';
 import { createCity } from '../../shared/src/city.ts';
@@ -395,24 +395,64 @@ function buildReport(balance: Balance): string {
   lines.push('');
   lines.push(
     `Разбитый лагерь возвращается через ${formatDuration(balance.monsters.respawnSec * 1000)}. Добычу ограничивает груз выживших воинов. ` +
-      'В последнем столбце — сколько ополченцев (первый воин казармы) нужно, чтобы победить с потерями не больше четверти.',
+      `Лагеря трёх видов: ${balance.monsters.kinds.map((kind) => strongNames[kind.type]).join(', ')}; вид меняет имя и тип бойцов, а не силу лагеря. ` +
+      'В последних столбцах — сколько ополченцев (первый воин казармы) нужно, чтобы победить лагерь этого вида с потерями не больше четверти.',
   );
   lines.push('');
-  lines.push('| Уровень | Кто | Тип | Бойцов | Атака | Защита | Здоровье | Сила | Награда | Ополченцев для победы |');
-  lines.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
-  balance.monsters.levels.forEach((monster, i) => {
-    let need = 0;
-    for (let size = 5; size <= 20000; size = Math.ceil(size * 1.1)) {
-      const result = resolveBattle(balance.battle, troopGroups(balance, { inf1: size }), monsterGroups(monster), 1);
+  const kindHeads = balance.monsters.kinds.map((kind) => { const name = strongNames[kind.type]!; return name[0]!.toUpperCase() + name.slice(1); });
+  lines.push(`| Уровень | ${kindHeads.join(' | ')} | Бойцов | Атака | Защита | Здоровье | Сила | Награда | ${kindHeads.map((head) => `Ополченцев: ${head.toLowerCase()}`).join(' | ')} |`);
+  lines.push(`| --- | ${kindHeads.map(() => '---').join(' | ')} | --- | --- | --- | --- | --- | --- | ${kindHeads.map(() => '---').join(' | ')} |`);
+  balance.monsters.levels.forEach((_, i) => {
+    const camps = balance.monsters.kinds.map((__, kind) => monsterOf(balance, i + 1, kind));
+    const needs = camps.map((camp) => {
+      for (let size = 5; size <= 20000; size = Math.ceil(size * 1.1)) {
+        const result = resolveBattle(balance.battle, troopGroups(balance, { inf1: size }), monsterGroups(camp), 1);
+        const left = result.attacker.reduce((sum, group) => sum + group.after, 0);
+        if (result.winner === 'attacker' && left >= size * 0.75) return `около ${fmt(size)}`;
+      }
+      return 'больше 20 000';
+    });
+    const monster = camps[0]!;
+    lines.push(
+      `| ${i + 1} | ${camps.map((camp) => camp.name).join(' | ')} | ${fmt(monster.count)} | ${monster.attack} | ${monster.defense} | ${monster.health} | ${fmt(monsterPower(monster))} | ${bagText(balance, monster.reward)} | ${needs.join(' | ')} |`,
+    );
+  });
+  lines.push('');
+
+  lines.push('## Боссы и центр альянса');
+  lines.push('');
+  lines.push(
+    `На босса идут только сбором альянса. Урон держится: не тронутый ${formatDuration(balance.bosses.healSec * 1000)} босс восстанавливается целиком, ` +
+      `убитый возвращается через ${formatDuration(balance.bosses.respawnSec * 1000)}. Ресурсы делятся между участниками сбора по грузу, трофеи уходят альянсу вождя. ` +
+      'В последнем столбце — сколько воинов одного ранга, поровну пехоты, стрелков и конницы, побеждают босса за один сбор и возвращаются хотя бы наполовину.',
+  );
+  lines.push('');
+  lines.push('| Уровень | Босс | Тип | Бойцов | Атака | Защита | Здоровье | Сила | Награда | Трофеи | Сбор для победы |');
+  lines.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+  balance.bosses.levels.forEach((boss, i) => {
+    const rank = Math.min(i + 2, 6);
+    let need = 'больше 40 000';
+    for (let size = 30; size <= 40000; size = Math.ceil(size * 1.05)) {
+      const third = Math.round(size / 3);
+      const army = { [`inf${rank}`]: third, [`arc${rank}`]: third, [`cav${rank}`]: third } as TroopBag;
+      const result = resolveBattle(balance.battle, troopGroups(balance, army), monsterGroups(boss), 1);
       const left = result.attacker.reduce((sum, group) => sum + group.after, 0);
-      if (result.winner === 'attacker' && left >= size * 0.75) {
-        need = size;
+      if (result.winner === 'attacker' && left >= third * 3 * 0.5) {
+        need = `около ${fmt(third * 3)} ранга ${rank}`;
         break;
       }
     }
     lines.push(
-      `| ${i + 1} | ${monster.name} | ${strongNames[monster.type]} | ${fmt(monster.count)} | ${monster.attack} | ${monster.defense} | ${monster.health} | ${fmt(monsterPower(monster))} | ${bagText(balance, monster.reward)} | ${need ? `около ${fmt(need)}` : 'больше 20 000'} |`,
+      `| ${i + 1} | ${boss.name} | ${strongNames[boss.type]} | ${fmt(boss.count)} | ${boss.attack} | ${boss.defense} | ${boss.health} | ${fmt(monsterPower(boss))} | ${bagText(balance, boss.reward)} | ${boss.trophies} | ${need} |`,
     );
+  });
+  lines.push('');
+  lines.push('Центр альянса улучшает глава или офицер за трофеи из казны; каждый уровень прибавляет всем участникам процент к размеру похода.');
+  lines.push('');
+  lines.push('| Уровень центра | Трофеев за уровень | Размер похода |');
+  lines.push('| --- | --- | --- |');
+  ally.centerTrophies.forEach((price, i) => {
+    lines.push(`| ${i + 1} | ${fmt(price)} | +${ally.centerMarchPct[i]} % |`);
   });
   lines.push('');
 

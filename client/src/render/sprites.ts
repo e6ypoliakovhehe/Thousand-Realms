@@ -34,6 +34,12 @@ export const COLORS = {
   crystalLight: '#c4a4f5',
   monster: '#7a2e2e',
   monsterFlag: '#d64545',
+  archerTent: '#4f5a2a',
+  den: '#5a3a26',
+  denDark: '#2e1d12',
+  boss: '#3a2230',
+  bossHorn: '#e8dcc8',
+  bossEye: '#ff5a3c',
   scout: '#8ec5ff',
   wall: '#b9b3a6',
   wallDark: '#8f897c',
@@ -131,12 +137,75 @@ function drawCrystalMine(ctx: Ctx, x: number, y: number, s: number): void {
   poly(ctx, COLORS.crystal, [x + s * 0.76, y + s * 0.46, x + s * 0.86, y + s * 0.68, x + s * 0.76, y + s * 0.86, x + s * 0.66, y + s * 0.68]);
 }
 
-function drawMonster(ctx: Ctx, x: number, y: number, s: number): void {
+/** Infantry: a war tent under a red flag. */
+function drawWarCamp(ctx: Ctx, x: number, y: number, s: number): void {
   poly(ctx, COLORS.monster, [x + s * 0.14, y + s * 0.84, x + s * 0.5, y + s * 0.24, x + s * 0.86, y + s * 0.84]);
   poly(ctx, '#2a1414', [x + s * 0.42, y + s * 0.84, x + s * 0.5, y + s * 0.56, x + s * 0.58, y + s * 0.84]);
   ctx.fillStyle = '#3a2a1a';
   ctx.fillRect(x + s * 0.49, y + s * 0.08, s * 0.03, s * 0.2);
   poly(ctx, COLORS.monsterFlag, [x + s * 0.52, y + s * 0.08, x + s * 0.74, y + s * 0.14, x + s * 0.52, y + s * 0.2]);
+}
+
+/** Archers: a low green tent with a bow standing by it. */
+function drawArcherCamp(ctx: Ctx, x: number, y: number, s: number): void {
+  poly(ctx, COLORS.archerTent, [x + s * 0.1, y + s * 0.84, x + s * 0.4, y + s * 0.36, x + s * 0.7, y + s * 0.84]);
+  poly(ctx, '#232a12', [x + s * 0.34, y + s * 0.84, x + s * 0.4, y + s * 0.62, x + s * 0.46, y + s * 0.84]);
+  // The bow: an arc and its string.
+  ctx.beginPath();
+  ctx.arc(x + s * 0.66, y + s * 0.5, s * 0.26, -Math.PI * 0.42, Math.PI * 0.42);
+  ctx.lineWidth = Math.max(1.2, s * 0.06);
+  ctx.strokeStyle = '#6b4a2b';
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x + s * 0.66 + s * 0.26 * Math.cos(Math.PI * 0.42), y + s * 0.5 - s * 0.26 * Math.sin(Math.PI * 0.42));
+  ctx.lineTo(x + s * 0.66 + s * 0.26 * Math.cos(Math.PI * 0.42), y + s * 0.5 + s * 0.26 * Math.sin(Math.PI * 0.42));
+  ctx.lineWidth = Math.max(0.8, s * 0.02);
+  ctx.strokeStyle = '#efe6cf';
+  ctx.stroke();
+  poly(ctx, COLORS.monsterFlag, [x + s * 0.4, y + s * 0.22, x + s * 0.56, y + s * 0.28, x + s * 0.4, y + s * 0.34]);
+}
+
+/** Beasts that ride or run: a den in a mound, two ears over it. */
+function drawDen(ctx: Ctx, x: number, y: number, s: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x + s * 0.1, y + s * 0.86);
+  ctx.arc(x + s * 0.5, y + s * 0.86, s * 0.4, Math.PI, 0);
+  ctx.closePath();
+  ctx.fillStyle = COLORS.den;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(x + s * 0.36, y + s * 0.86);
+  ctx.arc(x + s * 0.5, y + s * 0.86, s * 0.14, Math.PI, 0);
+  ctx.closePath();
+  ctx.fillStyle = COLORS.denDark;
+  ctx.fill();
+  poly(ctx, COLORS.den, [x + s * 0.3, y + s * 0.56, x + s * 0.36, y + s * 0.3, x + s * 0.46, y + s * 0.5]);
+  poly(ctx, COLORS.den, [x + s * 0.54, y + s * 0.5, x + s * 0.64, y + s * 0.3, x + s * 0.7, y + s * 0.56]);
+  disc(ctx, COLORS.monsterFlag, x + s * 0.44, y + s * 0.78, s * 0.025);
+  disc(ctx, COLORS.monsterFlag, x + s * 0.56, y + s * 0.78, s * 0.025);
+}
+
+/** A camp of monsters: what it looks like depends on its kind (the subtype of the tile). */
+function drawMonster(ctx: Ctx, x: number, y: number, s: number, kind: number): void {
+  if (kind === 1) drawArcherCamp(ctx, x, y, s);
+  else if (kind === 2) drawDen(ctx, x, y, s);
+  else drawWarCamp(ctx, x, y, s);
+}
+
+/** A boss's lair: a dark horned mound with burning eyes on a scorched patch, bigger than any camp. */
+function drawBoss(ctx: Ctx, x: number, y: number, s: number): void {
+  disc(ctx, 'rgba(58, 34, 48, 0.28)', x + s * 0.5, y + s * 0.6, s * 0.48);
+  ctx.beginPath();
+  ctx.moveTo(x + s * 0.06, y + s * 0.9);
+  ctx.arc(x + s * 0.5, y + s * 0.9, s * 0.44, Math.PI, 0);
+  ctx.closePath();
+  ctx.fillStyle = COLORS.boss;
+  ctx.fill();
+  poly(ctx, COLORS.bossHorn, [x + s * 0.2, y + s * 0.56, x + s * 0.08, y + s * 0.14, x + s * 0.32, y + s * 0.48]);
+  poly(ctx, COLORS.bossHorn, [x + s * 0.68, y + s * 0.48, x + s * 0.92, y + s * 0.14, x + s * 0.8, y + s * 0.56]);
+  poly(ctx, COLORS.bossEye, [x + s * 0.3, y + s * 0.6, x + s * 0.44, y + s * 0.64, x + s * 0.32, y + s * 0.68]);
+  poly(ctx, COLORS.bossEye, [x + s * 0.7, y + s * 0.6, x + s * 0.56, y + s * 0.64, x + s * 0.68, y + s * 0.68]);
+  poly(ctx, '#160c12', [x + s * 0.4, y + s * 0.9, x + s * 0.44, y + s * 0.78, x + s * 0.56, y + s * 0.78, x + s * 0.6, y + s * 0.9]);
 }
 
 function drawTower(ctx: Ctx, x: number, y: number, w: number, h: number, wall: string): void {
@@ -231,7 +300,11 @@ export function drawTileDetail(
       return;
     }
     case OBJECT.monster:
-      drawMonster(ctx, x, y, s);
+      drawMonster(ctx, x, y, s, tileSubtype(tile));
+      drawLabel(ctx, String(tileLevel(tile)), x, y, s);
+      return;
+    case OBJECT.boss:
+      drawBoss(ctx, x, y, s);
       drawLabel(ctx, String(tileLevel(tile)), x, y, s);
       return;
     case OBJECT.crystalMine:
@@ -253,6 +326,7 @@ export function drawTileDetail(
 
 const OBJECT_DOT: Record<number, string> = {
   [OBJECT.monster]: COLORS.monsterFlag,
+  [OBJECT.boss]: COLORS.boss,
   [OBJECT.crystalMine]: COLORS.crystal,
 };
 const RESOURCE_DOT = [COLORS.foodDark, COLORS.wood, COLORS.stone, COLORS.gold] as const;
@@ -294,7 +368,7 @@ export function drawTileSimple(
   }
   if (dot) {
     ctx.fillStyle = dot;
-    const pad = object === OBJECT.stronghold || object === OBJECT.crystalMine ? 0 : s * 0.25;
+    const pad = object === OBJECT.stronghold || object === OBJECT.crystalMine || object === OBJECT.boss ? 0 : s * 0.25;
     ctx.fillRect(x + pad, y + pad, s - pad * 2, s - pad * 2);
   }
 }

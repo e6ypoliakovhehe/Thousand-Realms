@@ -62,13 +62,14 @@ test('the upgrade writes a Telegram login for every player made before accounts'
     fresh.createPlayerWithCity(42, 'Старый', createCity(balance, T0), 10, 10, T0);
     fresh.createPlayerWithCity(43, 'Другой', createCity(balance, T0), 12, 10, T0);
     fresh.close();
-    // The world as the release before accounts left it.
+    // The world as the release before accounts left it, before the bosses too.
     const db = new DatabaseSync(path);
     db.exec(`
       DROP TABLE suspects; DROP TABLE transfers; DROP TABLE action_log;
       DROP TABLE player_sources; DROP TABLE source_pending;
       DROP TABLE email_limits; DROP TABLE server_keys; DROP TABLE push_subs; DROP TABLE link_codes; DROP TABLE email_codes; DROP TABLE logins;
       ALTER TABLE players DROP COLUMN sessions_from;
+      DROP TABLE bosses; ALTER TABLE alliances DROP COLUMN center_level; ALTER TABLE alliances DROP COLUMN trophies;
       PRAGMA user_version = ${MIGRATIONS.indexOf(ACCOUNT_SCHEMA)};
     `);
     db.close();

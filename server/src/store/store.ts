@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import type { ResourceBag, ResourceId, TroopBag } from '../../../shared/src/balance/types.ts';
 import { nextOrderEnd } from '../../../shared/src/city.ts';
 import type { CityState } from '../../../shared/src/city.ts';
+import type { BossRecord } from '../../../shared/src/boss.ts';
 import type { BattleHero } from '../../../shared/src/heroes.ts';
 import { NEVER } from '../../../shared/src/march.ts';
 import { removeVipPoints, vipPoints } from '../../../shared/src/vip.ts';
@@ -371,6 +372,12 @@ export interface Store {
   markMonsterKilled(x: number, y: number, at: number): void;
   /** Camps inside the rectangle destroyed at `since` or later. */
   killedMonstersIn(x0: number, y0: number, x1: number, y1: number, since: number): { x: number; y: number }[];
+
+  /** What is kept of the boss on the tile since it was last fought, or null if it never was. */
+  bossRecord(x: number, y: number): BossRecord | null;
+  saveBoss(x: number, y: number, record: BossRecord): void;
+  /** Bosses inside the rectangle fought at `since` or later, or killed then. */
+  bossesIn(x0: number, y0: number, x1: number, y1: number, since: number): ({ x: number; y: number } & BossRecord)[];
 
   /** Saves a report for the player and returns its id. Old reports beyond the limit are dropped. */
   addReport(playerId: number, at: number, report: Report): number;
@@ -796,6 +803,20 @@ export const MIGRATIONS: readonly string[] = [
   );
 `,
   ANTICHEAT_SCHEMA,
+  `
+  -- Bosses that have been fought: their wounds, and when they were last killed (Р-102).
+  -- A boss with no row is whole. The alliance centre and the trophies it is built with.
+  CREATE TABLE bosses (
+    x INTEGER NOT NULL,
+    y INTEGER NOT NULL,
+    fighters_left INTEGER NOT NULL,
+    hit_at INTEGER NOT NULL,
+    killed_at INTEGER,
+    PRIMARY KEY (x, y)
+  );
+  ALTER TABLE alliances ADD COLUMN center_level INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE alliances ADD COLUMN trophies INTEGER NOT NULL DEFAULT 0 CHECK (trophies >= 0);
+`,
 ];
 
 /** An announcement of the owner, in both languages of the game. */
@@ -1126,6 +1147,20 @@ export function openStore(path: string): Store {
   const selectMonstersIn = db.prepare(
     'SELECT x, y FROM monsters WHERE x BETWEEN ? AND ? AND y BETWEEN ? AND ? AND killed_at >= ?',
   );
+  const selectBoss = db.prepare('SELECT fighters_left, hit_at, killed_at FROM bosses WHERE x = ? AND y = ?');
+  const upsertBoss = db.prepare(
+    `INSERT INTO bosses (x, y, fighters_left, hit_at, killed_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (x, y) DO UPDATE SET fighters_left = excluded.fighters_left, hit_at = excluded.hit_at, killed_at = excluded.killed_at`,
+  );
+  const selectBossesIn = db.prepare(
+    `SELECT x, y, fighters_left, hit_at, killed_at FROM bosses
+      WHERE x BETWEEN ? AND ? AND y BETWEEN ? AND ? AND (hit_at >= ? OR killed_at >= ?)`,
+  );
+  const toBoss = (row: Row): BossRecord => ({
+    left: Number(row.fighters_left),
+    hitAt: Number(row.hit_at),
+    killedAt: row.killed_at === null || row.killed_at === undefined ? null : Number(row.killed_at),
+  });
   const insertReport = db.prepare('INSERT INTO reports (player_id, created_at, data) VALUES (?, ?, ?)');
   const trimReports = db.prepare(
     `DELETE FROM reports WHERE player_id = ? AND id NOT IN
@@ -1779,6 +1814,19 @@ export function openStore(path: string): Store {
 
     killedMonstersIn(x0, y0, x1, y1, since) {
       return (selectMonstersIn.all(x0, x1, y0, y1, since) as Row[]).map((row) => ({ x: Number(row.x), y: Number(row.y) }));
+    },
+
+    bossRecord(x, y) {
+      const row = selectBoss.get(x, y) as Row | undefined;
+      return row ? toBoss(row) : null;
+    },
+
+    saveBoss(x, y, record) {
+      upsertBoss.run(x, y, record.left, record.hitAt, record.killedAt);
+    },
+
+    bossesIn(x0, y0, x1, y1, since) {
+      return (selectBossesIn.all(x0, x1, y0, y1, since, since) as Row[]).map((row) => ({ x: Number(row.x), y: Number(row.y), ...toBoss(row) }));
     },
 
     addReport(playerId, at, report) {
