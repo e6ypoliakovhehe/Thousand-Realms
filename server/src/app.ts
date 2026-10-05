@@ -32,8 +32,10 @@ import type { Game } from './game.ts';
 import { createRateLimiter } from './http/rateLimit.ts';
 import type { Payments } from './notify/payments.ts';
 import type { RateLimit } from './http/rateLimit.ts';
+import { RELEASE_PARAM, moduleGraph, pinImports, pinPage } from './http/modules.ts';
 import { releaseId } from './http/release.ts';
 import { createStaticServer } from './http/static.ts';
+import type { StaticFile } from './http/static.ts';
 
 export interface AppDeps {
   config: Config;
@@ -152,6 +154,43 @@ export function createApp(deps: AppDeps): Server {
   const balanceJson = Buffer.from(JSON.stringify(deps.balance), 'utf8');
   const balanceGzip = gzipSync(balanceJson);
   const statics = createStaticServer(deps.rootDir, ['client', 'shared']);
+  /**
+   * The client pinned to this release (see http/modules.ts): only on a real server, whose files
+   * never change under it. A developer edits files while the server runs and needs them fresh.
+   */
+  const pinned = !deps.config.devAuth;
+  const pinnedFiles = new Map<string, StaticFile>();
+  let pinnedPage: Promise<StaticFile | null> | null = null;
+  const ENTRY = '/client/src/main.ts';
+
+  /** The page, listing every module of this release. Made once. */
+  function releasePage(): Promise<StaticFile | null> {
+    pinnedPage ??= (async () => {
+      const page = await statics.resolve('/client/index.html');
+      if (!page) return null;
+      const modules = await moduleGraph(ENTRY, async (path) => {
+        const file = await statics.resolve(path);
+        return file ? String(file.body) : null;
+      });
+      const body = pinPage(String(page.body), ENTRY, modules, release);
+      return { body, contentType: page.contentType, etag: `"${release}-${page.etag.replaceAll('"', '')}"` };
+    })().catch((error: unknown) => {
+      pinnedPage = null;
+      throw error;
+    });
+    return pinnedPage;
+  }
+
+  /** A module of this release, its imports pinned to it too. */
+  async function releaseModule(path: string): Promise<StaticFile | null> {
+    const have = pinnedFiles.get(path);
+    if (have) return have;
+    const file = await statics.resolve(path);
+    if (!file) return null;
+    const made: StaticFile = { body: pinImports(String(file.body), path, release), contentType: file.contentType, etag: `"${release}"` };
+    pinnedFiles.set(path, made);
+    return made;
+  }
   const release = releaseId(deps.rootDir, ['client', 'shared'], balanceJson.toString('utf8'));
   const nowSec = (): number => Math.floor(now() / 1000);
   // The static world never changes while the server runs: a chunk is generated and packed once.
@@ -589,10 +628,13 @@ export function createApp(deps: AppDeps): Server {
     }
 
     if (method !== 'GET' && method !== 'HEAD') throw new HttpError(405, 'method_not_allowed');
-    const file = await statics.resolve(path === '/' ? '/client/index.html' : path);
+    const isPage = path === '/' || path === '/client/index.html';
+    // A module of the current release never changes: the browser keeps it without asking again.
+    const forGood = pinned && path.endsWith('.ts') && url.searchParams.get(RELEASE_PARAM) === release;
+    const file = pinned && isPage ? await releasePage() : forGood ? await releaseModule(path) : await statics.resolve(isPage ? '/client/index.html' : path);
     if (!file) throw new HttpError(404, 'not_found');
     // "no-cache" means "ask first": a browser that holds this very file gets a short "not modified".
-    const cacheHeaders = { 'cache-control': 'no-cache', etag: file.etag };
+    const cacheHeaders = { 'cache-control': forGood ? 'public, max-age=31536000, immutable' : 'no-cache', etag: file.etag };
     if (method === 'HEAD') {
       res.writeHead(200, { 'content-type': file.contentType, ...cacheHeaders });
       res.end();

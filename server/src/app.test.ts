@@ -1139,3 +1139,27 @@ test('invitations over HTTP: a friend comes by the start parameter, the reward i
   assert.equal(taken.friends, 1);
   assert.ok((taken.reward.food ?? 0) > 0);
 });
+
+test('on a real server the page lists every module of its release, and those modules are kept for good', async () => {
+  const release = (await fetch(`${base}/api/health`)).headers.get('x-release')!;
+  const page = await (await fetch(`${base}/`)).text();
+  assert.match(page, new RegExp(`<script type="module" src="/client/src/main\\.ts\\?r=${release}"></script>`));
+  const preloads = [...page.matchAll(/<link rel="modulepreload" href="([^"]+)" \/>/g)].map((m) => m[1]!);
+  assert.ok(preloads.length > 20, `only ${preloads.length} modules listed`);
+  assert.ok(preloads.includes(`/client/src/main.ts?r=${release}`));
+  assert.ok(preloads.includes(`/shared/src/city.ts?r=${release}`));
+  for (const href of preloads) {
+    const res = await fetch(`${base}${href}`);
+    assert.equal(res.status, 200, href);
+    assert.equal(res.headers.get('cache-control'), 'public, max-age=31536000, immutable', href);
+    // Every import inside a pinned module is pinned too, and listed on the page.
+    for (const m of (await res.text()).matchAll(/\bfrom\s*['"]([^'"]+)['"]/g)) {
+      if (m[1]!.startsWith('node:')) continue;
+      assert.ok(preloads.includes(m[1]!), `${href} imports ${m[1]} which the page does not list`);
+    }
+  }
+  // Another release, or none: the module is asked about each time, as before.
+  const old = await fetch(`${base}/client/src/main.ts?r=000000000000`);
+  assert.equal(old.headers.get('cache-control'), 'no-cache');
+  assert.match(await old.text(), /from '\.\/api\.ts'/);
+});
