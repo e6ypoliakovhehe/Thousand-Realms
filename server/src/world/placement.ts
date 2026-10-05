@@ -1,0 +1,64 @@
+import { CHUNKS_PER_SIDE, CHUNK_SIZE } from '../../../shared/src/map/constants.ts';
+import { tileAt } from '../../../shared/src/map/generator.ts';
+import { isBuildable } from '../../../shared/src/map/tiles.ts';
+import { zoneAt } from '../../../shared/src/map/zones.ts';
+
+/**
+ * Where a new castle goes: on the outskirts, in the emptiest of a few sampled chunks.
+ * Randomness comes from the caller, so placement can be replayed in tests.
+ */
+
+export interface PlacementWorld {
+  seed: number;
+  isOccupied(x: number, y: number): boolean;
+  /** Castles inside the rectangle, borders included. */
+  countCastles(x0: number, y0: number, x1: number, y1: number): number;
+}
+
+const SAMPLED_CHUNKS = 8;
+const TRIES_PER_CHUNK = 60;
+
+function isOutskirtsChunk(cx: number, cy: number): boolean {
+  const x0 = cx * CHUNK_SIZE;
+  const y0 = cy * CHUNK_SIZE;
+  // Zone borders run along chunk borders on the outer ring, so two corners are enough.
+  return zoneAt(x0, y0) === 'outskirts' && zoneAt(x0 + CHUNK_SIZE - 1, y0 + CHUNK_SIZE - 1) === 'outskirts';
+}
+
+const OUTSKIRTS_CHUNKS: readonly (readonly [number, number])[] = (() => {
+  const list: [number, number][] = [];
+  for (let cy = 0; cy < CHUNKS_PER_SIDE; cy++) {
+    for (let cx = 0; cx < CHUNKS_PER_SIDE; cx++) {
+      if (isOutskirtsChunk(cx, cy)) list.push([cx, cy]);
+    }
+  }
+  return list;
+})();
+
+function freeTileIn(world: PlacementWorld, cx: number, cy: number, rng: () => number): { x: number; y: number } | null {
+  for (let i = 0; i < TRIES_PER_CHUNK; i++) {
+    const x = cx * CHUNK_SIZE + Math.floor(rng() * CHUNK_SIZE);
+    const y = cy * CHUNK_SIZE + Math.floor(rng() * CHUNK_SIZE);
+    if (isBuildable(tileAt(world.seed, x, y)) && !world.isOccupied(x, y)) return { x, y };
+  }
+  return null;
+}
+
+/** A free buildable tile on the outskirts, or null when none was found (the map is full). */
+export function findCastleSpot(world: PlacementWorld, rng: () => number): { x: number; y: number } | null {
+  const sampled: { cx: number; cy: number; castles: number }[] = [];
+  for (let i = 0; i < SAMPLED_CHUNKS; i++) {
+    const [cx, cy] = OUTSKIRTS_CHUNKS[Math.floor(rng() * OUTSKIRTS_CHUNKS.length)]!;
+    const x0 = cx * CHUNK_SIZE;
+    const y0 = cy * CHUNK_SIZE;
+    sampled.push({ cx, cy, castles: world.countCastles(x0, y0, x0 + CHUNK_SIZE - 1, y0 + CHUNK_SIZE - 1) });
+  }
+  sampled.sort((a, b) => a.castles - b.castles);
+  for (const chunk of sampled) {
+    const spot = freeTileIn(world, chunk.cx, chunk.cy, rng);
+    if (spot) return spot;
+  }
+  return null;
+}
+
+export const OUTSKIRTS_CHUNK_COUNT = OUTSKIRTS_CHUNKS.length;

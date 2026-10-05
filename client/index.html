@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <title>TheGame</title>
+    <link rel="stylesheet" href="/client/styles.css" />
+  </head>
+  <body>
+    <div id="splash">Загрузка…</div>
+    <div id="screen-city" class="screen" hidden></div>
+    <div id="screen-research" class="screen" hidden></div>
+    <div id="screen-army" class="screen" hidden></div>
+    <div id="screen-alliance" class="screen" hidden></div>
+    <div id="screen-map" class="screen" hidden>
+      <canvas id="map"></canvas>
+      <div id="hud"></div>
+      <div id="info" hidden>
+        <div id="info-text"></div>
+        <button id="info-action" type="button" hidden></button>
+      </div>
+      <div id="map-bar">
+        <button id="btn-home" type="button">Мой замок</button>
+        <button id="btn-center" type="button">Трон</button>
+        <button id="btn-all" type="button">Вся карта</button>
+        <button id="btn-density" type="button">Плотность</button>
+        <button id="btn-test" type="button">Тест</button>
+      </div>
+    </div>
+    <nav id="tabs" hidden>
+      <button id="tab-city" type="button" class="active">Город</button>
+      <button id="tab-research" type="button">Наука</button>
+      <button id="tab-army" type="button">Войско</button>
+      <button id="tab-alliance" type="button">Альянс</button>
+      <button id="tab-map" type="button">Карта</button>
+    </nav>
+    <script type="module" src="/client/src/main.ts"></script>
+  </body>
+</html>

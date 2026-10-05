@@ -1,0 +1,496 @@
+import {
+  CHAT_MAX,
+  NOTICE_MAX,
+  allianceNameKey,
+  applyHelp,
+  askHelp,
+  closeHelp,
+  canFound,
+  canKick,
+  canManage,
+  cleanAllianceName,
+  cleanAllianceTag,
+  cleanText,
+  isHelpKind,
+} from '../../shared/src/alliance.ts';
+import type { AllianceRank } from '../../shared/src/alliance.ts';
+import type { Balance, BuildingId, ResearchId } from '../../shared/src/balance/types.ts';
+import { advance } from '../../shared/src/city.ts';
+import type { CityState } from '../../shared/src/city.ts';
+import type { AllianceError, AllianceInfo, AllianceView, ChatMessageView, HelpView, MyAlliance } from '../../shared/src/protocol.ts';
+import type { NotifyEvent } from './notify/messages.ts';
+import type { AllianceListRow, HelpRow } from './store/allianceStore.ts';
+import type { Store } from './store/store.ts';
+
+/**
+ * Alliances on the server: founding, joining and leaving, ranks, help with orders, the chat.
+ * A part of the game: it runs inside the game's own step (`act`), so everything an action
+ * reads and writes is one transaction, and due events of the world are settled first.
+ */
+
+export interface AllianceContext {
+  store: Store;
+  balance: Balance;
+  now: () => number;
+  /** Runs a player's action as one step of the game (see `act` in game.ts). */
+  act: <T>(fn: () => T) => T;
+  /** The player is here right now. */
+  seen: (playerId: number) => void;
+  /** Settles the events of the world that are due. */
+  settle: () => void;
+  /** Saves a city the way the game does: its owner is told about orders that have ended. */
+  saveCity: (playerId: number, city: CityState, at: number) => void;
+  /** Queues a message of the bot; it leaves after the step is saved. */
+  tell: (playerId: number, event: NotifyEvent) => void;
+  /** The player is no ally of anybody any more: reinforcements between him and the others go home. */
+  partWays: (playerId: number) => void;
+  /** Throws if the player does not exist. */
+  requirePlayer: (playerId: number) => { name: string };
+}
+
+export type AllianceOutcome = { ok: true; view: AllianceView } | { ok: false; reason: AllianceError };
+export type ChatOutcome = { ok: true; id: number } | { ok: false; reason: AllianceError };
+export type HelpAllOutcome = { ok: true; view: AllianceView; helped: number } | { ok: false; reason: AllianceError };
+
+export interface AllianceActions {
+  view(playerId: number): AllianceView;
+  /** The player's alliance in short, for the answers every screen gets. */
+  mine(playerId: number): MyAlliance | null;
+  /** Are the two players in one alliance? */
+  allied(a: number, b: number): boolean;
+  /**
+   * Does a march sent at `departAt` turn back from the target without a fight? Only when its owner
+   * has come over to the target's alliance after sending it. A target who joins the alliance of
+   * an army already on its way is not saved by that: otherwise joining would be a free shield.
+   */
+  turnsBack(ownerId: number, targetId: number, departAt: number): boolean;
+  list(playerId: number, query: unknown): AllianceInfo[];
+  create(playerId: number, name: unknown, tag: unknown, open: unknown): AllianceOutcome;
+  /** Joins an open alliance at once; asks to join a closed one. */
+  join(playerId: number, allianceId: unknown): AllianceOutcome;
+  /** Takes back a request to join. */
+  withdraw(playerId: number, allianceId: unknown): AllianceOutcome;
+  leave(playerId: number): AllianceOutcome;
+  kick(playerId: number, x: unknown, y: unknown): AllianceOutcome;
+  setRank(playerId: number, x: unknown, y: unknown, rank: unknown): AllianceOutcome;
+  transfer(playerId: number, x: unknown, y: unknown): AllianceOutcome;
+  accept(playerId: number, x: unknown, y: unknown): AllianceOutcome;
+  decline(playerId: number, x: unknown, y: unknown): AllianceOutcome;
+  settings(playerId: number, open: unknown, notice: unknown): AllianceOutcome;
+  askHelp(playerId: number, kind: unknown): AllianceOutcome;
+  help(playerId: number, helpId: unknown): AllianceOutcome;
+  helpAll(playerId: number): HelpAllOutcome;
+  say(playerId: number, text: unknown): ChatOutcome;
+  messages(playerId: number, afterId: unknown): ChatMessageView[] | null;
+}
+
+/** Requests to join one player may have open at once, and one alliance may have waiting. */
+const MAX_OWN_REQUESTS = 5;
+const MAX_WAITING = 100;
+const LIST_LIMIT = 30;
+/** A player writes to the chat no more often than this. */
+const CHAT_GAP_MS = 1500;
+
+const isTile = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+
+export function createAllianceActions(ctx: AllianceContext): AllianceActions {
+  const { store, balance, now } = ctx;
+  const db = store.alliances;
+
+  const info = (row: AllianceListRow): AllianceInfo => ({
+    id: row.id,
+    name: row.name,
+    tag: row.tag,
+    open: row.open,
+    members: row.members,
+    maxMembers: balance.alliance.maxMembers,
+    leaderName: row.leaderName,
+  });
+
+  function helpView(row: HelpRow, viewerId: number, given: Set<number>): HelpView {
+    const what =
+      row.kind === 'build' ? balance.buildings[row.what as BuildingId]?.name : balance.research[row.what as ResearchId]?.name;
+    return {
+      id: row.id,
+      ownerName: row.ownerName,
+      kind: row.kind,
+      what: what ?? row.what,
+      level: row.level,
+      count: row.count,
+      max: row.max,
+      finishAt: row.finishAt,
+      mine: row.playerId === viewerId,
+      helped: given.has(row.id),
+    };
+  }
+
+  function viewOf(playerId: number): AllianceView {
+    const at = now();
+    const record = store.getCity(playerId);
+    const founding = record ? canFound(advance(record.city, balance, at), balance) : false;
+    const membership = db.membership(playerId);
+    const row = membership ? db.byId(membership.allianceId) : null;
+    if (!membership || !row) return { now: at, alliance: null, applied: db.appliedTo(playerId), canFound: founding };
+    const members = db.members(row.id);
+    const helps = db.helpsOf(row.id, at);
+    const given = db.helpedBy(playerId, helps.map((h) => h.id));
+    return {
+      now: at,
+      alliance: {
+        id: row.id,
+        name: row.name,
+        tag: row.tag,
+        open: row.open,
+        members: members.length,
+        maxMembers: balance.alliance.maxMembers,
+        leaderName: members.find((m) => m.rank === 'leader')?.name ?? '',
+        notice: row.notice,
+        rank: membership.rank,
+        roster: members.map((m) => ({ name: m.name, rank: m.rank, x: m.x, y: m.y, castleLevel: m.castleLevel, me: m.playerId === playerId })),
+        requests: canManage(membership.rank)
+          ? db.requestsOf(row.id).map((r) => ({ name: r.name, x: r.x, y: r.y, castleLevel: r.castleLevel }))
+          : [],
+        helps: helps.map((h) => helpView(h, playerId, given)),
+      },
+      applied: [],
+      canFound: founding,
+    };
+  }
+
+  const done = (playerId: number): AllianceOutcome => ({ ok: true, view: viewOf(playerId) });
+  const refuse = (reason: AllianceError): { ok: false; reason: AllianceError } => ({ ok: false, reason });
+
+  /** Whose castle stands on the tile, if anybody's. */
+  function ownerAt(x: unknown, y: unknown): number | null {
+    if (!isTile(x) || !isTile(y)) return null;
+    return store.cityAt(x, y)?.playerId ?? null;
+  }
+
+  /**
+   * The player is out of his alliance: his requests for help go with him. His running orders keep
+   * their marks, closed: an order is asked about once, however many times its owner changes alliances.
+   */
+  function detach(playerId: number): void {
+    db.removeMember(playerId);
+    db.removeHelpsOf(playerId);
+    ctx.partWays(playerId);
+    const record = store.getCity(playerId);
+    if (!record) return;
+    const at = now();
+    const current = advance(record.city, balance, at);
+    const closed = closeHelp(current);
+    if (closed !== current) ctx.saveCity(playerId, closed, at);
+  }
+
+  /** One ally helps with one request. False when there was nothing left to help with. */
+  function give(row: HelpRow, helperId: number): boolean {
+    const at = now();
+    const record = store.getCity(row.playerId);
+    const applied = record ? applyHelp(advance(record.city, balance, at), balance, row.kind, row.startedAt, at) : null;
+    if (!applied) {
+      db.removeHelp(row.id);
+      return false;
+    }
+    ctx.saveCity(row.playerId, applied.city, at);
+    db.markHelpGiven(row.id, helperId);
+    if (applied.count >= applied.max || applied.finishAt <= at) db.removeHelp(row.id);
+    else db.bumpHelp(row.id, applied.finishAt, applied.count);
+    return true;
+  }
+
+  /** The action of a member on another member: both found, both in one alliance. */
+  function pair(playerId: number, x: unknown, y: unknown): { ok: true; allianceId: number; rank: AllianceRank; targetId: number; targetRank: AllianceRank } | { ok: false; reason: AllianceError } {
+    const mine = db.membership(playerId);
+    if (!mine) return refuse('not_in_alliance');
+    const targetId = ownerAt(x, y);
+    const theirs = targetId === null ? null : db.membership(targetId);
+    if (targetId === null || !theirs || theirs.allianceId !== mine.allianceId || targetId === playerId) return refuse('no_member');
+    return { ok: true, allianceId: mine.allianceId, rank: mine.rank, targetId, targetRank: theirs.rank };
+  }
+
+  return {
+    view(playerId) {
+      ctx.seen(playerId);
+      ctx.requirePlayer(playerId);
+      ctx.settle();
+      return viewOf(playerId);
+    },
+
+    mine(playerId) {
+      const membership = db.membership(playerId);
+      const row = membership ? db.byId(membership.allianceId) : null;
+      if (!membership || !row) return null;
+      const news = db.news(row.id, playerId, now());
+      return {
+        id: row.id,
+        name: row.name,
+        tag: row.tag,
+        rank: membership.rank,
+        toHelp: news.toHelp,
+        waiting: canManage(membership.rank) ? news.waiting : 0,
+        lastMessageId: news.lastMessageId,
+      };
+    },
+
+    allied(a, b) {
+      const first = db.membership(a);
+      return first !== null && first.allianceId === db.membership(b)?.allianceId;
+    },
+
+    turnsBack(ownerId, targetId, departAt) {
+      const owner = db.membership(ownerId);
+      return owner !== null && owner.allianceId === db.membership(targetId)?.allianceId && owner.joinedAt > departAt;
+    },
+
+    list(playerId, query) {
+      ctx.seen(playerId);
+      ctx.requirePlayer(playerId);
+      const text = typeof query === 'string' ? Array.from(query).slice(0, 20).join('') : '';
+      return db.list(allianceNameKey(text), LIST_LIMIT).map(info);
+    },
+
+    create(playerId, rawName, rawTag, open) {
+      ctx.seen(playerId);
+      return ctx.act(() => {
+        ctx.requirePlayer(playerId);
+        if (db.membership(playerId)) return refuse('in_alliance');
+        if (open !== undefined && typeof open !== 'boolean') return refuse('bad_text');
+        const record = store.getCity(playerId);
+        if (!record || !canFound(advance(record.city, balance, now()), balance)) return refuse('no_embassy');
+        const name = cleanAllianceName(rawName);
+        if (!name) return refuse('bad_name');
+        const tag = cleanAllianceTag(rawTag);
+        if (!tag) return refuse('bad_tag');
+        const nameKey = allianceNameKey(name);
+        if (db.nameTaken(nameKey)) return refuse('name_taken');
+        const tagKey = allianceNameKey(tag);
+        if (db.tagTaken(tagKey)) return refuse('tag_taken');
+        const id = db.create({ name, nameKey, tag, tagKey, open: open !== false, now: now() });
+        db.addMember(id, playerId, 'leader', now());
+        db.removeRequestsOf(playerId);
+        return done(playerId);
+      });
+    },
+
+    join(playerId, allianceId) {
+      ctx.seen(playerId);
+      return ctx.act(() => {
+        ctx.requirePlayer(playerId);
+        if (db.membership(playerId)) return refuse('in_alliance');
+        const row = isTile(allianceId) ? db.byId(allianceId) : null;
+        if (!row) return refuse('no_alliance');
+        if (db.bannedUntil(row.id, playerId, now()) !== null) return refuse('banned');
+        if (db.countMembers(row.id) >= balance.alliance.maxMembers) return refuse('full');
+        if (row.open) {
+          db.addMember(row.id, playerId, 'member', now());
+          db.removeRequestsOf(playerId);
+          return done(playerId);
+        }
+        if (db.hasRequest(row.id, playerId)) return refuse('already_applied');
+        if (db.appliedTo(playerId).length >= MAX_OWN_REQUESTS) return refuse('too_many_requests');
+        if (db.requestsOf(row.id).length >= MAX_WAITING) return refuse('full');
+        db.addRequest(row.id, playerId, now());
+        return done(playerId);
+      });
+    },
+
+    withdraw(playerId, allianceId) {
+      ctx.seen(playerId);
+      return ctx.act(() => {
+        ctx.requirePlayer(playerId);
+        if (!isTile(allianceId) || !db.hasRequest(allianceId, playerId)) return refuse('no_request');
+        db.removeRequest(allianceId, playerId);
+        return done(playerId);
+      });
+    },
+
+    leave(playerId) {
+      ctx.seen(playerId);
+      return ctx.act(() => {
+        const membership = db.membership(playerId);
+        if (!membership) return refuse('not_in_alliance');
+        if (membership.rank === 'leader') {
+          // The leader leaves last: an alliance is never left without one.
+          if (db.countMembers(membership.allianceId) > 1) return refuse('leader_must_transfer');
+          detach(playerId);
+          db.remove(membership.allianceId);
+          return done(playerId);
+        }
+        detach(playerId);
+        return done(playerId);
+      });
+    },
+
+    kick(playerId, x, y) {
+      ctx.seen(playerId);
+      return ctx.act(() => {
+        const found = pair(playerId, x, y);
+        if (!found.ok) return found;
+        if (!canKick(found.rank, found.targetRank)) return refuse('no_rights');
+        const row = db.byId(found.allianceId);
+        detach(found.targetId);
+        // Shown the door, he does not walk back in through it: an open alliance would otherwise never get rid of anyone.
+        db.ban(found.allianceId, found.targetId, now() + balance.alliance.kickBanHours * 3_600_000);
+        if (row) ctx.tell(found.targetId, { kind: 'alliance_kicked', alliance: row.name, tag: row.tag });
+        return done(playerId);
+      });
+    },
+
+    setRank(playerId, x, y, rank) {
+      ctx.seen(playerId);
+      return ctx.act(() => {
+        const found = pair(playerId, x, y);
+        if (!found.ok) return found;
+        if (found.rank !== 'leader') return refuse('no_rights');
+        if (rank !== 'officer' && rank !== 'member') return refuse('bad_rank');
+        db.setRank(found.targetId, rank);
+        return done(playerId);
+      });
+    },
+
+    transfer(playerId, x, y) {
+      ctx.seen(playerId);
+      return ctx.act(() => {
+        const found = pair(playerId, x, y);
+        if (!found.ok) return found;
+        if (found.rank !== 'leader') return refuse('no_rights');
+        // The old leader steps down first: there are never two.
+        db.setRank(playerId, 'officer');
+        db.setRank(found.targetId, 'leader');
+        return done(playerId);
+      });
+    },
+
+    accept(playerId, x, y) {
+      ctx.seen(playerId);
+      return ctx.act(() => {
+        const membership = db.membership(playerId);
+        if (!membership) return refuse('not_in_alliance');
+        if (!canManage(membership.rank)) return refuse('no_rights');
+        const targetId = ownerAt(x, y);
+        if (targetId === null || !db.hasRequest(membership.allianceId, targetId)) return refuse('no_request');
+        if (db.membership(targetId)) {
+          // He has found another alliance meanwhile.
+          db.removeRequestsOf(targetId);
+          return refuse('no_request');
+        }
+        if (db.countMembers(membership.allianceId) >= balance.alliance.maxMembers) return refuse('full');
+        db.addMember(membership.allianceId, targetId, 'member', now());
+        db.removeRequestsOf(targetId);
+        const row = db.byId(membership.allianceId);
+        if (row) ctx.tell(targetId, { kind: 'alliance_accepted', alliance: row.name, tag: row.tag });
+        return done(playerId);
+      });
+    },
+
+    decline(playerId, x, y) {
+      ctx.seen(playerId);
+      return ctx.act(() => {
+        const membership = db.membership(playerId);
+        if (!membership) return refuse('not_in_alliance');
+        if (!canManage(membership.rank)) return refuse('no_rights');
+        const targetId = ownerAt(x, y);
+        if (targetId === null || !db.hasRequest(membership.allianceId, targetId)) return refuse('no_request');
+        db.removeRequest(membership.allianceId, targetId);
+        return done(playerId);
+      });
+    },
+
+    settings(playerId, open, rawNotice) {
+      ctx.seen(playerId);
+      return ctx.act(() => {
+        const membership = db.membership(playerId);
+        if (!membership) return refuse('not_in_alliance');
+        if (!canManage(membership.rank)) return refuse('no_rights');
+        const row = db.byId(membership.allianceId);
+        if (!row) return refuse('not_in_alliance');
+        const notice = rawNotice === undefined ? row.notice : cleanText(rawNotice, NOTICE_MAX);
+        if (notice === null || (open !== undefined && typeof open !== 'boolean')) return refuse('bad_text');
+        db.update(row.id, open === undefined ? row.open : open, notice);
+        return done(playerId);
+      });
+    },
+
+    askHelp(playerId, kind) {
+      ctx.seen(playerId);
+      return ctx.act(() => {
+        const membership = db.membership(playerId);
+        if (!membership) return refuse('not_in_alliance');
+        if (!isHelpKind(kind)) return refuse('no_order');
+        const record = store.getCity(playerId);
+        if (!record) return refuse('no_order');
+        const at = now();
+        const city = advance(record.city, balance, at);
+        const asked = askHelp(city, balance, kind);
+        if (!asked.ok) return refuse(asked.reason);
+        const order = kind === 'build' ? city.buildQueue! : city.researchQueue!;
+        ctx.saveCity(playerId, asked.city, at);
+        db.addHelp({
+          allianceId: membership.allianceId,
+          playerId,
+          kind,
+          startedAt: asked.startedAt,
+          finishAt: asked.finishAt,
+          max: asked.max,
+          what: 'building' in order ? order.building : order.research,
+          level: order.toLevel,
+        });
+        return done(playerId);
+      });
+    },
+
+    help(playerId, helpId) {
+      ctx.seen(playerId);
+      return ctx.act(() => {
+        const membership = db.membership(playerId);
+        if (!membership) return refuse('not_in_alliance');
+        const row = isTile(helpId) ? db.help(helpId) : null;
+        if (!row || row.allianceId !== membership.allianceId) return refuse('no_such_help');
+        if (row.playerId === playerId) return refuse('own_help');
+        if (db.helpGiven(row.id, playerId)) return refuse('already_helped');
+        if (!give(row, playerId)) return refuse('no_such_help');
+        return done(playerId);
+      });
+    },
+
+    helpAll(playerId) {
+      ctx.seen(playerId);
+      return ctx.act(() => {
+        const membership = db.membership(playerId);
+        if (!membership) return refuse('not_in_alliance');
+        const open = db.helpsOf(membership.allianceId, now());
+        const given = db.helpedBy(playerId, open.map((h) => h.id));
+        let helped = 0;
+        for (const row of open) {
+          if (row.playerId === playerId || given.has(row.id)) continue;
+          if (give(row, playerId)) helped++;
+        }
+        return { ok: true, view: viewOf(playerId), helped };
+      });
+    },
+
+    say(playerId, rawText) {
+      ctx.seen(playerId);
+      return ctx.act(() => {
+        const player = ctx.requirePlayer(playerId);
+        const membership = db.membership(playerId);
+        if (!membership) return refuse('not_in_alliance');
+        const text = cleanText(rawText, CHAT_MAX);
+        if (!text) return refuse('bad_text');
+        const last = db.lastMessageAt(membership.allianceId, playerId);
+        // A clock that stepped back must not silence a player for ever.
+        if (last !== null && now() >= last && now() - last < CHAT_GAP_MS) return refuse('too_fast');
+        const id = db.addMessage(membership.allianceId, playerId, player.name, text, now(), balance.alliance.chatKeep);
+        return { ok: true, id };
+      });
+    },
+
+    messages(playerId, afterId) {
+      ctx.seen(playerId);
+      const membership = db.membership(playerId);
+      if (!membership) return null;
+      const after = isTile(afterId) ? afterId : 0;
+      return db.messagesOf(membership.allianceId, after, balance.alliance.chatKeep).map((m) => ({ id: m.id, name: m.name, text: m.text, at: m.at, mine: m.playerId === playerId }));
+    },
+  };
+}

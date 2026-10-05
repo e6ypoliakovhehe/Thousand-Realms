@@ -1,0 +1,130 @@
+import { existsSync, statSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { AdminError, grant, parseGrant, playerCard, setShield } from '../server/src/admin.ts';
+import { listBackups, makeBackup } from '../server/src/backup.ts';
+import { loadBalance } from '../server/src/loadBalance.ts';
+import { openStore } from '../server/src/store/store.ts';
+import { BUILDING_IDS, HERO_IDS, RESOURCE_IDS, TROOP_IDS } from '../shared/src/balance/types.ts';
+import type { Balance } from '../shared/src/balance/types.ts';
+import type { CityState } from '../shared/src/city.ts';
+import { formatAmount, formatCoords, formatDuration } from '../shared/src/format.ts';
+import { plotCount, plotsOf } from '../shared/src/plots.ts';
+import { heroCard } from '../shared/src/heroes.ts';
+import { troopCount } from '../shared/src/troops.ts';
+
+/**
+ * The owner's tool. Works on the database file directly; the server may keep running.
+ *   npm run admin -- players [сколько]        список игроков, недавние первыми
+ *   npm run admin -- player <номер>           карточка игрока
+ *   npm run admin -- grant <номер> food=1000 inf1=20   выдать (с минусом — забрать)
+ *   npm run admin -- shield <номер> <часы|off>         поставить или снять щит
+ *   npm run admin -- stats                    сколько всего в базе
+ *   npm run admin -- backup                   сделать резервную копию базы сейчас
+ * The database is the one from DB_PATH (.env), by default data/thegame.db.
+ */
+
+const rootDir = fileURLToPath(new URL('../', import.meta.url));
+const envPath = resolve(rootDir, '.env');
+if (existsSync(envPath)) process.loadEnvFile(envPath);
+
+const KINDS: Record<string, string> = { gather: 'обоз', hunt: 'охота', attack: 'нападение', scout: 'разведчик', reinforce: 'подкрепление' };
+const STATES: Record<string, string> = { going: 'идёт к цели', gathering: 'грузится', stationed: 'стоит в замке союзника', returning: 'возвращается' };
+const RANKS: Record<string, string> = { leader: 'глава', officer: 'офицер', member: 'участник' };
+const fmt = (n: number): string => formatAmount(n).replaceAll(String.fromCharCode(0xa0), ' ');
+const when = (ms: number, now: number): string => `${formatDuration(Math.max(0, now - ms))} назад`;
+
+function cityLines(balance: Balance, city: CityState): string[] {
+  const lines: string[] = [];
+  lines.push(`Ресурсы: ${RESOURCE_IDS.map((id) => `${balance.resources[id].name.toLowerCase()} ${fmt(city.resources[id])}`).join(', ')}`);
+  const buildings = BUILDING_IDS.filter((id) => (city.buildings[id] ?? 0) > 0).map((id) => `${balance.buildings[id].name} ${city.buildings[id]}`);
+  lines.push(`Здания: ${buildings.join(', ') || 'нет'}`);
+  // The yard: what stands on each plot, by plot number as the player sees it (from 1).
+  const yard = plotsOf(city)
+    .map((plot, i) => (plot ? `${i + 1} — ${balance.buildings[plot.building].name} ${plot.level}` : ''))
+    .filter(Boolean);
+  lines.push(`Двор (участков открыто ${plotCount(balance, city.buildings.castle ?? 0)}): ${yard.join(', ') || 'пусто'}`);
+  const troops = TROOP_IDS.filter((id) => troopCount(city.troops, id) > 0).map((id) => `${balance.troops[id].name} (${id}) ${troopCount(city.troops, id)}`);
+  lines.push(`Воины дома: ${troops.join(', ') || 'нет'}`);
+  const wounded = TROOP_IDS.filter((id) => troopCount(city.wounded, id) > 0).map((id) => `${balance.troops[id].name} ${troopCount(city.wounded, id)}`);
+  if (wounded.length > 0) lines.push(`Раненые: ${wounded.join(', ')}`);
+  const heroes = HERO_IDS.map((id) => heroCard(city, balance, id))
+    .filter((card) => card.unlocked)
+    .map((card) => `${balance.heroes.list[card.id].name}, ур. ${card.level} (опыт ${fmt(card.xp)}${card.away ? ', в походе' : ''})`);
+  if (heroes.length > 0) lines.push(`Герои: ${heroes.join('; ')}`);
+  return lines;
+}
+
+function main(args: string[]): void {
+  const [command, ...rest] = args;
+  if (!command || command === 'help') {
+    console.log('Команды: players [сколько] · player <номер> · grant <номер> food=1000 inf1=20 · shield <номер> <часы|off> · stats · backup');
+    return;
+  }
+  const dbPath = resolve(rootDir, process.env.DB_PATH || 'data/thegame.db');
+  if (!existsSync(dbPath)) throw new AdminError(`Базы данных нет: ${dbPath}. Запустите сервер хотя бы раз.`);
+  const balancePath = process.env.BALANCE_PATH;
+  const balance = loadBalance(balancePath ? resolve(rootDir, balancePath) : undefined);
+  const store = openStore(dbPath);
+  const now = Date.now();
+  try {
+    if (command === 'players') {
+      const limit = rest[0] === undefined ? 30 : Number(rest[0]);
+      if (!Number.isInteger(limit) || limit < 1 || limit > 10_000) throw new AdminError('Сколько игроков показать: число от 1 до 10000');
+      for (const p of store.listPlayers(limit)) {
+        console.log(`${String(p.id).padStart(12)}  замок ${String(p.castleLevel).padStart(2)}  ${formatCoords(p.x, p.y).padEnd(13)} был ${when(p.lastSeenAt, now).padEnd(16)} ${p.name}`);
+      }
+      console.log(`Всего игроков: ${store.totalCastles()}`);
+    } else if (command === 'player') {
+      const card = playerCard(store, balance, Number(rest[0]), now);
+      console.log(`${card.name} (номер ${card.id}) · замок ${card.castleLevel} ур. на клетке ${formatCoords(card.x, card.y)}`);
+      console.log(`Пришёл ${when(card.createdAt, now)}, входил ${when(card.lastSeenAt, now)}`);
+      console.log(card.alliance ? `Альянс: [${card.alliance.tag}] ${card.alliance.name}, ${RANKS[card.alliance.rank] ?? card.alliance.rank}` : 'Не в альянсе');
+      console.log(card.shieldLeftMs > 0 ? `Под щитом ещё ${formatDuration(card.shieldLeftMs)}` : 'Щита нет');
+      for (const line of cityLines(balance, card.city)) console.log(line);
+      if (card.guests > 0) console.log(`В замке стоят подкрепления союзников: ${fmt(card.guests)} воинов`);
+      console.log(`Сила войска дома: ${fmt(card.power)} · отчётов: ${card.reports}`);
+      for (const m of card.marches) {
+        // A guard in an ally's castle waits for no clock.
+        const next = m.state === 'stationed' ? 'ждёт команды' : `следующее событие через ${formatDuration(Math.max(0, m.nextEventAt - now))}`;
+        console.log(`Марш: ${KINDS[m.kind] ?? m.kind}, ${STATES[m.state] ?? m.state}, цель ${formatCoords(m.toX, m.toY)}, ${next}`);
+      }
+    } else if (command === 'grant') {
+      const city = grant(store, balance, Number(rest[0]), parseGrant(rest.slice(1)), now);
+      console.log('Готово. Теперь у игрока (ниже нуля ничего не уходит):');
+      for (const line of cityLines(balance, city)) console.log(line);
+    } else if (command === 'shield') {
+      const hours = rest[1] === 'off' ? 0 : Number(rest[1]);
+      setShield(store, balance, Number(rest[0]), hours, now);
+      console.log(hours === 0 ? 'Щит снят.' : `Щит поставлен на ${formatDuration(hours * 3_600_000)}.`);
+    } else if (command === 'backup') {
+      const dir = resolve(rootDir, process.env.BACKUP_DIR || 'data/backups');
+      const keep = Number(process.env.BACKUP_KEEP || 12);
+      const result = makeBackup(store, dir, now, Number.isInteger(keep) && keep >= 1 ? keep : 12);
+      console.log(`Копия сделана: ${result.path} (${fmt(Math.round(result.bytes / 1024))} КБ). Копий в папке: ${listBackups(dir).length}.`);
+      console.log('Чтобы вернуться к копии: остановите сервер, удалите рядом с базой файлы thegame.db-wal и thegame.db-shm,');
+      console.log('положите копию на место файла базы и запустите сервер.');
+    } else if (command === 'stats') {
+      const counts = store.counts();
+      console.log(`Игроков: ${counts.players}`);
+      console.log(`Маршей в пути: ${Object.entries(counts.marches).map(([kind, n]) => `${KINDS[kind] ?? kind} — ${n}`).join(', ') || 'нет'}`);
+      console.log(`Отчётов: ${counts.reports} · тронутых ресурсных точек: ${counts.nodes}`);
+      console.log(`Альянсов: ${counts.alliances}, в них игроков: ${counts.allianceMembers} · сообщений в чатах: ${counts.chatMessages}`);
+      console.log(`Файл базы: ${fmt(Math.round(statSync(dbPath).size / 1024))} КБ`);
+    } else {
+      throw new AdminError(`Нет команды «${command}». Список: npm run admin -- help`);
+    }
+  } finally {
+    store.close();
+  }
+}
+
+try {
+  main(process.argv.slice(2));
+} catch (error) {
+  if (error instanceof AdminError) {
+    console.error(error.message);
+    process.exit(1);
+  }
+  throw error;
+}

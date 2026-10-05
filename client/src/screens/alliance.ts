@@ -1,0 +1,727 @@
+import type { AllianceRank } from '../../../shared/src/alliance.ts';
+import type { Balance } from '../../../shared/src/balance/types.ts';
+import { advance, castleLevel } from '../../../shared/src/city.ts';
+import { counted, formatCoords, formatDuration } from '../../../shared/src/format.ts';
+import { armyTravelMs } from '../../../shared/src/hunt.ts';
+import { isArmyMarch, tileDistance } from '../../../shared/src/march.ts';
+import type { AllianceInfo, AllianceView, ChatMessageView, CityResponse, RallyView } from '../../../shared/src/protocol.ts';
+import { armyMarchSize, armyMarchSlots, armySize, clampArmy } from '../../../shared/src/troops.ts';
+import { ApiError } from '../api.ts';
+import type { Api } from '../api.ts';
+import { el, setText } from '../dom.ts';
+import type { GameStore } from '../store.ts';
+import { t } from '../../../shared/src/i18n.ts';
+
+/**
+ * The alliance screen. Without an alliance: the list to choose from and the form to found one.
+ * In an alliance: the notice, requests for help, the chat, those who ask to join, the members.
+ * The screen asks the server while it is open; nothing here is forecast locally.
+ */
+
+export interface AllianceScreenOptions {
+  root: HTMLElement;
+  balance: Balance;
+  api: Api;
+  store: GameStore;
+  /** Switches to the city tab: the embassy is built there. */
+  onOpenCity: () => void;
+  /** The player has the chat of this alliance before his eyes up to this message. */
+  onChatSeen: (allianceId: number, messageId: number) => void;
+}
+
+export interface AllianceScreen {
+  show(): void;
+  hide(): void;
+}
+
+const RANK_NAMES: Record<AllianceRank, string> = { leader: 'глава', officer: 'офицер', member: 'участник' };
+const SOLDIERS = ['воин', 'воина', 'воинов'] as const;
+
+const ERROR_TEXT: Record<string, string> = {
+  in_alliance: 'Вы уже в альянсе',
+  not_in_alliance: 'Вы не в альянсе',
+  no_embassy: 'Чтобы основать альянс, постройте посольство',
+  bad_name: 'Название: от 3 до 20 букв и цифр, можно пробел и дефис',
+  bad_tag: 'Тег: от 2 до 4 букв или цифр',
+  name_taken: 'Альянс с таким названием уже есть',
+  tag_taken: 'Такой тег уже занят',
+  no_alliance: 'Такого альянса больше нет',
+  full: 'В альянсе нет мест',
+  already_applied: 'Заявка уже подана',
+  too_many_requests: 'Слишком много заявок. Отзовите одну из прежних',
+  leader_must_transfer: 'Сначала передайте главенство другому участнику',
+  no_rights: 'На это нужен ранг выше',
+  no_member: 'Этот игрок уже не в альянсе',
+  bad_rank: 'Такого ранга нет',
+  no_request: 'Заявки уже нет',
+  bad_text: 'Текст пуст или не подходит',
+  too_fast: 'Не так быстро: подождите пару секунд',
+  no_such_help: 'Помощь уже не нужна',
+  own_help: 'Себе помочь нельзя',
+  already_helped: 'Вы уже помогли',
+  banned: 'Вас исключили из этого альянса: вернуться можно через сутки',
+  no_order: 'Сейчас помогать не с чем',
+  already_asked: 'Помощь уже запрошена',
+  no_help: 'Помощь недоступна',
+  rate_limited: 'Слишком часто. Подождите секунду и повторите',
+  no_rally: 'Этого сбора уже нет',
+  own_rally: 'Это ваш сбор',
+  already_joined: 'Ваше войско уже в этом сборе',
+  rally_full: 'В сборе нет места: сколько воинов он вместит, решает посольство вождя',
+  too_late: 'Войско не успеет к выступлению',
+  ally: 'Цель теперь ваш союзник',
+  cooldown: 'Вы недавно грабили этот замок',
+  no_troops: 'Нет войска',
+  march_size: 'Столько воинов в один поход не идёт',
+  no_free_march: 'Все походы заняты',
+  rally_marching: 'Сбор уже выступил: с дороги не возвращаются',
+  already_returning: 'Войско уже возвращается',
+  no_such_march: 'Этого войска уже нет в сборе',
+  network: 'Нет связи с сервером',
+};
+
+/** How often the open screen asks for the alliance and for new messages, and how long it waits after a failure. */
+const VIEW_REFRESH_MS = 8000;
+const CHAT_REFRESH_MS = 4000;
+const RETRY_MS = 20_000;
+const SEARCH_DELAY_MS = 400;
+/** A press on a button that cannot be undone asks once more; the question stays this long. */
+const CONFIRM_MS = 4000;
+
+const SVG = 'http://www.w3.org/2000/svg';
+
+/** Two crossed swords: the mark of a rally. An outline icon of the new look, 24×24; it moves into the common sprite with the rest. */
+function swordsIcon(): SVGSVGElement {
+  const icon = document.createElementNS(SVG, 'svg');
+  icon.setAttribute('viewBox', '0 0 24 24');
+  icon.setAttribute('class', 'rally-icon');
+  icon.setAttribute('aria-hidden', 'true');
+  for (const d of ['M14.5 17.5 3 6V3h3l11.5 11.5', 'M13 19l6-6', 'M16 16l4 4', 'M19 21l2-2', 'M14.5 6.5 18 3h3v3l-3.5 3.5', 'M5 14l4 4', 'M7 17l-3 3', 'M3 19l2 2']) {
+    const path = document.createElementNS(SVG, 'path');
+    path.setAttribute('d', d);
+    icon.append(path);
+  }
+  return icon;
+}
+
+export function createAllianceScreen(options: AllianceScreenOptions): AllianceScreen {
+  const { root, api, store } = options;
+  let visible = false;
+  let busy = false;
+  let timer: ReturnType<typeof setInterval> | null = null;
+  let view: AllianceView | null = null;
+  let viewAt = 0;
+  let nextViewAt = 0;
+  let viewBusy = false;
+  let list: AllianceInfo[] = [];
+  let listFor: string | null = null;
+  let messages: ChatMessageView[] = [];
+  let chatOf = 0;
+  let nextChatAt = 0;
+  let chatBusy = false;
+  let rallies: RallyView[] = [];
+  /** The server's clock minus this page's one, from the last answer about rallies. */
+  let ralliesClock = 0;
+  let ralliesBusy = false;
+
+  root.textContent = '';
+  root.classList.add('screen-column');
+  const scroll = el('main', 'city-scroll');
+  const title = el('div', 'city-title');
+  const toast = el('div', 'toast');
+  toast.hidden = true;
+
+  // ---- Without an alliance
+  const outside = el('div', 'ally-part');
+  const outsideHint = el('section', 'quest');
+  outsideHint.append(
+    el('div', 'quest-title', t('Вместе быстрее')),
+    el('div', 'quest-meta', t('Союзники сокращают таймеры друг друга, не нападают на своих и говорят в общем чате.')),
+  );
+  const search = el('input', 'text-input');
+  search.type = 'search';
+  search.placeholder = t('Найти альянс по названию или тегу');
+  search.maxLength = 20;
+  const listBox = el('section', 'b-list');
+  const foundCard = el('section', 'caravans');
+  const foundHead = el('div', 'caravans-head', t('Основать альянс'));
+  const foundHint = el('div', 'caravans-line');
+  const foundName = el('input', 'text-input');
+  foundName.placeholder = t('Название, 3–20 знаков');
+  foundName.maxLength = 20;
+  const foundTag = el('input', 'text-input');
+  foundTag.placeholder = t('Тег, 2–4 знака');
+  foundTag.maxLength = 4;
+  const foundOpenLabel = el('label', 'check-line');
+  const foundOpen = el('input');
+  foundOpen.type = 'checkbox';
+  foundOpen.checked = true;
+  foundOpenLabel.append(foundOpen, el('span', '', t('Открытый: вступить может любой')));
+  const foundButton = el('button', 'b-button', t('Основать'));
+  foundButton.type = 'button';
+  const embassyButton = el('button', 'link-button', t('Перейти в город'));
+  embassyButton.type = 'button';
+  embassyButton.addEventListener('click', options.onOpenCity);
+  foundCard.append(foundHead, foundHint, foundName, foundTag, foundOpenLabel, foundButton, embassyButton);
+  outside.append(outsideHint, search, listBox, foundCard);
+
+  // ---- In an alliance
+  const inside = el('div', 'ally-part');
+  const headCard = el('section', 'caravans');
+  const headName = el('div', 'caravans-head');
+  const headMeta = el('div', 'caravans-line');
+  const notice = el('div', 'ally-notice');
+  const manage = el('div', 'info-links');
+  const noticeButton = el('button', 'link-button', t('Изменить объявление'));
+  noticeButton.type = 'button';
+  const doorButton = el('button', 'link-button');
+  doorButton.type = 'button';
+  manage.append(noticeButton, doorButton);
+  const noticeEdit = el('textarea', 'text-input');
+  noticeEdit.maxLength = 300;
+  noticeEdit.rows = 3;
+  noticeEdit.hidden = true;
+  const noticeSave = el('button', 'b-button', t('Сохранить объявление'));
+  noticeSave.type = 'button';
+  noticeSave.hidden = true;
+  headCard.append(headName, headMeta, notice, manage, noticeEdit, noticeSave);
+
+  // Rallies of the alliance: who calls on whom, how many have come, a button to join.
+  const rallyCard = el('section', 'caravans rally-card');
+  const rallyHead = el('div', 'caravans-head rally-head');
+  rallyHead.append(swordsIcon(), el('span', '', t('Сборы')));
+  const rallyHint = el('div', 'caravans-line');
+  const rallyList = el('div', 'caravans-list');
+  rallyCard.append(rallyHead, rallyHint, rallyList);
+
+  const helpCard = el('section', 'caravans');
+  const helpHead = el('div', 'caravans-head', t('Помощь'));
+  const helpHint = el('div', 'caravans-line');
+  const helpList = el('div', 'caravans-list');
+  const helpAll = el('button', 'b-button', t('Помочь всем'));
+  helpAll.type = 'button';
+  helpCard.append(helpHead, helpHint, helpList, helpAll);
+
+  const requestCard = el('section', 'caravans');
+  const requestHead = el('div', 'caravans-head', t('Просятся в альянс'));
+  const requestList = el('div', 'caravans-list');
+  requestCard.append(requestHead, requestList);
+
+  const chatCard = el('section', 'caravans');
+  const chatHead = el('div', 'caravans-head', t('Чат альянса'));
+  const chatBox = el('div', 'chat-box');
+  const chatForm = el('form', 'chat-form');
+  const chatInput = el('input', 'text-input');
+  chatInput.placeholder = t('Сообщение');
+  chatInput.maxLength = 300;
+  chatInput.autocomplete = 'off';
+  const chatSend = el('button', 'b-button', t('Отправить'));
+  chatSend.type = 'submit';
+  chatForm.append(chatInput, chatSend);
+  chatCard.append(chatHead, chatBox, chatForm);
+
+  const memberTitle = el('h2', 'locked-title', t('Участники'));
+  const memberList = el('section', 'b-list');
+  const leaveButton = el('button', 'link-button', t('Покинуть альянс'));
+  leaveButton.type = 'button';
+  inside.append(headCard, rallyCard, helpCard, requestCard, chatCard, memberTitle, memberList, leaveButton);
+
+  scroll.append(title, outside, inside);
+  root.append(scroll, toast);
+
+  let toastTimer: ReturnType<typeof setTimeout> | null = null;
+  function showToast(text: string): void {
+    toast.textContent = text;
+    toast.hidden = false;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (toast.hidden = true), 3000);
+  }
+
+  /** A button for what cannot be undone: the first press asks, the second one within a few seconds does. */
+  function confirming(button: HTMLButtonElement, question: string, run: () => void): void {
+    const label = button.textContent ?? '';
+    let armedUntil = 0;
+    button.addEventListener('click', () => {
+      if (performance.now() < armedUntil) {
+        armedUntil = 0;
+        button.textContent = label;
+        run();
+        return;
+      }
+      armedUntil = performance.now() + CONFIRM_MS;
+      button.textContent = question;
+      setTimeout(() => {
+        if (performance.now() >= armedUntil) button.textContent = label;
+      }, CONFIRM_MS + 50);
+    });
+  }
+
+  function apply(next: AllianceView): void {
+    view = next;
+    viewAt = performance.now();
+    nextViewAt = viewAt + VIEW_REFRESH_MS;
+    render();
+  }
+
+  /** Sends an action; the answer is the new state of the alliance. The tag in the city answer follows. */
+  async function act(action: string, body?: Record<string, unknown>): Promise<boolean> {
+    if (busy) return false;
+    busy = true;
+    try {
+      apply(await api.allianceAct(action, body));
+      void store.refresh();
+      return true;
+    } catch (error) {
+      const code = error instanceof ApiError ? error.code : 'network';
+      showToast(t(ERROR_TEXT[code] ?? 'Не получилось. Попробуйте ещё раз'));
+      nextViewAt = 0;
+      return false;
+    } finally {
+      busy = false;
+      if (listFor !== null) listFor = null;
+    }
+  }
+
+  function loadRallies(): void {
+    if (ralliesBusy) return;
+    ralliesBusy = true;
+    api
+      .rallies()
+      .then((answer) => {
+        rallies = answer.rallies;
+        ralliesClock = answer.now - performance.now();
+        render();
+      })
+      .catch(() => {
+        // Asked again with the next look at the alliance.
+      })
+      .finally(() => {
+        ralliesBusy = false;
+      });
+  }
+
+  /** Joins, cancels or leaves a rally through the city store: the soldiers leave or come back at once. */
+  async function rallyAct(run: () => Promise<CityResponse>): Promise<void> {
+    if (busy) return;
+    busy = true;
+    try {
+      await store.run(run);
+    } catch (error) {
+      const code = error instanceof ApiError ? error.code : 'network';
+      showToast(t(ERROR_TEXT[code] ?? 'Не получилось. Попробуйте ещё раз'));
+    } finally {
+      busy = false;
+      loadRallies();
+    }
+  }
+
+  function loadView(): void {
+    if (viewBusy) return;
+    loadRallies();
+    viewBusy = true;
+    api
+      .alliance()
+      .then(apply)
+      .catch(() => {
+        nextViewAt = performance.now() + RETRY_MS;
+      })
+      .finally(() => {
+        viewBusy = false;
+      });
+  }
+
+  let searchTimer: ReturnType<typeof setTimeout> | null = null;
+  function loadList(): void {
+    const query = search.value.trim();
+    if (listFor === query) return;
+    listFor = query;
+    api
+      .alliances(query)
+      .then((found) => {
+        if (listFor !== query) return;
+        list = found;
+        renderList();
+      })
+      .catch(() => {
+        // The list is asked for again with the next look at the alliance.
+        if (listFor === query) setTimeout(() => (listFor = null), RETRY_MS);
+      });
+  }
+  search.addEventListener('input', () => {
+    if (searchTimer) clearTimeout(searchTimer);
+    searchTimer = setTimeout(loadList, SEARCH_DELAY_MS);
+  });
+
+  function loadChat(): void {
+    const alliance = view?.alliance;
+    if (!alliance || chatBusy) return;
+    // Another alliance: its chat starts from nothing.
+    if (chatOf !== alliance.id) {
+      chatOf = alliance.id;
+      messages = [];
+      renderChat();
+    }
+    chatBusy = true;
+    const of = chatOf;
+    api
+      .chat(messages.length > 0 ? messages[messages.length - 1]!.id : 0)
+      .then((fresh) => {
+        nextChatAt = performance.now() + CHAT_REFRESH_MS;
+        if (of !== chatOf || fresh.length === 0) return;
+        const known = new Set(messages.map((m) => m.id));
+        messages = [...messages, ...fresh.filter((m) => !known.has(m.id))].slice(-options.balance.alliance.chatKeep);
+        renderChat();
+      })
+      .catch((error: unknown) => {
+        nextChatAt = performance.now() + RETRY_MS;
+        // Shown the door meanwhile: the screen learns it at once, not at its next look.
+        if (error instanceof ApiError && error.code === 'not_in_alliance') nextViewAt = 0;
+      })
+      .finally(() => {
+        chatBusy = false;
+      });
+  }
+
+  // ---- Rendering
+  let listSignature = '';
+  function renderList(): void {
+    const applied = new Set(view?.applied ?? []);
+    const signature = JSON.stringify([list, [...applied]]);
+    if (signature === listSignature) return;
+    listSignature = signature;
+    listBox.textContent = '';
+    if (list.length === 0) {
+      listBox.append(el('div', 'city-title', search.value.trim() ? t('Ничего не нашлось.') : t('Альянсов пока нет. Станьте первым.')));
+      return;
+    }
+    for (const item of list) {
+      const row = el('article', 'b-row');
+      const head = el('div', 'b-head');
+      head.append(el('h3', '', `[${item.tag}] ${item.name}`), el('span', 'b-level', t`${item.members} из ${item.maxMembers}`));
+      const line = el('div', 'b-action');
+      const note = el('div', 'b-note', t`Глава: ${item.leaderName} · ${item.open ? t('открытый') : t('по заявке')}`);
+      const button = el('button', 'b-button');
+      button.type = 'button';
+      const waiting = applied.has(item.id);
+      button.textContent = waiting ? t('Отозвать заявку') : item.open ? t('Вступить') : t('Подать заявку');
+      button.disabled = !waiting && item.members >= item.maxMembers;
+      button.addEventListener('click', () => void act(waiting ? 'withdraw' : 'join', { id: item.id }));
+      line.append(note, button);
+      row.append(head, line);
+      listBox.append(row);
+    }
+  }
+
+  // Not a signature any list of messages has: the empty chat is drawn too.
+  let chatSignature = '?';
+  function renderChat(): void {
+    const signature = messages.map((m) => m.id).join();
+    if (signature === chatSignature) return;
+    chatSignature = signature;
+    const atBottom = chatBox.scrollTop + chatBox.clientHeight >= chatBox.scrollHeight - 8;
+    chatBox.textContent = '';
+    if (messages.length === 0) chatBox.append(el('div', 'chat-empty', t('Здесь пока тихо. Напишите первым.')));
+    for (const message of messages) {
+      const line = el('div', message.mine ? 'chat-line chat-mine' : 'chat-line');
+      line.append(el('span', 'chat-name', message.mine ? t('Вы') : message.name), el('span', 'chat-text', message.text));
+      chatBox.append(line);
+    }
+    if (atBottom) chatBox.scrollTop = chatBox.scrollHeight;
+    if (visible && messages.length > 0) options.onChatSeen(chatOf, messages[messages.length - 1]!.id);
+  }
+
+  let insideSignature = '';
+  function renderInside(now: number): void {
+    const alliance = view!.alliance!;
+    const manages = alliance.rank !== 'member';
+    setText(headName, `[${alliance.tag}] ${alliance.name}`);
+    setText(headMeta, t`Участников ${alliance.members} из ${alliance.maxMembers} · вы — ${t(RANK_NAMES[alliance.rank])} · ${alliance.open ? t('открытый') : t('вступление по заявке')}`);
+    setText(notice, alliance.notice || (manages ? t('Объявления нет. Напишите, о чём договариваетесь.') : t('Объявления нет.')));
+    manage.hidden = !manages;
+    setText(doorButton, alliance.open ? t('Закрыть: вступление по заявке') : t('Открыть для всех'));
+
+    // The lists are rebuilt only when something in them changed: a press must not land on a button that just moved.
+    const signature = JSON.stringify([alliance.helps.map((h) => [h.id, h.count, h.helped]), alliance.requests, alliance.roster, alliance.rank]);
+    if (signature !== insideSignature) {
+      insideSignature = signature;
+      helpList.textContent = '';
+      for (const help of alliance.helps) {
+        const line = el('div', 'caravans-line');
+        const what = help.kind === 'build' ? t`${t(help.what)} → ур. ${help.level}` : t`исследование «${t(help.what)}» → ур. ${help.level}`;
+        const text = el('span', '', '');
+        text.dataset.finish = String(help.finishAt);
+        text.dataset.text = t`${help.mine ? t('Вы') : help.ownerName}: ${what} · помогли ${help.count} из ${help.max}`;
+        line.append(text);
+        if (!help.mine && !help.helped) {
+          const button = el('button', 'link-button', t('Помочь'));
+          button.type = 'button';
+          button.addEventListener('click', () => void act('help', { id: help.id }));
+          line.append(button);
+        }
+        helpList.append(line);
+      }
+
+      requestList.textContent = '';
+      for (const request of alliance.requests) {
+        const line = el('div', 'caravans-line');
+        line.append(el('span', '', t`${request.name} · замок ур. ${request.castleLevel} · ${formatCoords(request.x, request.y)}`));
+        const buttons = el('span', 'info-links');
+        const yes = el('button', 'link-button', t('Принять'));
+        const no = el('button', 'link-button', t('Отклонить'));
+        yes.type = 'button';
+        no.type = 'button';
+        yes.addEventListener('click', () => void act('accept', { x: request.x, y: request.y }));
+        no.addEventListener('click', () => void act('decline', { x: request.x, y: request.y }));
+        buttons.append(yes, no);
+        line.append(buttons);
+        requestList.append(line);
+      }
+
+      memberList.textContent = '';
+      for (const member of alliance.roster) {
+        const row = el('article', 'b-row');
+        const head = el('div', 'b-head');
+        head.append(el('h3', '', member.me ? t`${member.name} (вы)` : member.name), el('span', 'b-level', t(RANK_NAMES[member.rank])));
+        row.append(head, el('div', 'b-note', t`Замок ур. ${member.castleLevel} · клетка ${formatCoords(member.x, member.y)}`));
+        const at = { x: member.x, y: member.y };
+        const actions = el('div', 'info-links');
+        if (!member.me && alliance.rank === 'leader') {
+          const rank = el('button', 'link-button', member.rank === 'officer' ? t('Снять с офицеров') : t('Сделать офицером'));
+          rank.type = 'button';
+          rank.addEventListener('click', () => void act('rank', { ...at, rank: member.rank === 'officer' ? 'member' : 'officer' }));
+          const crown = el('button', 'link-button', t('Передать главенство'));
+          crown.type = 'button';
+          confirming(crown, t('Точно передать?'), () => void act('transfer', at));
+          actions.append(rank, crown);
+        }
+        const mayKick = !member.me && (alliance.rank === 'leader' || (alliance.rank === 'officer' && member.rank === 'member'));
+        if (mayKick) {
+          const kick = el('button', 'link-button', t('Исключить'));
+          kick.type = 'button';
+          confirming(kick, t('Точно исключить?'), () => void act('kick', at));
+          actions.append(kick);
+        }
+        if (actions.childElementCount > 0) row.append(actions);
+        memberList.append(row);
+      }
+    }
+
+    renderRallies();
+
+    const helpable = alliance.helps.filter((h) => !h.mine && !h.helped).length;
+    helpAll.hidden = helpable < 2;
+    helpList.hidden = alliance.helps.length === 0;
+    setText(
+      helpHint,
+      alliance.helps.length === 0
+        ? t('Никто не просит помощи. Попросить можно в городе, когда идёт стройка, и на вкладке «Наука».')
+        : helpable > 0
+          ? t('Каждое нажатие сокращает чужой таймер.')
+          : t('Всем, кому можно, вы уже помогли.'),
+    );
+    for (const line of helpList.children) {
+      const text = line.firstElementChild as HTMLElement;
+      const left = Number(text.dataset.finish) - now;
+      setText(text, t`${text.dataset.text} · осталось ${formatDuration(Math.max(0, left))}`);
+    }
+    requestCard.hidden = alliance.requests.length === 0;
+    renderChat();
+  }
+
+  let ralliesSignature = '';
+  /** The army the player would send to the rally: his strongest soldiers, as many as the march and the rally take. */
+  function joinPlan(rally: RallyView, now: number): { label: string; enabled: boolean; troops: Record<string, number> } {
+    const { balance } = options;
+    const city = advance(store.view().city, balance, now);
+    const room = Math.min(armyMarchSize(balance, castleLevel(city)), rally.capacity - rally.soldiers);
+    const army = clampArmy(balance, city.troops ?? {}, city.troops, room);
+    const soldiers = armySize(army);
+    const busySlots = store.view().marches.filter(isArmyMarch).length;
+    const home = store.view().position;
+    const travel = armyTravelMs(balance, city, army, tileDistance(home.x, home.y, rally.fromX, rally.fromY));
+    if (rally.soldiers >= rally.capacity) return { label: t('Сбор полон'), enabled: false, troops: army };
+    if (armySize(city.troops) === 0) return { label: t('Нет войска'), enabled: false, troops: army };
+    if (busySlots >= armyMarchSlots(balance, castleLevel(city))) return { label: t('Все походы заняты'), enabled: false, troops: army };
+    if (now + travel >= rally.departAt) return { label: t`Не успеть: дорога ${formatDuration(travel)}`, enabled: false, troops: army };
+    return { label: t`Присоединиться: ${counted(soldiers, SOLDIERS)} · дорога ${formatDuration(travel)}`, enabled: soldiers > 0, troops: army };
+  }
+
+  function renderRallies(): void {
+    const now = performance.now() + ralliesClock;
+    setText(
+      rallyHint,
+      rallies.length === 0
+        ? t('Сборов нет. Объявить сбор на чужой замок можно с карты: нужно посольство.')
+        : t('Войска союзников идут к замку вождя и выступают вместе в назначенное время.'),
+    );
+    // Rebuilt when the rallies change or the minute does: the buttons say how long the road is.
+    const state = store.view();
+    const signature = JSON.stringify([rallies, Math.floor(now / 60_000), state.marches.map((m) => `${m.id}:${m.state}`), armySize(state.city.troops)]);
+    if (signature === ralliesSignature) {
+      for (const line of rallyList.querySelectorAll<HTMLElement>('[data-until]')) {
+        const left = Math.max(0, Number(line.dataset.until) - now);
+        setText(line, `${line.dataset.text} ${formatDuration(left)}`);
+      }
+      return;
+    }
+    ralliesSignature = signature;
+    rallyList.textContent = '';
+    for (const rally of rallies) {
+      const row = el('article', 'b-row rally-row');
+      const head = el('div', 'b-head');
+      const who = rally.mine ? t('Ваш сбор') : t`Сбор игрока ${rally.leaderName}`;
+      head.append(el('h3', '', t`${who} → ${rally.targetName}`), el('span', 'b-level', `${rally.soldiers} / ${rally.capacity}`));
+      row.append(head, el('div', 'b-note', t`Цель: замок ур. ${rally.targetLevel} · ${formatCoords(rally.x, rally.y)}. Сбор у замка ${formatCoords(rally.fromX, rally.fromY)}`));
+      const time = el('div', 'b-note');
+      time.dataset.until = String(rally.state === 'waiting' ? rally.departAt : rally.arriveAt);
+      time.dataset.text = rally.state === 'waiting' ? t('Выступит через') : t('В пути, удар через');
+      setText(time, `${time.dataset.text} ${formatDuration(Math.max(0, Number(time.dataset.until) - now))}`);
+      row.append(time);
+      const members = rally.members.map((m) => {
+        const name = m.me ? t('вы') : m.name;
+        return m.arrived ? `${name} ${m.soldiers}` : t`${name} ${m.soldiers} (в пути)`;
+      });
+      row.append(el('div', 'b-note', t`Участники: ${members.join(', ')}`));
+      if (rally.state === 'waiting') {
+        const actions = el('div', 'info-links');
+        if (rally.mine) {
+          const cancel = el('button', 'link-button', t('Отменить сбор'));
+          cancel.type = 'button';
+          confirming(cancel, t('Точно отменить?'), () => void rallyAct(() => api.recall(rally.id)));
+          actions.append(cancel);
+        } else if (rally.joined) {
+          const own = state.marches.find((m) => m.rallyId === rally.id && m.state !== 'returning');
+          if (own) {
+            const back = el('button', 'link-button', t('Забрать войско'));
+            back.type = 'button';
+            back.addEventListener('click', () => void rallyAct(() => api.recall(own.id)));
+            actions.append(back);
+          }
+        } else {
+          const plan = joinPlan(rally, now);
+          const join = el('button', 'b-button rally-join', plan.label);
+          join.type = 'button';
+          join.disabled = !plan.enabled;
+          join.addEventListener('click', () => void rallyAct(() => api.joinRally(rally.id, plan.troops)));
+          actions.append(join);
+        }
+        row.append(actions);
+      }
+      rallyList.append(row);
+    }
+  }
+
+  function render(): void {
+    if (!view) {
+      setText(title, t('Загрузка…'));
+      outside.hidden = true;
+      inside.hidden = true;
+      return;
+    }
+    const alliance = view.alliance;
+    outside.hidden = alliance !== null;
+    inside.hidden = alliance === null;
+    if (alliance) {
+      setText(title, t('Ваш альянс'));
+      // The server's clock at the moment of the answer, moved on by the time that has passed here.
+      renderInside(view.now + (performance.now() - viewAt));
+      return;
+    }
+    setText(title, t('Вы пока не в альянсе'));
+    insideSignature = '';
+    const embassy = options.balance.buildings.embassy;
+    foundName.hidden = foundTag.hidden = foundOpenLabel.hidden = foundButton.hidden = !view.canFound;
+    embassyButton.hidden = view.canFound;
+    setText(
+      foundHint,
+      view.canFound
+        ? t('Название и тег увидят все: тег стоит на карте перед именами участников.')
+        : t`Чтобы основать альянс, постройте посольство. Оно открывается на ${embassy.unlockCastleLevel} уровне замка. Вступить в чужой альянс можно и без него.`,
+    );
+    renderList();
+  }
+
+  // ---- Buttons
+  foundButton.addEventListener('click', () => {
+    void act('create', { name: foundName.value, tag: foundTag.value, open: foundOpen.checked }).then((done) => {
+      if (done) foundName.value = foundTag.value = '';
+    });
+  });
+  noticeButton.addEventListener('click', () => {
+    const editing = noticeEdit.hidden;
+    noticeEdit.hidden = noticeSave.hidden = !editing;
+    if (editing) {
+      noticeEdit.value = view?.alliance?.notice ?? '';
+      noticeEdit.focus();
+    }
+  });
+  noticeSave.addEventListener('click', () => {
+    void act('settings', { notice: noticeEdit.value }).then((done) => {
+      if (done) noticeEdit.hidden = noticeSave.hidden = true;
+    });
+  });
+  doorButton.addEventListener('click', () => void act('settings', { open: !(view?.alliance?.open ?? true) }));
+  helpAll.addEventListener('click', () => void act('help/all'));
+  confirming(leaveButton, t('Точно покинуть альянс?'), () => {
+    void act('leave').then((done) => {
+      if (done) messages = [];
+    });
+  });
+  chatForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const text = chatInput.value.trim();
+    if (!text || busy) return;
+    busy = true;
+    api
+      .say(text)
+      .then(() => {
+        chatInput.value = '';
+        nextChatAt = 0;
+      })
+      .catch((error: unknown) => {
+        const code = error instanceof ApiError ? error.code : 'network';
+        showToast(t(ERROR_TEXT[code] ?? 'Не получилось отправить'));
+      })
+      .finally(() => {
+        busy = false;
+      });
+  });
+
+  function tick(): void {
+    // A window nobody looks at asks for nothing.
+    if (document.visibilityState === 'hidden') return;
+    const nowMs = performance.now();
+    if (nowMs >= nextViewAt) {
+      nextViewAt = nowMs + VIEW_REFRESH_MS;
+      loadView();
+    }
+    if (view && !view.alliance) loadList();
+    if (view?.alliance && nowMs >= nextChatAt) {
+      nextChatAt = nowMs + CHAT_REFRESH_MS;
+      loadChat();
+    }
+    render();
+    // The marks on the tabs and the timers of the city live on while this screen is open.
+    store.poll();
+  }
+
+  render();
+  return {
+    show() {
+      if (visible) return;
+      visible = true;
+      root.hidden = false;
+      nextViewAt = 0;
+      nextChatAt = 0;
+      listFor = null;
+      tick();
+      timer = setInterval(tick, 500);
+    },
+    hide() {
+      visible = false;
+      root.hidden = true;
+      if (timer) clearInterval(timer);
+      timer = null;
+    },
+  };
+}

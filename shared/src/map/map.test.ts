@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { CHUNKS_PER_SIDE, CHUNK_SIZE, DEFAULT_WORLD_SEED, MAP_SIZE, TILES_PER_CHUNK } from './constants.ts';
+import { STRONGHOLDS, chunkFromBytes, chunkToBytes, generateChunk, tileAt } from './generator.ts';
+import {
+  OBJECT,
+  TERRAIN,
+  describeTile,
+  isBuildable,
+  packTile,
+  tileLevel,
+  tileObject,
+  tileSubtype,
+  tileTerrain,
+} from './tiles.ts';
+import { zoneAt } from './zones.ts';
+import type { ZoneId } from './zones.ts';
+
+const SEED = DEFAULT_WORLD_SEED;
+
+test('the map splits into 1600 chunks of 625 tiles', () => {
+  assert.equal(CHUNKS_PER_SIDE, 40);
+  assert.equal(TILES_PER_CHUNK, 625);
+  assert.equal(CHUNKS_PER_SIDE * CHUNK_SIZE, MAP_SIZE);
+});
+
+test('zone sizes match the plan exactly', () => {
+  const counts: Record<ZoneId, number> = { outskirts: 0, midlands: 0, heart: 0, throne: 0 };
+  for (let y = 0; y < MAP_SIZE; y++) {
+    for (let x = 0; x < MAP_SIZE; x++) counts[zoneAt(x, y)]++;
+  }
+  assert.deepEqual(counts, { outskirts: 510_000, midlands: 330_000, heart: 145_600, throne: 14_400 });
+});
+
+test('zone borders sit where the plan puts them', () => {
+  assert.equal(zoneAt(0, 0), 'outskirts');
+  assert.equal(zoneAt(149, 500), 'outskirts');
+  assert.equal(zoneAt(150, 500), 'midlands');
+  assert.equal(zoneAt(299, 500), 'midlands');
+  assert.equal(zoneAt(300, 500), 'heart');
+  assert.equal(zoneAt(439, 500), 'heart');
+  assert.equal(zoneAt(440, 500), 'throne');
+  assert.equal(zoneAt(559, 559), 'throne');
+  assert.equal(zoneAt(560, 500), 'heart');
+  assert.equal(zoneAt(999, 999), 'outskirts');
+});
+
+test('tile packing round-trips', () => {
+  const tile = packTile(TERRAIN.plain, OBJECT.resource, 3, 17);
+  assert.equal(tileTerrain(tile), TERRAIN.plain);
+  assert.equal(tileObject(tile), OBJECT.resource);
+  assert.equal(tileSubtype(tile), 3);
+  assert.equal(tileLevel(tile), 17);
+  assert.equal(describeTile(tile), 'Золотая жила, ур. 17');
+  assert.equal(isBuildable(tile), false);
+  assert.equal(isBuildable(packTile(TERRAIN.plain)), true);
+  assert.equal(isBuildable(packTile(TERRAIN.water)), false);
+});
+
+test('generation is deterministic and depends on the seed', () => {
+  const a = generateChunk(SEED, 7, 31);
+  const b = generateChunk(SEED, 7, 31);
+  const other = generateChunk(SEED + 1, 7, 31);
+  assert.deepEqual(a, b);
+  assert.notDeepEqual(a, other);
+  assert.equal(a[0], tileAt(SEED, 7 * CHUNK_SIZE, 31 * CHUNK_SIZE));
+  assert.equal(a[TILES_PER_CHUNK - 1], tileAt(SEED, 8 * CHUNK_SIZE - 1, 32 * CHUNK_SIZE - 1));
+});
+
+test('chunk bytes round-trip', () => {
+  const chunk = generateChunk(SEED, 20, 20);
+  const bytes = chunkToBytes(chunk);
+  assert.equal(bytes.length, 1250);
+  assert.deepEqual(chunkFromBytes(bytes), chunk);
+  assert.throws(() => chunkFromBytes(new Uint8Array(10)));
+});
+
+test('tile budget of the whole map stays within the plan', () => {
+  let impassable = 0;
+  let resources = 0;
+  let monsters = 0;
+  let crystalMines = 0;
+  let strongholds = 0;
+  for (let y = 0; y < MAP_SIZE; y++) {
+    for (let x = 0; x < MAP_SIZE; x++) {
+      const tile = tileAt(SEED, x, y);
+      const zone = zoneAt(x, y);
+      if (tileTerrain(tile) !== TERRAIN.plain) impassable++;
+      const object = tileObject(tile);
+      if (object === OBJECT.resource) {
+        resources++;
+        const level = tileLevel(tile);
+        if (zone === 'outskirts') {
+          assert.ok(tileSubtype(tile) <= 1, 'outskirts hold only food and wood');
+          assert.ok(level >= 1 && level <= 3);
+        }
+        if (zone === 'heart') assert.ok(level >= 6 && level <= 10);
+      } else if (object === OBJECT.monster) {
+        monsters++;
+      } else if (object === OBJECT.crystalMine) {
+        crystalMines++;
+        assert.equal(zone, 'heart', 'crystal mines exist only in the heart zone');
+      } else if (object === OBJECT.stronghold) {
+        strongholds++;
+      }
+      if (zone === 'throne' && object !== OBJECT.stronghold) {
+        assert.equal(tile, packTile(TERRAIN.plain), 'throne lands are open ground');
+      }
+    }
+  }
+  const total = MAP_SIZE * MAP_SIZE;
+  const share = (n: number): number => n / total;
+  assert.ok(share(impassable) > 0.085 && share(impassable) < 0.115, `impassable ${share(impassable)}`);
+  assert.ok(share(resources) > 0.055 && share(resources) < 0.065, `resources ${share(resources)}`);
+  assert.ok(share(monsters) > 0.027 && share(monsters) < 0.033, `monsters ${share(monsters)}`);
+  assert.ok(crystalMines >= 30 && crystalMines <= 100, `crystal mines ${crystalMines}`);
+  assert.equal(strongholds, 29);
+});
+
+test('strongholds stand in their zones with clear ground around', () => {
+  const byType = { fort: 0, fortress: 0, citadel: 0, throne: 0 };
+  const expectedZone = { fort: 'midlands', fortress: 'heart', citadel: 'throne', throne: 'throne' } as const;
+  for (const s of STRONGHOLDS) {
+    byType[s.type]++;
+    assert.equal(zoneAt(s.x, s.y), expectedZone[s.type], `${s.type} at ${s.x}:${s.y}`);
+    assert.equal(tileObject(tileAt(SEED, s.x, s.y)), OBJECT.stronghold);
+    assert.equal(tileAt(SEED, s.x + 1, s.y), packTile(TERRAIN.plain));
+    assert.equal(tileAt(SEED, s.x - 1, s.y - 1), packTile(TERRAIN.plain));
+  }
+  assert.deepEqual(byType, { fort: 16, fortress: 8, citadel: 4, throne: 1 });
+  assert.equal(new Set(STRONGHOLDS.map((s) => `${s.x}:${s.y}`)).size, STRONGHOLDS.length);
+});

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <title>TheGame — проба карты</title>
+    <link rel="stylesheet" href="/client/styles.css" />
+  </head>
+  <body class="probe">
+    <div id="screen-map" class="screen">
+      <canvas id="map"></canvas>
+      <div id="hud"></div>
+      <div id="info" hidden>
+        <div id="info-text"></div>
+        <button id="info-action" type="button" hidden></button>
+      </div>
+      <div id="map-bar">
+        <button id="btn-home" type="button">Окраина</button>
+        <button id="btn-center" type="button">Трон</button>
+        <button id="btn-all" type="button">Вся карта</button>
+        <button id="btn-density" type="button">Плотность</button>
+        <button id="btn-test" type="button">Тест</button>
+      </div>
+    </div>
+    <script type="module" src="/client/src/probe.ts"></script>
+  </body>
+</html>

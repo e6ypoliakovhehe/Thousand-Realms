@@ -1,0 +1,427 @@
+import type { AllianceRank, AskHelpBlock, HelpKind } from './alliance.ts';
+import type { TroopBag } from './balance/types.ts';
+import type { CityState, DemolishBlock, UpgradeBlock } from './city.ts';
+import type { HeroBlock } from './heroes.ts';
+import type { Lang } from './i18n.ts';
+import type { HealBlock } from './hospital.ts';
+import type { HuntReport } from './hunt.ts';
+import type { March } from './march.ts';
+import type { ReinforceReport } from './reinforce.ts';
+import type { AttackReport, DefenseReport, ScoutReport, ScoutedReport } from './siege.ts';
+import type { TrainBlock } from './troops.ts';
+import type { ResearchBlock } from './research.ts';
+
+/** Shapes of the HTTP API. The server and the client import the same types. */
+
+export interface PlayerInfo {
+  id: number;
+  name: string;
+}
+
+export interface LoginResponse {
+  token: string;
+  player: PlayerInfo;
+  /** The language the server keeps for the player: the bot writes to him in it. */
+  lang: Lang;
+}
+
+export interface LangResponse {
+  lang: Lang;
+}
+
+/** The player's own place in an alliance, as much as every screen needs. */
+export interface MyAlliance {
+  id: number;
+  name: string;
+  tag: string;
+  rank: AllianceRank;
+  /** Requests for help of the allies the player has not answered yet. */
+  toHelp: number;
+  /** Players asking to join; 0 for those who do not decide. */
+  waiting: number;
+  /** Id of the newest message in the chat, 0 when there is none: a bigger one means news. */
+  lastMessageId: number;
+  /** Rallies of allies still gathering that the player has not joined. Absent when there are none. */
+  rallies?: number;
+}
+
+/** An alliance in a list. Ids of alliances are public; ids of players never are. */
+export interface AllianceInfo {
+  id: number;
+  name: string;
+  tag: string;
+  /** Open: anyone may join. Closed: one asks, an officer lets in. */
+  open: boolean;
+  members: number;
+  maxMembers: number;
+  leaderName: string;
+}
+
+/** A member or an applicant. He is told from the others by where his castle stands. */
+export interface AllianceMemberView {
+  name: string;
+  rank: AllianceRank;
+  x: number;
+  y: number;
+  castleLevel: number;
+  me: boolean;
+}
+
+export interface AllianceApplicantView {
+  name: string;
+  x: number;
+  y: number;
+  castleLevel: number;
+}
+
+/** A request for help with an order, as an ally sees it. */
+export interface HelpView {
+  id: number;
+  ownerName: string;
+  kind: HelpKind;
+  /** Name of the building or of the research. */
+  what: string;
+  level: number;
+  count: number;
+  max: number;
+  finishAt: number;
+  mine: boolean;
+  /** The viewer has helped with this one already. */
+  helped: boolean;
+}
+
+export interface AllianceView {
+  /** Server time in milliseconds. */
+  now: number;
+  /** Null when the player is in no alliance. */
+  alliance:
+    | (AllianceInfo & {
+        notice: string;
+        rank: AllianceRank;
+        /** Everybody in the alliance: the leader first, then the officers, then by the day of joining. */
+        roster: AllianceMemberView[];
+        /** Those who asked to join. Shown to the leader and the officers only. */
+        requests: AllianceApplicantView[];
+        helps: HelpView[];
+      })
+    | null;
+  /** Ids of the alliances the player has asked to join. */
+  applied: number[];
+  /** The player has the embassy an alliance is founded with. */
+  canFound: boolean;
+}
+
+export interface AllianceListResponse {
+  alliances: AllianceInfo[];
+}
+
+export interface ChatMessageView {
+  id: number;
+  name: string;
+  text: string;
+  /** Server time, milliseconds. */
+  at: number;
+  mine: boolean;
+}
+
+export interface ChatResponse {
+  messages: ChatMessageView[];
+}
+
+/** Error codes of the /api/alliance/* requests with status 409 (400 for the `bad_` ones). */
+export type AllianceError =
+  | 'in_alliance'
+  | 'not_in_alliance'
+  | 'no_embassy'
+  | 'bad_name'
+  | 'bad_tag'
+  | 'name_taken'
+  | 'tag_taken'
+  | 'no_alliance'
+  | 'full'
+  | 'already_applied'
+  | 'too_many_requests'
+  | 'leader_must_transfer'
+  | 'no_rights'
+  | 'no_member'
+  | 'bad_rank'
+  | 'no_request'
+  | 'bad_text'
+  | 'too_fast'
+  | 'no_such_help'
+  | 'own_help'
+  | 'already_helped'
+  | 'banned'
+  | AskHelpBlock;
+
+/** A player's castle as other players see it on the map. Account ids never leave the server. */
+export interface CastleOnMap {
+  name: string;
+  x: number;
+  y: number;
+  level: number;
+  /** Banner color index, stable for a player. */
+  banner: number;
+  /** True for the castle of the player who asked. */
+  mine: boolean;
+  /** Under a shield: it cannot be attacked right now. */
+  shielded: boolean;
+  /** Tag of the owner's alliance, or null. */
+  tag: string | null;
+  /** The owner is in the viewer's alliance: he cannot be attacked or scouted. */
+  ally: boolean;
+  /** Allies only: how many more soldiers the castle takes in as reinforcements. */
+  guardRoom?: number;
+}
+
+/** The player's own march. The account id stays on the server. */
+export type MarchView = Omit<March, 'playerId'> & {
+  /** Attacks and rallies: the name of the castle's owner. */
+  targetName?: string;
+  /** An ally's army in a rally: who called it and the castle it is called on. */
+  rallyLeader?: string;
+  rallyX?: number;
+  rallyY?: number;
+};
+
+/** An army or a scout of another player on the way to the viewer's castle. */
+export interface IncomingAttack {
+  /** Scouts are listed only for a castle with a watchtower. */
+  kind: 'attack' | 'scout';
+  attackerName: string;
+  fromX: number;
+  fromY: number;
+  departAt: number;
+  arriveAt: number;
+  /** Soldiers in the army. Known only with a watchtower. */
+  soldiers: number | null;
+  /** The army is a rally of several players; `attackerName` called it. */
+  rally?: boolean;
+}
+
+/** Everything a player can find in the reports list. */
+export type Report = HuntReport | AttackReport | DefenseReport | ScoutReport | ScoutedReport | ReinforceReport;
+
+export interface StoredReport {
+  id: number;
+  /** Server time of the event, milliseconds. */
+  at: number;
+  report: Report;
+}
+
+export interface ReportsResponse {
+  reports: StoredReport[];
+}
+
+/** A resource node that differs from its untouched state. */
+export interface NodeOnMap {
+  x: number;
+  y: number;
+  remaining: number;
+  busy: boolean;
+  depleted: boolean;
+}
+
+export interface CityResponse {
+  /** Server time in milliseconds: the moment `city` is valid for. */
+  now: number;
+  city: CityState;
+  /** The player's caravans and armies on the map. */
+  marches: MarchView[];
+  /** Id of the newest report: when it grows, there is something new to read. */
+  lastReportId: number;
+  /** Armies marching on the player's castle right now. */
+  incoming: IncomingAttack[];
+  /** Where the castle stands on the world map. */
+  position: { x: number; y: number };
+  player: PlayerInfo;
+  /** The player's alliance, or null. */
+  alliance: MyAlliance | null;
+  /** Soldiers of allies standing in the player's castle. */
+  guests: GuestView[];
+  /** How many soldiers of allies the castle holds at most: its embassy decides. */
+  guestRoom: number;
+}
+
+/** A reinforcement of an ally in the player's castle, or on its way there. Account ids never leave the server: the march id names it. */
+export interface GuestView {
+  /** Id of the march: what the host names when he sends it home. */
+  id: number;
+  ownerName: string;
+  troops: TroopBag;
+  /** False while it is still on the road. */
+  arrived: boolean;
+  arriveAt: number;
+}
+
+/** A march of another player as everyone sees it on the map: where it goes, not whose it is or what is in it. */
+export interface PublicMarch {
+  kind: 'gather' | 'hunt' | 'attack' | 'reinforce' | 'rally';
+  state: 'going' | 'returning';
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  departAt: number;
+  arriveAt: number;
+  returnAt: number | null;
+}
+
+export interface MapMarchesResponse {
+  marches: PublicMarch[];
+}
+
+/** Everything in a map chunk that changes over time. */
+export interface MapStateResponse {
+  castles: CastleOnMap[];
+  nodes: NodeOnMap[];
+  /** Monster camps that are destroyed right now. */
+  deadMonsters: { x: number; y: number }[];
+}
+
+export interface ErrorResponse {
+  error: string;
+}
+
+/** Error codes of POST /api/city/upgrade with status 409 (400 for `bad_plot`). */
+export type UpgradeError = UpgradeBlock;
+
+/** Error codes of POST /api/city/demolish with status 409 (400 for `bad_plot`). */
+export type DemolishError = DemolishBlock;
+
+/** Error codes of POST /api/research/start with status 409. */
+export type ResearchError = ResearchBlock;
+
+/** Error codes of POST /api/march/recall with status 409. */
+export type RecallError =
+  | 'no_such_march'
+  | 'already_returning'
+  /** The march is in a rally that has set out: nobody turns back on the way to the battle. */
+  | 'rally_marching';
+
+/** Error codes of POST /api/troops/train with status 409. */
+export type TrainError = TrainBlock;
+
+/** Error codes of POST /api/march/hunt with status 409. */
+export type HuntError =
+  | 'not_a_monster'
+  | 'bad_army'
+  | 'no_troops'
+  | 'march_size'
+  | 'no_free_march'
+  | 'monster_dead'
+  | 'no_stamina'
+  | HeroBlock;
+
+/** Error codes of POST /api/march/attack with status 409. */
+export type AttackError =
+  | 'not_a_castle'
+  | 'own_castle'
+  | 'shielded'
+  | 'cooldown'
+  | 'ally'
+  | 'no_free_scout'
+  | 'bad_army'
+  | 'no_troops'
+  | 'march_size'
+  | 'no_free_march'
+  | HeroBlock;
+
+/** Error codes of POST /api/march/reinforce with status 409 (400 for `bad_army`). */
+export type ReinforceError =
+  | 'not_a_castle'
+  | 'own_castle'
+  /** The owner of the castle is not in the player's alliance. */
+  | 'not_ally'
+  /** The castle holds no more soldiers of allies: its embassy decides how many. */
+  | 'no_room'
+  /** An army of the player already stands in that castle or is on its way there. */
+  | 'already_there'
+  | 'bad_army'
+  | 'no_troops'
+  | 'march_size'
+  | 'no_free_march';
+
+/** Error codes of POST /api/guest/dismiss with status 409. */
+export type DismissError = 'no_such_guest';
+
+/** Error codes of POST /api/hospital/heal with status 409. */
+export type HealError = HealBlock;
+
+/** Error codes of POST /api/march/gather with status 409. */
+export type GatherError =
+  | 'not_a_node'
+  | 'resource_locked'
+  | 'no_free_caravan'
+  | 'already_sent'
+  | 'node_busy'
+  | 'node_depleted';
+
+/** One of the armies in a rally, as the allies see it. */
+export interface RallyMemberView {
+  name: string;
+  soldiers: number;
+  /** False while it is still on its way to the caller's castle. */
+  arrived: boolean;
+  me: boolean;
+}
+
+/** A rally of the player's alliance, as its members see it. Account ids never leave the server: the id of the caller's march names it. */
+export interface RallyView {
+  id: number;
+  leaderName: string;
+  /** Where the caller's castle stands: the armies of the allies gather there. */
+  fromX: number;
+  fromY: number;
+  /** The castle under attack. */
+  x: number;
+  y: number;
+  targetName: string;
+  targetLevel: number;
+  /** `waiting` until it sets out at `departAt`, then `marching` until the battle at `arriveAt`. */
+  state: 'waiting' | 'marching';
+  departAt: number;
+  /** Known once it has set out; until then, as if the caller went alone. */
+  arriveAt: number;
+  /** Soldiers in the rally and on their way to it. */
+  soldiers: number;
+  /** How many it can take: the caller's embassy decides. */
+  capacity: number;
+  /** The caller first. */
+  members: RallyMemberView[];
+  /** The player called it. */
+  mine: boolean;
+  /** The player's army is in it or on its way there. */
+  joined: boolean;
+}
+
+export interface RalliesResponse {
+  /** Server time in milliseconds. */
+  now: number;
+  rallies: RallyView[];
+}
+
+/** Error codes of POST /api/rally/call with status 409 (400 for `bad_army` and `bad_wait`). */
+export type CallRallyError =
+  | AttackError
+  | 'not_in_alliance'
+  /** A rally is called from the embassy. */
+  | 'no_embassy'
+  | 'bad_wait';
+
+/** Error codes of POST /api/rally/join with status 409 (400 for `bad_army`). */
+export type JoinRallyError =
+  /** No such rally among those of the player's alliance that still gather. */
+  | 'no_rally'
+  | 'own_rally'
+  | 'already_joined'
+  /** The rally gathers no more soldiers: the caller's embassy decides how many. */
+  | 'rally_full'
+  /** The army would not reach the caller's castle before the rally sets out. */
+  | 'too_late'
+  | 'ally'
+  | 'cooldown'
+  | 'bad_army'
+  | 'no_troops'
+  | 'march_size'
+  | 'no_free_march';

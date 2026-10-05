@@ -1,0 +1,10 @@
+/** World map is a single 1000×1000 grid, forever. */
+export const MAP_SIZE = 1000;
+
+/** The map is cut into 25×25 chunks: 40×40 = 1600 chunks. */
+export const CHUNK_SIZE = 25;
+export const CHUNKS_PER_SIDE = MAP_SIZE / CHUNK_SIZE;
+export const TILES_PER_CHUNK = CHUNK_SIZE * CHUNK_SIZE;
+
+/** Default seed for local development. Production seed comes from WORLD_SEED. */
+export const DEFAULT_WORLD_SEED = 20261004;

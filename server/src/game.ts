@@ -1,0 +1,1653 @@
+import { BUILDING_IDS, RESEARCH_IDS, RESOURCE_IDS, TROOP_IDS } from '../../shared/src/balance/types.ts';
+import type { Balance, BuildingId, ResearchId, TroopId } from '../../shared/src/balance/types.ts';
+import { advance, castleLevel, createCity, demolishPlot, finishedOrders, nextOrderEnd, startUpgrade } from '../../shared/src/city.ts';
+import type { CityState, DemolishBlock, UpgradeBlock } from '../../shared/src/city.ts';
+import { CHUNKS_PER_SIDE, CHUNK_SIZE } from '../../shared/src/map/constants.ts';
+import { tileAt } from '../../shared/src/map/generator.ts';
+import { OBJECT, RESOURCE_NODE_TYPES, tileLevel, tileObject, tileSubtype } from '../../shared/src/map/tiles.ts';
+import { checkHero, grantHeroXp, heroComesHome, sendHero } from '../../shared/src/heroes.ts';
+import type { BattleHero, HeroBlock } from '../../shared/src/heroes.ts';
+import { admitWounded, hospitalFree, splitLosses, startHealing } from '../../shared/src/hospital.ts';
+import type { HealBlock } from '../../shared/src/hospital.ts';
+import { arriveAtMonster, planHunt } from '../../shared/src/hunt.ts';
+import { inBounds } from '../../shared/src/map/zones.ts';
+import {
+  arrive,
+  caravanSlots,
+  currentNode,
+  finishGathering,
+  nodeAvailability,
+  nodeCapacity,
+  planGather,
+  recall,
+} from '../../shared/src/march.ts';
+import type { March } from '../../shared/src/march.ts';
+import type {
+  AttackError,
+  CallRallyError,
+  CastleOnMap,
+  DismissError,
+  GatherError,
+  GuestView,
+  IncomingAttack,
+  HuntError,
+  JoinRallyError,
+  MapStateResponse,
+  MarchView,
+  MyAlliance,
+  PublicMarch,
+  NodeOnMap,
+  PlayerInfo,
+  RalliesResponse,
+  RallyView,
+  RecallError,
+  ReinforceError,
+  StoredReport,
+} from '../../shared/src/protocol.ts';
+import { arriveAsReinforcement, leaveCastle, planReinforce, reinforceCapacity } from '../../shared/src/reinforce.ts';
+import {
+  arriveAtRally,
+  isRallyWait,
+  leaveRally,
+  planJoin,
+  planRally,
+  rallyCapacity,
+  rallyTroops,
+  ridesWithRally,
+  setOut,
+  shareRally,
+  walkHome,
+} from '../../shared/src/rally.ts';
+import type { AttackReport, GuestInput, SiegeStep } from '../../shared/src/siege.ts';
+import { claimQuest } from '../../shared/src/quests.ts';
+import { startResearch } from '../../shared/src/research.ts';
+import {
+  arriveAsScout,
+  arriveAtCastle,
+  dropShield,
+  isShielded,
+  noteRaid,
+  noticesScouts,
+  planAttack,
+  planScout,
+  raidCooldownLeftMs,
+} from '../../shared/src/siege.ts';
+import type { NotifyEvent, RallyOffReason } from './notify/messages.ts';
+import type { ResearchBlock } from '../../shared/src/research.ts';
+import { spendStamina } from '../../shared/src/stamina.ts';
+import {
+  addTroops,
+  armyMarchSize,
+  armyMarchSlots,
+  armySize,
+  parseArmy,
+  pickArmy,
+  startTraining,
+  takeTroops,
+} from '../../shared/src/troops.ts';
+import type { TrainBlock } from '../../shared/src/troops.ts';
+import { isLang, langFromCode } from '../../shared/src/i18n.ts';
+import type { Lang } from '../../shared/src/i18n.ts';
+import { createRng, hashCoords } from '../../shared/src/rng.ts';
+import { createAllianceActions } from './alliances.ts';
+import type { AllianceActions } from './alliances.ts';
+import type { Store } from './store/store.ts';
+import { findCastleSpot } from './world/placement.ts';
+
+/**
+ * The game itself, between the HTTP layer and the storage.
+ * Every method is synchronous on purpose: read, apply the rules, save — as one step.
+ * Every method first settles the world events that are due, so it always acts on the present.
+ */
+
+export interface GameDeps {
+  store: Store;
+  balance: Balance;
+  worldSeed: number;
+  /** Current time in milliseconds. */
+  now: () => number;
+  /** Told about a march event that could not be settled. The event is retried later. */
+  onEventError?: (march: March, error: unknown) => void;
+  /**
+   * The seed of the battle a march fights on arrival. It must depend on a secret the players
+   * do not have: a player who can compute the seed can call the army back from every battle
+   * it would lose. The same march always gets the same seed. Tests may leave it out.
+   */
+  battleSeed?: (march: March) => number;
+  /**
+   * Told what a player should hear about while he is away: an army on its way to his castle,
+   * the outcome of a siege. Called after the change is saved, never from inside a transaction.
+   */
+  notify?: (playerId: number, event: NotifyEvent) => void;
+  /** Told about a city whose finished orders could not be written down. It is looked at again later. */
+  onNoticeError?: (playerId: number, error: unknown) => void;
+}
+
+export interface CityView {
+  now: number;
+  city: CityState;
+  marches: MarchView[];
+  lastReportId: number;
+  incoming: IncomingAttack[];
+  position: { x: number; y: number };
+  player: PlayerInfo;
+  alliance: MyAlliance | null;
+  guests: GuestView[];
+  guestRoom: number;
+}
+
+export type UpgradeOutcome = { ok: true; view: CityView } | { ok: false; reason: UpgradeBlock | 'unknown_building' };
+export type DemolishOutcome = { ok: true; view: CityView } | { ok: false; reason: DemolishBlock };
+export type ResearchOutcome = { ok: true; view: CityView } | { ok: false; reason: ResearchBlock | 'unknown_research' };
+export type RecallOutcome = { ok: true; view: CityView } | { ok: false; reason: RecallError };
+export type TrainOutcome = { ok: true; view: CityView } | { ok: false; reason: TrainBlock | 'unknown_troop' };
+export type HuntOutcome = { ok: true; view: CityView } | { ok: false; reason: HuntError };
+export type AttackOutcome = { ok: true; view: CityView } | { ok: false; reason: AttackError };
+export type ReinforceOutcome = { ok: true; view: CityView } | { ok: false; reason: ReinforceError };
+export type DismissOutcome = { ok: true; view: CityView } | { ok: false; reason: DismissError };
+export type CallRallyOutcome = { ok: true; view: CityView } | { ok: false; reason: CallRallyError };
+export type JoinRallyOutcome = { ok: true; view: CityView } | { ok: false; reason: JoinRallyError };
+export type HealOutcome = { ok: true; view: CityView } | { ok: false; reason: HealBlock };
+export type GatherOutcome = { ok: true; view: CityView } | { ok: false; reason: GatherError };
+export type ClaimOutcome = { ok: true; view: CityView } | { ok: false; reason: 'no_quest' | 'not_done' };
+
+export class GameError extends Error {
+  code: 'unknown_player' | 'map_full';
+  constructor(code: 'unknown_player' | 'map_full') {
+    super(code);
+    this.code = code;
+  }
+}
+
+export interface Game {
+  /** Alliances: founding, joining, ranks, help, chat. */
+  alliance: AllianceActions;
+  /**
+   * Makes sure the player exists: a first login creates the city and puts the castle on the map.
+   * `langCode` is the language of the account he came with (Telegram's `language_code`): a new
+   * player starts in Russian if it is Russian and in English otherwise. Later logins do not change it.
+   */
+  ensurePlayer(id: number, name: string, langCode?: string): PlayerInfo;
+  /** The language the game and the bot speak to the player in. Russian until something else is known. */
+  lang(playerId: number): Lang;
+  /** The player picks a language in the game. Anything but a known language is refused. */
+  setLang(playerId: number, lang: unknown): { ok: true; lang: Lang } | { ok: false; reason: 'bad_lang' };
+  getCity(playerId: number): CityView;
+  /**
+   * Starts the next level of a building. A production building goes to the plot of the yard
+   * named with it; without a plot it is the player's best one of the kind, or the first empty plot.
+   */
+  upgrade(playerId: number, building: string, plot?: number): UpgradeOutcome;
+  /** Pulls down the production building on a plot of the yard: at once, nothing is paid back. */
+  demolish(playerId: number, plot: number): DemolishOutcome;
+  /** Starts the next level of a research in the academy. */
+  research(playerId: number, research: string): ResearchOutcome;
+  /** Calls a march home before it has finished its trip; a reinforcement also from the castle it stands in. */
+  recallMarch(playerId: number, marchId: number): RecallOutcome;
+  /** Puts a batch of soldiers into training. */
+  train(playerId: number, troop: string, count: number): TrainOutcome;
+  /**
+   * Sends an army against the monster camp on tile (x, y). `troops` is the army the player
+   * picked; without it the strongest soldiers go, up to the march size. `hero` is the id of
+   * the hero who leads it; without it the army goes alone.
+   */
+  sendHunt(playerId: number, x: number, y: number, troops?: unknown, hero?: unknown): HuntOutcome;
+  /**
+   * Sends an army against the castle of another player on tile (x, y). `troops` as in sendHunt.
+   * The attacker gives up his own shield.
+   */
+  sendAttack(playerId: number, x: number, y: number, troops?: unknown, hero?: unknown): AttackOutcome;
+  /** Sends a scout to look at the castle of another player on tile (x, y). */
+  sendScout(playerId: number, x: number, y: number): AttackOutcome;
+  /** Sends an army to stand in the castle of an ally on tile (x, y) and defend it. `troops` as in sendHunt. */
+  sendReinforce(playerId: number, x: number, y: number, troops?: unknown): ReinforceOutcome;
+  /** The host sends home a reinforcement that stands in his castle or is on its way there. */
+  dismissGuest(playerId: number, marchId: number): DismissOutcome;
+  /**
+   * Calls a rally on the castle of another player on tile (x, y): the army waits at home for
+   * `wait` minutes (one of the balance table's), allies join it, then all of them march together.
+   * `troops` and `hero` as in sendAttack.
+   */
+  callRally(playerId: number, x: number, y: number, troops: unknown, hero: unknown, wait: unknown): CallRallyOutcome;
+  /** Sends an army to the castle of the ally who called the rally `rallyId`, to march with it. `troops` as in sendHunt. */
+  joinRally(playerId: number, rallyId: number, troops?: unknown): JoinRallyOutcome;
+  /** The rallies of the player's alliance that gather or march, as its members see them. */
+  rallies(playerId: number): RalliesResponse;
+  /** Marches of other players on the road near the rectangle, as everyone may see them. */
+  mapMarches(viewerId: number, x0: number, y0: number, x1: number, y1: number): PublicMarch[];
+  /** Starts healing every wounded soldier waiting in the hospital. */
+  heal(playerId: number): HealOutcome;
+  /** The player's latest reports, newest first. */
+  reports(playerId: number): StoredReport[];
+  /** Sends a caravan to the resource node on tile (x, y). */
+  sendGather(playerId: number, x: number, y: number): GatherOutcome;
+  /** Pays the reward of the finished quest and opens the next one. */
+  claimQuest(playerId: number): ClaimOutcome;
+  /** Castles and touched resource nodes of a chunk as the given player sees them. */
+  mapState(cx: number, cy: number, viewerId: number): MapStateResponse;
+  /** Settles every march event whose time has come. Safe to call as often as needed. */
+  processDue(): void;
+}
+
+const MAX_NAME_LENGTH = 32;
+const PLACEMENT_ATTEMPTS = 5;
+const BANNER_COUNT = 5;
+/** A march event that failed is tried again after this pause, so one bad event never blocks the rest. */
+const EVENT_RETRY_MS = 60_000;
+const REPORTS_SHOWN = 20;
+/** Other players' marches sent to the map in one answer. */
+const PUBLIC_MARCHES_LIMIT = 200;
+/**
+ * A player who asked the server for anything this recently is looking at the game: he needs no
+ * message from the bot. An idle client asks for the city every 30 seconds, and an action resets its timer.
+ */
+const ONLINE_MS = 90_000;
+/**
+ * A player who stays away is told about armies on the way with growing pauses: the first one at once,
+ * the next ones no sooner than this after the last, twice as long each time, up to the longest pause.
+ * Coming back to the game starts the count again. So feints cannot ring his phone all night.
+ */
+const ALARM_FIRST_GAP_MS = 2 * 60_000;
+const ALARM_MAX_GAP_MS = 2 * 3600_000;
+/**
+ * News older than this is not told: after the server was down for a night, nobody needs
+ * a thousand messages about what ended hours ago, and they must not crowd out a fresh alarm.
+ */
+const NEWS_FRESH_MS = 30 * 60_000;
+
+/** Removes control characters, squeezes spaces and cuts by whole characters, never inside an emoji. */
+function cleanName(name: string, id: number, lang: Lang): string {
+  const visible = name.replace(/\p{C}/gu, ' ').replace(/\s+/g, ' ').trim();
+  const cut = Array.from(visible).slice(0, MAX_NAME_LENGTH).join('').trim();
+  // A player who gave no name is named by his number, in his own language.
+  return cut || (lang === 'en' ? `Player ${id}` : `Игрок ${id}`);
+}
+
+function isBuildingId(value: string): value is BuildingId {
+  return (BUILDING_IDS as readonly string[]).includes(value);
+}
+
+function isResearchId(value: string): value is ResearchId {
+  return (RESEARCH_IDS as readonly string[]).includes(value);
+}
+
+function isTroopId(value: string): value is TroopId {
+  return (TROOP_IDS as readonly string[]).includes(value);
+}
+
+function toMarchView(march: March): MarchView {
+  const { playerId: _playerId, ...view } = march;
+  return view;
+}
+
+export function createGame(deps: GameDeps): Game {
+  const { store, balance, worldSeed, now } = deps;
+
+  /** player → when he last asked the server for anything. Kept in memory: after a restart everyone counts as away. */
+  const lastSeen = new Map<number, number>();
+  /** player → the alarms and beaten-off attacks he was told about since he was last in the game. */
+  const alarms = new Map<number, { count: number; lastAt: number }>();
+
+  /** The player is here right now. */
+  function seen(playerId: number): void {
+    lastSeen.set(playerId, now());
+    alarms.delete(playerId);
+  }
+
+  /**
+   * May this message go out? A looted castle and the outcome of one's own attack always may:
+   * they cannot be made up for free. Alarms and beaten-off attacks can, so they are spaced out.
+   */
+  function allowed(playerId: number, event: NotifyEvent, at: number): boolean {
+    const free =
+      event.kind === 'incoming' ||
+      (event.kind === 'defense' && event.outcome !== 'broken') ||
+      // A feint at the castle one's guard stands in costs the attacker one soldier, as a feint at one's own does.
+      (event.kind === 'guard_fought' && event.outcome === 'held');
+    if (!free) return true;
+    const state = alarms.get(playerId);
+    if (state) {
+      const gap = Math.min(ALARM_MAX_GAP_MS, ALARM_FIRST_GAP_MS * 2 ** (state.count - 1));
+      if (at - state.lastAt < gap) return false;
+    }
+    alarms.set(playerId, { count: (state?.count ?? 0) + 1, lastAt: at });
+    return true;
+  }
+  /** Notifications of the change being made. They leave only after the change is saved. */
+  let outbox: { playerId: number; event: NotifyEvent }[] = [];
+
+  /** Queues a message for the player. `happenedAt` is when the thing really happened: old news is dropped. */
+  function tell(playerId: number, event: NotifyEvent, happenedAt?: number): void {
+    if (!deps.notify) return;
+    if (happenedAt !== undefined && now() - happenedAt > NEWS_FRESH_MS) return;
+    outbox.push({ playerId, event });
+  }
+
+  /**
+   * A player's action: read, apply the rules and save as one step. Inside a transaction, so that
+   * another writer of the database (the admin tool) can never slip in between the read and the save.
+   */
+  function act<T>(fn: () => T): T {
+    processDue();
+    try {
+      return store.transaction(fn);
+    } catch (error) {
+      outbox = [];
+      throw error;
+    } finally {
+      flushOutbox();
+    }
+  }
+
+  function flushOutbox(): void {
+    const batch = outbox;
+    outbox = [];
+    const at = now();
+    for (const { playerId, event } of batch) {
+      const last = lastSeen.get(playerId);
+      if (last !== undefined && at - last < ONLINE_MS) continue;
+      if (!allowed(playerId, event, at)) continue;
+      try {
+        deps.notify?.(playerId, event);
+      } catch {
+        // A notification is a courtesy: the game goes on without it.
+      }
+    }
+  }
+
+  /** The resource node on a tile, or null if the tile holds something else. */
+  function nodeAt(x: number, y: number): { resource: (typeof RESOURCE_NODE_TYPES)[number]; level: number } | null {
+    if (!Number.isInteger(x) || !Number.isInteger(y) || !inBounds(x, y)) return null;
+    const tile = tileAt(worldSeed, x, y);
+    if (tileObject(tile) !== OBJECT.resource) return null;
+    const resource = RESOURCE_NODE_TYPES[tileSubtype(tile)];
+    return resource ? { resource, level: tileLevel(tile) } : null;
+  }
+
+  /**
+   * Saves a city. An order that was in the saved city and is gone from the new one has ended:
+   * its owner is told. Every save of a city goes through here, so no ending is missed,
+   * whoever brought the city up to date: its owner, an army coming home, or the clock.
+   */
+  function saveCity(playerId: number, city: CityState, at: number): void {
+    if (deps.notify) {
+      const before = store.getCity(playerId);
+      for (const done of before ? finishedOrders(before.city, city) : []) {
+        // A name that has left the balance tables since the order was placed is told by its id.
+        if (done.kind === 'build') {
+          tell(playerId, { kind: 'built', building: balance.buildings[done.building]?.name ?? done.building, level: done.level }, done.at);
+        } else if (done.kind === 'research') {
+          tell(playerId, { kind: 'researched', research: balance.research[done.research]?.name ?? done.research, level: done.level }, done.at);
+        } else if (done.kind === 'training') {
+          tell(playerId, { kind: 'trained', troop: balance.troops[done.troop]?.name ?? done.troop, count: done.count }, done.at);
+        } else {
+          tell(playerId, { kind: 'healed', count: done.count }, done.at);
+        }
+      }
+    }
+    store.saveCity(playerId, city, at);
+  }
+
+  /** Level of the monster camp on a tile, or null if the tile holds something else. */
+  function monsterAt(x: number, y: number): number | null {
+    if (!Number.isInteger(x) || !Number.isInteger(y) || !inBounds(x, y)) return null;
+    const tile = tileAt(worldSeed, x, y);
+    return tileObject(tile) === OBJECT.monster ? tileLevel(tile) : null;
+  }
+
+  /** Is the camp standing at `at`? A destroyed camp comes back after the respawn time. */
+  function campAlive(x: number, y: number, at: number): boolean {
+    const killedAt = store.monsterKilledAt(x, y);
+    return killedAt === null || at >= killedAt + balance.monsters.respawnSec * 1000;
+  }
+
+  /**
+   * The hero of a march after its battle: he has learnt from it, and if nobody of his army
+   * lived to walk home, he is back in the castle alone.
+   */
+  function heroAfterBattle(city: CityState, march: March, xp: number, marchLives: boolean): CityState {
+    if (!march.hero) return city;
+    const wiser = grantHeroXp(city, march.hero.id, xp);
+    return marchLives ? wiser : heroComesHome(wiser, march.hero.id);
+  }
+
+  /** An army event: the battle on arrival, or the return home with survivors and loot. */
+  function settleHunt(march: March): void {
+    if (march.state === 'going') {
+      const seed = battleSeedOf(march);
+      // The city at the moment of the battle: a healing that has ended by then has freed its beds.
+      const record = store.getCity(march.playerId);
+      const home = record ? advance(record.city, balance, march.arriveAt) : null;
+      const beds = home ? hospitalFree(home, balance) : 0;
+      const step = arriveAtMonster(balance, march, campAlive(march.toX, march.toY, march.arriveAt), seed, beds);
+      store.addReport(march.playerId, march.arriveAt, step.report);
+      // The camp is gone when its last fighter fell, even if nobody of the army lived to see it.
+      const destroyed = step.report.outcome === 'won' || step.report.outcome === 'draw';
+      if (destroyed) store.markMonsterKilled(march.toX, march.toY, march.arriveAt);
+      if (home) {
+        let city = admitWounded(home, step.report.wounded ?? {});
+        if (destroyed) city = { ...city, monstersKilled: (city.monstersKilled ?? 0) + 1 };
+        city = heroAfterBattle(city, march, step.report.hero?.xp ?? 0, step.march !== null);
+        if (city !== home) saveCity(march.playerId, city, march.arriveAt);
+      }
+      if (step.march) store.updateMarch(step.march);
+      else store.deleteMarch(march.id);
+      return;
+    }
+    armyComesHome(march);
+  }
+
+  /** The army is home: the soldiers go back to the castle, the loot into the stores. */
+  function armyComesHome(march: March): void {
+    const at = march.returnAt ?? march.nextEventAt;
+    const record = store.getCity(march.playerId);
+    if (record) {
+      const city = advance(record.city, balance, at);
+      const resources = { ...city.resources };
+      for (const id of RESOURCE_IDS) resources[id] += march.loot?.[id] ?? 0;
+      const back: CityState = { ...city, resources, troops: addTroops(city.troops, march.troops ?? {}) };
+      saveCity(march.playerId, march.hero ? heroComesHome(back, march.hero.id) : back, at);
+      tell(march.playerId, { kind: 'army_home', soldiers: armySize(march.troops ?? {}), loot: march.loot ?? {} }, at);
+    }
+    store.deleteMarch(march.id);
+  }
+
+  function battleSeedOf(march: March): number {
+    // The seed is the same on a retry of this event and is kept in the report, so the battle can be replayed.
+    return deps.battleSeed
+      ? deps.battleSeed(march)
+      : hashCoords(hashCoords(worldSeed, march.toX, march.toY, 303), march.id, 0, 304);
+  }
+
+  /** An attack event: the battle at the castle on arrival, or the return home. */
+  function settleAttack(march: March): void {
+    if (march.state !== 'going') return armyComesHome(march);
+    const at = march.arriveAt;
+    // Both cities as they are at the moment of the battle.
+    const target = store.cityAt(march.toX, march.toY);
+    const defender = target && target.playerId !== march.playerId ? advance(target.city, balance, at) : null;
+    const attacker = store.getPlayer(march.playerId);
+    const record = store.getCity(march.playerId);
+    const home = record ? advance(record.city, balance, at) : null;
+    // The allies who stand in the castle fight for it.
+    const { standing, homes: guestHomes } = target && defender
+      ? defendingGuests(march.toX, march.toY, [march.playerId], target.playerId, at)
+      : { standing: [], homes: new Map<number, CityState | null>() };
+
+    const step = arriveAtCastle(balance, march, defender, battleSeedOf(march), {
+      attackerName: attacker?.name ?? '',
+      defenderName: target?.name ?? '',
+      attackerBeds: home ? hospitalFree(home, balance) : 0,
+      // The owner has come over to the defender's alliance while the army was on the road: nobody fights.
+      allied: target !== null && alliance.turnsBack(march.playerId, target.playerId, march.departAt),
+      // Another army of his looted the castle while this one was on the road.
+      cooldown: home !== null && raidCooldownLeftMs(home, march.toX, march.toY, at) > 0,
+      guests: guestInputs(standing, guestHomes, target?.playerId ?? 0),
+    });
+    store.addReport(march.playerId, at, step.attackerReport);
+    defenceAfter(step, target, standing, guestHomes, attacker?.name ?? '', at);
+    tell(march.playerId, {
+      kind: 'attack',
+      defenderName: step.attackerReport.defenderName,
+      outcome: step.attackerReport.outcome,
+      loot: step.attackerReport.loot,
+    }, at);
+    if (home) {
+      let city = admitWounded(home, step.attackerWounded);
+      if (step.looted) city = noteRaid(city, balance, march.toX, march.toY, at);
+      city = heroAfterBattle(city, march, step.attackerReport.hero?.xp ?? 0, step.march !== null);
+      if (city !== home) saveCity(march.playerId, city, at);
+    }
+    if (step.march) store.updateMarch(step.march);
+    else store.deleteMarch(march.id);
+  }
+
+  /**
+   * Who stands in the castle on the tile besides its garrison and fights for it against the given
+   * attackers: the reinforcements of allies, and the host's own army waiting at home for a rally
+   * he called (it is in the castle, so it cannot hide from a battle). The allies' cities at `at`.
+   */
+  function defendingGuests(
+    x: number,
+    y: number,
+    attackers: readonly number[],
+    hostId: number,
+    at: number,
+  ): { standing: March[]; homes: Map<number, CityState | null> } {
+    // An army of an attacker himself, left there from the days he was an ally, stands aside.
+    const allies = guestsIn(x, y).filter((guest) => !attackers.includes(guest.playerId));
+    const waiting = store.marchesOf(hostId).filter((m) => m.kind === 'rally' && m.rallyId === undefined && m.state === 'waiting');
+    const homes = new Map<number, CityState | null>();
+    for (const guest of allies) {
+      const stored = store.getCity(guest.playerId);
+      homes.set(guest.id, stored ? advance(stored.city, balance, at) : null);
+    }
+    return { standing: [...allies, ...waiting], homes };
+  }
+
+  /** The defenders besides the garrison as the battle takes them. The host's own beds are counted after the battle. */
+  function guestInputs(standing: readonly March[], homes: ReadonlyMap<number, CityState | null>, hostId: number): GuestInput[] {
+    return standing.map((guest) => {
+      if (guest.playerId === hostId) return { id: guest.id, troops: guest.troops ?? {}, beds: 0, own: true };
+      const city = homes.get(guest.id);
+      return { id: guest.id, troops: guest.troops ?? {}, beds: city ? hospitalFree(city, balance) : 0 };
+    });
+  }
+
+  /** The defending side after a battle at a castle: the host's city, the reinforcements that fought, their reports and messages. */
+  function defenceAfter(
+    step: SiegeStep,
+    target: { playerId: number; name: string } | null,
+    standing: readonly March[],
+    guestHomes: ReadonlyMap<number, CityState | null>,
+    attackerName: string,
+    at: number,
+  ): void {
+    let hostCity = step.defender;
+    let report = step.defenderReport;
+    for (const fought of step.guests) {
+      const guest = standing.find((g) => g.id === fought.id)!;
+      if (target && guest.playerId === target.playerId) {
+        // The host's army waiting for its rally: its losses are his, its wounded go to his hospital
+        // as far as the beds the garrison left allow.
+        if (hostCity) hostCity = admitWounded(hostCity, splitLosses(balance, fought.lost, hospitalFree(hostCity, balance), balance.pvp.defenderWoundedPct).wounded);
+        if (report) report = { ...report, lost: addTroops(report.lost, fought.lost) };
+        if (armySize(fought.left) > 0) {
+          store.updateMarch({ ...guest, troops: fought.left });
+        } else {
+          if (hostCity && guest.hero) hostCity = heroComesHome(hostCity, guest.hero.id);
+          releaseMembers(guest, at, 'fallen');
+          store.deleteMarch(guest.id);
+        }
+        continue;
+      }
+      const city = guestHomes.get(guest.id);
+      if (city && armySize(fought.wounded) > 0) saveCity(guest.playerId, admitWounded(city, fought.wounded), at);
+      if (armySize(fought.left) > 0) store.updateMarch({ ...guest, troops: fought.left });
+      else store.deleteMarch(guest.id);
+      const outcome = step.defenderReport?.outcome ?? 'held';
+      store.addReport(guest.playerId, at, {
+        kind: 'reinforce',
+        x: step.attackerReport.x,
+        y: step.attackerReport.y,
+        hostName: target?.name ?? '',
+        attackerName,
+        outcome,
+        troops: fought.troops,
+        lost: fought.lost,
+        wounded: fought.wounded,
+      });
+      tell(guest.playerId, { kind: 'guard_fought', hostName: target?.name ?? '', outcome, lost: armySize(fought.lost), left: armySize(fought.left) }, at);
+    }
+    if (target && hostCity) saveCity(target.playerId, hostCity, at);
+    if (target && report) {
+      store.addReport(target.playerId, at, report);
+      tell(target.playerId, {
+        kind: 'defense',
+        attackerName: report.attackerName,
+        outcome: report.outcome,
+        loot: report.loot,
+      }, at);
+    }
+  }
+
+  /** A scout event: the look at the castle on arrival, or the return home. */
+  function settleScout(march: March): void {
+    if (march.state !== 'going') {
+      store.deleteMarch(march.id);
+      return;
+    }
+    const at = march.arriveAt;
+    const target = store.cityAt(march.toX, march.toY);
+    const defender = target && target.playerId !== march.playerId ? advance(target.city, balance, at) : null;
+    const step = arriveAsScout(balance, march, defender, {
+      attackerName: store.getPlayer(march.playerId)?.name ?? '',
+      defenderName: target?.name ?? '',
+      allied: target !== null && alliance.turnsBack(march.playerId, target.playerId, march.departAt),
+      guests: target && defender ? defendingGuests(march.toX, march.toY, [march.playerId], target.playerId, at).standing.map((guest) => guest.troops ?? {}) : [],
+    });
+    // One report per castle: a new look replaces the old one. Otherwise free scouts would push
+    // the battle reports out of the list, the scout's own and, with a watchtower, the victim's.
+    for (const old of store.allReportsOf(march.playerId)) {
+      if (old.report.kind === 'scout' && old.report.x === march.toX && old.report.y === march.toY) store.deleteReport(old.id);
+    }
+    store.addReport(march.playerId, at, step.report);
+    if (target && step.defenderReport) {
+      for (const old of store.allReportsOf(target.playerId)) {
+        const same = old.report.kind === 'scouted' && old.report.fromX === march.fromX && old.report.fromY === march.fromY;
+        if (same) store.deleteReport(old.id);
+      }
+      store.addReport(target.playerId, at, step.defenderReport);
+    }
+    store.updateMarch(step.march);
+  }
+
+  /** How many more soldiers of allies the castle on the tile takes in, counting those already on their way there. */
+  function roomFor(x: number, y: number, at: number): number {
+    const host = store.cityAt(x, y);
+    if (!host) return 0;
+    const taken = store.reinforcementsAt(x, y).reduce((sum, march) => sum + armySize(march.troops ?? {}), 0);
+    return Math.max(0, reinforceCapacity(balance, advance(host.city, balance, at)) - taken);
+  }
+
+  /** The reinforcements that stand in the castle on the tile right now, oldest first. */
+  function guestsIn(x: number, y: number): March[] {
+    return store.reinforcementsAt(x, y).filter((march) => march.state === 'stationed');
+  }
+
+  /** A reinforcement event: the gate of the ally's castle on arrival, or the return home. */
+  function settleReinforce(march: March): void {
+    if (march.state !== 'going') return armyComesHome(march);
+    const at = march.arriveAt;
+    const target = store.cityAt(march.toX, march.toY);
+    const size = armySize(march.troops ?? {});
+    // The gate opens for an ally, and only while the castle has room: the embassy may have filled up meanwhile.
+    let letIn = false;
+    if (target && target.playerId !== march.playerId && alliance.allied(march.playerId, target.playerId)) {
+      const taken = guestsIn(march.toX, march.toY).reduce((sum, guest) => sum + armySize(guest.troops ?? {}), 0);
+      letIn = taken + size <= reinforceCapacity(balance, advance(target.city, balance, at));
+    }
+    store.updateMarch(arriveAsReinforcement(march, letIn));
+    if (target && letIn) tell(target.playerId, { kind: 'reinforced', allyName: store.getPlayer(march.playerId)?.name ?? '', soldiers: size }, at);
+  }
+
+  /** A reinforcement goes home at `at`, wherever it is: out of the castle it stands in, or back from the road. */
+  function sendHome(march: March, at: number): void {
+    const back = march.state === 'stationed' ? leaveCastle(march, at) : recall(balance, march, null, at)?.march;
+    if (back) store.updateMarch(back);
+  }
+
+  /**
+   * The player has left his alliance, by himself or not: nobody stands guard for somebody who is
+   * no ally any more. His reinforcements come home from wherever they are, and those of the others leave his castle.
+   */
+  function partWays(playerId: number): void {
+    const at = now();
+    for (const march of store.marchesOf(playerId)) {
+      if (march.kind === 'reinforce' && march.state !== 'returning') sendHome(march, at);
+      // A rally that has not set out yet: the one he called is off, from those of others he goes home.
+      if (march.kind === 'rally' && march.rallyId === undefined && march.state === 'waiting') disbandRally(march, at, 'left');
+      if (march.kind === 'rally' && march.rallyId !== undefined) leaveRallyAt(march, at);
+    }
+    const record = store.getCity(playerId);
+    if (!record) return;
+    const hostName = store.getPlayer(playerId)?.name ?? '';
+    for (const guest of store.reinforcementsAt(record.x, record.y)) {
+      sendHome(guest, at);
+      tell(guest.playerId, { kind: 'guard_sent_home', hostName });
+    }
+  }
+
+  // ---- Rallies
+
+  /** An ally's army in a rally goes home at `at` from wherever it is, if it can: waiting in the caller's castle or on the road there. */
+  function leaveRallyAt(member: March, at: number): void {
+    if (member.state === 'stationed') {
+      const back = leaveRally(member, at);
+      if (back) store.updateMarch(back);
+    } else if (member.state === 'going' && !ridesWithRally(member)) {
+      const back = recall(balance, member, null, at);
+      if (back) store.updateMarch(back.march);
+    }
+  }
+
+  /**
+   * The rally is off before it set out. The allies' armies go home and are told why; the caller's
+   * army never left the castle, so it is back at once. The caller hears of it unless he did it himself.
+   */
+  function disbandRally(rally: March, at: number, reason: RallyOffReason): void {
+    const leaderName = releaseMembers(rally, at, reason);
+    const record = store.getCity(rally.playerId);
+    if (record) {
+      const city = advance(record.city, balance, at);
+      const back: CityState = { ...city, troops: addTroops(city.troops, rally.troops ?? {}) };
+      saveCity(rally.playerId, rally.hero ? heroComesHome(back, rally.hero.id) : back, at);
+    }
+    store.deleteMarch(rally.id);
+    if (reason !== 'cancelled' && reason !== 'left') tell(rally.playerId, { kind: 'rally_off', leaderName, mine: true, reason }, at);
+  }
+
+  /** The allies' armies of a rally that is off go home and are told why. Returns the caller's name. */
+  function releaseMembers(rally: March, at: number, reason: RallyOffReason): string {
+    const leaderName = store.getPlayer(rally.playerId)?.name ?? '';
+    for (const member of store.rallyMembers(rally.id)) {
+      if (member.state === 'returning') continue;
+      leaveRallyAt(member, at);
+      tell(member.playerId, { kind: 'rally_off', leaderName, mine: false, reason }, at);
+    }
+    return leaderName;
+  }
+
+  /** An ally's army reaches the castle of the rally's caller: it waits there if the rally still gathers and the two are still allies. */
+  function rallyMemberArrives(march: March): void {
+    const rally = march.rallyId !== undefined ? store.getMarch(march.rallyId) : null;
+    const open = rally !== null && rally.kind === 'rally' && rally.state === 'waiting';
+    const takenIn = open && alliance.allied(march.playerId, rally.playerId);
+    store.updateMarch(arriveAtRally(march, takenIn));
+    // A rally that has gone without this army: its owner hears that he was late. One that is off has told him already.
+    if (rally && !open) {
+      tell(march.playerId, { kind: 'rally_off', leaderName: store.getPlayer(rally.playerId)?.name ?? '', mine: false, reason: 'late' }, march.arriveAt);
+    }
+  }
+
+  /**
+   * The time of the rally has come. The target is looked at once more: a castle that is gone,
+   * shielded, allied or was looted by the caller not long ago calls the rally off. Otherwise the
+   * armies that are waiting set out together; those still on the road, those whose owners are
+   * no longer allies of the caller and those who looted the target not long ago go home.
+   */
+  function setRallyOut(rally: March): void {
+    const at = rally.departAt;
+    const target = store.cityAt(rally.toX, rally.toY);
+    const record = store.getCity(rally.playerId);
+    const leaderCity = record ? advance(record.city, balance, at) : null;
+    const defender = target && target.playerId !== rally.playerId ? advance(target.city, balance, at) : null;
+    let reason: RallyOffReason | null = null;
+    if (!target || !defender || !leaderCity) reason = 'gone';
+    else if (alliance.allied(rally.playerId, target.playerId)) reason = 'allied';
+    else if (isShielded(defender, balance, at)) reason = 'shielded';
+    else if (raidCooldownLeftMs(leaderCity, rally.toX, rally.toY, at) > 0) reason = 'cooldown';
+    if (reason || !target || !leaderCity) return disbandRally(rally, at, reason ?? 'gone');
+
+    const leaderName = store.getPlayer(rally.playerId)?.name ?? '';
+    const riders: March[] = [];
+    for (const member of store.rallyMembers(rally.id)) {
+      if (member.state === 'returning') continue;
+      let why: RallyOffReason | null = null;
+      if (member.state !== 'stationed') why = 'late';
+      else if (!alliance.allied(member.playerId, rally.playerId) || alliance.allied(member.playerId, target.playerId)) why = 'left';
+      else {
+        const home = store.getCity(member.playerId);
+        if (home && raidCooldownLeftMs(advance(home.city, balance, at), rally.toX, rally.toY, at) > 0) why = 'own_cooldown';
+      }
+      if (why) {
+        leaveRallyAt(member, at);
+        tell(member.playerId, { kind: 'rally_off', leaderName, mine: false, reason: why }, at);
+      } else {
+        riders.push(member);
+      }
+    }
+    const out = setOut(balance, rally, riders, leaderCity);
+    store.updateMarch(out.rally);
+    for (const member of out.members) store.updateMarch(member);
+    tell(target.playerId, { kind: 'incoming', attackerName: leaderName, arriveAt: out.rally.arriveAt, at, rally: true }, at);
+  }
+
+  /**
+   * The rally reaches the castle: one battle of all its armies, led by the caller's hero, against
+   * the garrison and the allies who stand there. Then every army walks home with its share.
+   */
+  function rallyBattle(rally: March): void {
+    const at = rally.arriveAt;
+    const target = store.cityAt(rally.toX, rally.toY);
+    const leaderName = store.getPlayer(rally.playerId)?.name ?? '';
+    const homeOf = (march: March): { x: number; y: number; city: CityState } | null => {
+      const stored = store.getCity(march.playerId);
+      return stored ? { x: stored.x, y: stored.y, city: advance(stored.city, balance, at) } : null;
+    };
+    const riding = store.rallyMembers(rally.id).filter(ridesWithRally);
+    const came = { members: riding.length + 1, soldiers: armySize(rallyTroops(rally, riding)) };
+    // An ally whose owner has come over to the target's alliance on the way, or who has looted the
+    // castle meanwhile with another army, turns back at the gate: he neither fights nor loots.
+    const riders: March[] = [];
+    for (const member of riding) {
+      const home = homeOf(member);
+      const allied = target !== null && alliance.turnsBack(member.playerId, target.playerId, rally.departAt);
+      const cooled = home !== null && raidCooldownLeftMs(home.city, rally.toX, rally.toY, at) > 0;
+      if (!allied && !cooled) {
+        riders.push(member);
+        continue;
+      }
+      const outcome = allied ? ('allied' as const) : ('cooldown' as const);
+      store.addReport(member.playerId, at, {
+        kind: 'attack',
+        x: rally.toX,
+        y: rally.toY,
+        defenderName: target?.name ?? '',
+        defenderLevel: target ? castleLevel(advance(target.city, balance, at)) : rally.nodeLevel,
+        outcome,
+        battle: null,
+        loot: {},
+        lost: {},
+        wounded: {},
+        rally: { leaderName, ...came },
+      });
+      tell(member.playerId, { kind: 'attack', defenderName: target?.name ?? '', outcome, loot: {} }, at);
+      store.updateMarch(walkHome(balance, member, home ?? { x: member.fromX, y: member.fromY }, home?.city ?? null, member.troops ?? {}, null, at));
+    }
+    const marches = [rally, ...riders];
+    const owners = marches.map((march) => march.playerId);
+    const defender = target && !owners.includes(target.playerId) ? advance(target.city, balance, at) : null;
+    const homes = marches.map(homeOf);
+    const everybody = rallyTroops(rally, riders);
+    const { standing, homes: guestHomes } = target && defender
+      ? defendingGuests(rally.toX, rally.toY, owners, target.playerId, at)
+      : { standing: [], homes: new Map<number, CityState | null>() };
+
+    const step = arriveAtCastle(balance, { ...rally, troops: everybody }, defender, battleSeedOf(rally), {
+      attackerName: leaderName,
+      defenderName: target?.name ?? '',
+      // The wounded are counted for every army by its own hospital below.
+      attackerBeds: 0,
+      allied: target !== null && alliance.turnsBack(rally.playerId, target.playerId, rally.departAt),
+      cooldown: homes[0] !== null && raidCooldownLeftMs(homes[0]!.city, rally.toX, rally.toY, at) > 0,
+      guests: guestInputs(standing, guestHomes, target?.playerId ?? 0),
+    });
+    const told = step.defenderReport ? { ...step, defenderReport: { ...step.defenderReport, rally: { members: marches.length } } } : step;
+    defenceAfter(told, target, standing, guestHomes, leaderName, at);
+
+    const shares = shareRally(
+      balance,
+      marches.map((march, i) => ({ troops: march.troops ?? {}, beds: homes[i] ? hospitalFree(homes[i].city, balance) : 0 })),
+      step.march?.troops ?? {},
+      step.march?.loot ?? {},
+    );
+    const rallyInfo = { leaderName, members: marches.length, soldiers: armySize(everybody) };
+    marches.forEach((march, i) => {
+      const share = shares[i]!;
+      const home = homes[i];
+      const report: AttackReport = { ...step.attackerReport, lost: share.lost, wounded: share.wounded, loot: share.loot, rally: rallyInfo };
+      store.addReport(march.playerId, at, report);
+      tell(march.playerId, { kind: 'attack', defenderName: report.defenderName, outcome: report.outcome, loot: share.loot }, at);
+      const lives = armySize(share.left) > 0;
+      if (home) {
+        let city = admitWounded(home.city, share.wounded);
+        if (step.looted) city = noteRaid(city, balance, rally.toX, rally.toY, at);
+        // Only the caller's march has a hero: he led them all.
+        city = heroAfterBattle(city, march, step.attackerReport.hero?.xp ?? 0, lives);
+        if (city !== home.city) saveCity(march.playerId, city, at);
+      }
+      if (!lives) return store.deleteMarch(march.id);
+      const loot = step.march?.loot ? share.loot : null;
+      store.updateMarch(walkHome(balance, march, home ?? { x: march.fromX, y: march.fromY }, home?.city ?? null, share.left, loot, at));
+    });
+  }
+
+  /** A rally event. The marches of the allies who ride with it have none: the caller's march carries them. */
+  function settleRally(march: March): void {
+    if (march.state === 'returning') return armyComesHome(march);
+    if (march.rallyId !== undefined) return rallyMemberArrives(march);
+    if (march.state === 'waiting') return setRallyOut(march);
+    rallyBattle(march);
+  }
+
+  /** The rally of the caller's march as the allies see it. */
+  function rallyView(rally: March, viewerId: number, at: number): RallyView {
+    const members = store.rallyMembers(rally.id).filter((member) => member.state !== 'returning');
+    const target = store.cityAt(rally.toX, rally.toY);
+    const caller = store.getCity(rally.playerId);
+    const name = (playerId: number): string => store.getPlayer(playerId)?.name ?? '';
+    return {
+      id: rally.id,
+      leaderName: name(rally.playerId),
+      fromX: rally.fromX,
+      fromY: rally.fromY,
+      x: rally.toX,
+      y: rally.toY,
+      targetName: target?.name ?? '',
+      targetLevel: rally.nodeLevel,
+      state: rally.state === 'waiting' ? 'waiting' : 'marching',
+      departAt: rally.departAt,
+      arriveAt: rally.arriveAt,
+      soldiers: armySize(rallyTroops(rally, members)),
+      capacity: caller ? rallyCapacity(balance, advance(caller.city, balance, at)) : 0,
+      members: [
+        { name: name(rally.playerId), soldiers: armySize(rally.troops ?? {}), arrived: true, me: rally.playerId === viewerId },
+        ...members.map((member) => ({
+          name: name(member.playerId),
+          soldiers: armySize(member.troops ?? {}),
+          arrived: member.state !== 'going' || ridesWithRally(member),
+          me: member.playerId === viewerId,
+        })),
+      ],
+      mine: rally.playerId === viewerId,
+      joined: members.some((member) => member.playerId === viewerId),
+    };
+  }
+
+  /**
+   * What kind of march others see. An ally's army walking to a rally, or home from one that never
+   * set out, goes from one ally's castle to another: it looks like a reinforcement, so nobody learns
+   * that a rally is gathering.
+   */
+  function publicKind(march: March): PublicMarch['kind'] {
+    if (march.kind !== 'rally' || march.rallyId === undefined) return march.kind as PublicMarch['kind'];
+    const there = store.cityAt(march.toX, march.toY);
+    return there && alliance.allied(march.playerId, there.playerId) ? 'reinforce' : 'rally';
+  }
+
+  /** The rallies the player may see: those called by him or by his allies that gather or march. */
+  function visibleRallies(playerId: number): March[] {
+    const membership = store.alliances.membership(playerId);
+    return membership ? store.openRalliesOfAlliance(membership.allianceId) : [];
+  }
+
+  /** One march event: the stage that just ended decides what happens. */
+  function settle(march: March): void {
+    if (march.kind === 'hunt') return settleHunt(march);
+    if (march.kind === 'attack') return settleAttack(march);
+    if (march.kind === 'scout') return settleScout(march);
+    if (march.kind === 'reinforce') return settleReinforce(march);
+    if (march.kind === 'rally') return settleRally(march);
+    if (march.state === 'going') {
+      const node = currentNode(balance, march.nodeLevel, store.getNode(march.toX, march.toY), march.arriveAt);
+      const step = arrive(balance, march, node);
+      if (step.march.state === 'gathering') {
+        store.saveNode(march.toX, march.toY, step.node);
+        // The caravan counts for quests once it really loads: sending and recalling at once earns nothing.
+        const record = store.getCity(march.playerId);
+        if (record) {
+          const counted = { ...record.city, caravansSent: (record.city.caravansSent ?? 0) + 1 };
+          saveCity(march.playerId, counted, march.arriveAt);
+        }
+      }
+      store.updateMarch(step.march);
+      return;
+    }
+    if (march.state === 'gathering') {
+      const stored = store.getNode(march.toX, march.toY);
+      const step = finishGathering(march, stored ?? { remaining: 0, busyBy: march.id, depletedAt: null });
+      store.saveNode(march.toX, march.toY, step.node);
+      store.updateMarch(step.march);
+      return;
+    }
+    // The caravan is home: the load goes into the city, even above the storage cap.
+    const at = march.returnAt ?? march.nextEventAt;
+    const record = store.getCity(march.playerId);
+    if (record && march.amount > 0) {
+      const city = advance(record.city, balance, at);
+      const resources = { ...city.resources, [march.resource]: city.resources[march.resource] + march.amount };
+      saveCity(march.playerId, { ...city, resources }, at);
+    }
+    store.deleteMarch(march.id);
+    // One message for the whole train of wagons, when the last one is in.
+    if (record && store.countMarches(march.playerId, 'gather') === 0) tell(march.playerId, { kind: 'caravans_home' }, at);
+  }
+
+  /**
+   * Events are settled strictly in time order, one at a time: a caravan that leaves a node
+   * at 12:00 must free it before another caravan arrives there at 12:01.
+   * Each event is its own transaction. One that fails is rolled back, reported and put off,
+   * and the queue moves on: a single broken march must not stop the game for everyone.
+   */
+  function processDue(): void {
+    const at = now();
+    // Whatever a request of a player left to be told goes out first.
+    flushOutbox();
+    for (let march = store.nextDueMarch(at); march; march = store.nextDueMarch(at)) {
+      const due = march;
+      try {
+        store.transaction(() => settle(due));
+      } catch (error) {
+        // Nothing of the failed event happened, so nobody is told about it.
+        outbox = [];
+        store.postponeMarch(due.id, at + EVENT_RETRY_MS);
+        deps.onEventError?.(due, error);
+      }
+      flushOutbox();
+    }
+    // Cities whose order has ended are brought up to date, so their owners hear of it
+    // even if nobody asks for the city for days.
+    for (let due = store.nextCityNotice(at); due !== null; due = store.nextCityNotice(at)) {
+      const playerId = due;
+      try {
+        store.transaction(() => {
+          // Read inside the transaction: nobody can change the city between this look and the save.
+          const stored = store.getCity(playerId);
+          if (!stored) throw new Error(`city of player ${playerId} does not exist`);
+          const city = advance(stored.city, balance, at);
+          saveCity(playerId, city, at);
+          // An order the rules would not finish must not keep the queue busy for ever.
+          if ((nextOrderEnd(city) ?? Infinity) <= at) store.postponeCityNotice(playerId, at + EVENT_RETRY_MS);
+        });
+      } catch (error) {
+        outbox = [];
+        store.postponeCityNotice(playerId, at + EVENT_RETRY_MS);
+        deps.onNoticeError?.(playerId, error);
+      }
+      flushOutbox();
+    }
+  }
+
+  /** The march as its owner sees it. A march to a castle also carries the name of the castle's owner. */
+  function marchView(march: March): MarchView {
+    const view = toMarchView(march);
+    if (march.kind === 'rally') {
+      // An ally's army walks to the caller's castle first: the target is the rally's.
+      const rally = march.rallyId !== undefined ? store.getMarch(march.rallyId) : null;
+      const x = rally ? rally.toX : march.toX;
+      const y = rally ? rally.toY : march.toY;
+      return {
+        ...view,
+        targetName: store.cityAt(x, y)?.name ?? '',
+        ...(rally ? { rallyLeader: store.getPlayer(rally.playerId)?.name ?? '', rallyX: x, rallyY: y } : {}),
+      };
+    }
+    if (march.kind !== 'attack' && march.kind !== 'scout' && march.kind !== 'reinforce') return view;
+    return { ...view, targetName: store.cityAt(march.toX, march.toY)?.name ?? '' };
+  }
+
+  /** The hero the player named for a march, checked. No name means the army goes without one. */
+  function leader(city: CityState, heroId: unknown): { ok: true; hero: BattleHero | null } | { ok: false; reason: HeroBlock } {
+    if (heroId === undefined || heroId === null) return { ok: true, hero: null };
+    return checkHero(city, balance, heroId);
+  }
+
+  function loadView(playerId: number): CityView {
+    const player = store.getPlayer(playerId);
+    const record = player ? store.getCity(playerId) : null;
+    if (!player || !record) throw new GameError('unknown_player');
+    const at = now();
+    const city = advance(record.city, balance, at);
+    // A build that finished while the player was away is written down, so the map shows the new level.
+    if (record.city.buildQueue && !city.buildQueue) {
+      store.transaction(() => {
+        const fresh = store.getCity(playerId);
+        if (fresh) saveCity(playerId, advance(fresh.city, balance, at), at);
+      });
+    }
+    // The watchtower tells how big the army marching on the castle is and notices scouts;
+    // without it the player only learns that an army comes.
+    const sees = noticesScouts(city);
+    const incoming: IncomingAttack[] = store
+      .incomingAttacks(record.x, record.y)
+      .filter((march) => march.kind !== 'scout' || sees)
+      // An army whose owner has since become an ally will turn back at the gate: no alarm.
+      .filter((march) => !alliance.turnsBack(march.playerId, playerId, march.departAt))
+      .map((march) => ({
+        kind: march.kind === 'scout' ? ('scout' as const) : ('attack' as const),
+        attackerName: store.getPlayer(march.playerId)?.name ?? '',
+        fromX: march.fromX,
+        fromY: march.fromY,
+        departAt: march.departAt,
+        arriveAt: march.arriveAt,
+        soldiers: !sees || march.kind === 'scout'
+          ? null
+          : armySize(march.kind === 'rally' ? rallyTroops(march, store.rallyMembers(march.id).filter(ridesWithRally)) : march.troops ?? {}),
+        ...(march.kind === 'rally' ? { rally: true } : {}),
+      }));
+    const mine = alliance.mine(playerId);
+    // Rallies of allies the player could still join: the alliance tab shows a mark.
+    const toJoin = mine
+      ? visibleRallies(playerId).filter(
+          (rally) => rally.state === 'waiting' && rally.playerId !== playerId && !store.rallyMembers(rally.id).some((m) => m.playerId === playerId && m.state !== 'returning'),
+        ).length
+      : 0;
+    return {
+      now: at,
+      city,
+      marches: store.marchesOf(playerId).map(marchView),
+      lastReportId: store.lastReportId(playerId),
+      incoming,
+      position: { x: record.x, y: record.y },
+      player: { id: player.id, name: player.name },
+      alliance: mine && toJoin > 0 ? { ...mine, rallies: toJoin } : mine,
+      guests: store.reinforcementsAt(record.x, record.y).map((march) => ({
+        id: march.id,
+        ownerName: store.getPlayer(march.playerId)?.name ?? '',
+        troops: march.troops ?? {},
+        arrived: march.state === 'stationed',
+        arriveAt: march.arriveAt,
+      })),
+      guestRoom: reinforceCapacity(balance, city),
+    };
+  }
+
+  const alliance = createAllianceActions({
+    store,
+    balance,
+    now,
+    act,
+    seen,
+    settle: processDue,
+    saveCity,
+    tell,
+    partWays,
+    requirePlayer(playerId) {
+      const player = store.getPlayer(playerId);
+      if (!player) throw new GameError('unknown_player');
+      return player;
+    },
+  });
+
+  return {
+    alliance,
+    processDue,
+
+    lang(playerId) {
+      const stored = store.playerLang(playerId);
+      return isLang(stored) ? stored : 'ru';
+    },
+
+    setLang(playerId, lang) {
+      if (!isLang(lang)) return { ok: false, reason: 'bad_lang' };
+      if (!store.getPlayer(playerId)) throw new GameError('unknown_player');
+      store.setPlayerLang(playerId, lang);
+      return { ok: true, lang };
+    },
+
+    ensurePlayer(id, rawName, langCode) {
+      const at = now();
+      const existing = store.getPlayer(id);
+      const stored = existing ? store.playerLang(id) : null;
+      const name = cleanName(rawName, id, isLang(stored) ? stored : langCode !== undefined ? langFromCode(langCode) : 'ru');
+      if (existing) {
+        store.touchPlayer(id, name, at);
+        return { id, name };
+      }
+      const placementWorld = {
+        seed: worldSeed,
+        isOccupied: (x: number, y: number) => store.isOccupied(x, y),
+        countCastles: (x0: number, y0: number, x1: number, y1: number) => store.countCastles(x0, y0, x1, y1),
+      };
+      // The placement seed depends on the player and on how full the map is, never on the clock.
+      const rng = createRng(hashCoords(worldSeed, id & 0x7fffffff, store.totalCastles(), 101));
+      for (let attempt = 0; attempt < PLACEMENT_ATTEMPTS; attempt++) {
+        const spot = findCastleSpot(placementWorld, rng);
+        if (!spot) continue;
+        store.createPlayerWithCity(id, name, createCity(balance, at), spot.x, spot.y, at);
+        if (langCode !== undefined) store.setPlayerLang(id, langFromCode(langCode));
+        return { id, name };
+      }
+      throw new GameError('map_full');
+    },
+
+    getCity(playerId) {
+      seen(playerId);
+      processDue();
+      return loadView(playerId);
+    },
+
+    upgrade(playerId, building, plot) {
+      seen(playerId);
+      if (!isBuildingId(building)) return { ok: false, reason: 'unknown_building' };
+      return act(() => {
+        const view = loadView(playerId);
+        const result = startUpgrade(view.city, balance, building, view.now, plot);
+        if (!result.ok) return { ok: false, reason: result.reason };
+        saveCity(playerId, result.city, view.now);
+        return { ok: true, view: { ...view, city: result.city } };
+      });
+    },
+
+    demolish(playerId, plot) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const result = demolishPlot(view.city, balance, plot, view.now);
+        if (!result.ok) return { ok: false, reason: result.reason };
+        saveCity(playerId, result.city, view.now);
+        return { ok: true, view: { ...view, city: result.city } };
+      });
+    },
+
+    research(playerId, research) {
+      seen(playerId);
+      if (!isResearchId(research)) return { ok: false, reason: 'unknown_research' };
+      return act(() => {
+        const view = loadView(playerId);
+        const result = startResearch(view.city, balance, research, view.now);
+        if (!result.ok) return { ok: false, reason: result.reason };
+        saveCity(playerId, result.city, view.now);
+        return { ok: true, view: { ...view, city: result.city } };
+      });
+    },
+
+    recallMarch(playerId, marchId) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const march = store.marchesOf(playerId).find((m) => m.id === marchId);
+        if (!march) return { ok: false, reason: 'no_such_march' };
+        if (march.kind === 'rally') {
+          // Before it sets out the caller calls the rally off and an ally takes his army back; after that nobody turns back.
+          if (march.state === 'returning') return { ok: false, reason: 'already_returning' };
+          if (march.rallyId === undefined && march.state === 'waiting') disbandRally(march, view.now, 'cancelled');
+          else if (march.rallyId !== undefined && !ridesWithRally(march)) leaveRallyAt(march, view.now);
+          else return { ok: false, reason: 'rally_marching' };
+          return { ok: true, view: loadView(playerId) };
+        }
+        // A reinforcement is called out of the castle it stands in; any other march turns around on the road or on the node.
+        const leaving = leaveCastle(march, view.now);
+        const step = leaving ? { march: leaving, node: null } : recall(balance, march, store.getNode(march.toX, march.toY), view.now);
+        if (!step) return { ok: false, reason: 'already_returning' };
+        store.transaction(() => {
+          if (step.node) store.saveNode(march.toX, march.toY, step.node);
+          store.updateMarch(step.march);
+        });
+        const marches = view.marches.map((m) => (m.id === marchId ? { ...m, ...toMarchView(step.march) } : m));
+        return { ok: true, view: { ...view, marches } };
+      });
+    },
+
+    train(playerId, troop, count) {
+      seen(playerId);
+      if (!isTroopId(troop)) return { ok: false, reason: 'unknown_troop' };
+      return act(() => {
+        const view = loadView(playerId);
+        const result = startTraining(view.city, balance, troop, count, view.now);
+        if (!result.ok) return { ok: false, reason: result.reason };
+        saveCity(playerId, result.city, view.now);
+        return { ok: true, view: { ...view, city: result.city } };
+      });
+    },
+
+    heal(playerId) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const result = startHealing(view.city, balance, view.now);
+        if (!result.ok) return { ok: false, reason: result.reason };
+        saveCity(playerId, result.city, view.now);
+        return { ok: true, view: { ...view, city: result.city } };
+      });
+    },
+
+    sendHunt(playerId, x, y, troops, heroId) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const level = monsterAt(x, y);
+        if (level === null) return { ok: false, reason: 'not_a_monster' };
+        const army = troops === undefined ? pickArmy(view.city, balance) : parseArmy(troops);
+        if (!army) return { ok: false, reason: 'bad_army' };
+        if (armySize(army) === 0) return { ok: false, reason: 'no_troops' };
+        if (armySize(army) > armyMarchSize(balance, castleLevel(view.city))) return { ok: false, reason: 'march_size' };
+        const left = takeTroops(view.city.troops, army);
+        if (!left) return { ok: false, reason: 'no_troops' };
+        if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, castleLevel(view.city))) {
+          return { ok: false, reason: 'no_free_march' };
+        }
+        if (!campAlive(x, y, view.now)) return { ok: false, reason: 'monster_dead' };
+        const led = leader(view.city, heroId);
+        if (!led.ok) return { ok: false, reason: led.reason };
+        // The points are spent when the army leaves and are not given back, whatever happens next.
+        const rested = spendStamina(view.city, balance, balance.stamina.huntCost, view.now);
+        if (!rested) return { ok: false, reason: 'no_stamina' };
+
+        const plan = planHunt(balance, {
+          playerId,
+          from: view.position,
+          to: { x, y },
+          monsterLevel: level,
+          troops: army,
+          hero: led.hero,
+          city: view.city,
+          now: view.now,
+        });
+        const gone: CityState = { ...rested, troops: left };
+        const city = led.hero ? sendHero(gone, led.hero.id) : gone;
+        // The soldiers leave the castle and join the march as one step: they are never in both places.
+        const march = store.transaction(() => {
+          saveCity(playerId, city, view.now);
+          return store.insertMarch(plan);
+        });
+        return { ok: true, view: { ...view, city, marches: [...view.marches, toMarchView(march)] } };
+      });
+    },
+
+    sendAttack(playerId, x, y, troops, heroId) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const target = Number.isInteger(x) && Number.isInteger(y) && inBounds(x, y) ? store.cityAt(x, y) : null;
+        if (!target) return { ok: false, reason: 'not_a_castle' };
+        if (target.playerId === playerId) return { ok: false, reason: 'own_castle' };
+        if (alliance.allied(playerId, target.playerId)) return { ok: false, reason: 'ally' };
+        const defender = advance(target.city, balance, view.now);
+        if (isShielded(defender, balance, view.now)) return { ok: false, reason: 'shielded' };
+        if (raidCooldownLeftMs(view.city, x, y, view.now) > 0) return { ok: false, reason: 'cooldown' };
+        const army = troops === undefined ? pickArmy(view.city, balance) : parseArmy(troops);
+        if (!army) return { ok: false, reason: 'bad_army' };
+        if (armySize(army) === 0) return { ok: false, reason: 'no_troops' };
+        if (armySize(army) > armyMarchSize(balance, castleLevel(view.city))) return { ok: false, reason: 'march_size' };
+        const left = takeTroops(view.city.troops, army);
+        if (!left) return { ok: false, reason: 'no_troops' };
+        if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, castleLevel(view.city))) {
+          return { ok: false, reason: 'no_free_march' };
+        }
+        const led = leader(view.city, heroId);
+        if (!led.ok) return { ok: false, reason: led.reason };
+
+        const plan = planAttack(balance, {
+          playerId,
+          from: view.position,
+          to: { x, y },
+          targetLevel: castleLevel(defender),
+          troops: army,
+          hero: led.hero,
+          city: view.city,
+          now: view.now,
+        });
+        // Who attacks is no longer a newcomer under protection.
+        const gone: CityState = dropShield({ ...view.city, troops: left });
+        const city = led.hero ? sendHero(gone, led.hero.id) : gone;
+        const march = store.transaction(() => {
+          saveCity(playerId, city, view.now);
+          return store.insertMarch(plan);
+        });
+        tell(target.playerId, { kind: 'incoming', attackerName: view.player.name, arriveAt: march.arriveAt, at: view.now });
+        return {
+          ok: true,
+          view: { ...view, city, marches: [...view.marches, { ...toMarchView(march), targetName: target.name }] },
+        };
+      });
+    },
+
+    sendScout(playerId, x, y) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const target = Number.isInteger(x) && Number.isInteger(y) && inBounds(x, y) ? store.cityAt(x, y) : null;
+        if (!target) return { ok: false, reason: 'not_a_castle' };
+        if (target.playerId === playerId) return { ok: false, reason: 'own_castle' };
+        if (alliance.allied(playerId, target.playerId)) return { ok: false, reason: 'ally' };
+        const defender = advance(target.city, balance, view.now);
+        if (isShielded(defender, balance, view.now)) return { ok: false, reason: 'shielded' };
+        if (store.countMarches(playerId, 'scout') >= balance.pvp.scoutSlots) return { ok: false, reason: 'no_free_scout' };
+        const plan = planScout(balance, {
+          playerId,
+          from: view.position,
+          to: { x, y },
+          targetLevel: castleLevel(defender),
+          city: view.city,
+          now: view.now,
+        });
+        const march = store.insertMarch(plan);
+        return {
+          ok: true,
+          view: { ...view, marches: [...view.marches, { ...toMarchView(march), targetName: target.name }] },
+        };
+      });
+    },
+
+    sendReinforce(playerId, x, y, troops) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const target = Number.isInteger(x) && Number.isInteger(y) && inBounds(x, y) ? store.cityAt(x, y) : null;
+        if (!target) return { ok: false, reason: 'not_a_castle' };
+        if (target.playerId === playerId) return { ok: false, reason: 'own_castle' };
+        if (!alliance.allied(playerId, target.playerId)) return { ok: false, reason: 'not_ally' };
+        const army = troops === undefined ? pickArmy(view.city, balance) : parseArmy(troops);
+        if (!army) return { ok: false, reason: 'bad_army' };
+        if (armySize(army) === 0) return { ok: false, reason: 'no_troops' };
+        if (armySize(army) > armyMarchSize(balance, castleLevel(view.city))) return { ok: false, reason: 'march_size' };
+        const left = takeTroops(view.city.troops, army);
+        if (!left) return { ok: false, reason: 'no_troops' };
+        if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, castleLevel(view.city))) {
+          return { ok: false, reason: 'no_free_march' };
+        }
+        // Room is counted with the armies already on their way there: nobody walks to a full castle.
+        const host = advance(target.city, balance, view.now);
+        const coming = store.reinforcementsAt(x, y);
+        // One army of a player per castle: the room in his hospital is counted once per battle.
+        if (coming.some((march) => march.playerId === playerId)) return { ok: false, reason: 'already_there' };
+        if (armySize(army) > roomFor(x, y, view.now)) return { ok: false, reason: 'no_room' };
+
+        const plan = planReinforce(balance, {
+          playerId,
+          from: view.position,
+          to: { x, y },
+          targetLevel: castleLevel(host),
+          troops: army,
+          city: view.city,
+          now: view.now,
+        });
+        // Soldiers who fight for somebody are at war: their owner is no longer a newcomer under protection.
+        const city: CityState = dropShield({ ...view.city, troops: left });
+        const march = store.transaction(() => {
+          saveCity(playerId, city, view.now);
+          return store.insertMarch(plan);
+        });
+        return {
+          ok: true,
+          view: { ...view, city, marches: [...view.marches, { ...toMarchView(march), targetName: target.name }] },
+        };
+      });
+    },
+
+    dismissGuest(playerId, marchId) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const guest = store.reinforcementsAt(view.position.x, view.position.y).find((march) => march.id === marchId);
+        if (!guest) return { ok: false, reason: 'no_such_guest' };
+        sendHome(guest, view.now);
+        tell(guest.playerId, { kind: 'guard_sent_home', hostName: view.player.name });
+        return { ok: true, view: { ...view, guests: view.guests.filter((g) => g.id !== marchId) } };
+      });
+    },
+
+    callRally(playerId, x, y, troops, heroId, wait) {
+      seen(playerId);
+      if (!isRallyWait(balance, wait)) return { ok: false, reason: 'bad_wait' };
+      return act(() => {
+        const view = loadView(playerId);
+        const target = Number.isInteger(x) && Number.isInteger(y) && inBounds(x, y) ? store.cityAt(x, y) : null;
+        if (!target) return { ok: false, reason: 'not_a_castle' };
+        if (target.playerId === playerId) return { ok: false, reason: 'own_castle' };
+        if (!view.alliance) return { ok: false, reason: 'not_in_alliance' };
+        if (alliance.allied(playerId, target.playerId)) return { ok: false, reason: 'ally' };
+        const capacity = rallyCapacity(balance, view.city);
+        if (capacity <= 0) return { ok: false, reason: 'no_embassy' };
+        const defender = advance(target.city, balance, view.now);
+        if (isShielded(defender, balance, view.now)) return { ok: false, reason: 'shielded' };
+        if (raidCooldownLeftMs(view.city, x, y, view.now) > 0) return { ok: false, reason: 'cooldown' };
+        const army = troops === undefined ? pickArmy(view.city, balance) : parseArmy(troops);
+        if (!army) return { ok: false, reason: 'bad_army' };
+        if (armySize(army) === 0) return { ok: false, reason: 'no_troops' };
+        if (armySize(army) > Math.min(armyMarchSize(balance, castleLevel(view.city)), capacity)) return { ok: false, reason: 'march_size' };
+        const left = takeTroops(view.city.troops, army);
+        if (!left) return { ok: false, reason: 'no_troops' };
+        if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, castleLevel(view.city))) {
+          return { ok: false, reason: 'no_free_march' };
+        }
+        const led = leader(view.city, heroId);
+        if (!led.ok) return { ok: false, reason: led.reason };
+
+        const plan = planRally(balance, {
+          playerId,
+          from: view.position,
+          to: { x, y },
+          targetLevel: castleLevel(defender),
+          troops: army,
+          hero: led.hero,
+          city: view.city,
+          now: view.now,
+          waitMs: wait * 60_000,
+        });
+        // Who calls a war is no longer a newcomer under protection.
+        const gone: CityState = dropShield({ ...view.city, troops: left });
+        const city = led.hero ? sendHero(gone, led.hero.id) : gone;
+        const march = store.transaction(() => {
+          saveCity(playerId, city, view.now);
+          return store.insertMarch(plan);
+        });
+        return { ok: true, view: { ...view, city, marches: [...view.marches, marchView(march)] } };
+      });
+    },
+
+    joinRally(playerId, rallyId, troops) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const rally = Number.isInteger(rallyId) ? store.getMarch(rallyId) : null;
+        // A rally of another alliance is not told from one that does not exist.
+        const open = rally !== null && rally.kind === 'rally' && rally.rallyId === undefined && rally.state === 'waiting';
+        if (!open) return { ok: false, reason: 'no_rally' };
+        if (rally.playerId === playerId) return { ok: false, reason: 'own_rally' };
+        if (!alliance.allied(playerId, rally.playerId)) return { ok: false, reason: 'no_rally' };
+        const members = store.rallyMembers(rally.id).filter((member) => member.state !== 'returning');
+        if (members.some((member) => member.playerId === playerId)) return { ok: false, reason: 'already_joined' };
+        const target = store.cityAt(rally.toX, rally.toY);
+        if (target && alliance.allied(playerId, target.playerId)) return { ok: false, reason: 'ally' };
+        if (raidCooldownLeftMs(view.city, rally.toX, rally.toY, view.now) > 0) return { ok: false, reason: 'cooldown' };
+        const army = troops === undefined ? pickArmy(view.city, balance) : parseArmy(troops);
+        if (!army) return { ok: false, reason: 'bad_army' };
+        if (armySize(army) === 0) return { ok: false, reason: 'no_troops' };
+        if (armySize(army) > armyMarchSize(balance, castleLevel(view.city))) return { ok: false, reason: 'march_size' };
+        const left = takeTroops(view.city.troops, army);
+        if (!left) return { ok: false, reason: 'no_troops' };
+        if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, castleLevel(view.city))) {
+          return { ok: false, reason: 'no_free_march' };
+        }
+        // Room is counted with the armies still on their way: nobody walks to a full rally.
+        const caller = store.getCity(rally.playerId);
+        const capacity = caller ? rallyCapacity(balance, advance(caller.city, balance, view.now)) : 0;
+        if (armySize(rallyTroops(rally, members)) + armySize(army) > capacity) return { ok: false, reason: 'rally_full' };
+        const plan = planJoin(balance, { playerId, from: view.position, rally, troops: army, city: view.city, now: view.now });
+        // An army arriving at the very moment the rally sets out would find it gone.
+        if (plan.arriveAt >= rally.departAt) return { ok: false, reason: 'too_late' };
+
+        const city: CityState = dropShield({ ...view.city, troops: left });
+        const march = store.transaction(() => {
+          saveCity(playerId, city, view.now);
+          return store.insertMarch(plan);
+        });
+        return { ok: true, view: { ...view, city, marches: [...view.marches, marchView(march)] } };
+      });
+    },
+
+    rallies(playerId) {
+      seen(playerId);
+      processDue();
+      if (!store.getPlayer(playerId)) throw new GameError('unknown_player');
+      const at = now();
+      return { now: at, rallies: visibleRallies(playerId).map((rally) => rallyView(rally, playerId, at)) };
+    },
+
+    mapMarches(viewerId, x0, y0, x1, y1) {
+      seen(viewerId);
+      if (![x0, y0, x1, y1].every(Number.isInteger)) return [];
+      processDue();
+      const marches: PublicMarch[] = [];
+      const near = store.marchesNear(viewerId, Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1), PUBLIC_MARCHES_LIMIT);
+      for (const march of near) {
+        // The viewer has his own marches already; a scout is seen by nobody on the road.
+        if (march.playerId === viewerId) continue;
+        if (march.kind === 'scout' || march.state !== 'going' && march.state !== 'returning') continue;
+        // The allies' armies ride with the rally: the caller's march stands for all of them.
+        if (ridesWithRally(march)) continue;
+        marches.push({
+          kind: publicKind(march),
+          state: march.state,
+          fromX: march.fromX,
+          fromY: march.fromY,
+          toX: march.toX,
+          toY: march.toY,
+          departAt: march.departAt,
+          arriveAt: march.arriveAt,
+          returnAt: march.returnAt,
+        });
+      }
+      return marches;
+    },
+
+    reports(playerId) {
+      seen(playerId);
+      processDue();
+      if (!store.getPlayer(playerId)) throw new GameError('unknown_player');
+      return store.reportsOf(playerId, REPORTS_SHOWN);
+    },
+
+    sendGather(playerId, x, y) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const target = nodeAt(x, y);
+        if (!target) return { ok: false, reason: 'not_a_node' };
+        if (castleLevel(view.city) < balance.resources[target.resource].unlockCastleLevel) {
+          return { ok: false, reason: 'resource_locked' };
+        }
+        if (store.countMarches(playerId, 'gather') >= caravanSlots(balance, castleLevel(view.city))) {
+          return { ok: false, reason: 'no_free_caravan' };
+        }
+        // A second caravan of the same player would find the node taken by the first one.
+        if (view.marches.some((m) => m.toX === x && m.toY === y && m.state !== 'returning')) {
+          return { ok: false, reason: 'already_sent' };
+        }
+        const availability = nodeAvailability(currentNode(balance, target.level, store.getNode(x, y), view.now));
+        if (availability === 'busy') return { ok: false, reason: 'node_busy' };
+        if (availability === 'depleted') return { ok: false, reason: 'node_depleted' };
+
+        const plan = planGather(balance, {
+          playerId,
+          from: view.position,
+          to: { x, y },
+          resource: target.resource,
+          nodeLevel: target.level,
+          city: view.city,
+          now: view.now,
+        });
+        const march = store.insertMarch(plan);
+        return { ok: true, view: { ...view, marches: [...view.marches, toMarchView(march)] } };
+      });
+    },
+
+    claimQuest(playerId) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const result = claimQuest(view.city, balance);
+        if (!result.ok) return { ok: false, reason: result.reason };
+        saveCity(playerId, result.city, view.now);
+        return { ok: true, view: { ...view, city: result.city } };
+      });
+    },
+
+    mapState(cx, cy, viewerId) {
+      seen(viewerId);
+      if (!Number.isInteger(cx) || !Number.isInteger(cy) || cx < 0 || cy < 0 || cx >= CHUNKS_PER_SIDE || cy >= CHUNKS_PER_SIDE) {
+        return { castles: [], nodes: [], deadMonsters: [] };
+      }
+      processDue();
+      const at = now();
+      const x0 = cx * CHUNK_SIZE;
+      const y0 = cy * CHUNK_SIZE;
+      const x1 = x0 + CHUNK_SIZE - 1;
+      const y1 = y0 + CHUNK_SIZE - 1;
+      const viewerAlliance = store.alliances.membership(viewerId)?.allianceId ?? null;
+      const castles: CastleOnMap[] = store.castlesIn(x0, y0, x1, y1, at).map((castle) => ({
+        name: castle.name,
+        x: castle.x,
+        y: castle.y,
+        level: castle.level,
+        // Allies fly one colour; a player without an alliance keeps his own.
+        banner:
+          castle.allianceId !== null
+            ? hashCoords(worldSeed, castle.allianceId, 1, 202) % BANNER_COUNT
+            : hashCoords(worldSeed, castle.playerId & 0x7fffffff, 0, 202) % BANNER_COUNT,
+        mine: castle.playerId === viewerId,
+        tag: castle.allianceTag,
+        ally: castle.playerId !== viewerId && viewerAlliance !== null && castle.allianceId === viewerAlliance,
+        ...(castle.playerId !== viewerId && viewerAlliance !== null && castle.allianceId === viewerAlliance
+          ? { guardRoom: roomFor(castle.x, castle.y, at) }
+          : {}),
+        shielded:
+          castle.shieldUntil !== null &&
+          at < castle.shieldUntil &&
+          !(castle.shieldNewbie && castle.level >= balance.pvp.newbieShieldMaxCastle),
+      }));
+      const nodes: NodeOnMap[] = [];
+      for (const stored of store.nodesIn(x0, y0, x1, y1)) {
+        const target = nodeAt(stored.x, stored.y);
+        if (!target) continue;
+        const node = currentNode(balance, target.level, stored, at);
+        const availability = nodeAvailability(node);
+        // A node that is back to full looks like one nobody ever touched.
+        if (availability === 'free' && node.remaining >= nodeCapacity(balance, target.level)) continue;
+        nodes.push({
+          x: stored.x,
+          y: stored.y,
+          remaining: node.remaining,
+          busy: availability === 'busy',
+          depleted: availability === 'depleted',
+        });
+      }
+      // A camp is gone from the moment it was destroyed until the respawn time has passed.
+      const deadSince = at - balance.monsters.respawnSec * 1000 + 1;
+      return { castles, nodes, deadMonsters: store.killedMonstersIn(x0, y0, x1, y1, deadSince) };
+    },
+  };
+}

@@ -1,0 +1,251 @@
+import { advance, castleLevel, checkUpgrade, createCity, startUpgrade, storageCap } from '../../shared/src/city.ts';
+import type { CityState } from '../../shared/src/city.ts';
+import { PRODUCTION_BUILDINGS, RESEARCH_IDS, RESOURCE_IDS, isProductionBuilding } from '../../shared/src/balance/types.ts';
+import type { Balance, BuildingId, ProductionBuilding, ResearchId, ResourceId } from '../../shared/src/balance/types.ts';
+import { caravanSlots, cityCaravanCapacity, cityTravelMs, gatherMs, nodeCapacity } from '../../shared/src/march.ts';
+import { countPlots, plotCount, plotsOf } from '../../shared/src/plots.ts';
+import { checkResearch, startResearch } from '../../shared/src/research.ts';
+
+/**
+ * Economy simulation: one free player who visits the game a few times a day
+ * and always builds the most useful thing they can afford.
+ * It answers one question: how long does the road to castle level N take?
+ */
+
+export interface SimOptions {
+  /** Hours of the day at which the player opens the game. Day 0 starts at the first one. */
+  sessionHours: number[];
+  /** Length of the very first session, minutes. */
+  firstSessionMin: number;
+  /** Length of every later session, minutes. */
+  sessionMin: number;
+  /** Stop after this many days. */
+  maxDays: number;
+  /** Stop when the castle reaches this level. */
+  targetCastleLevel: number;
+  /** The player sends every free caravan for food or wood at each visit. */
+  caravans: boolean;
+  /** The player keeps the academy busy. */
+  research: boolean;
+  /** How far the resource nodes the player uses are from the castle, tiles. */
+  nodeDistance: number;
+  /** Level of those nodes: the Outskirts hold food and wood of levels 1–3. */
+  nodeLevel: number;
+}
+
+export const DEFAULT_SIM_OPTIONS: SimOptions = {
+  sessionHours: [8, 12, 16, 20, 23],
+  firstSessionMin: 15,
+  sessionMin: 5,
+  maxDays: 60,
+  targetCastleLevel: 10,
+  caravans: true,
+  research: true,
+  nodeDistance: 12,
+  nodeLevel: 2,
+};
+
+export interface SimMilestone {
+  castleLevel: number;
+  /** Milliseconds since the first login. */
+  atMs: number;
+}
+
+export interface SimResult {
+  milestones: SimMilestone[];
+  /** Every build order in the order it was started. Production buildings come with their plot. */
+  orders: { building: BuildingId; plot?: number; toLevel: number; startedAtMs: number }[];
+  finalCity: CityState;
+  reachedTarget: boolean;
+  /** Everything caravans brought home. */
+  gathered: Record<ResourceId, number>;
+  caravansSent: number;
+  /** Research orders in the order they were started. */
+  researchOrders: { research: ResearchId; toLevel: number; startedAtMs: number }[];
+}
+
+const HOUR = 3_600_000;
+const MIN = 60_000;
+
+/** What the simulated player builds next: a building, and for the yard the plot it goes to. */
+interface Pick {
+  building: BuildingId;
+  plot?: number;
+}
+
+/**
+ * What the player would put on an empty plot: the kind he has fewest of among those the castle
+ * has opened, so the yard grows evenly. Null when no plot is empty.
+ */
+function nextOnEmptyPlot(city: CityState, balance: Balance): { building: ProductionBuilding; plot: number } | null {
+  const plots = plotsOf(city);
+  const open = plotCount(balance, castleLevel(city));
+  let plot = -1;
+  for (let i = 0; i < open; i++) {
+    if (!plots[i]) {
+      plot = i;
+      break;
+    }
+  }
+  if (plot < 0) return null;
+  let building: ProductionBuilding | null = null;
+  for (const id of PRODUCTION_BUILDINGS) {
+    if (balance.buildings[id].unlockCastleLevel > castleLevel(city)) continue;
+    if (!building || countPlots(city, id) < countPlots(city, building)) building = id;
+  }
+  return building ? { building, plot } : null;
+}
+
+function chooseUpgrade(city: CityState, balance: Balance, withAcademy: boolean): Pick | null {
+  const castle = checkUpgrade(city, balance, 'castle');
+  if (castle.ok) return { building: 'castle' };
+
+  if (castle.reason === 'requirements' && castle.missing) {
+    for (const id of Object.keys(castle.missing) as BuildingId[]) {
+      // A production building the castle asks for goes to the first empty plot.
+      const check = checkUpgrade(city, balance, id);
+      if (check.ok) return { building: id, ...(check.plot === undefined ? {} : { plot: check.plot }) };
+    }
+  }
+
+  // A warehouse too small to hold the price of the next castle level blocks progress.
+  const nextCastle = balance.buildings.castle.levels[castleLevel(city)];
+  if (nextCastle) {
+    const cap = storageCap(city, balance);
+    const tooSmall = RESOURCE_IDS.some((id) => (nextCastle.cost[id] ?? 0) > cap);
+    if (tooSmall && checkUpgrade(city, balance, 'warehouse').ok) return { building: 'warehouse' };
+  }
+
+  // The yard is kept close to the castle level: empty plots are built on, then the lowest building is raised.
+  const candidates: (Pick & { level: number })[] = [];
+  const empty = nextOnEmptyPlot(city, balance);
+  if (empty) candidates.push({ ...empty, level: 0 });
+  plotsOf(city).forEach((standing, plot) => {
+    if (standing) candidates.push({ building: standing.building, plot, level: standing.level });
+  });
+  // A player who researches keeps the academy level with the production buildings.
+  if (withAcademy) candidates.push({ building: 'academy', level: city.buildings.academy ?? 0 });
+
+  let best: Pick | null = null;
+  let bestLevel = Infinity;
+  for (const { level, ...pick } of candidates) {
+    if (level < bestLevel && checkUpgrade(city, balance, pick.building, pick.plot).ok) {
+      best = pick;
+      bestLevel = level;
+    }
+  }
+  return best;
+}
+
+/** The research the simulated player starts next: economy first, in a fixed order. */
+const RESEARCH_PRIORITY: ResearchId[] = ['farming', 'forestry', 'wagons', 'architecture', 'masonry', 'roads'];
+
+interface SimCaravan {
+  returnAt: number;
+  resource: ResourceId;
+  amount: number;
+}
+
+export function simulateEconomy(balance: Balance, options: Partial<SimOptions> = {}): SimResult {
+  const opts = { ...DEFAULT_SIM_OPTIONS, ...options };
+  const firstHour = opts.sessionHours[0] ?? 0;
+  let city = createCity(balance, 0);
+  const milestones: SimMilestone[] = [{ castleLevel: castleLevel(city), atMs: 0 }];
+  const orders: SimResult['orders'] = [];
+  const researchOrders: SimResult['researchOrders'] = [];
+  const gathered: Record<ResourceId, number> = { food: 0, wood: 0, stone: 0, gold: 0 };
+  let caravans: SimCaravan[] = [];
+  let caravansSent = 0;
+
+  const advanceTo = (to: number): void => {
+    const order = city.buildQueue;
+    const before = castleLevel(city);
+    city = advance(city, balance, to);
+    if (order && castleLevel(city) > before) {
+      milestones.push({ castleLevel: castleLevel(city), atMs: order.finishAt });
+    }
+  };
+
+  /** Brings the city to `to`, unloading the caravans that came home on the way, in time order. */
+  const step = (to: number): void => {
+    const home = caravans.filter((c) => c.returnAt <= to).sort((a, b) => a.returnAt - b.returnAt);
+    caravans = caravans.filter((c) => c.returnAt > to);
+    for (const caravan of home) {
+      advanceTo(caravan.returnAt);
+      city = {
+        ...city,
+        resources: { ...city.resources, [caravan.resource]: city.resources[caravan.resource] + caravan.amount },
+      };
+      gathered[caravan.resource] += caravan.amount;
+    }
+    advanceTo(to);
+  };
+
+  /** Sends every free caravan for whichever of food and wood the city has less of. */
+  const sendCaravans = (t: number): void => {
+    if (!opts.caravans) return;
+    const load = Math.min(cityCaravanCapacity(balance, city), nodeCapacity(balance, opts.nodeLevel));
+    const travel = cityTravelMs(balance, city, opts.nodeDistance);
+    while (caravans.length < caravanSlots(balance, castleLevel(city))) {
+      const onTheWay = (id: ResourceId): number =>
+        caravans.filter((c) => c.resource === id).reduce((sum, c) => sum + c.amount, 0);
+      const food = city.resources.food + onTheWay('food');
+      const wood = city.resources.wood + onTheWay('wood');
+      caravans.push({ returnAt: t + 2 * travel + gatherMs(balance, load), resource: food <= wood ? 'food' : 'wood', amount: load });
+      caravansSent++;
+    }
+  };
+
+  /** Keeps the academy busy, but never spends what the build queue could use right now. */
+  const startResearchIfFree = (t: number): void => {
+    if (!opts.research || city.researchQueue) return;
+    const pick = RESEARCH_PRIORITY.find((id) => checkResearch(city, balance, id).ok);
+    if (!pick) return;
+    const result = startResearch(city, balance, pick, t);
+    if (!result.ok) return;
+    city = result.city;
+    researchOrders.push({ research: pick, toLevel: result.order.toLevel, startedAtMs: t });
+  };
+
+  let first = true;
+  outer: for (let day = 0; day < opts.maxDays; day++) {
+    for (const hour of opts.sessionHours) {
+      const start = (day * 24 + hour - firstHour) * HOUR;
+      const end = start + (first ? opts.firstSessionMin : opts.sessionMin) * MIN;
+      first = false;
+      let t = start;
+      for (;;) {
+        step(t);
+        if (castleLevel(city) >= opts.targetCastleLevel) break outer;
+        sendCaravans(t);
+        const order = city.buildQueue;
+        if (order) {
+          // The build queue is busy: the academy may take what is left.
+          startResearchIfFree(t);
+          if (order.finishAt > end) break;
+          t = order.finishAt;
+          continue;
+        }
+        const pick = chooseUpgrade(city, balance, opts.research);
+        if (!pick) {
+          startResearchIfFree(t);
+          break;
+        }
+        const result = startUpgrade(city, balance, pick.building, t, pick.plot);
+        if (!result.ok) break;
+        city = result.city;
+        orders.push({ ...pick, toLevel: result.order.toLevel, startedAtMs: t });
+      }
+    }
+  }
+
+  return {
+    milestones,
+    orders,
+    finalCity: city,
+    reachedTarget: castleLevel(city) >= opts.targetCastleLevel,
+    gathered,
+    caravansSent,
+    researchOrders,
+  };
+}

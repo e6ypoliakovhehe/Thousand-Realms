@@ -1,0 +1,351 @@
+import { writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { loadBalance } from '../../server/src/loadBalance.ts';
+import { helpCutMs } from '../../shared/src/alliance.ts';
+import { HERO_IDS, RESOURCE_IDS } from '../../shared/src/balance/types.ts';
+import type { Balance, BuildingId, ResourceBag } from '../../shared/src/balance/types.ts';
+import { formatAmount, formatDuration } from '../../shared/src/format.ts';
+import { monsterGroups, resolveBattle, troopGroups } from '../../shared/src/battle.ts';
+import { monsterPower } from '../../shared/src/hunt.ts';
+import { gatherMs } from '../../shared/src/march.ts';
+import { DEFAULT_SIM_OPTIONS, simulateEconomy } from './simulate.ts';
+
+/**
+ * Prints the balance tables and the economy simulation as Markdown.
+ *   node tools/economy/report.ts           -> to the console
+ *   node tools/economy/report.ts --write   -> rewrites docs/balance.md
+ * docs/balance.md is generated: edit shared/balance/balance.json, then run this again.
+ */
+
+const PROFILES: { name: string; sessionHours: number[] }[] = [
+  { name: 'Редкий игрок, 2 захода в день', sessionHours: [9, 21] },
+  { name: 'Обычный игрок, 5 заходов в день', sessionHours: DEFAULT_SIM_OPTIONS.sessionHours },
+  { name: 'Активный игрок, 8 заходов в день', sessionHours: [8, 10, 12, 14, 16, 18, 20, 22] },
+];
+
+const fmt = (n: number): string => formatAmount(n).replaceAll(String.fromCharCode(0xa0), ' ');
+
+function bagText(balance: Balance, bag: ResourceBag): string {
+  const parts = RESOURCE_IDS.filter((id) => (bag[id] ?? 0) > 0).map(
+    (id) => `${balance.resources[id].name.toLowerCase()} ${fmt(bag[id]!)}`,
+  );
+  return parts.length > 0 ? parts.join(', ') : '—';
+}
+
+function timeText(sec: number): string {
+  return sec === 0 ? '—' : formatDuration(sec * 1000);
+}
+
+function buildReport(balance: Balance): string {
+  const lines: string[] = [];
+  lines.push('# Баланс: уровни 1–10');
+  lines.push('');
+  lines.push('> Файл создаётся командой `npm run sim:economy:write`. Руками не править:');
+  lines.push('> источник правды — `shared/balance/balance.json`.');
+  lines.push('');
+  lines.push('## Дорога к замку 10 уровня');
+  lines.push('');
+  lines.push('Симуляция бесплатного игрока, который за каждый заход ставит самое полезное из доступного.');
+  lines.push('Игрок в каждый заход отправляет свободные обозы за провиантом и деревом и держит академию занятой.');
+  lines.push('Двор он застраивает поровну: на свободном участке ставит то, чего у него меньше, затем поднимает самую низкую постройку.');
+  lines.push('Войска ещё не входят в модель, поэтому к 10 уровню копится излишек ресурсов.');
+  lines.push('');
+  const results = PROFILES.map((profile) => simulateEconomy(balance, { sessionHours: profile.sessionHours }));
+  lines.push(`| Уровень замка | ${PROFILES.map((p) => p.name).join(' | ')} |`);
+  lines.push(`| --- | ${PROFILES.map(() => '---').join(' | ')} |`);
+  for (let level = 2; level <= balance.maxLevel; level++) {
+    const cells = results.map((r) => {
+      const hit = r.milestones.find((m) => m.castleLevel === level);
+      return hit ? formatDuration(hit.atMs) : 'не достигнут';
+    });
+    lines.push(`| ${level} | ${cells.join(' | ')} |`);
+  }
+  lines.push('');
+  lines.push('Цель этапа: обычный игрок получает замок 4 уровня за первые 15 минут и замок 10 уровня за 5–8 дней.');
+  lines.push('');
+  const regular = results[1]!;
+  const bare = simulateEconomy(balance, { caravans: false, research: false });
+  const at10 = (r: typeof regular): string => {
+    const hit = r.milestones.find((m) => m.castleLevel === balance.maxLevel);
+    return hit ? formatDuration(hit.atMs) : 'не достигнут';
+  };
+  lines.push(
+    `Обычный игрок за это время отправляет ${regular.caravansSent} обозов (привозят провианта ${fmt(regular.gathered.food)}, ` +
+      `дерева ${fmt(regular.gathered.wood)}) и заканчивает ${regular.researchOrders.length} исследований. ` +
+      `Без обозов и науки тот же игрок доходит до замка ${balance.maxLevel} за ${at10(bare)} вместо ${at10(regular)}.`,
+  );
+  lines.push('');
+
+  lines.push('## Замок');
+  lines.push('');
+  lines.push('| Уровень | Цена | Время | Нужны здания | Награда за уровень |');
+  lines.push('| --- | --- | --- | --- | --- |');
+  balance.buildings.castle.levels.forEach((level, i) => {
+    const n = i + 1;
+    if (n === 1) return;
+    const req = Object.entries(balance.castleRequirements[String(n)] ?? {})
+      .map(([id, lvl]) => `${balance.buildings[id as BuildingId].name} ${lvl}`)
+      .join(', ');
+    const reward = bagText(balance, balance.castleRewards[String(n)] ?? {});
+    lines.push(`| ${n} | ${bagText(balance, level.cost)} | ${timeText(level.timeSec)} | ${req || '—'} | ${reward} |`);
+  });
+  lines.push('');
+
+  lines.push('## Двор: участки под добывающие постройки');
+  lines.push('');
+  lines.push(
+    'Ферма, лесопилка, каменоломня и золотой рудник строятся на участках двора: что поставить на участок, решает игрок, ' +
+      'одинаковых построек может быть несколько. Добыча ресурса — сумма по всем его постройкам. Постройку можно снести: ' +
+      'участок освобождается сразу, потраченное не возвращается.',
+  );
+  lines.push('');
+  lines.push(`| Уровень замка | ${balance.plots.countByCastleLevel.map((_, i) => i + 1).join(' | ')} |`);
+  lines.push(`| --- | ${balance.plots.countByCastleLevel.map(() => '---').join(' | ')} |`);
+  lines.push(`| Участков | ${balance.plots.countByCastleLevel.join(' | ')} |`);
+  lines.push('');
+
+  lines.push('## Добыча и склад');
+  lines.push('');
+  lines.push('Добыча — одной постройки.');
+  lines.push('');
+  lines.push('| Уровень | Ферма и лесопилка, в час | Каменоломня, в час | Золотой рудник, в час | Склад: предел | Склад: защищено |');
+  lines.push('| --- | --- | --- | --- | --- | --- |');
+  for (let i = 0; i < balance.maxLevel; i++) {
+    const farm = balance.buildings.farm.levels[i]!;
+    const quarry = balance.buildings.quarry.levels[i]!;
+    const gold = balance.buildings.goldMine.levels[i]!;
+    const warehouse = balance.buildings.warehouse.levels[i]!;
+    lines.push(
+      `| ${i + 1} | ${fmt(farm.productionPerHour ?? 0)} | ${fmt(quarry.productionPerHour ?? 0)} | ${fmt(gold.productionPerHour ?? 0)} | ${fmt(warehouse.capacity ?? 0)} | ${fmt(warehouse.protectedAmount ?? 0)} |`,
+    );
+  }
+  lines.push('');
+  lines.push(`Без склада предел хранения — ${fmt(balance.baseStorage)} каждого ресурса.`);
+  lines.push('');
+
+  lines.push('## Здания');
+  lines.push('');
+  lines.push('| Здание | Открывается на уровне замка | Цена 1 уровня | Цена 5 уровня | Цена 10 уровня | Время 10 уровня |');
+  lines.push('| --- | --- | --- | --- | --- | --- |');
+  for (const [id, def] of Object.entries(balance.buildings)) {
+    if (id === 'castle') continue;
+    lines.push(
+      `| ${def.name} | ${def.unlockCastleLevel} | ${bagText(balance, def.levels[0]!.cost)} | ${bagText(balance, def.levels[4]!.cost)} | ${bagText(balance, def.levels[9]!.cost)} | ${timeText(def.levels[9]!.timeSec)} |`,
+    );
+  }
+  lines.push('');
+  lines.push(`Стартовые ресурсы: ${bagText(balance, balance.start.resources)}.`);
+  lines.push('');
+
+  lines.push('## Обозы и ресурсные точки');
+  lines.push('');
+  const tilesPerMin = balance.march.speedTilesPerMin;
+  lines.push(
+    `Обоз идёт ${fmt(tilesPerMin)} клеток в минуту (100 клеток за ${formatDuration((100 / tilesPerMin) * 60_000)}), ` +
+      `грузит ${fmt(balance.caravan.gatherPerHour)} в час. Исчерпанная точка восстанавливается за ` +
+      `${formatDuration(balance.nodes.respawnSec * 1000)}.`,
+  );
+  lines.push('');
+  lines.push('| Уровень | Обозов у замка | Груз обоза | Время погрузки | Запас точки этого уровня |');
+  lines.push('| --- | --- | --- | --- | --- |');
+  for (let i = 0; i < balance.maxLevel; i++) {
+    const load = balance.caravan.capacityByCastleLevel[i]!;
+    lines.push(
+      `| ${i + 1} | ${balance.caravan.slotsByCastleLevel[i]} | ${fmt(load)} | ${formatDuration(gatherMs(balance, load))} | ${fmt(balance.nodes.capacityByLevel[i]!)} |`,
+    );
+  }
+  lines.push('');
+
+  lines.push('## Исследования');
+  lines.push('');
+  lines.push('Вторая очередь города: одно исследование за раз. Бонус в таблице — итоговый на этом уровне.');
+  lines.push('');
+  lines.push('| Исследование | Что даёт | Уровень | Нужна академия | Цена | Время | Бонус |');
+  lines.push('| --- | --- | --- | --- | --- | --- | --- |');
+  for (const def of Object.values(balance.research)) {
+    def.levels.forEach((level, i) => {
+      lines.push(
+        `| ${i === 0 ? def.name : ''} | ${i === 0 ? def.description : ''} | ${i + 1} | ${level.academyLevel} | ${bagText(balance, level.cost)} | ${timeText(level.timeSec)} | +${level.bonusPct} % |`,
+      );
+    });
+  }
+  lines.push('');
+
+  lines.push('## Войска');
+  lines.push('');
+  const strongNames: Record<string, string> = { infantry: 'пехота', archers: 'лучники', cavalry: 'кавалерия' };
+  const beats: Record<string, string> = { infantry: 'пехота бьёт', archers: 'лучники бьют', cavalry: 'кавалерия бьёт' };
+  const beaten: Record<string, string> = { infantry: 'пехоту', archers: 'лучников', cavalry: 'кавалерию' };
+  lines.push(
+    `Треугольник: ${Object.entries(balance.battle.strongAgainst)
+      .map(([from, to]) => `${beats[from]} ${beaten[to]}`)
+      .join(', ')} ` +
+      `(+${balance.battle.strongPct} % урона по слабому типу, −${balance.battle.weakPct} % по сильному). ` +
+      `Бой идёт до ${balance.battle.maxRounds} раундов, урон каждого отряда колеблется на ±${balance.battle.randomPct} %.`,
+  );
+  lines.push('');
+  lines.push('| Воин | Тип | Здание и уровень | Атака | Защита | Здоровье | Скорость | Груз | Цена | Обучение |');
+  lines.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+  for (const def of Object.values(balance.troops)) {
+    lines.push(
+      `| ${def.name} | ${strongNames[def.type]} | ${balance.buildings[def.building].name} ${def.buildingLevel} | ${def.attack} | ${def.defense} | ${def.health} | ${def.speed} | ${def.load} | ${bagText(balance, def.cost)} | ${timeText(def.trainSec)} |`,
+    );
+  }
+  lines.push('');
+  lines.push('| Уровень | Отряд за одно обучение (уровень здания) | Походов войска (уровень замка) | Воинов в походе (уровень замка) |');
+  lines.push('| --- | --- | --- | --- |');
+  for (let i = 0; i < balance.maxLevel; i++) {
+    lines.push(
+      `| ${i + 1} | ${balance.army.batchByBuildingLevel[i]} | ${balance.army.marchSlotsByCastleLevel[i]} | ${balance.army.marchSizeByCastleLevel[i]} |`,
+    );
+  }
+  lines.push('');
+
+  lines.push('## Лазарет и очки действий');
+  lines.push('');
+  lines.push(
+    `${balance.hospital.woundedPct} % потерь в бою — раненые, пока в лазарете есть места; остальные убиты. ` +
+      `Лечение стоит ${balance.hospital.healCostPct} % цены обучения и занимает ${balance.hospital.healTimePct} % его времени. ` +
+      `Мест в лазарете по уровням: ${balance.hospital.capacityByLevel.join(', ')}.`,
+  );
+  lines.push('');
+  lines.push(
+    `Очков действий до ${balance.stamina.max}, восстанавливается ${fmt(balance.stamina.regenPerHour)} в час. ` +
+      `Поход на чудовищ стоит ${balance.stamina.huntCost}: с полного запаса это ${Math.floor(balance.stamina.max / balance.stamina.huntCost)} походов подряд ` +
+      `и ${fmt(Math.floor((balance.stamina.regenPerHour * 24) / balance.stamina.huntCost))} в сутки.`,
+  );
+  lines.push('');
+
+  lines.push('## Атака замков');
+  lines.push('');
+  lines.push(
+    `Щит новичка — ${formatDuration(balance.pvp.newbieShieldSec * 1000)} или до ${balance.pvp.newbieShieldMaxCastle} уровня замка; снимается, если игрок нападает сам. ` +
+      `Разграбив замок, тот же игрок не может напасть на него снова ${formatDuration(balance.pvp.repeatAttackCooldownSec * 1000)}. ` +
+      `Раненых у защитника ${balance.pvp.defenderWoundedPct} % потерь (у нападающего ${balance.hospital.woundedPct} %). ` +
+      `Без склада защищено по ${fmt(balance.pvp.protectedWithoutWarehouse)} каждого ресурса. ` +
+      `Разведчик едет ${balance.pvp.scoutSpeedTilesPerMin} клеток в минуту (пехота — ${balance.troops.inf1.speed}, кавалерия — ${balance.troops.cav1.speed}), ` +
+      `одновременно в пути — ${balance.pvp.scoutSlots}.`,
+  );
+  lines.push('');
+  lines.push('| Уровень | Стена: защита воинов в замке | Склад: защищено от грабежа |');
+  lines.push('| --- | --- | --- |');
+  for (let i = 0; i < balance.maxLevel; i++) {
+    lines.push(
+      `| ${i + 1} | +${balance.pvp.wallDefensePctByLevel[i]} % | ${fmt(balance.buildings.warehouse.levels[i]!.protectedAmount ?? 0)} |`,
+    );
+  }
+  lines.push('');
+
+  lines.push('## Герои');
+  lines.push('');
+  lines.push(
+    `Зал героев открывается на ${balance.buildings.heroHall.unlockCastleLevel} уровне замка. Герой ведёт один поход за раз и усиливает ` +
+      'атаку и защиту воинов своего типа; пока он дома, он так же усиливает оборону замка. ' +
+      `Опыт — ${balance.heroes.xpPerKill} за каждого поверженного врага, умноженный на ранг воина (чудовище считается первым рангом).`,
+  );
+  lines.push('');
+  lines.push('| Герой | Усиливает | Приходит на уровне зала | Бонус за уровень героя | На высшем уровне |');
+  lines.push('| --- | --- | --- | --- | --- |');
+  const typeNames = { infantry: 'пехоту', archers: 'лучников', cavalry: 'кавалерию' } as const;
+  for (const id of HERO_IDS) {
+    const hero = balance.heroes.list[id];
+    lines.push(
+      `| ${hero.name} | ${typeNames[hero.type]} | ${hero.hallLevel} | +${hero.bonusPctPerLevel} % | +${hero.bonusPctPerLevel * balance.heroes.xpByLevel.length} % |`,
+    );
+  }
+  lines.push('');
+  lines.push(`Опыт для уровней 1–${balance.heroes.xpByLevel.length}: ${balance.heroes.xpByLevel.map((xp) => fmt(xp)).join(', ')}.`);
+  lines.push('');
+
+  lines.push('## Альянсы');
+  lines.push('');
+  const ally = balance.alliance;
+  lines.push(
+    `Посольство открывается на ${balance.buildings.embassy.unlockCastleLevel} уровне замка; основать альянс можно с посольством ` +
+      `${ally.createEmbassyLevel} уровня, вступить в чужой — без него. В альянсе до ${ally.maxMembers} игроков. ` +
+      `В чате хранится ${ally.chatKeep} последних сообщений.`,
+  );
+  lines.push('');
+  lines.push(
+    `Помощь: каждое нажатие союзника сокращает стройку или исследование на ${ally.helpCutPct} % его времени (от начала до конца, каким оно стало к этому нажатию), но не меньше чем на ` +
+      `${formatDuration(ally.helpCutMinSec * 1000)}. Один заказ принимает ${ally.helpBase} нажатий и ещё ${ally.helpPerEmbassyLevel} за каждый уровень посольства ` +
+      'хозяина; один союзник помогает одному заказу один раз.',
+  );
+  lines.push('');
+  lines.push('| Заказ длиной | Одно нажатие | Посольство 1 ур., все нажатия | Посольство 5 ур. | Посольство 10 ур. |');
+  lines.push('| --- | --- | --- | --- | --- |');
+  for (const sec of [300, 3600, 6 * 3600, 24 * 3600, 3 * 24 * 3600]) {
+    const cut = helpCutMs(balance, { startedAt: 0, finishAt: sec * 1000 });
+    const all = (embassy: number): string => {
+      // Every press counts from the time the order has by then, as the game does.
+      let finishAt = sec * 1000;
+      for (let i = 0; i < ally.helpBase + ally.helpPerEmbassyLevel * embassy; i++) {
+        finishAt = Math.max(0, finishAt - helpCutMs(balance, { startedAt: 0, finishAt }));
+      }
+      const total = sec * 1000 - finishAt;
+      return `${formatDuration(total)} (${Math.round((total / (sec * 1000)) * 100)} %)`;
+    };
+    lines.push(`| ${formatDuration(sec * 1000)} | ${formatDuration(cut)} | ${all(1)} | ${all(5)} | ${all(10)} |`);
+  }
+  lines.push('');
+
+  lines.push(
+    'Подкрепления: войско союзника стоит в замке и бьётся за него вместе с гарнизоном. Сколько чужих воинов войдёт, решает посольство хозяина; ' +
+      'одно войско от игрока на замок, оно занимает поход владельца.',
+  );
+  lines.push('');
+  lines.push(`| Уровень посольства | ${ally.reinforceCapacityByEmbassyLevel.map((_, i) => i + 1).join(' | ')} |`);
+  lines.push(`| --- | ${ally.reinforceCapacityByEmbassyLevel.map(() => '---').join(' | ')} |`);
+  lines.push(`| Воинов союзников в замке | ${ally.reinforceCapacityByEmbassyLevel.map((n) => fmt(n)).join(' | ')} |`);
+  lines.push(`| Воинов в сборе | ${ally.rallyCapacityByEmbassyLevel.map((n) => fmt(n)).join(' | ')} |`);
+  lines.push('');
+  lines.push(
+    `Сборы: вождь ждёт союзников ${ally.rallyWaitMinutes.map((m) => `${m}`).join(', ')} мин на выбор, затем все выступают вместе. ` +
+      'Сколько воинов вместит сбор, вместе с войском вождя, решает посольство вождя (строка выше).',
+  );
+  lines.push('');
+
+  lines.push('## Чудовища');
+  lines.push('');
+  lines.push(
+    `Разбитый лагерь возвращается через ${formatDuration(balance.monsters.respawnSec * 1000)}. Добычу ограничивает груз выживших воинов. ` +
+      'В последнем столбце — сколько ополченцев (первый воин казармы) нужно, чтобы победить с потерями не больше четверти.',
+  );
+  lines.push('');
+  lines.push('| Уровень | Кто | Тип | Бойцов | Атака | Защита | Здоровье | Сила | Награда | Ополченцев для победы |');
+  lines.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+  balance.monsters.levels.forEach((monster, i) => {
+    let need = 0;
+    for (let size = 5; size <= 20000; size = Math.ceil(size * 1.1)) {
+      const result = resolveBattle(balance.battle, troopGroups(balance, { inf1: size }), monsterGroups(monster), 1);
+      const left = result.attacker.reduce((sum, group) => sum + group.after, 0);
+      if (result.winner === 'attacker' && left >= size * 0.75) {
+        need = size;
+        break;
+      }
+    }
+    lines.push(
+      `| ${i + 1} | ${monster.name} | ${strongNames[monster.type]} | ${fmt(monster.count)} | ${monster.attack} | ${monster.defense} | ${monster.health} | ${fmt(monsterPower(monster))} | ${bagText(balance, monster.reward)} | ${need ? `около ${fmt(need)}` : 'больше 20 000'} |`,
+    );
+  });
+  lines.push('');
+
+  lines.push('## Задания новичка');
+  lines.push('');
+  lines.push('| № | Задание | Награда |');
+  lines.push('| --- | --- | --- |');
+  balance.quests.forEach((quest, i) => {
+    lines.push(`| ${i + 1} | ${quest.title} | ${bagText(balance, quest.reward)} |`);
+  });
+  lines.push('');
+  return lines.join('\n');
+}
+
+const report = buildReport(loadBalance());
+if (process.argv.includes('--write')) {
+  const target = fileURLToPath(new URL('../../docs/balance.md', import.meta.url));
+  writeFileSync(target, report);
+  console.log(`Записано: ${target}`);
+} else {
+  console.log(report);
+}

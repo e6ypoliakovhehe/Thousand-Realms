@@ -1,0 +1,2901 @@
+{
+  "version": 13,
+  "maxLevel": 10,
+  "resources": {
+    "food": {
+      "name": "Провиант",
+      "unlockCastleLevel": 1
+    },
+    "wood": {
+      "name": "Дерево",
+      "unlockCastleLevel": 1
+    },
+    "stone": {
+      "name": "Камень",
+      "unlockCastleLevel": 5
+    },
+    "gold": {
+      "name": "Золото",
+      "unlockCastleLevel": 10
+    }
+  },
+  "baseStorage": 3000,
+  "start": {
+    "resources": {
+      "food": 1000,
+      "wood": 1000,
+      "stone": 0,
+      "gold": 0
+    },
+    "buildings": {
+      "castle": 1
+    }
+  },
+  "buildings": {
+    "castle": {
+      "name": "Замок",
+      "unlockCastleLevel": 1,
+      "levels": [
+        {
+          "cost": {},
+          "timeSec": 0
+        },
+        {
+          "cost": {
+            "food": 200,
+            "wood": 200
+          },
+          "timeSec": 10
+        },
+        {
+          "cost": {
+            "food": 500,
+            "wood": 500
+          },
+          "timeSec": 25
+        },
+        {
+          "cost": {
+            "food": 1200,
+            "wood": 1200
+          },
+          "timeSec": 50
+        },
+        {
+          "cost": {
+            "food": 3000,
+            "wood": 3000
+          },
+          "timeSec": 300
+        },
+        {
+          "cost": {
+            "food": 7000,
+            "wood": 7000,
+            "stone": 2000
+          },
+          "timeSec": 1200
+        },
+        {
+          "cost": {
+            "food": 15000,
+            "wood": 15000,
+            "stone": 6000
+          },
+          "timeSec": 3600
+        },
+        {
+          "cost": {
+            "food": 32000,
+            "wood": 32000,
+            "stone": 14000
+          },
+          "timeSec": 9000
+        },
+        {
+          "cost": {
+            "food": 65000,
+            "wood": 65000,
+            "stone": 30000
+          },
+          "timeSec": 18000
+        },
+        {
+          "cost": {
+            "food": 130000,
+            "wood": 130000,
+            "stone": 60000
+          },
+          "timeSec": 57600
+        }
+      ]
+    },
+    "farm": {
+      "name": "Ферма",
+      "unlockCastleLevel": 1,
+      "produces": "food",
+      "levels": [
+        {
+          "cost": {
+            "food": 21,
+            "wood": 21
+          },
+          "timeSec": 3,
+          "productionPerHour": 200
+        },
+        {
+          "cost": {
+            "food": 42,
+            "wood": 42
+          },
+          "timeSec": 3,
+          "productionPerHour": 300
+        },
+        {
+          "cost": {
+            "food": 110,
+            "wood": 110
+          },
+          "timeSec": 8,
+          "productionPerHour": 450
+        },
+        {
+          "cost": {
+            "food": 250,
+            "wood": 250
+          },
+          "timeSec": 15,
+          "productionPerHour": 650
+        },
+        {
+          "cost": {
+            "food": 660,
+            "wood": 660
+          },
+          "timeSec": 90,
+          "productionPerHour": 950
+        },
+        {
+          "cost": {
+            "food": 1500,
+            "wood": 1500,
+            "stone": 420
+          },
+          "timeSec": 360,
+          "productionPerHour": 1350
+        },
+        {
+          "cost": {
+            "food": 3200,
+            "wood": 3200,
+            "stone": 1300
+          },
+          "timeSec": 1080,
+          "productionPerHour": 1900
+        },
+        {
+          "cost": {
+            "food": 6600,
+            "wood": 6600,
+            "stone": 2900
+          },
+          "timeSec": 2700,
+          "productionPerHour": 2600
+        },
+        {
+          "cost": {
+            "food": 14000,
+            "wood": 14000,
+            "stone": 6600
+          },
+          "timeSec": 5400,
+          "productionPerHour": 3500
+        },
+        {
+          "cost": {
+            "food": 28000,
+            "wood": 28000,
+            "stone": 13000
+          },
+          "timeSec": 10800,
+          "productionPerHour": 4750
+        }
+      ]
+    },
+    "sawmill": {
+      "name": "Лесопилка",
+      "unlockCastleLevel": 1,
+      "produces": "wood",
+      "levels": [
+        {
+          "cost": {
+            "food": 21,
+            "wood": 21
+          },
+          "timeSec": 3,
+          "productionPerHour": 200
+        },
+        {
+          "cost": {
+            "food": 42,
+            "wood": 42
+          },
+          "timeSec": 3,
+          "productionPerHour": 300
+        },
+        {
+          "cost": {
+            "food": 110,
+            "wood": 110
+          },
+          "timeSec": 8,
+          "productionPerHour": 450
+        },
+        {
+          "cost": {
+            "food": 250,
+            "wood": 250
+          },
+          "timeSec": 15,
+          "productionPerHour": 650
+        },
+        {
+          "cost": {
+            "food": 660,
+            "wood": 660
+          },
+          "timeSec": 90,
+          "productionPerHour": 950
+        },
+        {
+          "cost": {
+            "food": 1500,
+            "wood": 1500,
+            "stone": 420
+          },
+          "timeSec": 360,
+          "productionPerHour": 1350
+        },
+        {
+          "cost": {
+            "food": 3200,
+            "wood": 3200,
+            "stone": 1300
+          },
+          "timeSec": 1080,
+          "productionPerHour": 1900
+        },
+        {
+          "cost": {
+            "food": 6600,
+            "wood": 6600,
+            "stone": 2900
+          },
+          "timeSec": 2700,
+          "productionPerHour": 2600
+        },
+        {
+          "cost": {
+            "food": 14000,
+            "wood": 14000,
+            "stone": 6600
+          },
+          "timeSec": 5400,
+          "productionPerHour": 3500
+        },
+        {
+          "cost": {
+            "food": 28000,
+            "wood": 28000,
+            "stone": 13000
+          },
+          "timeSec": 10800,
+          "productionPerHour": 4750
+        }
+      ]
+    },
+    "quarry": {
+      "name": "Каменоломня",
+      "unlockCastleLevel": 5,
+      "produces": "stone",
+      "levels": [
+        {
+          "cost": {
+            "food": 24,
+            "wood": 24
+          },
+          "timeSec": 3,
+          "productionPerHour": 150
+        },
+        {
+          "cost": {
+            "food": 48,
+            "wood": 48
+          },
+          "timeSec": 3,
+          "productionPerHour": 225
+        },
+        {
+          "cost": {
+            "food": 120,
+            "wood": 120
+          },
+          "timeSec": 8,
+          "productionPerHour": 350
+        },
+        {
+          "cost": {
+            "food": 290,
+            "wood": 290
+          },
+          "timeSec": 15,
+          "productionPerHour": 500
+        },
+        {
+          "cost": {
+            "food": 720,
+            "wood": 720
+          },
+          "timeSec": 90,
+          "productionPerHour": 750
+        },
+        {
+          "cost": {
+            "food": 1700,
+            "wood": 1700,
+            "stone": 480
+          },
+          "timeSec": 360,
+          "productionPerHour": 1050
+        },
+        {
+          "cost": {
+            "food": 3600,
+            "wood": 3600,
+            "stone": 1400
+          },
+          "timeSec": 1080,
+          "productionPerHour": 1500
+        },
+        {
+          "cost": {
+            "food": 7800,
+            "wood": 7800,
+            "stone": 3400
+          },
+          "timeSec": 2700,
+          "productionPerHour": 2050
+        },
+        {
+          "cost": {
+            "food": 16000,
+            "wood": 16000,
+            "stone": 7200
+          },
+          "timeSec": 5400,
+          "productionPerHour": 2750
+        },
+        {
+          "cost": {
+            "food": 31000,
+            "wood": 31000,
+            "stone": 14000
+          },
+          "timeSec": 10800,
+          "productionPerHour": 3750
+        }
+      ]
+    },
+    "goldMine": {
+      "name": "Золотой рудник",
+      "unlockCastleLevel": 10,
+      "produces": "gold",
+      "levels": [
+        {
+          "cost": {
+            "food": 30,
+            "wood": 30
+          },
+          "timeSec": 3,
+          "productionPerHour": 75
+        },
+        {
+          "cost": {
+            "food": 60,
+            "wood": 60
+          },
+          "timeSec": 3,
+          "productionPerHour": 115
+        },
+        {
+          "cost": {
+            "food": 150,
+            "wood": 150
+          },
+          "timeSec": 8,
+          "productionPerHour": 175
+        },
+        {
+          "cost": {
+            "food": 360,
+            "wood": 360
+          },
+          "timeSec": 15,
+          "productionPerHour": 250
+        },
+        {
+          "cost": {
+            "food": 900,
+            "wood": 900
+          },
+          "timeSec": 90,
+          "productionPerHour": 375
+        },
+        {
+          "cost": {
+            "food": 2100,
+            "wood": 2100,
+            "stone": 600
+          },
+          "timeSec": 360,
+          "productionPerHour": 525
+        },
+        {
+          "cost": {
+            "food": 4500,
+            "wood": 4500,
+            "stone": 1800
+          },
+          "timeSec": 1080,
+          "productionPerHour": 750
+        },
+        {
+          "cost": {
+            "food": 9600,
+            "wood": 9600,
+            "stone": 4200
+          },
+          "timeSec": 2700,
+          "productionPerHour": 1025
+        },
+        {
+          "cost": {
+            "food": 20000,
+            "wood": 20000,
+            "stone": 9000
+          },
+          "timeSec": 5400,
+          "productionPerHour": 1375
+        },
+        {
+          "cost": {
+            "food": 39000,
+            "wood": 39000,
+            "stone": 18000
+          },
+          "timeSec": 10800,
+          "productionPerHour": 1875
+        }
+      ]
+    },
+    "warehouse": {
+      "name": "Склад",
+      "unlockCastleLevel": 2,
+      "levels": [
+        {
+          "cost": {
+            "food": 45,
+            "wood": 45
+          },
+          "timeSec": 3,
+          "capacity": 4000,
+          "protectedAmount": 1000
+        },
+        {
+          "cost": {
+            "food": 90,
+            "wood": 90
+          },
+          "timeSec": 5,
+          "capacity": 6000,
+          "protectedAmount": 1500
+        },
+        {
+          "cost": {
+            "food": 230,
+            "wood": 230
+          },
+          "timeSec": 13,
+          "capacity": 10000,
+          "protectedAmount": 2500
+        },
+        {
+          "cost": {
+            "food": 540,
+            "wood": 540
+          },
+          "timeSec": 25,
+          "capacity": 16000,
+          "protectedAmount": 4000
+        },
+        {
+          "cost": {
+            "food": 1400,
+            "wood": 1400
+          },
+          "timeSec": 150,
+          "capacity": 28000,
+          "protectedAmount": 7000
+        },
+        {
+          "cost": {
+            "food": 3200,
+            "wood": 3200,
+            "stone": 900
+          },
+          "timeSec": 600,
+          "capacity": 50000,
+          "protectedAmount": 12500
+        },
+        {
+          "cost": {
+            "food": 6800,
+            "wood": 6800,
+            "stone": 2700
+          },
+          "timeSec": 1800,
+          "capacity": 90000,
+          "protectedAmount": 22500
+        },
+        {
+          "cost": {
+            "food": 14000,
+            "wood": 14000,
+            "stone": 6300
+          },
+          "timeSec": 4500,
+          "capacity": 150000,
+          "protectedAmount": 37500
+        },
+        {
+          "cost": {
+            "food": 29000,
+            "wood": 29000,
+            "stone": 14000
+          },
+          "timeSec": 9000,
+          "capacity": 240000,
+          "protectedAmount": 60000
+        },
+        {
+          "cost": {
+            "food": 59000,
+            "wood": 59000,
+            "stone": 27000
+          },
+          "timeSec": 18000,
+          "capacity": 400000,
+          "protectedAmount": 100000
+        }
+      ]
+    },
+    "wall": {
+      "name": "Стена",
+      "unlockCastleLevel": 2,
+      "levels": [
+        {
+          "cost": {
+            "food": 50,
+            "wood": 50
+          },
+          "timeSec": 3
+        },
+        {
+          "cost": {
+            "food": 100,
+            "wood": 100
+          },
+          "timeSec": 5
+        },
+        {
+          "cost": {
+            "food": 250,
+            "wood": 250
+          },
+          "timeSec": 13
+        },
+        {
+          "cost": {
+            "food": 600,
+            "wood": 600
+          },
+          "timeSec": 25
+        },
+        {
+          "cost": {
+            "food": 1500,
+            "wood": 1500
+          },
+          "timeSec": 150
+        },
+        {
+          "cost": {
+            "food": 3500,
+            "wood": 3500,
+            "stone": 1000
+          },
+          "timeSec": 600
+        },
+        {
+          "cost": {
+            "food": 7500,
+            "wood": 7500,
+            "stone": 3000
+          },
+          "timeSec": 1800
+        },
+        {
+          "cost": {
+            "food": 16000,
+            "wood": 16000,
+            "stone": 7000
+          },
+          "timeSec": 4500
+        },
+        {
+          "cost": {
+            "food": 33000,
+            "wood": 33000,
+            "stone": 15000
+          },
+          "timeSec": 9000
+        },
+        {
+          "cost": {
+            "food": 65000,
+            "wood": 65000,
+            "stone": 30000
+          },
+          "timeSec": 18000
+        }
+      ]
+    },
+    "barracks": {
+      "name": "Казарма",
+      "unlockCastleLevel": 2,
+      "levels": [
+        {
+          "cost": {
+            "food": 40,
+            "wood": 40
+          },
+          "timeSec": 3
+        },
+        {
+          "cost": {
+            "food": 80,
+            "wood": 80
+          },
+          "timeSec": 5
+        },
+        {
+          "cost": {
+            "food": 200,
+            "wood": 200
+          },
+          "timeSec": 13
+        },
+        {
+          "cost": {
+            "food": 480,
+            "wood": 480
+          },
+          "timeSec": 25
+        },
+        {
+          "cost": {
+            "food": 1200,
+            "wood": 1200
+          },
+          "timeSec": 150
+        },
+        {
+          "cost": {
+            "food": 2800,
+            "wood": 2800,
+            "stone": 800
+          },
+          "timeSec": 600
+        },
+        {
+          "cost": {
+            "food": 6000,
+            "wood": 6000,
+            "stone": 2400
+          },
+          "timeSec": 1800
+        },
+        {
+          "cost": {
+            "food": 13000,
+            "wood": 13000,
+            "stone": 5600
+          },
+          "timeSec": 4500
+        },
+        {
+          "cost": {
+            "food": 26000,
+            "wood": 26000,
+            "stone": 12000
+          },
+          "timeSec": 9000
+        },
+        {
+          "cost": {
+            "food": 52000,
+            "wood": 52000,
+            "stone": 24000
+          },
+          "timeSec": 18000
+        }
+      ]
+    },
+    "range": {
+      "name": "Стрельбище",
+      "unlockCastleLevel": 4,
+      "levels": [
+        {
+          "cost": {
+            "food": 40,
+            "wood": 40
+          },
+          "timeSec": 3
+        },
+        {
+          "cost": {
+            "food": 80,
+            "wood": 80
+          },
+          "timeSec": 5
+        },
+        {
+          "cost": {
+            "food": 200,
+            "wood": 200
+          },
+          "timeSec": 13
+        },
+        {
+          "cost": {
+            "food": 480,
+            "wood": 480
+          },
+          "timeSec": 25
+        },
+        {
+          "cost": {
+            "food": 1200,
+            "wood": 1200
+          },
+          "timeSec": 150
+        },
+        {
+          "cost": {
+            "food": 2800,
+            "wood": 2800,
+            "stone": 800
+          },
+          "timeSec": 600
+        },
+        {
+          "cost": {
+            "food": 6000,
+            "wood": 6000,
+            "stone": 2400
+          },
+          "timeSec": 1800
+        },
+        {
+          "cost": {
+            "food": 13000,
+            "wood": 13000,
+            "stone": 5600
+          },
+          "timeSec": 4500
+        },
+        {
+          "cost": {
+            "food": 26000,
+            "wood": 26000,
+            "stone": 12000
+          },
+          "timeSec": 9000
+        },
+        {
+          "cost": {
+            "food": 52000,
+            "wood": 52000,
+            "stone": 24000
+          },
+          "timeSec": 18000
+        }
+      ]
+    },
+    "stable": {
+      "name": "Конюшня",
+      "unlockCastleLevel": 6,
+      "levels": [
+        {
+          "cost": {
+            "food": 45,
+            "wood": 45
+          },
+          "timeSec": 3
+        },
+        {
+          "cost": {
+            "food": 90,
+            "wood": 90
+          },
+          "timeSec": 5
+        },
+        {
+          "cost": {
+            "food": 230,
+            "wood": 230
+          },
+          "timeSec": 13
+        },
+        {
+          "cost": {
+            "food": 540,
+            "wood": 540
+          },
+          "timeSec": 25
+        },
+        {
+          "cost": {
+            "food": 1400,
+            "wood": 1400
+          },
+          "timeSec": 150
+        },
+        {
+          "cost": {
+            "food": 3200,
+            "wood": 3200,
+            "stone": 900
+          },
+          "timeSec": 600
+        },
+        {
+          "cost": {
+            "food": 6800,
+            "wood": 6800,
+            "stone": 2700
+          },
+          "timeSec": 1800
+        },
+        {
+          "cost": {
+            "food": 14000,
+            "wood": 14000,
+            "stone": 6300
+          },
+          "timeSec": 4500
+        },
+        {
+          "cost": {
+            "food": 29000,
+            "wood": 29000,
+            "stone": 14000
+          },
+          "timeSec": 9000
+        },
+        {
+          "cost": {
+            "food": 59000,
+            "wood": 59000,
+            "stone": 27000
+          },
+          "timeSec": 18000
+        }
+      ]
+    },
+    "siegeWorkshop": {
+      "name": "Осадная мастерская",
+      "unlockCastleLevel": 8,
+      "levels": [
+        {
+          "cost": {
+            "food": 50,
+            "wood": 50
+          },
+          "timeSec": 3
+        },
+        {
+          "cost": {
+            "food": 100,
+            "wood": 100
+          },
+          "timeSec": 5
+        },
+        {
+          "cost": {
+            "food": 250,
+            "wood": 250
+          },
+          "timeSec": 13
+        },
+        {
+          "cost": {
+            "food": 600,
+            "wood": 600
+          },
+          "timeSec": 25
+        },
+        {
+          "cost": {
+            "food": 1500,
+            "wood": 1500
+          },
+          "timeSec": 150
+        },
+        {
+          "cost": {
+            "food": 3500,
+            "wood": 3500,
+            "stone": 1000
+          },
+          "timeSec": 600
+        },
+        {
+          "cost": {
+            "food": 7500,
+            "wood": 7500,
+            "stone": 3000
+          },
+          "timeSec": 1800
+        },
+        {
+          "cost": {
+            "food": 16000,
+            "wood": 16000,
+            "stone": 7000
+          },
+          "timeSec": 4500
+        },
+        {
+          "cost": {
+            "food": 33000,
+            "wood": 33000,
+            "stone": 15000
+          },
+          "timeSec": 9000
+        },
+        {
+          "cost": {
+            "food": 65000,
+            "wood": 65000,
+            "stone": 30000
+          },
+          "timeSec": 18000
+        }
+      ]
+    },
+    "hospital": {
+      "name": "Лазарет",
+      "unlockCastleLevel": 3,
+      "levels": [
+        {
+          "cost": {
+            "food": 35,
+            "wood": 35
+          },
+          "timeSec": 3
+        },
+        {
+          "cost": {
+            "food": 70,
+            "wood": 70
+          },
+          "timeSec": 5
+        },
+        {
+          "cost": {
+            "food": 180,
+            "wood": 180
+          },
+          "timeSec": 13
+        },
+        {
+          "cost": {
+            "food": 420,
+            "wood": 420
+          },
+          "timeSec": 25
+        },
+        {
+          "cost": {
+            "food": 1100,
+            "wood": 1100
+          },
+          "timeSec": 150
+        },
+        {
+          "cost": {
+            "food": 2500,
+            "wood": 2500,
+            "stone": 700
+          },
+          "timeSec": 600
+        },
+        {
+          "cost": {
+            "food": 5300,
+            "wood": 5300,
+            "stone": 2100
+          },
+          "timeSec": 1800
+        },
+        {
+          "cost": {
+            "food": 11000,
+            "wood": 11000,
+            "stone": 4900
+          },
+          "timeSec": 4500
+        },
+        {
+          "cost": {
+            "food": 23000,
+            "wood": 23000,
+            "stone": 11000
+          },
+          "timeSec": 9000
+        },
+        {
+          "cost": {
+            "food": 46000,
+            "wood": 46000,
+            "stone": 21000
+          },
+          "timeSec": 18000
+        }
+      ]
+    },
+    "watchtower": {
+      "name": "Сторожевая башня",
+      "unlockCastleLevel": 4,
+      "levels": [
+        {
+          "cost": {
+            "food": 25,
+            "wood": 25
+          },
+          "timeSec": 3
+        },
+        {
+          "cost": {
+            "food": 50,
+            "wood": 50
+          },
+          "timeSec": 4
+        },
+        {
+          "cost": {
+            "food": 130,
+            "wood": 130
+          },
+          "timeSec": 10
+        },
+        {
+          "cost": {
+            "food": 300,
+            "wood": 300
+          },
+          "timeSec": 20
+        },
+        {
+          "cost": {
+            "food": 750,
+            "wood": 750
+          },
+          "timeSec": 120
+        },
+        {
+          "cost": {
+            "food": 1800,
+            "wood": 1800,
+            "stone": 500
+          },
+          "timeSec": 480
+        },
+        {
+          "cost": {
+            "food": 3800,
+            "wood": 3800,
+            "stone": 1500
+          },
+          "timeSec": 1440
+        },
+        {
+          "cost": {
+            "food": 8000,
+            "wood": 8000,
+            "stone": 3500
+          },
+          "timeSec": 3600
+        },
+        {
+          "cost": {
+            "food": 16000,
+            "wood": 16000,
+            "stone": 7500
+          },
+          "timeSec": 7200
+        },
+        {
+          "cost": {
+            "food": 33000,
+            "wood": 33000,
+            "stone": 15000
+          },
+          "timeSec": 14400
+        }
+      ]
+    },
+    "academy": {
+      "name": "Академия",
+      "unlockCastleLevel": 3,
+      "levels": [
+        {
+          "cost": {
+            "food": 50,
+            "wood": 50
+          },
+          "timeSec": 4
+        },
+        {
+          "cost": {
+            "food": 100,
+            "wood": 100
+          },
+          "timeSec": 6
+        },
+        {
+          "cost": {
+            "food": 250,
+            "wood": 250
+          },
+          "timeSec": 15
+        },
+        {
+          "cost": {
+            "food": 600,
+            "wood": 600
+          },
+          "timeSec": 30
+        },
+        {
+          "cost": {
+            "food": 1500,
+            "wood": 1500
+          },
+          "timeSec": 180
+        },
+        {
+          "cost": {
+            "food": 3500,
+            "wood": 3500,
+            "stone": 1000
+          },
+          "timeSec": 720
+        },
+        {
+          "cost": {
+            "food": 7500,
+            "wood": 7500,
+            "stone": 3000
+          },
+          "timeSec": 2160
+        },
+        {
+          "cost": {
+            "food": 16000,
+            "wood": 16000,
+            "stone": 7000
+          },
+          "timeSec": 5400
+        },
+        {
+          "cost": {
+            "food": 33000,
+            "wood": 33000,
+            "stone": 15000
+          },
+          "timeSec": 10800
+        },
+        {
+          "cost": {
+            "food": 65000,
+            "wood": 65000,
+            "stone": 30000
+          },
+          "timeSec": 21600
+        }
+      ]
+    },
+    "heroHall": {
+      "name": "Зал героев",
+      "unlockCastleLevel": 4,
+      "levels": [
+        {
+          "cost": {
+            "food": 45,
+            "wood": 45
+          },
+          "timeSec": 3
+        },
+        {
+          "cost": {
+            "food": 90,
+            "wood": 90
+          },
+          "timeSec": 5
+        },
+        {
+          "cost": {
+            "food": 230,
+            "wood": 230
+          },
+          "timeSec": 13
+        },
+        {
+          "cost": {
+            "food": 540,
+            "wood": 540
+          },
+          "timeSec": 25
+        },
+        {
+          "cost": {
+            "food": 1400,
+            "wood": 1400
+          },
+          "timeSec": 150
+        },
+        {
+          "cost": {
+            "food": 3200,
+            "wood": 3200,
+            "stone": 900
+          },
+          "timeSec": 600
+        },
+        {
+          "cost": {
+            "food": 6800,
+            "wood": 6800,
+            "stone": 2700
+          },
+          "timeSec": 1800
+        },
+        {
+          "cost": {
+            "food": 14000,
+            "wood": 14000,
+            "stone": 6300
+          },
+          "timeSec": 4500
+        },
+        {
+          "cost": {
+            "food": 29000,
+            "wood": 29000,
+            "stone": 14000
+          },
+          "timeSec": 9000
+        },
+        {
+          "cost": {
+            "food": 59000,
+            "wood": 59000,
+            "stone": 27000
+          },
+          "timeSec": 18000
+        }
+      ]
+    },
+    "embassy": {
+      "name": "Посольство",
+      "unlockCastleLevel": 3,
+      "levels": [
+        {
+          "cost": {
+            "food": 30,
+            "wood": 30
+          },
+          "timeSec": 3
+        },
+        {
+          "cost": {
+            "food": 60,
+            "wood": 60
+          },
+          "timeSec": 4
+        },
+        {
+          "cost": {
+            "food": 150,
+            "wood": 150
+          },
+          "timeSec": 10
+        },
+        {
+          "cost": {
+            "food": 360,
+            "wood": 360
+          },
+          "timeSec": 20
+        },
+        {
+          "cost": {
+            "food": 900,
+            "wood": 900
+          },
+          "timeSec": 120
+        },
+        {
+          "cost": {
+            "food": 2100,
+            "wood": 2100,
+            "stone": 600
+          },
+          "timeSec": 480
+        },
+        {
+          "cost": {
+            "food": 4500,
+            "wood": 4500,
+            "stone": 1800
+          },
+          "timeSec": 1440
+        },
+        {
+          "cost": {
+            "food": 9600,
+            "wood": 9600,
+            "stone": 4200
+          },
+          "timeSec": 3600
+        },
+        {
+          "cost": {
+            "food": 20000,
+            "wood": 20000,
+            "stone": 9000
+          },
+          "timeSec": 7200
+        },
+        {
+          "cost": {
+            "food": 39000,
+            "wood": 39000,
+            "stone": 18000
+          },
+          "timeSec": 14400
+        }
+      ]
+    }
+  },
+  "plots": {
+    "countByCastleLevel": [
+      2,
+      3,
+      4,
+      4,
+      6,
+      6,
+      7,
+      8,
+      8,
+      10
+    ]
+  },
+  "castleRequirements": {
+    "3": {
+      "wall": 2
+    },
+    "4": {
+      "wall": 3,
+      "warehouse": 3
+    },
+    "5": {
+      "wall": 4,
+      "warehouse": 4
+    },
+    "6": {
+      "wall": 5,
+      "warehouse": 5,
+      "quarry": 1
+    },
+    "7": {
+      "wall": 6,
+      "warehouse": 6
+    },
+    "8": {
+      "wall": 7,
+      "warehouse": 7
+    },
+    "9": {
+      "wall": 8,
+      "warehouse": 8
+    },
+    "10": {
+      "wall": 9,
+      "warehouse": 9
+    }
+  },
+  "castleRewards": {
+    "2": {
+      "food": 800,
+      "wood": 800
+    },
+    "3": {
+      "food": 1500,
+      "wood": 1500
+    },
+    "4": {
+      "food": 3000,
+      "wood": 3000
+    },
+    "5": {
+      "food": 6000,
+      "wood": 6000
+    },
+    "6": {
+      "food": 8000,
+      "wood": 8000,
+      "stone": 3000
+    },
+    "7": {
+      "food": 12000,
+      "wood": 12000,
+      "stone": 5000
+    },
+    "8": {
+      "food": 20000,
+      "wood": 20000,
+      "stone": 9000
+    },
+    "9": {
+      "food": 30000,
+      "wood": 30000,
+      "stone": 15000
+    },
+    "10": {
+      "food": 50000,
+      "wood": 50000,
+      "stone": 25000,
+      "gold": 5000
+    }
+  },
+  "march": {
+    "speedTilesPerMin": 10,
+    "minTravelSec": 5
+  },
+  "caravan": {
+    "slotsByCastleLevel": [
+      1,
+      1,
+      1,
+      1,
+      2,
+      2,
+      2,
+      2,
+      2,
+      3
+    ],
+    "capacityByCastleLevel": [
+      600,
+      900,
+      1300,
+      1800,
+      2600,
+      3600,
+      5000,
+      7000,
+      9500,
+      13000
+    ],
+    "gatherPerHour": 4000
+  },
+  "nodes": {
+    "capacityByLevel": [
+      3000,
+      5000,
+      8000,
+      12000,
+      18000,
+      26000,
+      36000,
+      50000,
+      70000,
+      100000
+    ],
+    "respawnSec": 1800
+  },
+  "heroes": {
+    "xpPerKill": 1,
+    "xpByLevel": [
+      0,
+      30,
+      80,
+      160,
+      300,
+      500,
+      800,
+      1200,
+      1800,
+      2600
+    ],
+    "list": {
+      "warlord": {
+        "name": "Воевода Ратибор",
+        "type": "infantry",
+        "hallLevel": 1,
+        "bonusPctPerLevel": 2
+      },
+      "huntress": {
+        "name": "Лучница Велена",
+        "type": "archers",
+        "hallLevel": 2,
+        "bonusPctPerLevel": 2
+      },
+      "rider": {
+        "name": "Всадник Тугар",
+        "type": "cavalry",
+        "hallLevel": 3,
+        "bonusPctPerLevel": 2
+      }
+    }
+  },
+  "alliance": {
+    "maxMembers": 50,
+    "createEmbassyLevel": 1,
+    "helpBase": 5,
+    "helpPerEmbassyLevel": 1,
+    "helpCutPct": 1,
+    "helpCutMinSec": 60,
+    "chatKeep": 200,
+    "kickBanHours": 24,
+    "reinforceCapacityByEmbassyLevel": [
+      60,
+      120,
+      200,
+      300,
+      420,
+      560,
+      720,
+      900,
+      1100,
+      1400
+    ],
+    "rallyCapacityByEmbassyLevel": [
+      150,
+      300,
+      500,
+      750,
+      1000,
+      1300,
+      1650,
+      2000,
+      2400,
+      3000
+    ],
+    "rallyWaitMinutes": [
+      5,
+      10,
+      30,
+      60
+    ]
+  },
+  "quests": [
+    {
+      "id": "farm1",
+      "title": "Постройте ферму",
+      "goal": {
+        "building": "farm",
+        "level": 1
+      },
+      "reward": {
+        "food": 100,
+        "wood": 100
+      }
+    },
+    {
+      "id": "sawmill1",
+      "title": "Постройте лесопилку",
+      "goal": {
+        "building": "sawmill",
+        "level": 1
+      },
+      "reward": {
+        "food": 100,
+        "wood": 100
+      }
+    },
+    {
+      "id": "castle2",
+      "title": "Улучшите замок до 2 уровня",
+      "goal": {
+        "building": "castle",
+        "level": 2
+      },
+      "reward": {
+        "food": 200,
+        "wood": 200
+      }
+    },
+    {
+      "id": "wall1",
+      "title": "Постройте стену",
+      "goal": {
+        "building": "wall",
+        "level": 1
+      },
+      "reward": {
+        "food": 150,
+        "wood": 150
+      }
+    },
+    {
+      "id": "warehouse1",
+      "title": "Постройте склад",
+      "goal": {
+        "building": "warehouse",
+        "level": 1
+      },
+      "reward": {
+        "food": 150,
+        "wood": 150
+      }
+    },
+    {
+      "id": "caravan1",
+      "title": "Отправьте обоз за ресурсами: откройте карту и нажмите на поле или лес",
+      "goal": {
+        "caravansSent": 1
+      },
+      "reward": {
+        "food": 300,
+        "wood": 300
+      }
+    },
+    {
+      "id": "barracks1",
+      "title": "Постройте казарму",
+      "goal": {
+        "building": "barracks",
+        "level": 1
+      },
+      "reward": {
+        "food": 300,
+        "wood": 300
+      }
+    },
+    {
+      "id": "train10",
+      "title": "Обучите 10 ополченцев на вкладке «Войско»",
+      "goal": {
+        "troopsTrained": 10
+      },
+      "reward": {
+        "food": 400,
+        "wood": 400
+      }
+    },
+    {
+      "id": "hunt1",
+      "title": "Разбейте лагерь чудовищ: нажмите на красный шатёр на карте",
+      "goal": {
+        "monstersKilled": 1
+      },
+      "reward": {
+        "food": 500,
+        "wood": 500
+      }
+    },
+    {
+      "id": "farm2",
+      "title": "Улучшите ферму до 2 уровня",
+      "goal": {
+        "building": "farm",
+        "level": 2
+      },
+      "reward": {
+        "food": 200,
+        "wood": 200
+      }
+    },
+    {
+      "id": "sawmill2",
+      "title": "Улучшите лесопилку до 2 уровня",
+      "goal": {
+        "building": "sawmill",
+        "level": 2
+      },
+      "reward": {
+        "food": 200,
+        "wood": 200
+      }
+    },
+    {
+      "id": "wall2",
+      "title": "Улучшите стену до 2 уровня",
+      "goal": {
+        "building": "wall",
+        "level": 2
+      },
+      "reward": {
+        "food": 250,
+        "wood": 250
+      }
+    },
+    {
+      "id": "castle3",
+      "title": "Улучшите замок до 3 уровня",
+      "goal": {
+        "building": "castle",
+        "level": 3
+      },
+      "reward": {
+        "food": 400,
+        "wood": 400
+      }
+    },
+    {
+      "id": "academy1",
+      "title": "Постройте академию",
+      "goal": {
+        "building": "academy",
+        "level": 1
+      },
+      "reward": {
+        "food": 300,
+        "wood": 300
+      }
+    },
+    {
+      "id": "research1",
+      "title": "Изучите «Земледелие» на вкладке «Наука»",
+      "goal": {
+        "research": "farming",
+        "level": 1
+      },
+      "reward": {
+        "food": 400,
+        "wood": 400
+      }
+    },
+    {
+      "id": "wall3",
+      "title": "Улучшите стену до 3 уровня",
+      "goal": {
+        "building": "wall",
+        "level": 3
+      },
+      "reward": {
+        "food": 400,
+        "wood": 400
+      }
+    },
+    {
+      "id": "warehouse3",
+      "title": "Улучшите склад до 3 уровня",
+      "goal": {
+        "building": "warehouse",
+        "level": 3
+      },
+      "reward": {
+        "food": 400,
+        "wood": 400
+      }
+    },
+    {
+      "id": "castle4",
+      "title": "Улучшите замок до 4 уровня",
+      "goal": {
+        "building": "castle",
+        "level": 4
+      },
+      "reward": {
+        "food": 800,
+        "wood": 800
+      }
+    },
+    {
+      "id": "caravan3",
+      "title": "Отправьте три обоза",
+      "goal": {
+        "caravansSent": 3
+      },
+      "reward": {
+        "food": 800,
+        "wood": 800
+      }
+    },
+    {
+      "id": "castle5",
+      "title": "Улучшите замок до 5 уровня",
+      "goal": {
+        "building": "castle",
+        "level": 5
+      },
+      "reward": {
+        "food": 2000,
+        "wood": 2000
+      }
+    }
+  ],
+  "research": {
+    "farming": {
+      "name": "Земледелие",
+      "description": "Фермы дают больше провианта",
+      "effect": {
+        "kind": "production",
+        "resource": "food"
+      },
+      "levels": [
+        {
+          "academyLevel": 1,
+          "cost": {
+            "food": 80,
+            "wood": 80
+          },
+          "timeSec": 20,
+          "bonusPct": 5
+        },
+        {
+          "academyLevel": 2,
+          "cost": {
+            "food": 150,
+            "wood": 150
+          },
+          "timeSec": 40,
+          "bonusPct": 10
+        },
+        {
+          "academyLevel": 3,
+          "cost": {
+            "food": 350,
+            "wood": 350
+          },
+          "timeSec": 90,
+          "bonusPct": 15
+        },
+        {
+          "academyLevel": 5,
+          "cost": {
+            "food": 2000,
+            "wood": 2000
+          },
+          "timeSec": 600,
+          "bonusPct": 20
+        },
+        {
+          "academyLevel": 7,
+          "cost": {
+            "food": 9500,
+            "wood": 9500,
+            "stone": 3500
+          },
+          "timeSec": 5400,
+          "bonusPct": 25
+        }
+      ]
+    },
+    "forestry": {
+      "name": "Лесное дело",
+      "description": "Лесопилки дают больше дерева",
+      "effect": {
+        "kind": "production",
+        "resource": "wood"
+      },
+      "levels": [
+        {
+          "academyLevel": 1,
+          "cost": {
+            "food": 80,
+            "wood": 80
+          },
+          "timeSec": 20,
+          "bonusPct": 5
+        },
+        {
+          "academyLevel": 2,
+          "cost": {
+            "food": 150,
+            "wood": 150
+          },
+          "timeSec": 40,
+          "bonusPct": 10
+        },
+        {
+          "academyLevel": 3,
+          "cost": {
+            "food": 350,
+            "wood": 350
+          },
+          "timeSec": 90,
+          "bonusPct": 15
+        },
+        {
+          "academyLevel": 5,
+          "cost": {
+            "food": 2000,
+            "wood": 2000
+          },
+          "timeSec": 600,
+          "bonusPct": 20
+        },
+        {
+          "academyLevel": 7,
+          "cost": {
+            "food": 9500,
+            "wood": 9500,
+            "stone": 3500
+          },
+          "timeSec": 5400,
+          "bonusPct": 25
+        }
+      ]
+    },
+    "wagons": {
+      "name": "Крепкие повозки",
+      "description": "Обоз везёт больше груза",
+      "effect": {
+        "kind": "caravanCapacity"
+      },
+      "levels": [
+        {
+          "academyLevel": 1,
+          "cost": {
+            "food": 80,
+            "wood": 80
+          },
+          "timeSec": 20,
+          "bonusPct": 10
+        },
+        {
+          "academyLevel": 3,
+          "cost": {
+            "food": 350,
+            "wood": 350
+          },
+          "timeSec": 90,
+          "bonusPct": 20
+        },
+        {
+          "academyLevel": 4,
+          "cost": {
+            "food": 800,
+            "wood": 800
+          },
+          "timeSec": 180,
+          "bonusPct": 30
+        },
+        {
+          "academyLevel": 6,
+          "cost": {
+            "food": 4500,
+            "wood": 4500,
+            "stone": 1200
+          },
+          "timeSec": 1800,
+          "bonusPct": 40
+        },
+        {
+          "academyLevel": 8,
+          "cost": {
+            "food": 20000,
+            "wood": 20000,
+            "stone": 8000
+          },
+          "timeSec": 10800,
+          "bonusPct": 50
+        }
+      ]
+    },
+    "architecture": {
+      "name": "Зодчество",
+      "description": "Здания строятся быстрее",
+      "effect": {
+        "kind": "buildSpeed"
+      },
+      "levels": [
+        {
+          "academyLevel": 2,
+          "cost": {
+            "food": 150,
+            "wood": 150
+          },
+          "timeSec": 40,
+          "bonusPct": 4
+        },
+        {
+          "academyLevel": 3,
+          "cost": {
+            "food": 350,
+            "wood": 350
+          },
+          "timeSec": 90,
+          "bonusPct": 8
+        },
+        {
+          "academyLevel": 5,
+          "cost": {
+            "food": 2000,
+            "wood": 2000
+          },
+          "timeSec": 600,
+          "bonusPct": 12
+        },
+        {
+          "academyLevel": 7,
+          "cost": {
+            "food": 9500,
+            "wood": 9500,
+            "stone": 3500
+          },
+          "timeSec": 5400,
+          "bonusPct": 16
+        },
+        {
+          "academyLevel": 9,
+          "cost": {
+            "food": 40000,
+            "wood": 40000,
+            "stone": 18000
+          },
+          "timeSec": 21600,
+          "bonusPct": 20
+        }
+      ]
+    },
+    "roads": {
+      "name": "Дороги",
+      "description": "Обозы идут быстрее",
+      "effect": {
+        "kind": "marchSpeed"
+      },
+      "levels": [
+        {
+          "academyLevel": 2,
+          "cost": {
+            "food": 150,
+            "wood": 150
+          },
+          "timeSec": 40,
+          "bonusPct": 10
+        },
+        {
+          "academyLevel": 4,
+          "cost": {
+            "food": 800,
+            "wood": 800
+          },
+          "timeSec": 180,
+          "bonusPct": 20
+        },
+        {
+          "academyLevel": 6,
+          "cost": {
+            "food": 4500,
+            "wood": 4500,
+            "stone": 1200
+          },
+          "timeSec": 1800,
+          "bonusPct": 30
+        },
+        {
+          "academyLevel": 8,
+          "cost": {
+            "food": 20000,
+            "wood": 20000,
+            "stone": 8000
+          },
+          "timeSec": 10800,
+          "bonusPct": 40
+        },
+        {
+          "academyLevel": 10,
+          "cost": {
+            "food": 80000,
+            "wood": 80000,
+            "stone": 35000
+          },
+          "timeSec": 43200,
+          "bonusPct": 50
+        }
+      ]
+    },
+    "masonry": {
+      "name": "Каменотёсы",
+      "description": "Каменоломня даёт больше камня",
+      "effect": {
+        "kind": "production",
+        "resource": "stone"
+      },
+      "levels": [
+        {
+          "academyLevel": 5,
+          "cost": {
+            "food": 2000,
+            "wood": 2000
+          },
+          "timeSec": 600,
+          "bonusPct": 5
+        },
+        {
+          "academyLevel": 6,
+          "cost": {
+            "food": 4500,
+            "wood": 4500,
+            "stone": 1200
+          },
+          "timeSec": 1800,
+          "bonusPct": 10
+        },
+        {
+          "academyLevel": 7,
+          "cost": {
+            "food": 9500,
+            "wood": 9500,
+            "stone": 3500
+          },
+          "timeSec": 5400,
+          "bonusPct": 15
+        },
+        {
+          "academyLevel": 8,
+          "cost": {
+            "food": 20000,
+            "wood": 20000,
+            "stone": 8000
+          },
+          "timeSec": 10800,
+          "bonusPct": 20
+        },
+        {
+          "academyLevel": 9,
+          "cost": {
+            "food": 40000,
+            "wood": 40000,
+            "stone": 18000
+          },
+          "timeSec": 21600,
+          "bonusPct": 25
+        }
+      ]
+    }
+  },
+  "troops": {
+    "inf1": {
+      "name": "Ополченец",
+      "type": "infantry",
+      "tier": 1,
+      "building": "barracks",
+      "buildingLevel": 1,
+      "attack": 10,
+      "defense": 14,
+      "health": 32,
+      "speed": 10,
+      "load": 50,
+      "cost": {
+        "food": 30,
+        "wood": 20
+      },
+      "trainSec": 12
+    },
+    "inf2": {
+      "name": "Мечник",
+      "type": "infantry",
+      "tier": 2,
+      "building": "barracks",
+      "buildingLevel": 4,
+      "attack": 15,
+      "defense": 21,
+      "health": 48,
+      "speed": 10,
+      "load": 75,
+      "cost": {
+        "food": 60,
+        "wood": 40
+      },
+      "trainSec": 19
+    },
+    "inf3": {
+      "name": "Латник",
+      "type": "infantry",
+      "tier": 3,
+      "building": "barracks",
+      "buildingLevel": 7,
+      "attack": 22,
+      "defense": 31,
+      "health": 70,
+      "speed": 10,
+      "load": 100,
+      "cost": {
+        "food": 120,
+        "wood": 80,
+        "stone": 40
+      },
+      "trainSec": 31
+    },
+    "inf4": {
+      "name": "Страж короны",
+      "type": "infantry",
+      "tier": 4,
+      "building": "barracks",
+      "buildingLevel": 10,
+      "attack": 32,
+      "defense": 45,
+      "health": 102,
+      "speed": 10,
+      "load": 125,
+      "cost": {
+        "food": 240,
+        "wood": 160,
+        "stone": 80,
+        "gold": 40
+      },
+      "trainSec": 48
+    },
+    "arc1": {
+      "name": "Лучник",
+      "type": "archers",
+      "tier": 1,
+      "building": "range",
+      "buildingLevel": 1,
+      "attack": 14,
+      "defense": 8,
+      "health": 24,
+      "speed": 10,
+      "load": 40,
+      "cost": {
+        "food": 20,
+        "wood": 35
+      },
+      "trainSec": 14
+    },
+    "arc2": {
+      "name": "Арбалетчик",
+      "type": "archers",
+      "tier": 2,
+      "building": "range",
+      "buildingLevel": 4,
+      "attack": 21,
+      "defense": 12,
+      "health": 36,
+      "speed": 10,
+      "load": 60,
+      "cost": {
+        "food": 40,
+        "wood": 70
+      },
+      "trainSec": 22
+    },
+    "arc3": {
+      "name": "Егерь",
+      "type": "archers",
+      "tier": 3,
+      "building": "range",
+      "buildingLevel": 7,
+      "attack": 31,
+      "defense": 18,
+      "health": 53,
+      "speed": 10,
+      "load": 80,
+      "cost": {
+        "food": 80,
+        "wood": 140,
+        "stone": 40
+      },
+      "trainSec": 36
+    },
+    "arc4": {
+      "name": "Меткий стрелок",
+      "type": "archers",
+      "tier": 4,
+      "building": "range",
+      "buildingLevel": 10,
+      "attack": 45,
+      "defense": 26,
+      "health": 77,
+      "speed": 10,
+      "load": 100,
+      "cost": {
+        "food": 160,
+        "wood": 280,
+        "stone": 80,
+        "gold": 40
+      },
+      "trainSec": 56
+    },
+    "cav1": {
+      "name": "Всадник",
+      "type": "cavalry",
+      "tier": 1,
+      "building": "stable",
+      "buildingLevel": 1,
+      "attack": 13,
+      "defense": 11,
+      "health": 30,
+      "speed": 16,
+      "load": 70,
+      "cost": {
+        "food": 45,
+        "wood": 30
+      },
+      "trainSec": 18
+    },
+    "cav2": {
+      "name": "Копейщик",
+      "type": "cavalry",
+      "tier": 2,
+      "building": "stable",
+      "buildingLevel": 4,
+      "attack": 20,
+      "defense": 16,
+      "health": 45,
+      "speed": 16,
+      "load": 105,
+      "cost": {
+        "food": 90,
+        "wood": 60
+      },
+      "trainSec": 29
+    },
+    "cav3": {
+      "name": "Рыцарь",
+      "type": "cavalry",
+      "tier": 3,
+      "building": "stable",
+      "buildingLevel": 7,
+      "attack": 29,
+      "defense": 24,
+      "health": 66,
+      "speed": 16,
+      "load": 140,
+      "cost": {
+        "food": 180,
+        "wood": 120,
+        "stone": 40
+      },
+      "trainSec": 47
+    },
+    "cav4": {
+      "name": "Паладин",
+      "type": "cavalry",
+      "tier": 4,
+      "building": "stable",
+      "buildingLevel": 10,
+      "attack": 42,
+      "defense": 35,
+      "health": 96,
+      "speed": 16,
+      "load": 175,
+      "cost": {
+        "food": 360,
+        "wood": 240,
+        "stone": 80,
+        "gold": 40
+      },
+      "trainSec": 72
+    }
+  },
+  "army": {
+    "batchByBuildingLevel": [
+      10,
+      15,
+      20,
+      30,
+      40,
+      55,
+      70,
+      90,
+      110,
+      140
+    ],
+    "marchSlotsByCastleLevel": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      2,
+      2,
+      2,
+      3
+    ],
+    "marchSizeByCastleLevel": [
+      20,
+      40,
+      70,
+      110,
+      160,
+      230,
+      320,
+      430,
+      560,
+      720
+    ]
+  },
+  "battle": {
+    "maxRounds": 12,
+    "damageScale": 1.0,
+    "randomPct": 5,
+    "strongPct": 25,
+    "weakPct": 20,
+    "strongAgainst": {
+      "infantry": "cavalry",
+      "archers": "infantry",
+      "cavalry": "archers"
+    }
+  },
+  "monsters": {
+    "respawnSec": 3600,
+    "levels": [
+      {
+        "name": "Разбойники",
+        "type": "infantry",
+        "count": 6,
+        "attack": 10,
+        "defense": 10,
+        "health": 28,
+        "reward": {
+          "food": 180,
+          "wood": 180
+        }
+      },
+      {
+        "name": "Разбойники",
+        "type": "infantry",
+        "count": 7,
+        "attack": 11,
+        "defense": 11,
+        "health": 31,
+        "reward": {
+          "food": 220,
+          "wood": 220
+        }
+      },
+      {
+        "name": "Разбойники",
+        "type": "infantry",
+        "count": 9,
+        "attack": 12,
+        "defense": 12,
+        "health": 35,
+        "reward": {
+          "food": 280,
+          "wood": 280
+        }
+      },
+      {
+        "name": "Волки",
+        "type": "cavalry",
+        "count": 11,
+        "attack": 14,
+        "defense": 14,
+        "health": 38,
+        "reward": {
+          "food": 350,
+          "wood": 350
+        }
+      },
+      {
+        "name": "Волки",
+        "type": "cavalry",
+        "count": 13,
+        "attack": 15,
+        "defense": 15,
+        "health": 41,
+        "reward": {
+          "food": 440,
+          "wood": 440,
+          "stone": 130
+        }
+      },
+      {
+        "name": "Волки",
+        "type": "cavalry",
+        "count": 16,
+        "attack": 16,
+        "defense": 16,
+        "health": 45,
+        "reward": {
+          "food": 550,
+          "wood": 550,
+          "stone": 160
+        }
+      },
+      {
+        "name": "Гоблины-стрелки",
+        "type": "archers",
+        "count": 20,
+        "attack": 17,
+        "defense": 17,
+        "health": 48,
+        "reward": {
+          "food": 690,
+          "wood": 690,
+          "stone": 210
+        }
+      },
+      {
+        "name": "Гоблины-стрелки",
+        "type": "archers",
+        "count": 24,
+        "attack": 18,
+        "defense": 18,
+        "health": 52,
+        "reward": {
+          "food": 860,
+          "wood": 860,
+          "stone": 260
+        }
+      },
+      {
+        "name": "Гоблины-стрелки",
+        "type": "archers",
+        "count": 29,
+        "attack": 20,
+        "defense": 20,
+        "health": 55,
+        "reward": {
+          "food": 1070,
+          "wood": 1070,
+          "stone": 320
+        }
+      },
+      {
+        "name": "Орки",
+        "type": "infantry",
+        "count": 36,
+        "attack": 21,
+        "defense": 21,
+        "health": 58,
+        "reward": {
+          "food": 1340,
+          "wood": 1340,
+          "stone": 400
+        }
+      },
+      {
+        "name": "Орки",
+        "type": "infantry",
+        "count": 44,
+        "attack": 22,
+        "defense": 22,
+        "health": 62,
+        "reward": {
+          "food": 1680,
+          "wood": 1680,
+          "stone": 500
+        }
+      },
+      {
+        "name": "Орки",
+        "type": "infantry",
+        "count": 53,
+        "attack": 23,
+        "defense": 23,
+        "health": 65,
+        "reward": {
+          "food": 2100,
+          "wood": 2100,
+          "stone": 630
+        }
+      },
+      {
+        "name": "Варги",
+        "type": "cavalry",
+        "count": 65,
+        "attack": 24,
+        "defense": 24,
+        "health": 68,
+        "reward": {
+          "food": 2620,
+          "wood": 2620,
+          "stone": 790
+        }
+      },
+      {
+        "name": "Варги",
+        "type": "cavalry",
+        "count": 80,
+        "attack": 26,
+        "defense": 26,
+        "health": 72,
+        "reward": {
+          "food": 3270,
+          "wood": 3270,
+          "stone": 980
+        }
+      },
+      {
+        "name": "Варги",
+        "type": "cavalry",
+        "count": 97,
+        "attack": 27,
+        "defense": 27,
+        "health": 75,
+        "reward": {
+          "food": 4090,
+          "wood": 4090,
+          "stone": 1230,
+          "gold": 410
+        }
+      },
+      {
+        "name": "Тёмные лучники",
+        "type": "archers",
+        "count": 118,
+        "attack": 28,
+        "defense": 28,
+        "health": 78,
+        "reward": {
+          "food": 5120,
+          "wood": 5120,
+          "stone": 1540,
+          "gold": 510
+        }
+      },
+      {
+        "name": "Тёмные лучники",
+        "type": "archers",
+        "count": 145,
+        "attack": 29,
+        "defense": 29,
+        "health": 82,
+        "reward": {
+          "food": 6390,
+          "wood": 6390,
+          "stone": 1920,
+          "gold": 640
+        }
+      },
+      {
+        "name": "Тёмные лучники",
+        "type": "archers",
+        "count": 176,
+        "attack": 30,
+        "defense": 30,
+        "health": 85,
+        "reward": {
+          "food": 7990,
+          "wood": 7990,
+          "stone": 2400,
+          "gold": 800
+        }
+      },
+      {
+        "name": "Огры",
+        "type": "infantry",
+        "count": 215,
+        "attack": 32,
+        "defense": 32,
+        "health": 88,
+        "reward": {
+          "food": 9990,
+          "wood": 9990,
+          "stone": 3000,
+          "gold": 1000
+        }
+      },
+      {
+        "name": "Огры",
+        "type": "infantry",
+        "count": 262,
+        "attack": 33,
+        "defense": 33,
+        "health": 92,
+        "reward": {
+          "food": 12490,
+          "wood": 12490,
+          "stone": 3750,
+          "gold": 1250
+        }
+      },
+      {
+        "name": "Огры",
+        "type": "infantry",
+        "count": 320,
+        "attack": 34,
+        "defense": 34,
+        "health": 95,
+        "reward": {
+          "food": 15610,
+          "wood": 15610,
+          "stone": 4680,
+          "gold": 1560
+        }
+      },
+      {
+        "name": "Грифоны",
+        "type": "cavalry",
+        "count": 391,
+        "attack": 35,
+        "defense": 35,
+        "health": 99,
+        "reward": {
+          "food": 19520,
+          "wood": 19520,
+          "stone": 5860,
+          "gold": 1950
+        }
+      },
+      {
+        "name": "Грифоны",
+        "type": "cavalry",
+        "count": 477,
+        "attack": 36,
+        "defense": 36,
+        "health": 102,
+        "reward": {
+          "food": 24390,
+          "wood": 24390,
+          "stone": 7320,
+          "gold": 2440
+        }
+      },
+      {
+        "name": "Грифоны",
+        "type": "cavalry",
+        "count": 581,
+        "attack": 38,
+        "defense": 38,
+        "health": 105,
+        "reward": {
+          "food": 30490,
+          "wood": 30490,
+          "stone": 9150,
+          "gold": 3050
+        }
+      },
+      {
+        "name": "Некроманты",
+        "type": "archers",
+        "count": 709,
+        "attack": 39,
+        "defense": 39,
+        "health": 109,
+        "reward": {
+          "food": 38120,
+          "wood": 38120,
+          "stone": 11440,
+          "gold": 3810
+        }
+      },
+      {
+        "name": "Некроманты",
+        "type": "archers",
+        "count": 865,
+        "attack": 40,
+        "defense": 40,
+        "health": 112,
+        "reward": {
+          "food": 47650,
+          "wood": 47650,
+          "stone": 14300,
+          "gold": 4760
+        }
+      },
+      {
+        "name": "Некроманты",
+        "type": "archers",
+        "count": 1056,
+        "attack": 41,
+        "defense": 41,
+        "health": 115,
+        "reward": {
+          "food": 59560,
+          "wood": 59560,
+          "stone": 17870,
+          "gold": 5960
+        }
+      },
+      {
+        "name": "Драконьи стражи",
+        "type": "infantry",
+        "count": 1288,
+        "attack": 42,
+        "defense": 42,
+        "health": 119,
+        "reward": {
+          "food": 74450,
+          "wood": 74450,
+          "stone": 22340,
+          "gold": 7440
+        }
+      },
+      {
+        "name": "Драконьи стражи",
+        "type": "infantry",
+        "count": 1571,
+        "attack": 44,
+        "defense": 44,
+        "health": 122,
+        "reward": {
+          "food": 93060,
+          "wood": 93060,
+          "stone": 27920,
+          "gold": 9310
+        }
+      },
+      {
+        "name": "Драконьи стражи",
+        "type": "infantry",
+        "count": 1917,
+        "attack": 45,
+        "defense": 45,
+        "health": 125,
+        "reward": {
+          "food": 116320,
+          "wood": 116320,
+          "stone": 34900,
+          "gold": 11630
+        }
+      }
+    ]
+  },
+  "hospital": {
+    "capacityByLevel": [
+      20,
+      35,
+      55,
+      80,
+      110,
+      150,
+      200,
+      260,
+      330,
+      420
+    ],
+    "woundedPct": 60,
+    "healCostPct": 40,
+    "healTimePct": 30
+  },
+  "stamina": {
+    "max": 100,
+    "regenPerHour": 15,
+    "huntCost": 10
+  },
+  "pvp": {
+    "newbieShieldSec": 259200,
+    "newbieShieldMaxCastle": 6,
+    "protectedWithoutWarehouse": 500,
+    "wallDefensePctByLevel": [
+      5,
+      10,
+      15,
+      20,
+      25,
+      30,
+      35,
+      40,
+      45,
+      50
+    ],
+    "defenderWoundedPct": 80,
+    "repeatAttackCooldownSec": 28800,
+    "scoutSpeedTilesPerMin": 40,
+    "scoutSlots": 1
+  }
+}

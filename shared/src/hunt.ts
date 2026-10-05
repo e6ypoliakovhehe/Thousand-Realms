@@ -1,0 +1,223 @@
+import { RESOURCE_IDS, TROOP_IDS } from './balance/types.ts';
+import type { Balance, MonsterDef, ResourceBag, TroopBag } from './balance/types.ts';
+import { monsterGroups, resolveBattle, survivors } from './battle.ts';
+import type { BattleGroup, BattleResult } from './battle.ts';
+import { marchSpeedBonus } from './bonus.ts';
+import type { CityState } from './city.ts';
+import { armyGroups, battleXp } from './heroes.ts';
+import type { BattleHero } from './heroes.ts';
+import { splitLosses } from './hospital.ts';
+import { tileDistance, travelMs } from './march.ts';
+import type { March } from './march.ts';
+import { armySize, fighterPower, troopCount } from './troops.ts';
+
+/**
+ * Hunting: an army marches to a monster camp, fights on arrival and carries the loot home.
+ * Pure rules; the server decides whether the camp is still there and stores the report.
+ */
+
+/** The camp of a given level. Levels above the table use its last row. */
+export function monsterOf(balance: Balance, level: number): MonsterDef {
+  const levels = balance.monsters.levels;
+  return levels[Math.min(Math.max(level, 1), levels.length) - 1]!;
+}
+
+export function monsterPower(monster: MonsterDef): number {
+  return Math.round(monster.count * fighterPower(monster.attack, monster.defense, monster.health));
+}
+
+/** An army moves at the speed of its slowest soldier, tiles per minute. */
+export function armySpeed(balance: Balance, troops: TroopBag): number {
+  let slowest = Infinity;
+  for (const id of TROOP_IDS) {
+    if (troopCount(troops, id) > 0) slowest = Math.min(slowest, balance.troops[id].speed);
+  }
+  return Number.isFinite(slowest) ? slowest : balance.march.speedTilesPerMin;
+}
+
+/** How much loot the army can carry. */
+export function armyLoad(balance: Balance, troops: TroopBag): number {
+  let load = 0;
+  for (const id of TROOP_IDS) load += troopCount(troops, id) * balance.troops[id].load;
+  return load;
+}
+
+/** How long this army of this city travels the distance one way. */
+export function armyTravelMs(balance: Balance, city: CityState, troops: TroopBag, distance: number): number {
+  return travelMs(balance, distance, marchSpeedBonus(city, balance), armySpeed(balance, troops));
+}
+
+/** The reward as far as the survivors can carry it: every resource is cut by the same share. */
+export function lootFor(balance: Balance, monster: MonsterDef, troops: TroopBag): ResourceBag {
+  let total = 0;
+  for (const res of RESOURCE_IDS) total += monster.reward[res] ?? 0;
+  if (total <= 0) return {};
+  const share = Math.min(1, armyLoad(balance, troops) / total);
+  const loot: ResourceBag = {};
+  for (const res of RESOURCE_IDS) {
+    const amount = Math.floor((monster.reward[res] ?? 0) * share);
+    if (amount > 0) loot[res] = amount;
+  }
+  return loot;
+}
+
+/** A new army march leaving the castle at `now`. The id is assigned by the storage. */
+export function planHunt(
+  balance: Balance,
+  input: {
+    playerId: number;
+    from: { x: number; y: number };
+    to: { x: number; y: number };
+    monsterLevel: number;
+    troops: TroopBag;
+    /** The hero who leads the army, if any. */
+    hero?: BattleHero | null;
+    /** The city the army leaves from: its research sets the speed. */
+    city: CityState;
+    now: number;
+  },
+): Omit<March, 'id'> {
+  const distance = tileDistance(input.from.x, input.from.y, input.to.x, input.to.y);
+  const arriveAt = input.now + armyTravelMs(balance, input.city, input.troops, distance);
+  return {
+    playerId: input.playerId,
+    kind: 'hunt',
+    state: 'going',
+    fromX: input.from.x,
+    fromY: input.from.y,
+    toX: input.to.x,
+    toY: input.to.y,
+    resource: 'food',
+    nodeLevel: input.monsterLevel,
+    capacity: 0,
+    amount: 0,
+    troops: input.troops,
+    loot: null,
+    ...(input.hero ? { hero: input.hero } : {}),
+    departAt: input.now,
+    arriveAt,
+    gatherUntil: null,
+    returnAt: null,
+    nextEventAt: arriveAt,
+  };
+}
+
+/** The hero of a march in its report: who led, and what the battle taught him. */
+export interface ReportHero extends BattleHero {
+  /** Experience gained in this battle. */
+  xp: number;
+}
+
+export type HuntOutcome = 'won' | 'lost' | 'draw' | 'gone';
+
+/** What the player reads after a hunt. */
+export interface HuntReport {
+  kind: 'hunt';
+  x: number;
+  y: number;
+  monsterLevel: number;
+  monsterName: string;
+  /**
+   * `gone`: the camp had been destroyed by someone else before the army arrived.
+   * `draw`: the camp is destroyed, but no soldier lived to carry the loot home.
+   */
+  outcome: HuntOutcome;
+  battle: BattleResult | null;
+  loot: ResourceBag;
+  /** Soldiers who did not come back with the march: the dead and the wounded together. */
+  lost: TroopBag;
+  /** Those of the lost who were carried to the hospital. Absent in reports written before the hospital existed. */
+  wounded?: TroopBag;
+  /** The hero who led the army. Absent when it went without one. */
+  hero?: ReportHero;
+}
+
+export interface HuntStep {
+  /** The march on its way home, or null when nobody survived. */
+  march: March | null;
+  report: HuntReport;
+}
+
+function turnHome(march: March, troops: TroopBag, loot: ResourceBag | null): March {
+  const travel = march.arriveAt - march.departAt;
+  return { ...march, state: 'returning', troops, loot, returnAt: march.arriveAt + travel, nextEventAt: march.arriveAt + travel };
+}
+
+/**
+ * The army arrives. With the camp alive it fights; a camp that is gone sends it home with nothing.
+ * `freeBeds` is the room in the player's hospital at this moment: it decides how many of the
+ * lost soldiers are wounded rather than dead.
+ */
+export function arriveAtMonster(
+  balance: Balance,
+  march: March,
+  campAlive: boolean,
+  seed: number,
+  freeBeds = 0,
+): HuntStep {
+  const monster = monsterOf(balance, march.nodeLevel);
+  const troops = march.troops ?? {};
+  const base = { kind: 'hunt' as const, x: march.toX, y: march.toY, monsterLevel: march.nodeLevel, monsterName: monster.name };
+  if (!campAlive) {
+    return {
+      march: turnHome(march, troops, null),
+      report: { ...base, outcome: 'gone', battle: null, loot: {}, lost: {}, wounded: {} },
+    };
+  }
+
+  const battle = resolveBattle(balance.battle, armyGroups(balance, troops, march.hero), monsterGroups(monster), seed);
+  const left = survivors(battle.attacker);
+  const lost: TroopBag = {};
+  for (const id of TROOP_IDS) {
+    const dead = troopCount(troops, id) - troopCount(left, id);
+    if (dead > 0) lost[id] = dead;
+  }
+  const won = battle.winner === 'attacker';
+  const loot = won ? lootFor(balance, monster, left) : {};
+  return {
+    march: armySize(left) > 0 ? turnHome(march, left, won ? loot : null) : null,
+    report: {
+      ...base,
+      outcome: won ? 'won' : battle.winner === 'none' ? 'draw' : 'lost',
+      battle,
+      loot,
+      lost,
+      wounded: splitLosses(balance, lost, freeBeds).wounded,
+      ...(march.hero ? { hero: { ...march.hero, xp: battleXp(balance, battle.defender) } } : {}),
+    },
+  };
+}
+
+export interface HuntForecast {
+  /** `win`: every sampled battle is won; `loss`: none is; `risky`: it depends on luck. */
+  verdict: 'win' | 'risky' | 'loss';
+  /** Soldiers lost on average in the sampled battles. */
+  losses: number;
+}
+
+const FORECAST_SEEDS = [11, 23, 37, 41, 59, 67, 73, 89, 97];
+
+/**
+ * What the player can expect from sending this army at this camp. The real battle uses a seed
+ * nobody knows in advance, so the forecast runs the same rules over a handful of other seeds.
+ */
+export function forecastHunt(balance: Balance, troops: TroopBag, monster: MonsterDef, hero?: BattleHero | null): HuntForecast {
+  return forecastBattle(balance, troops, monsterGroups(monster), hero);
+}
+
+/** The forecast of this army, led by this hero, against any defenders, by the real battle rules. */
+export function forecastBattle(balance: Balance, troops: TroopBag, defenders: BattleGroup[], hero?: BattleHero | null): HuntForecast {
+  const army = armyGroups(balance, troops, hero);
+  const size = armySize(troops);
+  let wins = 0;
+  let lost = 0;
+  for (const seed of FORECAST_SEEDS) {
+    const battle = resolveBattle(balance.battle, army, defenders, seed);
+    if (battle.winner === 'attacker') wins++;
+    lost += size - armySize(survivors(battle.attacker));
+  }
+  return {
+    verdict: wins === FORECAST_SEEDS.length ? 'win' : wins === 0 ? 'loss' : 'risky',
+    losses: Math.round(lost / FORECAST_SEEDS.length),
+  };
+}

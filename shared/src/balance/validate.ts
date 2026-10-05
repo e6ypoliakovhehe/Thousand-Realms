@@ -1,0 +1,370 @@
+import { BUILDING_IDS, HERO_IDS, RESEARCH_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS, TROOP_TYPES, isProductionBuilding } from './types.ts';
+import type { Balance, BuildingId, ResearchId, ResourceBag, ResourceId, TroopType } from './types.ts';
+
+/**
+ * Checks a parsed balance file and returns it typed.
+ * Throws with the path of the first problem, so a broken table never reaches the game.
+ */
+export function validateBalance(raw: unknown): Balance {
+  const root = asObject(raw, 'balance');
+  const maxLevel = asInt(root.maxLevel, 'maxLevel', 1);
+  asInt(root.version, 'version', 1);
+  asInt(root.baseStorage, 'baseStorage', 1);
+
+  const resources = asObject(root.resources, 'resources');
+  for (const id of RESOURCE_IDS) {
+    const def = asObject(resources[id], `resources.${id}`);
+    asString(def.name, `resources.${id}.name`);
+    asInt(def.unlockCastleLevel, `resources.${id}.unlockCastleLevel`, 1);
+  }
+
+  const start = asObject(root.start, 'start');
+  const startResources = asObject(start.resources, 'start.resources');
+  for (const id of RESOURCE_IDS) asInt(startResources[id], `start.resources.${id}`, 0);
+  checkBuildingLevels(start.buildings, 'start.buildings', maxLevel);
+
+  const buildings = asObject(root.buildings, 'buildings');
+  for (const key of Object.keys(buildings)) {
+    if (!isBuildingId(key)) throw new Error(`buildings.${key}: unknown building`);
+  }
+  for (const id of BUILDING_IDS) {
+    const path = `buildings.${id}`;
+    const def = asObject(buildings[id], path);
+    asString(def.name, `${path}.name`);
+    asInt(def.unlockCastleLevel, `${path}.unlockCastleLevel`, 1);
+    if (def.produces !== undefined && !isResourceId(def.produces)) {
+      throw new Error(`${path}.produces: unknown resource`);
+    }
+    // The yard is built of exactly these: the rules tell a production building by its id.
+    if ((def.produces !== undefined) !== isProductionBuilding(id)) {
+      throw new Error(`${path}.produces: ${isProductionBuilding(id) ? 'a production building must produce a resource' : 'only production buildings produce'}`);
+    }
+    if (!Array.isArray(def.levels) || def.levels.length !== maxLevel) {
+      throw new Error(`${path}.levels: expected ${maxLevel} levels`);
+    }
+    def.levels.forEach((levelRaw: unknown, i: number) => {
+      const levelPath = `${path}.levels[${i}]`;
+      const level = asObject(levelRaw, levelPath);
+      checkBag(level.cost, `${levelPath}.cost`);
+      asInt(level.timeSec, `${levelPath}.timeSec`, 0);
+      if (def.produces !== undefined) asInt(level.productionPerHour, `${levelPath}.productionPerHour`, 1);
+      if (id === 'warehouse') {
+        asInt(level.capacity, `${levelPath}.capacity`, 1);
+        asInt(level.protectedAmount, `${levelPath}.protectedAmount`, 0);
+      }
+    });
+  }
+
+  const plots = asObject(root.plots, 'plots');
+  const plotCounts = asIntArray(plots.countByCastleLevel, 'plots.countByCastleLevel', maxLevel, 1);
+  plotCounts.forEach((count, i) => {
+    if (i > 0 && count < plotCounts[i - 1]!) throw new Error(`plots.countByCastleLevel[${i}]: must not go down`);
+  });
+  // A production building in the start set would have no plot to stand on.
+  for (const id of Object.keys(asObject(start.buildings, 'start.buildings'))) {
+    if (isProductionBuilding(id)) throw new Error(`start.buildings.${id}: production buildings are built on plots`);
+  }
+
+  const requirements = asObject(root.castleRequirements, 'castleRequirements');
+  for (const [level, value] of Object.entries(requirements)) {
+    checkLevelKey(level, 'castleRequirements', maxLevel);
+    checkBuildingLevels(value, `castleRequirements.${level}`, maxLevel);
+  }
+  const rewards = asObject(root.castleRewards, 'castleRewards');
+  for (const [level, value] of Object.entries(rewards)) {
+    checkLevelKey(level, 'castleRewards', maxLevel);
+    checkBag(value, `castleRewards.${level}`);
+  }
+
+  const march = asObject(root.march, 'march');
+  asPositive(march.speedTilesPerMin, 'march.speedTilesPerMin');
+  asInt(march.minTravelSec, 'march.minTravelSec', 0);
+
+  const caravan = asObject(root.caravan, 'caravan');
+  asIntArray(caravan.slotsByCastleLevel, 'caravan.slotsByCastleLevel', maxLevel, 1);
+  asIntArray(caravan.capacityByCastleLevel, 'caravan.capacityByCastleLevel', maxLevel, 1);
+  asPositive(caravan.gatherPerHour, 'caravan.gatherPerHour');
+
+  const nodes = asObject(root.nodes, 'nodes');
+  asIntArray(nodes.capacityByLevel, 'nodes.capacityByLevel', 10, 1);
+  asInt(nodes.respawnSec, 'nodes.respawnSec', 0);
+
+  const research = asObject(root.research, 'research');
+  for (const key of Object.keys(research)) {
+    if (!isResearchId(key)) throw new Error(`research.${key}: unknown research`);
+  }
+  for (const id of RESEARCH_IDS) {
+    const path = `research.${id}`;
+    const def = asObject(research[id], path);
+    asString(def.name, `${path}.name`);
+    asString(def.description, `${path}.description`);
+    const effect = asObject(def.effect, `${path}.effect`);
+    if (effect.kind === 'production') {
+      if (!isResourceId(effect.resource)) throw new Error(`${path}.effect.resource: unknown resource`);
+    } else if (effect.kind !== 'buildSpeed' && effect.kind !== 'caravanCapacity' && effect.kind !== 'marchSpeed') {
+      throw new Error(`${path}.effect.kind: unknown effect`);
+    }
+    if (!Array.isArray(def.levels) || def.levels.length === 0) throw new Error(`${path}.levels: expected levels`);
+    let previousAcademy = 0;
+    let previousBonus = 0;
+    def.levels.forEach((levelRaw: unknown, i: number) => {
+      const levelPath = `${path}.levels[${i}]`;
+      const level = asObject(levelRaw, levelPath);
+      const academy = asInt(level.academyLevel, `${levelPath}.academyLevel`, 1);
+      if (academy > maxLevel) throw new Error(`${levelPath}.academyLevel: level above maxLevel`);
+      if (academy < previousAcademy) throw new Error(`${levelPath}.academyLevel: must not go down`);
+      previousAcademy = academy;
+      checkBag(level.cost, `${levelPath}.cost`);
+      asInt(level.timeSec, `${levelPath}.timeSec`, 0);
+      const bonus = asPositive(level.bonusPct, `${levelPath}.bonusPct`);
+      if (bonus <= previousBonus) throw new Error(`${levelPath}.bonusPct: must grow with the level`);
+      previousBonus = bonus;
+    });
+  }
+
+  const troops = asObject(root.troops, 'troops');
+  for (const key of Object.keys(troops)) {
+    if (!(TROOP_IDS as readonly string[]).includes(key)) throw new Error(`troops.${key}: unknown troop`);
+  }
+  for (const id of TROOP_IDS) {
+    const path = `troops.${id}`;
+    const def = asObject(troops[id], path);
+    asString(def.name, `${path}.name`);
+    if (!isTroopType(def.type)) throw new Error(`${path}.type: unknown troop type`);
+    asInt(def.tier, `${path}.tier`, 1);
+    if (!(TRAINING_BUILDINGS as readonly string[]).includes(def.building)) {
+      throw new Error(`${path}.building: not a training building`);
+    }
+    const needs = asInt(def.buildingLevel, `${path}.buildingLevel`, 1);
+    if (needs > maxLevel) throw new Error(`${path}.buildingLevel: level above maxLevel`);
+    for (const stat of ['attack', 'defense', 'health', 'speed', 'load'] as const) asPositive(def[stat], `${path}.${stat}`);
+    checkBag(def.cost, `${path}.cost`);
+    asInt(def.trainSec, `${path}.trainSec`, 1);
+  }
+
+  const army = asObject(root.army, 'army');
+  asIntArray(army.batchByBuildingLevel, 'army.batchByBuildingLevel', maxLevel, 1);
+  asIntArray(army.marchSlotsByCastleLevel, 'army.marchSlotsByCastleLevel', maxLevel, 1);
+  asIntArray(army.marchSizeByCastleLevel, 'army.marchSizeByCastleLevel', maxLevel, 1);
+
+  const battle = asObject(root.battle, 'battle');
+  asInt(battle.maxRounds, 'battle.maxRounds', 1);
+  asPositive(battle.damageScale, 'battle.damageScale');
+  for (const key of ['randomPct', 'strongPct', 'weakPct'] as const) {
+    const pct = battle[key];
+    if (typeof pct !== 'number' || !(pct >= 0 && pct < 100)) throw new Error(`battle.${key}: expected 0..99`);
+  }
+  const strong = asObject(battle.strongAgainst, 'battle.strongAgainst');
+  for (const type of TROOP_TYPES) {
+    if (!isTroopType(strong[type]) || strong[type] === type) {
+      throw new Error(`battle.strongAgainst.${type}: expected another troop type`);
+    }
+  }
+
+  const hospital = asObject(root.hospital, 'hospital');
+  const beds = asIntArray(hospital.capacityByLevel, 'hospital.capacityByLevel', maxLevel, 1);
+  // An upgrade must never leave the hospital with fewer beds than wounded already in it.
+  beds.forEach((count, i) => {
+    if (i > 0 && count < beds[i - 1]!) throw new Error(`hospital.capacityByLevel[${i}]: must not go down`);
+  });
+  for (const key of ['woundedPct', 'healCostPct', 'healTimePct'] as const) {
+    const pct = hospital[key];
+    if (typeof pct !== 'number' || !(pct >= 0 && pct <= 100)) throw new Error(`hospital.${key}: expected 0..100`);
+  }
+
+  const pvp = asObject(root.pvp, 'pvp');
+  asInt(pvp.newbieShieldSec, 'pvp.newbieShieldSec', 0);
+  // At level 1 the shield would end before the newcomer's first minute.
+  asInt(pvp.newbieShieldMaxCastle, 'pvp.newbieShieldMaxCastle', 2);
+  asInt(pvp.repeatAttackCooldownSec, 'pvp.repeatAttackCooldownSec', 0);
+  const openSafe = asInt(pvp.protectedWithoutWarehouse, 'pvp.protectedWithoutWarehouse', 0);
+  const wall = asIntArray(pvp.wallDefensePctByLevel, 'pvp.wallDefensePctByLevel', maxLevel, 0);
+  wall.forEach((pct, i) => {
+    if (pct > 300) throw new Error(`pvp.wallDefensePctByLevel[${i}]: more than 300 % makes a wall unbeatable`);
+    if (i > 0 && pct < wall[i - 1]!) throw new Error(`pvp.wallDefensePctByLevel[${i}]: must not go down`);
+  });
+  // What the warehouse protects: never more than it holds, never less than the level below or than no warehouse at all.
+  const warehouseLevels = buildings.warehouse.levels as { capacity: number; protectedAmount: number }[];
+  warehouseLevels.forEach((level, i) => {
+    const path = `buildings.warehouse.levels[${i}].protectedAmount`;
+    if (level.protectedAmount > level.capacity) throw new Error(`${path}: more than the warehouse holds`);
+    const below = i > 0 ? warehouseLevels[i - 1]!.protectedAmount : openSafe;
+    if (level.protectedAmount < below) throw new Error(`${path}: must not go down`);
+  });
+  if (typeof pvp.defenderWoundedPct !== 'number' || !(pvp.defenderWoundedPct >= 0 && pvp.defenderWoundedPct <= 100)) {
+    throw new Error('pvp.defenderWoundedPct: expected 0..100');
+  }
+
+  asPositive(pvp.scoutSpeedTilesPerMin, 'pvp.scoutSpeedTilesPerMin');
+  asInt(pvp.scoutSlots, 'pvp.scoutSlots', 1);
+
+  const heroes = asObject(root.heroes, 'heroes');
+  asPositive(heroes.xpPerKill, 'heroes.xpPerKill');
+  if (!Array.isArray(heroes.xpByLevel) || heroes.xpByLevel.length < 1) throw new Error('heroes.xpByLevel: expected at least one level');
+  (heroes.xpByLevel as unknown[]).forEach((xp, i) => {
+    const value = asInt(xp, `heroes.xpByLevel[${i}]`, 0);
+    if (i === 0 && value !== 0) throw new Error('heroes.xpByLevel[0]: a new hero is at level 1, so the first entry is 0');
+    if (i > 0 && value <= (heroes.xpByLevel as number[])[i - 1]!) throw new Error(`heroes.xpByLevel[${i}]: must grow`);
+  });
+  const heroList = asObject(heroes.list, 'heroes.list');
+  for (const id of Object.keys(heroList)) {
+    if (!(HERO_IDS as readonly string[]).includes(id)) throw new Error(`heroes.list.${id}: unknown hero`);
+  }
+  for (const id of HERO_IDS) {
+    const path = `heroes.list.${id}`;
+    const def = asObject(heroList[id], path);
+    asString(def.name, `${path}.name`);
+    if (!isTroopType(def.type)) throw new Error(`${path}.type: unknown troop type`);
+    const hall = asInt(def.hallLevel, `${path}.hallLevel`, 1);
+    if (hall > maxLevel) throw new Error(`${path}.hallLevel: level above maxLevel`);
+    const pct = def.bonusPctPerLevel;
+    // At the top level the bonus must stay a bonus, not a second army.
+    if (typeof pct !== 'number' || !(pct >= 0) || pct * heroes.xpByLevel.length > 200) {
+      throw new Error(`${path}.bonusPctPerLevel: expected 0 or more, and no more than 200 % at the top level`);
+    }
+  }
+
+  const alliance = asObject(root.alliance, 'alliance');
+  asInt(alliance.maxMembers, 'alliance.maxMembers', 2);
+  const founding = asInt(alliance.createEmbassyLevel, 'alliance.createEmbassyLevel', 0);
+  if (founding > maxLevel) throw new Error('alliance.createEmbassyLevel: level above maxLevel');
+  asInt(alliance.helpBase, 'alliance.helpBase', 0);
+  asInt(alliance.helpPerEmbassyLevel, 'alliance.helpPerEmbassyLevel', 0);
+  if (typeof alliance.helpCutPct !== 'number' || !(alliance.helpCutPct >= 0 && alliance.helpCutPct <= 50)) {
+    throw new Error('alliance.helpCutPct: expected 0..50');
+  }
+  asInt(alliance.helpCutMinSec, 'alliance.helpCutMinSec', 0);
+  asInt(alliance.chatKeep, 'alliance.chatKeep', 1);
+  asInt(alliance.kickBanHours, 'alliance.kickBanHours', 0);
+  asIntArray(alliance.reinforceCapacityByEmbassyLevel, 'alliance.reinforceCapacityByEmbassyLevel', maxLevel, 0);
+  asIntArray(alliance.rallyCapacityByEmbassyLevel, 'alliance.rallyCapacityByEmbassyLevel', maxLevel, 1);
+  const waits = alliance.rallyWaitMinutes;
+  if (!Array.isArray(waits) || waits.length === 0) throw new Error('alliance.rallyWaitMinutes: expected a list of minutes');
+  waits.forEach((item: unknown, i: number) => asInt(item, `alliance.rallyWaitMinutes[${i}]`, 1));
+
+  const stamina = asObject(root.stamina, 'stamina');
+  asInt(stamina.max, 'stamina.max', 1);
+  asPositive(stamina.regenPerHour, 'stamina.regenPerHour');
+  const huntCost = asInt(stamina.huntCost, 'stamina.huntCost', 0);
+  if (huntCost > stamina.max) throw new Error('stamina.huntCost: more than stamina.max, no hunt would ever be possible');
+
+  const monsters = asObject(root.monsters, 'monsters');
+  asInt(monsters.respawnSec, 'monsters.respawnSec', 0);
+  // The map generator places monsters up to level 30.
+  if (!Array.isArray(monsters.levels) || monsters.levels.length < 30) {
+    throw new Error('monsters.levels: expected at least 30 levels');
+  }
+  monsters.levels.forEach((levelRaw: unknown, i: number) => {
+    const path = `monsters.levels[${i}]`;
+    const def = asObject(levelRaw, path);
+    asString(def.name, `${path}.name`);
+    if (!isTroopType(def.type)) throw new Error(`${path}.type: unknown troop type`);
+    asInt(def.count, `${path}.count`, 1);
+    for (const stat of ['attack', 'defense', 'health'] as const) asPositive(def[stat], `${path}.${stat}`);
+    checkBag(def.reward, `${path}.reward`);
+  });
+
+  if (!Array.isArray(root.quests)) throw new Error('quests: expected an array');
+  const questIds = new Set<string>();
+  root.quests.forEach((questRaw: unknown, i: number) => {
+    const path = `quests[${i}]`;
+    const quest = asObject(questRaw, path);
+    const id = asString(quest.id, `${path}.id`);
+    if (questIds.has(id)) throw new Error(`${path}.id: duplicate quest id "${id}"`);
+    questIds.add(id);
+    asString(quest.title, `${path}.title`);
+    checkBag(quest.reward, `${path}.reward`);
+    const goal = asObject(quest.goal, `${path}.goal`);
+    if ('building' in goal) {
+      if (!isBuildingId(goal.building)) throw new Error(`${path}.goal.building: unknown building`);
+      const level = asInt(goal.level, `${path}.goal.level`, 1);
+      if (level > maxLevel) throw new Error(`${path}.goal.level: level above maxLevel`);
+    } else if ('research' in goal) {
+      if (!isResearchId(goal.research)) throw new Error(`${path}.goal.research: unknown research`);
+      const level = asInt(goal.level, `${path}.goal.level`, 1);
+      if (level > research[goal.research].levels.length) throw new Error(`${path}.goal.level: no such research level`);
+    } else if ('caravansSent' in goal) {
+      asInt(goal.caravansSent, `${path}.goal.caravansSent`, 1);
+    } else if ('troopsTrained' in goal) {
+      asInt(goal.troopsTrained, `${path}.goal.troopsTrained`, 1);
+    } else if ('monstersKilled' in goal) {
+      asInt(goal.monstersKilled, `${path}.goal.monstersKilled`, 1);
+    } else {
+      throw new Error(`${path}.goal: unknown kind of goal`);
+    }
+  });
+  return raw as Balance;
+}
+
+function asPositive(value: unknown, path: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    throw new Error(`${path}: expected a positive number`);
+  }
+  return value;
+}
+
+function asIntArray(value: unknown, path: string, length: number, min: number): number[] {
+  if (!Array.isArray(value) || value.length !== length) throw new Error(`${path}: expected ${length} numbers`);
+  value.forEach((item: unknown, i: number) => asInt(item, `${path}[${i}]`, min));
+  return value as number[];
+}
+
+function isResourceId(value: unknown): value is ResourceId {
+  return typeof value === 'string' && (RESOURCE_IDS as readonly string[]).includes(value);
+}
+
+function isTroopType(value: unknown): value is TroopType {
+  return typeof value === 'string' && (TROOP_TYPES as readonly string[]).includes(value);
+}
+
+function isResearchId(value: unknown): value is ResearchId {
+  return typeof value === 'string' && (RESEARCH_IDS as readonly string[]).includes(value);
+}
+
+function isBuildingId(value: unknown): value is BuildingId {
+  return typeof value === 'string' && (BUILDING_IDS as readonly string[]).includes(value);
+}
+
+function asObject(value: unknown, path: string): Record<string, any> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error(`${path}: expected an object`);
+  }
+  return value as Record<string, any>;
+}
+
+function asString(value: unknown, path: string): string {
+  if (typeof value !== 'string' || value.length === 0) throw new Error(`${path}: expected a non-empty string`);
+  return value;
+}
+
+function asInt(value: unknown, path: string, min: number): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min) {
+    throw new Error(`${path}: expected an integer >= ${min}`);
+  }
+  return value;
+}
+
+function checkBag(value: unknown, path: string): ResourceBag {
+  const bag = asObject(value, path);
+  for (const [key, amount] of Object.entries(bag)) {
+    if (!isResourceId(key)) throw new Error(`${path}.${key}: unknown resource`);
+    asInt(amount, `${path}.${key}`, 0);
+  }
+  return bag as ResourceBag;
+}
+
+function checkBuildingLevels(value: unknown, path: string, maxLevel: number): void {
+  const map = asObject(value, path);
+  for (const [key, level] of Object.entries(map)) {
+    if (!isBuildingId(key)) throw new Error(`${path}.${key}: unknown building`);
+    const n = asInt(level, `${path}.${key}`, 1);
+    if (n > maxLevel) throw new Error(`${path}.${key}: level above maxLevel`);
+  }
+}
+
+function checkLevelKey(key: string, path: string, maxLevel: number): void {
+  const n = Number(key);
+  if (!Number.isInteger(n) || n < 2 || n > maxLevel) {
+    throw new Error(`${path}.${key}: key must be a castle level from 2 to ${maxLevel}`);
+  }
+}

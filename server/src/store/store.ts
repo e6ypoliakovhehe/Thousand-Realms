@@ -1,0 +1,763 @@
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import type { ResourceBag, ResourceId, TroopBag } from '../../../shared/src/balance/types.ts';
+import { nextOrderEnd } from '../../../shared/src/city.ts';
+import type { CityState } from '../../../shared/src/city.ts';
+import type { BattleHero } from '../../../shared/src/heroes.ts';
+import { NEVER } from '../../../shared/src/march.ts';
+import type { March, MarchKind, MarchState, NodeState } from '../../../shared/src/march.ts';
+import type { Report, StoredReport } from '../../../shared/src/protocol.ts';
+import { ALLIANCE_SCHEMA, createAllianceStore } from './allianceStore.ts';
+import type { AllianceStore } from './allianceStore.ts';
+
+/**
+ * Persistent storage on SQLite, which ships with Node.js.
+ * Every method is synchronous, so a request handler that reads, changes and saves
+ * without awaiting in between cannot interleave with another request.
+ */
+
+export interface PlayerRow {
+  id: number;
+  name: string;
+  createdAt: number;
+  lastSeenAt: number;
+}
+
+export interface CityRecord {
+  city: CityState;
+  x: number;
+  y: number;
+}
+
+/** A castle row as the map needs it. `level` already counts an upgrade that has finished by `now`. */
+export interface StoredCastle {
+  playerId: number;
+  name: string;
+  x: number;
+  y: number;
+  level: number;
+  /** When the castle's shield ends, if it has one. */
+  shieldUntil: number | null;
+  /** The shield is a newcomer's one, which also ends at a castle level. */
+  shieldNewbie: boolean;
+  /** The alliance of the owner, if he is in one. */
+  allianceId: number | null;
+  allianceTag: string | null;
+}
+
+/** The city standing on a tile, with its owner. */
+export interface CityOnTile {
+  playerId: number;
+  name: string;
+  city: CityState;
+}
+
+export interface PlayerOnList extends PlayerRow {
+  x: number;
+  y: number;
+  castleLevel: number;
+}
+
+export interface StoreCounts {
+  players: number;
+  marches: Record<string, number>;
+  reports: number;
+  nodes: number;
+  alliances: number;
+  allianceMembers: number;
+  chatMessages: number;
+}
+
+export interface StoredNode extends NodeState {
+  x: number;
+  y: number;
+}
+
+export interface Store {
+  /** Alliances: members, requests, help, chat. */
+  alliances: AllianceStore;
+  /** Runs the function as one transaction: everything it writes is saved together or not at all. */
+  transaction<T>(fn: () => T): T;
+  getPlayer(id: number): PlayerRow | null;
+  /** Creates the player and the city in one transaction. Throws if the tile or the id is taken. */
+  createPlayerWithCity(id: number, name: string, city: CityState, x: number, y: number, now: number): void;
+  touchPlayer(id: number, name: string, now: number): void;
+  /** The language the player chose, or null while he has chosen none. */
+  playerLang(id: number): string | null;
+  setPlayerLang(id: number, lang: string): void;
+  getCity(playerId: number): CityRecord | null;
+  /** Saves the city. The moment its first unfinished order ends is kept beside it (see nextCityNotice). */
+  saveCity(playerId: number, city: CityState, now: number): void;
+  /** The owner of the city whose order ended first, if that moment has come: he may want to hear about it. */
+  nextCityNotice(now: number): number | null;
+  /** Looks at the city's orders again no sooner than `at`. */
+  postponeCityNotice(playerId: number, at: number): void;
+  isOccupied(x: number, y: number): boolean;
+  /** Castles inside the rectangle, borders included. */
+  countCastles(x0: number, y0: number, x1: number, y1: number): number;
+  castlesIn(x0: number, y0: number, x1: number, y1: number, now: number): StoredCastle[];
+  /** The castle on the tile, or null if there is none. */
+  cityAt(x: number, y: number): CityOnTile | null;
+  totalCastles(): number;
+  /** Players with their castles, the most recently seen first. For the admin tool. */
+  listPlayers(limit: number): PlayerOnList[];
+  /** How much of everything the database holds. For the admin tool and the load run. */
+  counts(): StoreCounts;
+
+  insertMarch(march: Omit<March, 'id'>): March;
+  updateMarch(march: March): void;
+  deleteMarch(id: number): void;
+  /** Moves the march's next event to a later time without touching anything else. */
+  postponeMarch(id: number, nextEventAt: number): void;
+  marchesOf(playerId: number): March[];
+  /** One march by its id, whoever's it is. */
+  getMarch(id: number): March | null;
+  /** Marches the player has out: caravans, armies (hunts, attacks, reinforcements and rallies together) and scouts have separate slots. */
+  countMarches(playerId: number, group: 'gather' | 'army' | 'scout'): number;
+  /** Attacks, rallies and scouts on their way to the castle on the tile. A rally is listed once: by its caller's march. */
+  incomingAttacks(x: number, y: number): March[];
+  /** Reinforcements on their way to the castle on the tile and standing in it, oldest first. */
+  reinforcementsAt(x: number, y: number): March[];
+  /**
+   * Caravans and armies of players other than `viewerId` on the road, whose straight path may
+   * cross the rectangle (by bounding box). The newest `limit` of them. Scouts are never listed.
+   */
+  marchesNear(viewerId: number, x0: number, y0: number, x1: number, y1: number, limit: number): March[];
+  /** The march whose stage ends first, if that moment has come. */
+  nextDueMarch(now: number): March | null;
+  /** The marches of the allies who joined the rally of the caller's march `rallyId`, in the order they joined. */
+  rallyMembers(rallyId: number): March[];
+  /** The callers' marches of the rallies of an alliance's members that gather or are on their way to the battle, oldest first. */
+  openRalliesOfAlliance(allianceId: number): March[];
+
+  getNode(x: number, y: number): NodeState | null;
+  saveNode(x: number, y: number, node: NodeState): void;
+  /** Stored node states inside the rectangle, borders included. */
+  nodesIn(x0: number, y0: number, x1: number, y1: number): StoredNode[];
+
+  /** When the monster camp on the tile was destroyed, or null if it never was. */
+  monsterKilledAt(x: number, y: number): number | null;
+  markMonsterKilled(x: number, y: number, at: number): void;
+  /** Camps inside the rectangle destroyed at `since` or later. */
+  killedMonstersIn(x0: number, y0: number, x1: number, y1: number, since: number): { x: number; y: number }[];
+
+  /** Saves a report for the player and returns its id. Old reports beyond the limit are dropped. */
+  addReport(playerId: number, at: number, report: Report): number;
+  /** The player's latest reports, newest first. */
+  reportsOf(playerId: number, limit: number): StoredReport[];
+  /** Every report the player keeps, newest first. */
+  allReportsOf(playerId: number): StoredReport[];
+  deleteReport(id: number): void;
+  /** Id of the player's newest report, or 0. */
+  lastReportId(playerId: number): number;
+
+  /** Writes a whole, consistent copy of the database into a new file. The file must not exist. */
+  backupTo(path: string): void;
+
+  close(): void;
+}
+
+/** Schema changes in order. A database at version N has had the first N entries applied. */
+const MIGRATIONS: string[] = [
+  `
+  CREATE TABLE players (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    last_seen_at INTEGER NOT NULL
+  );
+  CREATE TABLE cities (
+    player_id INTEGER PRIMARY KEY REFERENCES players(id),
+    x INTEGER NOT NULL,
+    y INTEGER NOT NULL,
+    castle_level INTEGER NOT NULL,
+    castle_next_level INTEGER,
+    castle_next_at INTEGER,
+    state TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX cities_xy ON cities (x, y);
+`,
+  `
+  CREATE TABLE marches (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    player_id INTEGER NOT NULL REFERENCES players(id),
+    state TEXT NOT NULL,
+    from_x INTEGER NOT NULL,
+    from_y INTEGER NOT NULL,
+    to_x INTEGER NOT NULL,
+    to_y INTEGER NOT NULL,
+    resource TEXT NOT NULL,
+    node_level INTEGER NOT NULL,
+    capacity INTEGER NOT NULL,
+    amount INTEGER NOT NULL,
+    depart_at INTEGER NOT NULL,
+    arrive_at INTEGER NOT NULL,
+    gather_until INTEGER,
+    return_at INTEGER,
+    next_event_at INTEGER NOT NULL
+  );
+  CREATE INDEX marches_next ON marches (next_event_at, id);
+  CREATE INDEX marches_player ON marches (player_id);
+  CREATE TABLE nodes (
+    x INTEGER NOT NULL,
+    y INTEGER NOT NULL,
+    remaining INTEGER NOT NULL,
+    busy_by INTEGER,
+    depleted_at INTEGER,
+    PRIMARY KEY (x, y)
+  );
+`,
+  `
+  ALTER TABLE marches ADD COLUMN kind TEXT NOT NULL DEFAULT 'gather';
+  ALTER TABLE marches ADD COLUMN troops TEXT;
+  ALTER TABLE marches ADD COLUMN loot TEXT;
+  CREATE TABLE monsters (
+    x INTEGER NOT NULL,
+    y INTEGER NOT NULL,
+    killed_at INTEGER NOT NULL,
+    PRIMARY KEY (x, y)
+  );
+  CREATE TABLE reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    player_id INTEGER NOT NULL REFERENCES players(id),
+    created_at INTEGER NOT NULL,
+    data TEXT NOT NULL
+  );
+  CREATE INDEX reports_player ON reports (player_id, id);
+`,
+  `
+  ALTER TABLE cities ADD COLUMN shield_until INTEGER;
+  ALTER TABLE cities ADD COLUMN shield_newbie INTEGER NOT NULL DEFAULT 0;
+  CREATE INDEX marches_target ON marches (to_x, to_y);
+  -- Castles founded before shields existed get the newcomer's shield they would have had:
+  -- 72 hours from the day the player first came, the value of the balance table at that release.
+  UPDATE cities SET
+    shield_until = (SELECT created_at FROM players WHERE players.id = cities.player_id) + 259200000,
+    shield_newbie = 1;
+  UPDATE cities SET state = json_set(state, '$.shieldUntil', shield_until, '$.shieldNewbie', json('true'));
+`,
+  `
+  ALTER TABLE cities ADD COLUMN notice_at INTEGER;
+  CREATE INDEX cities_notice ON cities (notice_at) WHERE notice_at IS NOT NULL;
+  -- Cities saved before this column existed: the end of their first unfinished order.
+  UPDATE cities SET notice_at = (
+    SELECT MIN(v) FROM (
+      SELECT json_extract(cities.state, '$.buildQueue.finishAt') AS v
+      UNION ALL SELECT json_extract(cities.state, '$.researchQueue.finishAt')
+      UNION ALL SELECT json_extract(cities.state, '$.healing.finishAt')
+      UNION ALL SELECT json_extract(j.value, '$.finishAt') FROM json_each(cities.state, '$.training') AS j
+    )
+  );
+`,
+  `
+  ALTER TABLE marches ADD COLUMN hero TEXT;
+`,
+  ALLIANCE_SCHEMA,
+  `
+  ALTER TABLE players ADD COLUMN lang TEXT;
+`,
+  `
+  ALTER TABLE marches ADD COLUMN rally_id INTEGER;
+  CREATE INDEX marches_rally ON marches (rally_id) WHERE rally_id IS NOT NULL;
+  -- The callers' marches of rallies: every city answer of an alliance member looks for them.
+  CREATE INDEX marches_rally_callers ON marches (id) WHERE kind = 'rally' AND rally_id IS NULL;
+`,
+];
+
+/** A player keeps this many reports; older ones are deleted when a new one arrives. */
+export const REPORTS_KEPT = 30;
+
+type Row = Record<string, unknown>;
+
+/** Opens the database, creating the file and the tables when needed. ':memory:' is for tests. */
+export function openStore(path: string): Store {
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
+  const db = new DatabaseSync(path);
+  // The admin tool may open the file while the server runs: a writer waits for the other one instead of failing.
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
+
+  const version = Number((db.prepare('PRAGMA user_version').get() as Row).user_version);
+  if (version > MIGRATIONS.length) {
+    db.close();
+    throw new Error(`Database schema version ${version} is newer than this build supports (${MIGRATIONS.length})`);
+  }
+  for (let v = version; v < MIGRATIONS.length; v++) {
+    db.exec(`BEGIN; ${MIGRATIONS[v]} PRAGMA user_version = ${v + 1}; COMMIT;`);
+  }
+
+  const selectPlayer = db.prepare('SELECT id, name, created_at, last_seen_at FROM players WHERE id = ?');
+  const insertPlayer = db.prepare('INSERT INTO players (id, name, created_at, last_seen_at) VALUES (?, ?, ?, ?)');
+  const updatePlayer = db.prepare('UPDATE players SET name = ?, last_seen_at = ? WHERE id = ?');
+  const selectLang = db.prepare('SELECT lang FROM players WHERE id = ?');
+  const updateLang = db.prepare('UPDATE players SET lang = ? WHERE id = ?');
+  const selectCity = db.prepare('SELECT state, x, y FROM cities WHERE player_id = ?');
+  const selectCityAt = db.prepare(
+    'SELECT c.player_id, p.name, c.state FROM cities c JOIN players p ON p.id = c.player_id WHERE c.x = ? AND c.y = ?',
+  );
+  const insertCity = db.prepare(
+    `INSERT INTO cities (player_id, x, y, castle_level, castle_next_level, castle_next_at, shield_until, shield_newbie,
+                         state, updated_at, notice_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const updateCity = db.prepare(
+    `UPDATE cities SET castle_level = ?, castle_next_level = ?, castle_next_at = ?, shield_until = ?, shield_newbie = ?,
+                       state = ?, updated_at = ?, notice_at = ?
+      WHERE player_id = ?`,
+  );
+  const selectPlayers = db.prepare(
+    `SELECT p.id, p.name, p.created_at, p.last_seen_at, c.x, c.y, c.castle_level
+       FROM players p JOIN cities c ON c.player_id = p.id
+      ORDER BY p.last_seen_at DESC, p.id LIMIT ?`,
+  );
+  const countMarchKinds = db.prepare('SELECT kind, COUNT(*) AS n FROM marches GROUP BY kind');
+  const selectNotice = db.prepare(
+    'SELECT player_id FROM cities WHERE notice_at IS NOT NULL AND notice_at <= ? ORDER BY notice_at, player_id LIMIT 1',
+  );
+  const updateNotice = db.prepare('UPDATE cities SET notice_at = ? WHERE player_id = ?');
+  const selectOccupied = db.prepare('SELECT 1 AS hit FROM cities WHERE x = ? AND y = ?');
+  const countIn = db.prepare('SELECT COUNT(*) AS n FROM cities WHERE x BETWEEN ? AND ? AND y BETWEEN ? AND ?');
+  const selectIn = db.prepare(
+    `SELECT c.player_id, p.name, c.x, c.y, c.shield_until, c.shield_newbie,
+            CASE WHEN c.castle_next_at IS NOT NULL AND c.castle_next_at <= ?
+                 THEN c.castle_next_level ELSE c.castle_level END AS level,
+            m.alliance_id, a.tag AS alliance_tag
+       FROM cities c JOIN players p ON p.id = c.player_id
+       LEFT JOIN alliance_members m ON m.player_id = c.player_id
+       LEFT JOIN alliances a ON a.id = m.alliance_id
+      WHERE c.x BETWEEN ? AND ? AND c.y BETWEEN ? AND ?
+      ORDER BY c.y, c.x`,
+  );
+  const countAll = db.prepare('SELECT COUNT(*) AS n FROM cities');
+
+  const MARCH_COLUMNS =
+    'id, player_id, kind, state, from_x, from_y, to_x, to_y, resource, node_level, capacity, amount, troops, loot, hero, rally_id, depart_at, arrive_at, gather_until, return_at, next_event_at';
+  const insertMarchStmt = db.prepare(
+    `INSERT INTO marches (player_id, kind, state, from_x, from_y, to_x, to_y, resource, node_level, capacity, amount,
+                          troops, loot, hero, rally_id, depart_at, arrive_at, gather_until, return_at, next_event_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const updateMarchStmt = db.prepare(
+    // A rally moves its marches: where they go from and to, and when, changes with the stage.
+    `UPDATE marches SET state = ?, from_x = ?, from_y = ?, to_x = ?, to_y = ?, amount = ?, troops = ?, loot = ?,
+                        depart_at = ?, arrive_at = ?, gather_until = ?, return_at = ?, next_event_at = ?
+      WHERE id = ?`,
+  );
+  const deleteMarchStmt = db.prepare('DELETE FROM marches WHERE id = ?');
+  const postponeMarchStmt = db.prepare('UPDATE marches SET next_event_at = ? WHERE id = ?');
+  const selectMarchesOf = db.prepare(`SELECT ${MARCH_COLUMNS} FROM marches WHERE player_id = ? ORDER BY id`);
+  const countCaravansOf = db.prepare("SELECT COUNT(*) AS n FROM marches WHERE player_id = ? AND kind = 'gather'");
+  const selectMarchById = db.prepare(`SELECT ${MARCH_COLUMNS} FROM marches WHERE id = ?`);
+  const countArmiesOf = db.prepare("SELECT COUNT(*) AS n FROM marches WHERE player_id = ? AND kind IN ('hunt', 'attack', 'reinforce', 'rally')");
+  const countScoutsOf = db.prepare("SELECT COUNT(*) AS n FROM marches WHERE player_id = ? AND kind = 'scout'");
+  const selectIncoming = db.prepare(
+    `SELECT ${MARCH_COLUMNS} FROM marches
+      WHERE to_x = ? AND to_y = ? AND (kind IN ('attack', 'scout') OR (kind = 'rally' AND rally_id IS NULL)) AND state = 'going'
+      ORDER BY arrive_at, id`,
+  );
+  const selectReinforcements = db.prepare(
+    `SELECT ${MARCH_COLUMNS} FROM marches
+      WHERE to_x = ? AND to_y = ? AND kind = 'reinforce' AND state IN ('going', 'stationed')
+      ORDER BY id`,
+  );
+  const selectNear = db.prepare(
+    `SELECT ${MARCH_COLUMNS} FROM marches
+      WHERE state NOT IN ('gathering', 'stationed', 'waiting') AND kind <> 'scout' AND player_id <> ?
+        AND NOT (rally_id IS NOT NULL AND state = 'going' AND next_event_at >= ${NEVER})
+        AND MIN(from_x, to_x) <= ? AND MAX(from_x, to_x) >= ?
+        AND MIN(from_y, to_y) <= ? AND MAX(from_y, to_y) >= ?
+      ORDER BY id DESC LIMIT ?`,
+  );
+  const selectRallyMembers = db.prepare(`SELECT ${MARCH_COLUMNS} FROM marches WHERE rally_id = ? ORDER BY id`);
+  const selectOpenRallies = db.prepare(
+    `SELECT ${MARCH_COLUMNS} FROM marches
+      WHERE kind = 'rally' AND rally_id IS NULL AND state IN ('waiting', 'going')
+        AND player_id IN (SELECT player_id FROM alliance_members WHERE alliance_id = ?)
+      ORDER BY id`,
+  );
+  const selectMonster = db.prepare('SELECT killed_at FROM monsters WHERE x = ? AND y = ?');
+  const upsertMonster = db.prepare(
+    `INSERT INTO monsters (x, y, killed_at) VALUES (?, ?, ?)
+     ON CONFLICT (x, y) DO UPDATE SET killed_at = excluded.killed_at`,
+  );
+  const selectMonstersIn = db.prepare(
+    'SELECT x, y FROM monsters WHERE x BETWEEN ? AND ? AND y BETWEEN ? AND ? AND killed_at >= ?',
+  );
+  const insertReport = db.prepare('INSERT INTO reports (player_id, created_at, data) VALUES (?, ?, ?)');
+  const trimReports = db.prepare(
+    `DELETE FROM reports WHERE player_id = ? AND id NOT IN
+       (SELECT id FROM reports WHERE player_id = ? ORDER BY id DESC LIMIT ?)`,
+  );
+  const selectReports = db.prepare('SELECT id, created_at, data FROM reports WHERE player_id = ? ORDER BY id DESC LIMIT ?');
+  const deleteReportById = db.prepare('DELETE FROM reports WHERE id = ?');
+  const selectLastReport = db.prepare('SELECT MAX(id) AS id FROM reports WHERE player_id = ?');
+  const jsonOrNull = <T>(value: unknown): T | null => (value === null || value === undefined ? null : (JSON.parse(String(value)) as T));
+  const selectDueMarch = db.prepare(
+    // At the same instant a caravan that leaves a node is settled before one that arrives there.
+    `SELECT ${MARCH_COLUMNS} FROM marches WHERE next_event_at <= ?
+      ORDER BY next_event_at, CASE state WHEN 'going' THEN 1 ELSE 0 END, id LIMIT 1`,
+  );
+  const selectNode = db.prepare('SELECT remaining, busy_by, depleted_at FROM nodes WHERE x = ? AND y = ?');
+  const upsertNode = db.prepare(
+    `INSERT INTO nodes (x, y, remaining, busy_by, depleted_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (x, y) DO UPDATE SET remaining = excluded.remaining, busy_by = excluded.busy_by,
+                                      depleted_at = excluded.depleted_at`,
+  );
+  const selectNodesIn = db.prepare(
+    'SELECT x, y, remaining, busy_by, depleted_at FROM nodes WHERE x BETWEEN ? AND ? AND y BETWEEN ? AND ?',
+  );
+
+  const nullable = (value: unknown): number | null => (value === null || value === undefined ? null : Number(value));
+  const toMarch = (row: Row): March => ({
+    id: Number(row.id),
+    playerId: Number(row.player_id),
+    kind: String(row.kind) as MarchKind,
+    state: String(row.state) as MarchState,
+    fromX: Number(row.from_x),
+    fromY: Number(row.from_y),
+    toX: Number(row.to_x),
+    toY: Number(row.to_y),
+    resource: String(row.resource) as ResourceId,
+    nodeLevel: Number(row.node_level),
+    capacity: Number(row.capacity),
+    amount: Number(row.amount),
+    troops: jsonOrNull<TroopBag>(row.troops),
+    loot: jsonOrNull<ResourceBag>(row.loot),
+    // Present only when a hero leads the march, as in a march that has not been saved yet.
+    ...(row.hero === null || row.hero === undefined ? {} : { hero: JSON.parse(String(row.hero)) as BattleHero }),
+    ...(row.rally_id === null || row.rally_id === undefined ? {} : { rallyId: Number(row.rally_id) }),
+    departAt: Number(row.depart_at),
+    arriveAt: Number(row.arrive_at),
+    gatherUntil: nullable(row.gather_until),
+    returnAt: nullable(row.return_at),
+    nextEventAt: Number(row.next_event_at),
+  });
+  const toNode = (row: Row): NodeState => ({
+    remaining: Number(row.remaining),
+    busyBy: nullable(row.busy_by),
+    depletedAt: nullable(row.depleted_at),
+  });
+
+  let transactionDepth = 0;
+  function transaction<T>(fn: () => T): T {
+    // Nested calls join the outer transaction: SQLite has one transaction per connection.
+    if (transactionDepth > 0) return fn();
+    db.exec('BEGIN IMMEDIATE');
+    transactionDepth++;
+    try {
+      const result = fn();
+      db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    } finally {
+      transactionDepth--;
+    }
+  }
+
+  const castleLevelOf = (city: CityState): number => city.buildings.castle ?? 0;
+  // A castle upgrade in the queue is stored next to the level, so the map shows the new
+  // level from the moment it is finished, even if the owner is away.
+  const nextLevelOf = (city: CityState): number | null =>
+    city.buildQueue?.building === 'castle' ? city.buildQueue.toLevel : null;
+  const nextAtOf = (city: CityState): number | null =>
+    city.buildQueue?.building === 'castle' ? city.buildQueue.finishAt : null;
+
+  return {
+    alliances: createAllianceStore(db),
+    transaction,
+
+    getPlayer(id) {
+      const row = selectPlayer.get(id) as Row | undefined;
+      if (!row) return null;
+      return {
+        id: Number(row.id),
+        name: String(row.name),
+        createdAt: Number(row.created_at),
+        lastSeenAt: Number(row.last_seen_at),
+      };
+    },
+
+    createPlayerWithCity(id, name, city, x, y, now) {
+      transaction(() => {
+        insertPlayer.run(id, name, now, now);
+        insertCity.run(
+          id,
+          x,
+          y,
+          castleLevelOf(city),
+          nextLevelOf(city),
+          nextAtOf(city),
+          city.shieldUntil ?? null,
+          city.shieldNewbie ? 1 : 0,
+          JSON.stringify(city),
+          now,
+          nextOrderEnd(city),
+        );
+      });
+    },
+
+    touchPlayer(id, name, now) {
+      updatePlayer.run(name, now, id);
+    },
+
+    playerLang(id) {
+      const row = selectLang.get(id) as Row | undefined;
+      return typeof row?.lang === 'string' ? row.lang : null;
+    },
+
+    setPlayerLang(id, lang) {
+      updateLang.run(lang, id);
+    },
+
+    getCity(playerId) {
+      const row = selectCity.get(playerId) as Row | undefined;
+      if (!row) return null;
+      return { city: JSON.parse(String(row.state)) as CityState, x: Number(row.x), y: Number(row.y) };
+    },
+
+    saveCity(playerId, city, now) {
+      const result = updateCity.run(
+        castleLevelOf(city),
+        nextLevelOf(city),
+        nextAtOf(city),
+        city.shieldUntil ?? null,
+        city.shieldNewbie ? 1 : 0,
+        JSON.stringify(city),
+        now,
+        nextOrderEnd(city),
+        playerId,
+      );
+      if (Number(result.changes) !== 1) throw new Error(`city of player ${playerId} does not exist`);
+    },
+
+    nextCityNotice(now) {
+      const row = selectNotice.get(now) as Row | undefined;
+      return row ? Number(row.player_id) : null;
+    },
+
+    postponeCityNotice(playerId, at) {
+      updateNotice.run(at, playerId);
+    },
+
+    isOccupied(x, y) {
+      return selectOccupied.get(x, y) !== undefined;
+    },
+
+    countCastles(x0, y0, x1, y1) {
+      return Number((countIn.get(x0, x1, y0, y1) as Row).n);
+    },
+
+    castlesIn(x0, y0, x1, y1, now) {
+      return (selectIn.all(now, x0, x1, y0, y1) as Row[]).map((row) => ({
+        playerId: Number(row.player_id),
+        name: String(row.name),
+        x: Number(row.x),
+        y: Number(row.y),
+        level: Number(row.level),
+        shieldUntil: nullable(row.shield_until),
+        shieldNewbie: Number(row.shield_newbie) === 1,
+        allianceId: nullable(row.alliance_id),
+        allianceTag: row.alliance_tag === null || row.alliance_tag === undefined ? null : String(row.alliance_tag),
+      }));
+    },
+
+    cityAt(x, y) {
+      const row = selectCityAt.get(x, y) as Row | undefined;
+      if (!row) return null;
+      return { playerId: Number(row.player_id), name: String(row.name), city: JSON.parse(String(row.state)) as CityState };
+    },
+
+    totalCastles() {
+      return Number((countAll.get() as Row).n);
+    },
+
+    listPlayers(limit) {
+      return (selectPlayers.all(limit) as Row[]).map((row) => ({
+        id: Number(row.id),
+        name: String(row.name),
+        createdAt: Number(row.created_at),
+        lastSeenAt: Number(row.last_seen_at),
+        x: Number(row.x),
+        y: Number(row.y),
+        castleLevel: Number(row.castle_level),
+      }));
+    },
+
+    counts() {
+      const marches: Record<string, number> = {};
+      for (const row of countMarchKinds.all() as Row[]) marches[String(row.kind)] = Number(row.n);
+      const one = (sql: string): number => Number((db.prepare(sql).get() as Row).n);
+      return {
+        players: one('SELECT COUNT(*) AS n FROM players'),
+        marches,
+        reports: one('SELECT COUNT(*) AS n FROM reports'),
+        nodes: one('SELECT COUNT(*) AS n FROM nodes'),
+        alliances: one('SELECT COUNT(*) AS n FROM alliances'),
+        allianceMembers: one('SELECT COUNT(*) AS n FROM alliance_members'),
+        chatMessages: one('SELECT COUNT(*) AS n FROM alliance_messages'),
+      };
+    },
+
+    insertMarch(march) {
+      const result = insertMarchStmt.run(
+        march.playerId,
+        march.kind,
+        march.state,
+        march.fromX,
+        march.fromY,
+        march.toX,
+        march.toY,
+        march.resource,
+        march.nodeLevel,
+        march.capacity,
+        march.amount,
+        march.troops ? JSON.stringify(march.troops) : null,
+        march.loot ? JSON.stringify(march.loot) : null,
+        march.hero ? JSON.stringify(march.hero) : null,
+        march.rallyId ?? null,
+        march.departAt,
+        march.arriveAt,
+        march.gatherUntil,
+        march.returnAt,
+        march.nextEventAt,
+      );
+      return { ...march, id: Number(result.lastInsertRowid) };
+    },
+
+    updateMarch(march) {
+      const result = updateMarchStmt.run(
+        march.state,
+        march.fromX,
+        march.fromY,
+        march.toX,
+        march.toY,
+        march.amount,
+        march.troops ? JSON.stringify(march.troops) : null,
+        march.loot ? JSON.stringify(march.loot) : null,
+        march.departAt,
+        march.arriveAt,
+        march.gatherUntil,
+        march.returnAt,
+        march.nextEventAt,
+        march.id,
+      );
+      if (Number(result.changes) !== 1) throw new Error(`march ${march.id} does not exist`);
+    },
+
+    postponeMarch(id, nextEventAt) {
+      postponeMarchStmt.run(nextEventAt, id);
+    },
+    deleteMarch(id) {
+      deleteMarchStmt.run(id);
+    },
+
+    marchesOf(playerId) {
+      return (selectMarchesOf.all(playerId) as Row[]).map(toMarch);
+    },
+
+    getMarch(id) {
+      const row = selectMarchById.get(id) as Row | undefined;
+      return row ? toMarch(row) : null;
+    },
+
+    countMarches(playerId, group) {
+      const stmt = group === 'gather' ? countCaravansOf : group === 'army' ? countArmiesOf : countScoutsOf;
+      return Number((stmt.get(playerId) as Row).n);
+    },
+
+    marchesNear(viewerId, x0, y0, x1, y1, limit) {
+      return (selectNear.all(viewerId, x1, x0, y1, y0, limit) as Row[]).map(toMarch);
+    },
+
+    incomingAttacks(x, y) {
+      return (selectIncoming.all(x, y) as Row[]).map(toMarch);
+    },
+
+    reinforcementsAt(x, y) {
+      return (selectReinforcements.all(x, y) as Row[]).map(toMarch);
+    },
+
+    nextDueMarch(now) {
+      const row = selectDueMarch.get(now) as Row | undefined;
+      return row ? toMarch(row) : null;
+    },
+
+    rallyMembers(rallyId) {
+      return (selectRallyMembers.all(rallyId) as Row[]).map(toMarch);
+    },
+
+    openRalliesOfAlliance(allianceId) {
+      return (selectOpenRallies.all(allianceId) as Row[]).map(toMarch);
+    },
+
+    getNode(x, y) {
+      const row = selectNode.get(x, y) as Row | undefined;
+      return row ? toNode(row) : null;
+    },
+
+    saveNode(x, y, node) {
+      upsertNode.run(x, y, node.remaining, node.busyBy, node.depletedAt);
+    },
+
+    nodesIn(x0, y0, x1, y1) {
+      return (selectNodesIn.all(x0, x1, y0, y1) as Row[]).map((row) => ({
+        x: Number(row.x),
+        y: Number(row.y),
+        ...toNode(row),
+      }));
+    },
+
+    monsterKilledAt(x, y) {
+      const row = selectMonster.get(x, y) as Row | undefined;
+      return row ? Number(row.killed_at) : null;
+    },
+
+    markMonsterKilled(x, y, at) {
+      upsertMonster.run(x, y, at);
+    },
+
+    killedMonstersIn(x0, y0, x1, y1, since) {
+      return (selectMonstersIn.all(x0, x1, y0, y1, since) as Row[]).map((row) => ({ x: Number(row.x), y: Number(row.y) }));
+    },
+
+    addReport(playerId, at, report) {
+      return transaction(() => {
+        const id = Number(insertReport.run(playerId, at, JSON.stringify(report)).lastInsertRowid);
+        trimReports.run(playerId, playerId, REPORTS_KEPT);
+        return id;
+      });
+    },
+
+    reportsOf(playerId, limit) {
+      return (selectReports.all(playerId, limit) as Row[]).map((row) => ({
+        id: Number(row.id),
+        at: Number(row.created_at),
+        report: JSON.parse(String(row.data)) as Report,
+      }));
+    },
+
+    allReportsOf(playerId) {
+      return this.reportsOf(playerId, REPORTS_KEPT);
+    },
+
+    deleteReport(id) {
+      deleteReportById.run(id);
+    },
+
+    lastReportId(playerId) {
+      return Number((selectLastReport.get(playerId) as Row).id ?? 0);
+    },
+
+    backupTo(path) {
+      // The path goes into the statement as text: a quote in it is doubled, as SQL wants.
+      db.exec(`VACUUM INTO '${path.replaceAll("'", "''")}'`);
+    },
+
+    close() {
+      db.close();
+    },
+  };
+}

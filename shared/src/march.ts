@@ -1,0 +1,281 @@
+import type { Balance, ResourceBag, ResourceId, TroopBag } from './balance/types.ts';
+import { caravanCapacityBonus, marchSpeedBonus } from './bonus.ts';
+import { castleLevel } from './city.ts';
+import type { CityState } from './city.ts';
+import type { BattleHero } from './heroes.ts';
+
+/**
+ * Marches on the world map as pure rules. A march moves in a straight line through any tile.
+ * Six kinds share the same stages: a caravan that gathers resources (this file), an army
+ * that hunts monsters (hunt.ts), an army that attacks a castle and a scout who looks at one
+ * (siege.ts), an army that goes to stand in an ally's castle (reinforce.ts), and the armies
+ * of a rally that attack a castle together (rally.ts).
+ *
+ * Stages and the time of the event that ends each one:
+ *   going      -> arriveAt:    a caravan reaches the node and starts loading (or finds it taken);
+ *                              an army fights the monsters and turns home
+ *   waiting    -> departAt:    a rally sets out from the castle of its caller (rallies only)
+ *   gathering  -> gatherUntil: the caravan is loaded and turns home (caravans only)
+ *   stationed  -> never:       a reinforcement stands in the ally's castle until somebody sends it home;
+ *                              an ally's army waits in the castle of the rally's caller
+ *   returning  -> returnAt:    the load, the loot and the soldiers are back in the city
+ */
+
+export type MarchState = 'going' | 'waiting' | 'gathering' | 'stationed' | 'returning';
+export type MarchKind = 'gather' | 'hunt' | 'attack' | 'scout' | 'reinforce' | 'rally';
+
+/** The time of an event that no clock brings: a stage that ends only when somebody ends it. */
+export const NEVER = 8_640_000_000_000_000;
+
+/** An army: a march of soldiers that takes an army slot. Caravans and scouts are not. */
+export function isArmyMarch(march: { kind: MarchKind }): boolean {
+  return march.kind === 'hunt' || march.kind === 'attack' || march.kind === 'reinforce' || march.kind === 'rally';
+}
+
+export interface March {
+  id: number;
+  playerId: number;
+  kind: MarchKind;
+  state: MarchState;
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  /** Caravans: what the node gives. Unused by armies. */
+  resource: ResourceId;
+  /** Level of the target: the resource node or the monster camp. */
+  nodeLevel: number;
+  /** How much the caravan can carry. Fixed when it leaves. Zero for armies. */
+  capacity: number;
+  /** How much the caravan actually carries: known from the moment it starts loading. */
+  amount: number;
+  /** Armies: the soldiers on the march. After a battle, the survivors. Null for caravans. */
+  troops: TroopBag | null;
+  /** Armies: what they carry home after a won battle. */
+  loot: ResourceBag | null;
+  /** Armies: the hero who leads the march, with the level he had when it left. Absent without a hero. */
+  hero?: BattleHero;
+  /**
+   * Rallies: the id of the caller's march for the army of an ally who joined it. Absent for the
+   * caller's own march and for every other kind.
+   */
+  rallyId?: number;
+  departAt: number;
+  arriveAt: number;
+  gatherUntil: number | null;
+  returnAt: number | null;
+  /** Time of the event that ends the current stage. */
+  nextEventAt: number;
+}
+
+/** The changing part of a resource node. A node nobody touched has no stored state. */
+export interface NodeState {
+  remaining: number;
+  /** Id of the march that is loading here, if any. One caravan per node at a time. */
+  busyBy: number | null;
+  /** When the node ran dry. It comes back full after the respawn time. */
+  depletedAt: number | null;
+}
+
+export type NodeAvailability = 'free' | 'busy' | 'depleted';
+
+/** Straight-line distance between the centers of two tiles. */
+export function tileDistance(ax: number, ay: number, bx: number, by: number): number {
+  return Math.hypot(ax - bx, ay - by);
+}
+
+/**
+ * Travel time one way. `speedBonus` is a fraction: 0.2 makes the march 20 % faster.
+ * `tilesPerMin` is the speed of the march; caravans use the speed of the balance table.
+ */
+export function travelMs(
+  balance: Balance,
+  distance: number,
+  speedBonus = 0,
+  tilesPerMin: number = balance.march.speedTilesPerMin,
+): number {
+  const ms = Math.ceil((distance / (tilesPerMin * (1 + speedBonus))) * 60_000);
+  return Math.max(balance.march.minTravelSec * 1000, ms);
+}
+
+function byLevel(table: number[], level: number): number {
+  const index = Math.min(Math.max(level, 1), table.length) - 1;
+  return table[index] ?? 0;
+}
+
+export function caravanSlots(balance: Balance, castleLevel: number): number {
+  return byLevel(balance.caravan.slotsByCastleLevel, castleLevel);
+}
+
+/** Load of one caravan. `capacityBonus` is a fraction: 0.1 adds 10 %. */
+export function caravanCapacity(balance: Balance, castleLevel: number, capacityBonus = 0): number {
+  // Whole hundredths of a percent, so 1300 with +40 % is exactly 1820 and not one less.
+  const parts = 10_000 + Math.round(capacityBonus * 10_000);
+  return Math.floor((byLevel(balance.caravan.capacityByCastleLevel, castleLevel) * parts) / 10_000);
+}
+
+/** What a caravan of this city carries, with its research. */
+export function cityCaravanCapacity(balance: Balance, city: CityState): number {
+  return caravanCapacity(balance, castleLevel(city), caravanCapacityBonus(city, balance));
+}
+
+/** How long a caravan of this city travels the distance one way, with its research. */
+export function cityTravelMs(balance: Balance, city: CityState, distance: number): number {
+  return travelMs(balance, distance, marchSpeedBonus(city, balance));
+}
+
+export function nodeCapacity(balance: Balance, nodeLevel: number): number {
+  return byLevel(balance.nodes.capacityByLevel, nodeLevel);
+}
+
+export function gatherMs(balance: Balance, amount: number): number {
+  return Math.ceil((amount / balance.caravan.gatherPerHour) * 3_600_000);
+}
+
+/** The node as it is at `now`: untouched nodes are full, depleted nodes come back after the respawn time. */
+export function currentNode(balance: Balance, nodeLevel: number, stored: NodeState | null, now: number): NodeState {
+  const fresh: NodeState = { remaining: nodeCapacity(balance, nodeLevel), busyBy: null, depletedAt: null };
+  if (!stored) return fresh;
+  const respawned =
+    stored.depletedAt !== null && stored.busyBy === null && now >= stored.depletedAt + balance.nodes.respawnSec * 1000;
+  return respawned ? fresh : stored;
+}
+
+export function nodeAvailability(node: NodeState): NodeAvailability {
+  if (node.busyBy !== null) return 'busy';
+  if (node.remaining <= 0) return 'depleted';
+  return 'free';
+}
+
+export interface MarchStep {
+  march: March;
+  node: NodeState;
+}
+
+/**
+ * The caravan reaches the node. A free node is loaded from at once: the load is taken out of the
+ * node right away, so nobody else can count on it. A busy or empty node sends the caravan home empty.
+ */
+export function arrive(balance: Balance, march: March, node: NodeState): MarchStep {
+  const at = march.arriveAt;
+  const travel = march.arriveAt - march.departAt;
+  if (nodeAvailability(node) !== 'free') {
+    return {
+      node,
+      march: { ...march, state: 'returning', amount: 0, returnAt: at + travel, nextEventAt: at + travel },
+    };
+  }
+  const amount = Math.min(march.capacity, node.remaining);
+  const gatherUntil = at + gatherMs(balance, amount);
+  return {
+    node: { remaining: node.remaining - amount, busyBy: march.id, depletedAt: null },
+    march: { ...march, state: 'gathering', amount, gatherUntil, nextEventAt: gatherUntil },
+  };
+}
+
+/** The caravan is loaded: it leaves the node and heads home. An emptied node starts its respawn timer. */
+export function finishGathering(march: March, node: NodeState): MarchStep {
+  const at = march.gatherUntil ?? march.nextEventAt;
+  const travel = march.arriveAt - march.departAt;
+  return {
+    node: { remaining: node.remaining, busyBy: null, depletedAt: node.remaining <= 0 ? at : null },
+    march: { ...march, state: 'returning', returnAt: at + travel, nextEventAt: at + travel },
+  };
+}
+
+/** How much a loading caravan has on board at `now`: it fills at the gathering speed up to its load. */
+export function loadedAt(balance: Balance, march: Pick<March, 'state' | 'amount' | 'arriveAt'>, now: number): number {
+  if (march.state === 'going') return 0;
+  if (march.state === 'returning') return march.amount;
+  const hours = Math.max(now - march.arriveAt, 0) / 3_600_000;
+  return Math.min(march.amount, Math.floor(balance.caravan.gatherPerHour * hours));
+}
+
+/**
+ * The player calls the caravan home at `now`. On the road it turns around where it is and needs as
+ * long to get back as it has travelled. On the node it leaves with what is already loaded, and the
+ * rest of the load it had reserved goes back into the node. A caravan already heading home cannot
+ * be recalled: null. `node` is the stored state of the target node; it matters only while loading.
+ * The returned node is null when the node is left as it was.
+ */
+export function recall(
+  balance: Balance,
+  march: March,
+  node: NodeState | null,
+  now: number,
+): { march: March; node: NodeState | null } | null {
+  const travel = march.arriveAt - march.departAt;
+  if (march.state === 'going') {
+    // Turning around is not instant: a march called back at once still needs the shortest travel time.
+    const travelled = Math.max(Math.min(Math.max(now - march.departAt, 0), travel), balance.march.minTravelSec * 1000);
+    return {
+      // The caravan never reached the node: nothing changes there.
+      node: null,
+      march: { ...march, state: 'returning', amount: 0, returnAt: now + travelled, nextEventAt: now + travelled },
+    };
+  }
+  if (march.state === 'gathering') {
+    const loaded = loadedAt(balance, march, now);
+    const remaining = (node?.remaining ?? 0) + (march.amount - loaded);
+    return {
+      node: { remaining, busyBy: null, depletedAt: remaining <= 0 ? now : null },
+      march: { ...march, state: 'returning', amount: loaded, gatherUntil: now, returnAt: now + travel, nextEventAt: now + travel },
+    };
+  }
+  return null;
+}
+
+/** A new caravan leaving the castle at `now`. The id is assigned by the storage. */
+export function planGather(
+  balance: Balance,
+  input: {
+    playerId: number;
+    from: { x: number; y: number };
+    to: { x: number; y: number };
+    resource: ResourceId;
+    nodeLevel: number;
+    /** The city the caravan leaves from: its castle level and research set the load and the speed. */
+    city: CityState;
+    now: number;
+  },
+): Omit<March, 'id'> {
+  const distance = tileDistance(input.from.x, input.from.y, input.to.x, input.to.y);
+  const arriveAt = input.now + cityTravelMs(balance, input.city, distance);
+  return {
+    playerId: input.playerId,
+    kind: 'gather',
+    state: 'going',
+    fromX: input.from.x,
+    fromY: input.from.y,
+    toX: input.to.x,
+    toY: input.to.y,
+    resource: input.resource,
+    nodeLevel: input.nodeLevel,
+    capacity: cityCaravanCapacity(balance, input.city),
+    amount: 0,
+    troops: null,
+    loot: null,
+    departAt: input.now,
+    arriveAt,
+    gatherUntil: null,
+    returnAt: null,
+    nextEventAt: arriveAt,
+  };
+}
+
+/** Where the caravan is at `now`, as tile coordinates with fractions. For drawing only. */
+export function marchPosition(
+  march: Pick<March, 'state' | 'fromX' | 'fromY' | 'toX' | 'toY' | 'departAt' | 'arriveAt' | 'returnAt'>,
+  now: number,
+): { x: number; y: number } {
+  const lerp = (a: number, b: number, t: number): number => a + (b - a) * Math.min(1, Math.max(0, t));
+  if (march.state === 'going') {
+    const t = (now - march.departAt) / Math.max(1, march.arriveAt - march.departAt);
+    return { x: lerp(march.fromX, march.toX, t), y: lerp(march.fromY, march.toY, t) };
+  }
+  if (march.state === 'waiting') return { x: march.fromX, y: march.fromY };
+  if (march.state === 'gathering' || march.state === 'stationed' || march.returnAt === null) return { x: march.toX, y: march.toY };
+  const travel = Math.max(1, march.arriveAt - march.departAt);
+  const t = (now - (march.returnAt - travel)) / travel;
+  return { x: lerp(march.toX, march.fromX, t), y: lerp(march.toY, march.fromY, t) };
+}

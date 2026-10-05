@@ -1,0 +1,930 @@
+import assert from 'node:assert/strict';
+import { connect } from 'node:net';
+import type { AddressInfo } from 'node:net';
+import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { buildingLevel } from '../../shared/src/city.ts';
+import { TILES_PER_CHUNK } from '../../shared/src/map/constants.ts';
+import { chunkFromBytes, chunkToBytes, generateChunk, tileAt } from '../../shared/src/map/generator.ts';
+import { OBJECT, tileLevel, tileObject } from '../../shared/src/map/tiles.ts';
+import { acceptsGzip, createApp } from './app.ts';
+import { signInitData } from './auth/telegram.ts';
+import type {
+  AllianceListResponse,
+  AllianceView,
+  ChatResponse,
+  CityResponse,
+  LoginResponse,
+  MapMarchesResponse,
+  MapStateResponse,
+  ReportsResponse,
+} from '../../shared/src/protocol.ts';
+import type { Config } from './config.ts';
+import { configFromEnv } from './config.ts';
+import { createGame } from './game.ts';
+import { loadBalance } from './loadBalance.ts';
+import { openStore } from './store/store.ts';
+
+const BOT_TOKEN = '123456:TEST-TOKEN-not-a-real-one';
+const NOW_MS = 1_800_000_000_000;
+
+const config: Config = {
+  host: '127.0.0.1',
+  port: 0,
+  worldSeed: 777,
+  botToken: BOT_TOKEN,
+  appUrl: '',
+  sessionSecret: 'test-secret',
+  devAuth: false,
+  dbPath: ':memory:',
+  balancePath: '',
+  trustProxy: false,
+  // The tests ask faster than any player: no limits here, they have a test of their own.
+  limits: { ip: { burst: 0, perSec: 0 }, player: { burst: 0, perSec: 0 } },
+  backupEveryHours: 0,
+  backupKeep: 3,
+  backupDir: 'data/backups',
+  initDataMaxAgeSec: 86_400,
+  sessionTtlSec: 3600,
+};
+
+let clock = NOW_MS;
+const now = (): number => clock;
+const balance = loadBalance();
+const store = openStore(':memory:');
+const game = createGame({ store, balance, worldSeed: config.worldSeed, now });
+const rootDir = fileURLToPath(new URL('../../', import.meta.url));
+const app = createApp({ config, game, balance, now, rootDir });
+
+async function loginAs(id: number, name: string): Promise<string> {
+  const initData = signInitData(
+    { auth_date: String(Math.floor(clock / 1000) - 5), user: JSON.stringify({ id, first_name: name }) },
+    BOT_TOKEN,
+  );
+  const res = await fetch(`${base}/api/auth/telegram`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ initData }),
+  });
+  assert.equal(res.status, 200);
+  return ((await res.json()) as LoginResponse).token;
+}
+
+const authed = (token: string): { authorization: string; 'content-type': string } => ({
+  authorization: `Bearer ${token}`,
+  'content-type': 'application/json',
+});
+
+function upgrade(token: string, building: string): Promise<Response> {
+  return fetch(`${base}/api/city/upgrade`, { method: 'POST', headers: authed(token), body: JSON.stringify({ building }) });
+}
+let base = '';
+const chunkToBytesOf = (cx: number, cy: number): Uint8Array => new Uint8Array(chunkToBytes(generateChunk(config.worldSeed, cx, cy)));
+
+before(async () => {
+  await new Promise<void>((resolve) => app.listen(0, '127.0.0.1', resolve));
+  base = `http://127.0.0.1:${(app.address() as AddressInfo).port}`;
+});
+
+after(async () => {
+  await new Promise<void>((resolve) => app.close(() => resolve()));
+  store.close();
+});
+
+test('health and map meta respond', async () => {
+  const health = await (await fetch(`${base}/api/health`)).json();
+  assert.deepEqual(health, { ok: true, time: NOW_MS });
+  const meta = await (await fetch(`${base}/api/map/meta`)).json();
+  assert.deepEqual(meta, { size: 1000, chunkSize: 25, chunksPerSide: 40, seed: 777 });
+});
+
+test('a chunk from the server equals the chunk generated from the seed', async () => {
+  const res = await fetch(`${base}/api/map/chunk/12/39`);
+  assert.equal(res.status, 200);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  assert.equal(bytes.length, TILES_PER_CHUNK * 2);
+  assert.deepEqual(chunkFromBytes(bytes), generateChunk(777, 12, 39));
+});
+
+test('chunks outside the map and unknown routes return 404', async () => {
+  assert.equal((await fetch(`${base}/api/map/chunk/40/0`)).status, 404);
+  assert.equal((await fetch(`${base}/api/map/chunk/-1/0`)).status, 404);
+  assert.equal((await fetch(`${base}/api/nope`)).status, 404);
+});
+
+test('Telegram login issues a session that /api/me accepts', async () => {
+  const initData = signInitData(
+    { auth_date: String(NOW_MS / 1000 - 5), user: JSON.stringify({ id: 42, first_name: 'Лев' }) },
+    BOT_TOKEN,
+  );
+  const login = await fetch(`${base}/api/auth/telegram`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ initData }),
+  });
+  assert.equal(login.status, 200);
+  const { token, player } = (await login.json()) as { token: string; player: { id: number; name: string } };
+  assert.deepEqual(player, { id: 42, name: 'Лев' });
+
+  const me = await fetch(`${base}/api/me`, { headers: { authorization: `Bearer ${token}` } });
+  assert.equal(me.status, 200);
+  assert.equal(((await me.json()) as { playerId: number }).playerId, 42);
+
+  // The session stops working after it expires.
+  clock = NOW_MS + 2 * 3600 * 1000;
+  const expired = await fetch(`${base}/api/me`, { headers: { authorization: `Bearer ${token}` } });
+  assert.equal(expired.status, 401);
+  clock = NOW_MS;
+});
+
+test('bad login attempts are refused', async () => {
+  const post = (body: string): Promise<Response> =>
+    fetch(`${base}/api/auth/telegram`, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+  const forged = await post(JSON.stringify({ initData: 'auth_date=1&user=%7B%22id%22%3A1%7D&hash=' + '0'.repeat(64) }));
+  assert.equal(forged.status, 401);
+  assert.deepEqual(await forged.json(), { error: 'init_data_bad_hash' });
+  assert.equal((await post('{not json')).status, 400);
+  assert.equal((await post(JSON.stringify({ initData: 'x'.repeat(100_000) }))).status, 413);
+  assert.equal((await fetch(`${base}/api/me`)).status, 401);
+  // Dev login does not exist unless DEV_AUTH is on.
+  const dev = await fetch(`${base}/api/auth/dev`, { method: 'POST', body: JSON.stringify({ playerId: 1 }) });
+  assert.equal(dev.status, 404);
+});
+
+test('the client is served with TypeScript stripped, and nothing outside client/ and shared/', async () => {
+  const index = await fetch(`${base}/`);
+  assert.equal(index.status, 200);
+  assert.match(index.headers.get('content-type') ?? '', /text\/html/);
+
+  const script = await fetch(`${base}/shared/src/map/zones.ts`);
+  assert.equal(script.status, 200);
+  assert.match(script.headers.get('content-type') ?? '', /text\/javascript/);
+  const code = await script.text();
+  assert.ok(code.includes('export function zoneAt'));
+  assert.ok(!code.includes(': ZoneId'), 'type annotations are stripped');
+
+  assert.equal((await fetch(`${base}/server/src/config.ts`)).status, 404);
+  assert.equal((await fetch(`${base}/client/%2e%2e/server/src/config.ts`)).status, 404);
+  assert.equal((await fetch(`${base}/package.json`)).status, 404);
+  assert.equal((await fetch(`${base}/shared/src/city.test.ts`)).status, 404);
+  assert.equal((await fetch(`${base}/shared/src/city.TEST.ts`)).status, 404);
+  assert.equal((await fetch(`${base}/shared/src/map/zones.ts/`)).status, 404);
+});
+
+test('an oversized body gets 413 and the server keeps answering', async () => {
+  for (let i = 0; i < 5; i++) {
+    const res = await fetch(`${base}/api/auth/telegram`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ initData: 'x'.repeat(300_000) }),
+    });
+    assert.equal(res.status, 413);
+    assert.equal(res.headers.get('connection'), 'close');
+    await res.text();
+  }
+  assert.equal((await fetch(`${base}/api/health`)).status, 200);
+});
+
+test('a request target that is not a URL gets 400, not 500', async () => {
+  const port = (app.address() as AddressInfo).port;
+  const reply = await new Promise<string>((resolve, reject) => {
+    const socket = connect(port, '127.0.0.1', () => {
+      socket.write('GET //[ HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n');
+    });
+    let data = '';
+    socket.on('data', (chunk) => (data += chunk.toString('utf8')));
+    socket.on('end', () => resolve(data));
+    socket.on('error', reject);
+  });
+  assert.match(reply, /^HTTP\/1\.1 400 /);
+  assert.match(reply, /bad_request/);
+});
+
+test('config refuses to start without a session secret outside dev mode', () => {
+  assert.throws(() => configFromEnv({}), /SESSION_SECRET/);
+  assert.equal(configFromEnv({ DEV_AUTH: '1' }).devAuth, true);
+  // Dev login keeps the server on this computer unless HOST is set explicitly.
+  assert.equal(configFromEnv({ DEV_AUTH: '1' }).host, '127.0.0.1');
+  assert.equal(configFromEnv({ DEV_AUTH: '1', HOST: '0.0.0.0' }).host, '0.0.0.0');
+  assert.equal(configFromEnv({ SESSION_SECRET: 's' }).host, '0.0.0.0');
+  assert.equal(configFromEnv({ SESSION_SECRET: 's', PORT: '8080' }).port, 8080);
+  assert.throws(() => configFromEnv({ SESSION_SECRET: 's', PORT: 'abc' }), /PORT/);
+  // The button under a bot message opens only an https address.
+  assert.equal(configFromEnv({ SESSION_SECRET: 's' }).appUrl, '');
+  assert.equal(configFromEnv({ SESSION_SECRET: 's', APP_URL: 'https://game.example/' }).appUrl, 'https://game.example/');
+  assert.throws(() => configFromEnv({ SESSION_SECRET: 's', APP_URL: 'http://game.example/' }), /APP_URL/);
+  // Behind a proxy the port is for the proxy only, unless the owner says otherwise.
+  assert.equal(configFromEnv({ SESSION_SECRET: 's', TRUST_PROXY: '1' }).host, '127.0.0.1');
+  assert.equal(configFromEnv({ SESSION_SECRET: 's', TRUST_PROXY: '1', HOST: '0.0.0.0' }).host, '0.0.0.0');
+  assert.equal(configFromEnv({ SESSION_SECRET: 's' }).trustProxy, false);
+  assert.equal(configFromEnv({ SESSION_SECRET: 's', RATE_LIMIT: '0' }).limits.player.burst, 0);
+  assert.ok(configFromEnv({ SESSION_SECRET: 's' }).limits.player.burst > 0);
+  assert.equal(configFromEnv({ SESSION_SECRET: 's' }).backupEveryHours, 6);
+  assert.equal(configFromEnv({ SESSION_SECRET: 's', BACKUP_EVERY_HOURS: '0' }).backupEveryHours, 0);
+  // A timer cannot wait a month: such a setting would mean a copy every millisecond.
+  assert.throws(() => configFromEnv({ SESSION_SECRET: 's', BACKUP_EVERY_HOURS: '720' }), /BACKUP_EVERY_HOURS/);
+  assert.throws(() => configFromEnv({ SESSION_SECRET: 's', BACKUP_KEEP: '0' }), /BACKUP_KEEP/);
+});
+
+test('the balance tables are served to the client', async () => {
+  const res = await fetch(`${base}/api/balance`);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), balance);
+});
+
+test('a first login creates a city with a castle on the outskirts', async () => {
+  const token = await loginAs(1001, 'Анна');
+  const res = await fetch(`${base}/api/city`, { headers: authed(token) });
+  assert.equal(res.status, 200);
+  const view = (await res.json()) as CityResponse;
+  assert.equal(view.now, clock);
+  assert.deepEqual(view.player, { id: 1001, name: 'Анна' });
+  assert.deepEqual(view.city.resources, balance.start.resources);
+  assert.equal(view.city.buildings.castle, 1);
+  const { x, y } = view.position;
+  assert.ok(x < 150 || x >= 850 || y < 150 || y >= 850, `castle at ${x}:${y} is on the outskirts`);
+
+  // A second login keeps the same city in the same place.
+  const again = await loginAs(1001, 'Анна');
+  const second = (await (await fetch(`${base}/api/city`, { headers: authed(again) })).json()) as CityResponse;
+  assert.deepEqual(second.position, view.position);
+});
+
+test('the city needs a session', async () => {
+  assert.equal((await fetch(`${base}/api/city`)).status, 401);
+  assert.equal((await fetch(`${base}/api/city/upgrade`, { method: 'POST', body: '{"building":"farm"}' })).status, 401);
+});
+
+test('an upgrade is paid, queued, finished by time and survives in storage', async () => {
+  const token = await loginAs(1002, 'Борис');
+  const started = await upgrade(token, 'farm');
+  assert.equal(started.status, 200);
+  const view = (await started.json()) as CityResponse;
+  const level = balance.buildings.farm.levels[0]!;
+  assert.equal(view.city.resources.food, balance.start.resources.food - (level.cost.food ?? 0));
+  assert.equal(view.city.buildQueue?.building, 'farm');
+  assert.equal(view.city.buildQueue?.finishAt, clock + level.timeSec * 1000);
+
+  clock += level.timeSec * 1000 + 1_800_000;
+  const later = (await (await fetch(`${base}/api/city`, { headers: authed(token) })).json()) as CityResponse;
+  assert.equal(buildingLevel(later.city, 'farm'), 1);
+  assert.equal(later.city.buildQueue, null);
+  assert.ok(later.city.resources.food > view.city.resources.food, 'the farm produced food for half an hour');
+  // The finished build was written down, not just computed for this response.
+  assert.equal(buildingLevel(store.getCity(1002)!.city, 'farm'), 1);
+  clock = NOW_MS;
+});
+
+test('upgrade refusals: unknown building, locked, busy queue', async () => {
+  const token = await loginAs(1003, 'Вера');
+  const unknown = await upgrade(token, 'deathstar');
+  assert.equal(unknown.status, 400);
+  assert.deepEqual(await unknown.json(), { error: 'unknown_building' });
+  const locked = await upgrade(token, 'quarry');
+  assert.equal(locked.status, 409);
+  assert.deepEqual(await locked.json(), { error: 'locked' });
+  assert.equal((await upgrade(token, 'farm')).status, 200);
+  const busy = await upgrade(token, 'sawmill');
+  assert.equal(busy.status, 409);
+  assert.deepEqual(await busy.json(), { error: 'queue_busy' });
+});
+
+test('ten simultaneous upgrade requests charge the player once', async () => {
+  const token = await loginAs(1004, 'Глеб');
+  const responses = await Promise.all(Array.from({ length: 10 }, () => upgrade(token, 'farm')));
+  const statuses = responses.map((r) => r.status).sort();
+  assert.deepEqual(statuses, [200, 409, 409, 409, 409, 409, 409, 409, 409, 409]);
+  const view = (await (await fetch(`${base}/api/city`, { headers: authed(token) })).json()) as CityResponse;
+  const cost = balance.buildings.farm.levels[0]!.cost.food ?? 0;
+  assert.equal(view.city.resources.food, balance.start.resources.food - cost);
+});
+
+test('the language: Telegram picks it at the first login, the player changes it, the server keeps it', async () => {
+  const login = async (id: number, languageCode?: string): Promise<LoginResponse> => {
+    const user = languageCode === undefined ? { id, first_name: 'Lang' } : { id, first_name: 'Lang', language_code: languageCode };
+    const initData = signInitData({ auth_date: String(Math.floor(clock / 1000) - 5), user: JSON.stringify(user) }, BOT_TOKEN);
+    const res = await fetch(`${base}/api/auth/telegram`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ initData }) });
+    assert.equal(res.status, 200);
+    return (await res.json()) as LoginResponse;
+  };
+  // A new player starts in Russian if his Telegram is Russian, in English otherwise.
+  assert.equal((await login(1101, 'ru')).lang, 'ru');
+  assert.equal((await login(1102, 'en')).lang, 'en');
+  assert.equal((await login(1103, 'de')).lang, 'en');
+  assert.equal((await login(1104)).lang, 'en', 'an account that names no language');
+  assert.equal(game.lang(1101), 'ru');
+  assert.equal(game.lang(1103), 'en');
+  // The language of Telegram is asked once: a later login does not undo the player's choice.
+  const { token } = await login(1101, 'ru');
+  const set = (lang: unknown): Promise<Response> => fetch(`${base}/api/lang`, { method: 'POST', headers: authed(token), body: JSON.stringify({ lang }) });
+  const changed = await set('en');
+  assert.deepEqual([changed.status, await changed.json()], [200, { lang: 'en' }]);
+  assert.equal((await login(1101, 'ru')).lang, 'en');
+  assert.equal(store.playerLang(1101), 'en');
+  // Only the languages the game has.
+  for (const bad of ['de', '', 'EN', 1, null, ['en'], undefined]) {
+    const res = await set(bad);
+    assert.deepEqual([res.status, await res.json()], [400, { error: 'bad_lang' }], JSON.stringify(bad));
+  }
+  assert.equal(game.lang(1101), 'en');
+  assert.equal((await fetch(`${base}/api/lang`, { method: 'POST', body: '{"lang":"en"}' })).status, 401);
+  // A player who brings no name is named by his number, in his language.
+  const nameless = async (id: number, languageCode: string): Promise<string> => {
+    const initData = signInitData({ auth_date: String(Math.floor(clock / 1000) - 5), user: JSON.stringify({ id, first_name: '', language_code: languageCode }) }, BOT_TOKEN);
+    const res = await fetch(`${base}/api/auth/telegram`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ initData }) });
+    return ((await res.json()) as LoginResponse).player.name;
+  };
+  assert.equal(await nameless(1105, 'en'), 'Player 1105');
+  assert.equal(await nameless(1106, 'ru'), 'Игрок 1106');
+  // A player the server made without asking for a language is spoken to in Russian until he says otherwise.
+  game.ensurePlayer(1199, 'Без языка');
+  assert.equal(store.playerLang(1199), null);
+  assert.equal(game.lang(1199), 'ru');
+});
+
+test('the yard over HTTP: a building goes to the plot named, a plot is a number, a building is pulled down', async () => {
+  const token = await loginAs(1005, 'Двор');
+  const post = (path: string, body: unknown): Promise<Response> =>
+    fetch(`${base}${path}`, { method: 'POST', headers: authed(token), body: JSON.stringify(body) });
+  // Not numbers, and numbers that are no plots: the request itself is wrong.
+  for (const plot of ['1', true, null, [1], 0.5, -1]) {
+    const res = await post('/api/city/upgrade', { building: 'farm', plot });
+    assert.equal(res.status, 400, JSON.stringify(plot));
+    assert.deepEqual(await res.json(), { error: 'bad_plot' });
+  }
+  const wall = await post('/api/city/upgrade', { building: 'wall', plot: 0 });
+  assert.deepEqual([wall.status, await wall.json()], [400, { error: 'bad_plot' }]);
+  // A plot the castle has not opened yet.
+  const locked = await post('/api/city/upgrade', { building: 'farm', plot: balance.plots.countByCastleLevel[0] });
+  assert.deepEqual([locked.status, await locked.json()], [409, { error: 'plot_locked' }]);
+
+  const started = await post('/api/city/upgrade', { building: 'sawmill', plot: 1 });
+  assert.equal(started.status, 200);
+  const order = ((await started.json()) as CityResponse).city.buildQueue!;
+  assert.deepEqual([order.building, order.plot, order.toLevel], ['sawmill', 1, 1]);
+  // The builders are on the plot: it cannot be cleared from under them.
+  const busy = await post('/api/city/demolish', { plot: 1 });
+  assert.deepEqual([busy.status, await busy.json()], [409, { error: 'plot_busy' }]);
+
+  clock = order.finishAt;
+  const built = (await (await fetch(`${base}/api/city`, { headers: authed(token) })).json()) as CityResponse;
+  assert.deepEqual(built.city.plots, [null, { building: 'sawmill', level: 1 }]);
+  // Another building cannot be put over it.
+  const taken = await post('/api/city/upgrade', { building: 'farm', plot: 1 });
+  assert.deepEqual([taken.status, await taken.json()], [409, { error: 'plot_taken' }]);
+
+  for (const plot of ['1', undefined, 1.5]) {
+    const res = await post('/api/city/demolish', { plot });
+    assert.deepEqual([res.status, await res.json()], [400, { error: 'bad_plot' }], JSON.stringify(plot));
+  }
+  const empty = await post('/api/city/demolish', { plot: 0 });
+  assert.deepEqual([empty.status, await empty.json()], [409, { error: 'plot_empty' }]);
+  const before = built.city.resources;
+  const pulled = await post('/api/city/demolish', { plot: 1 });
+  assert.equal(pulled.status, 200);
+  const after = ((await pulled.json()) as CityResponse).city;
+  assert.deepEqual(after.plots, [null, null]);
+  assert.deepEqual(after.resources, before, 'nothing is paid back');
+  assert.deepEqual(store.getCity(1005)!.city.plots, [null, null], 'the cleared plot is written down');
+  // The plot is free for whatever the player wants now.
+  assert.equal((await post('/api/city/upgrade', { building: 'farm', plot: 1 })).status, 200);
+  assert.equal((await fetch(`${base}/api/city/demolish`, { method: 'POST', body: '{"plot":1}' })).status, 401);
+  clock = NOW_MS;
+});
+
+test('a session for a player the database does not know is refused', async () => {
+  const { issueSession } = await import('./auth/session.ts');
+  const ghost = issueSession(999_999, config.sessionSecret, Math.floor(clock / 1000), 3600);
+  const res = await fetch(`${base}/api/city`, { headers: authed(ghost) });
+  assert.equal(res.status, 401);
+  assert.deepEqual(await res.json(), { error: 'unknown_player' });
+});
+
+test('castles appear on the map in their chunk', async () => {
+  const token = await loginAs(1005, 'Дарья');
+  const view = (await (await fetch(`${base}/api/city`, { headers: authed(token) })).json()) as CityResponse;
+  const cx = Math.floor(view.position.x / 25);
+  const cy = Math.floor(view.position.y / 25);
+  const res = await fetch(`${base}/api/map/state/${cx}/${cy}`, { headers: authed(token) });
+  assert.equal(res.status, 200);
+  const { castles } = (await res.json()) as MapStateResponse;
+  const mine = castles.filter((c) => c.mine);
+  assert.equal(mine.length, 1);
+  assert.deepEqual(Object.keys(mine[0]!).sort(), ['ally', 'banner', 'level', 'mine', 'name', 'shielded', 'tag', 'x', 'y']);
+  assert.deepEqual(
+    { ...mine[0], banner: 0 },
+    { name: 'Дарья', x: view.position.x, y: view.position.y, level: 1, banner: 0, mine: true, shielded: true, tag: null, ally: false },
+  );
+  assert.ok(mine[0]!.banner >= 0 && mine[0]!.banner < 5);
+
+  // Another player sees the same castle as someone else's, with no account id anywhere in the answer.
+  const other = await loginAs(1006, 'Егор');
+  const seen = await fetch(`${base}/api/map/state/${cx}/${cy}`, { headers: authed(other) });
+  const text = await seen.text();
+  assert.ok(!text.includes('1005'), 'the Telegram id is not in the response');
+  const theirs = (JSON.parse(text) as MapStateResponse).castles.find((c) => c.x === view.position.x && c.y === view.position.y);
+  assert.equal(theirs?.mine, false);
+  assert.equal(theirs?.banner, mine[0]!.banner);
+
+  assert.equal((await fetch(`${base}/api/map/state/${cx}/${cy}`)).status, 401);
+  assert.equal((await fetch(`${base}/api/map/state/40/0`, { headers: authed(token) })).status, 404);
+});
+
+test('a caravan is sent and a quest is claimed over HTTP', async () => {
+  const token = await loginAs(1007, 'Жанна');
+  const view = (await (await fetch(`${base}/api/city`, { headers: authed(token) })).json()) as CityResponse;
+  assert.deepEqual(view.marches, []);
+
+  const gather = (x: unknown, y: unknown): Promise<Response> =>
+    fetch(`${base}/api/march/gather`, { method: 'POST', headers: authed(token), body: JSON.stringify({ x, y }) });
+  const notNode = await gather(view.position.x, view.position.y);
+  assert.equal(notNode.status, 409);
+  assert.deepEqual(await notNode.json(), { error: 'not_a_node' });
+  assert.equal((await gather('abc', null)).status, 409);
+  assert.equal((await fetch(`${base}/api/march/gather`, { method: 'POST', body: '{"x":1,"y":1}' })).status, 401);
+
+  let target: { x: number; y: number } | null = null;
+  for (let r = 1; r < 40 && !target; r++) {
+    for (let dy = -r; dy <= r && !target; dy++) {
+      for (let dx = -r; dx <= r && !target; dx++) {
+        const x = view.position.x + dx;
+        const y = view.position.y + dy;
+        if (x < 0 || y < 0 || x >= 1000 || y >= 1000) continue;
+        if (tileObject(tileAt(config.worldSeed, x, y)) === OBJECT.resource) target = { x, y };
+      }
+    }
+  }
+  assert.ok(target, 'there is a resource node near the castle');
+  const sent = await gather(target.x, target.y);
+  assert.equal(sent.status, 200);
+  const after = (await sent.json()) as CityResponse;
+  assert.equal(after.marches.length, 1);
+  assert.equal(after.marches[0]!.toX, target.x);
+  const busy = await gather(target.x, target.y);
+  assert.equal(busy.status, 409);
+  assert.deepEqual(await busy.json(), { error: 'no_free_caravan' });
+
+  const claim = (): Promise<Response> => fetch(`${base}/api/quest/claim`, { method: 'POST', headers: authed(token), body: '{}' });
+  const early = await claim();
+  assert.equal(early.status, 409);
+  assert.deepEqual(await early.json(), { error: 'not_done' });
+  assert.equal((await upgrade(token, 'farm')).status, 200);
+  clock += 10_000;
+  const paid = await claim();
+  assert.equal(paid.status, 200);
+  assert.deepEqual(((await paid.json()) as CityResponse).city.questsDone, ['farm1']);
+
+  // Recall: only with a session, only the player's own march.
+  const recall = (id: unknown, withToken = token): Promise<Response> =>
+    fetch(`${base}/api/march/recall`, { method: 'POST', headers: authed(withToken), body: JSON.stringify({ id }) });
+  assert.equal((await fetch(`${base}/api/march/recall`, { method: 'POST', body: '{}' })).status, 401);
+  const garbage = await recall('abc');
+  assert.equal(garbage.status, 409);
+  assert.deepEqual(await garbage.json(), { error: 'no_such_march' });
+  const stranger = await recall(after.marches[0]!.id, await loginAs(1008, 'Чужой'));
+  assert.equal(stranger.status, 409);
+  assert.deepEqual(await stranger.json(), { error: 'no_such_march' });
+  const recalled = await recall(after.marches[0]!.id);
+  assert.equal(recalled.status, 200);
+  assert.equal(((await recalled.json()) as CityResponse).marches[0]!.state, 'returning');
+  const again = await recall(after.marches[0]!.id);
+  assert.equal(again.status, 409);
+  assert.deepEqual(await again.json(), { error: 'already_returning' });
+
+  // Research: unknown ids are a bad request, a city without an academy is refused.
+  const research = (id: unknown): Promise<Response> =>
+    fetch(`${base}/api/research/start`, { method: 'POST', headers: authed(token), body: JSON.stringify({ research: id }) });
+  assert.equal((await fetch(`${base}/api/research/start`, { method: 'POST', body: '{}' })).status, 401);
+  assert.equal((await research('alchemy')).status, 400);
+  assert.equal((await research(42)).status, 400);
+  const noAcademy = await research('farming');
+  assert.equal(noAcademy.status, 409);
+  assert.deepEqual(await noAcademy.json(), { error: 'no_academy' });
+  clock = NOW_MS;
+});
+
+test('training, hunting and reports over HTTP: sessions, bad input and refusals', async () => {
+  const token = await loginAs(1010, 'Воевода');
+  const post = (path: string, body: unknown, withAuth = true): Promise<Response> =>
+    fetch(`${base}${path}`, { method: 'POST', headers: withAuth ? authed(token) : {}, body: JSON.stringify(body) });
+
+  for (const path of ['/api/troops/train', '/api/march/hunt', '/api/march/attack', '/api/hospital/heal']) {
+    assert.equal((await post(path, {}, false)).status, 401, path);
+  }
+  assert.equal((await fetch(`${base}/api/reports`)).status, 401);
+
+  assert.equal((await post('/api/troops/train', { troop: 'dragon', count: 1 })).status, 400);
+  assert.equal((await post('/api/troops/train', { count: 1 })).status, 400);
+  const noBarracks = await post('/api/troops/train', { troop: 'inf1', count: 5 });
+  assert.equal(noBarracks.status, 409);
+  assert.deepEqual(await noBarracks.json(), { error: 'no_building' });
+
+  const view = (await (await fetch(`${base}/api/city`, { headers: authed(token) })).json()) as CityResponse;
+  assert.equal(view.lastReportId, 0);
+  const notCamp = await post('/api/march/hunt', { x: view.position.x, y: view.position.y });
+  assert.equal(notCamp.status, 409);
+  assert.deepEqual(await notCamp.json(), { error: 'not_a_monster' });
+  const garbage = await post('/api/march/hunt', { x: 'a', y: null });
+  assert.equal(garbage.status, 409);
+  assert.deepEqual(await garbage.json(), { error: 'not_a_monster' });
+
+  const reports = await fetch(`${base}/api/reports`, { headers: authed(token) });
+  assert.equal(reports.status, 200);
+  assert.deepEqual(await reports.json(), { reports: [] });
+
+  // Attacks: one's own castle and empty land are refused; a newcomer's castle is shielded.
+  const own = await post('/api/march/attack', { x: view.position.x, y: view.position.y });
+  assert.equal(own.status, 409);
+  assert.deepEqual(await own.json(), { error: 'own_castle' });
+  const nowhere = await post('/api/march/attack', { x: '5', y: 5 });
+  assert.equal(nowhere.status, 409);
+  assert.deepEqual(await nowhere.json(), { error: 'not_a_castle' });
+  const neighbourToken = await loginAs(1013, 'Мирный');
+  const neighbour = (await (await fetch(`${base}/api/city`, { headers: authed(neighbourToken) })).json()) as CityResponse;
+  assert.deepEqual(neighbour.incoming, []);
+  const shielded = await post('/api/march/attack', { ...neighbour.position, troops: { inf1: 1 } });
+  assert.equal(shielded.status, 409);
+  assert.deepEqual(await shielded.json(), { error: 'shielded' });
+
+  const nobody = await post('/api/hospital/heal', {});
+  assert.equal(nobody.status, 409);
+  assert.deepEqual(await nobody.json(), { error: 'no_wounded' });
+});
+
+test('one player attacks another over HTTP: the alarm, the battle, a report for each', async () => {
+  const names = { a: 'Агрессор', b: 'Жертва' };
+  await loginAs(1020, names.a);
+  await loginAs(1021, names.b);
+  // Three days later the newcomers' shields are gone. Sessions are an hour long, so both log in again.
+  clock += balance.pvp.newbieShieldSec * 1000 + 1000;
+  const a = await loginAs(1020, names.a);
+  const b = await loginAs(1021, names.b);
+  const get = async <T>(token: string, path: string): Promise<T> =>
+    (await (await fetch(`${base}${path}`, { headers: authed(token) })).json()) as T;
+  const post = async (token: string, path: string, body: unknown): Promise<{ status: number; json: any }> => {
+    const res = await fetch(`${base}${path}`, { method: 'POST', headers: authed(token), body: JSON.stringify(body) });
+    return { status: res.status, json: await res.json() };
+  };
+
+  assert.equal((await upgrade(a, 'castle')).status, 200);
+  clock += 15_000;
+  assert.equal((await upgrade(a, 'barracks')).status, 200);
+  clock += 5_000;
+  assert.equal((await post(a, '/api/troops/train', { troop: 'inf1', count: 10 })).status, 200);
+  clock += balance.troops.inf1.trainSec * 10 * 1000;
+
+  const victim = await get<CityResponse>(b, '/api/city');
+  const sent = await post(a, '/api/march/attack', { ...victim.position, troops: { inf1: 10 } });
+  assert.equal(sent.status, 200);
+  const march = (sent.json as CityResponse).marches.find((m) => m.kind === 'attack')!;
+  assert.equal(march.targetName, names.b);
+
+  const warned = await get<CityResponse>(b, '/api/city');
+  assert.equal(warned.incoming.length, 1);
+  assert.equal(warned.incoming[0]!.attackerName, names.a);
+  assert.equal(warned.incoming[0]!.soldiers, null, 'no watchtower, no head count');
+  assert.deepEqual(Object.keys(warned.incoming[0]!).sort(), ['arriveAt', 'attackerName', 'departAt', 'fromX', 'fromY', 'kind', 'soldiers']);
+
+  // The road may be longer than a session: both log in again after the battle.
+  clock = march.arriveAt;
+  const a2 = await loginAs(1020, names.a);
+  const b2 = await loginAs(1021, names.b);
+  const attack = (await get<ReportsResponse>(a2, '/api/reports')).reports[0]!.report;
+  const defence = (await get<ReportsResponse>(b2, '/api/reports')).reports[0]!.report;
+  assert.ok(attack.kind === 'attack' && defence.kind === 'defense');
+  assert.equal(attack.outcome, 'won');
+  assert.equal(attack.defenderName, names.b);
+  assert.equal(defence.outcome, 'broken');
+  assert.equal(defence.attackerName, names.a);
+  assert.deepEqual(attack.loot, defence.loot);
+  assert.ok((attack.loot.food ?? 0) > 0);
+  assert.deepEqual((await get<CityResponse>(b2, '/api/city')).incoming, []);
+  const again = await post(a2, '/api/march/attack', { ...victim.position });
+  assert.equal(again.status, 409);
+  assert.ok(['cooldown', 'no_troops'].includes(again.json.error));
+
+  // Scouting: a number that is not a number is no castle; one scout at a time.
+  assert.deepEqual((await post(a2, '/api/march/scout', { x: String(victim.position.x), y: victim.position.y })).json, { error: 'not_a_castle' });
+  const scouted = await post(a2, '/api/march/scout', victim.position);
+  assert.equal(scouted.status, 200);
+  const scout = (scouted.json as CityResponse).marches.find((m) => m.kind === 'scout')!;
+  assert.equal(scout.targetName, names.b);
+  assert.equal(scout.troops, null);
+  const second = await post(a2, '/api/march/scout', victim.position);
+  assert.equal(second.status, 409);
+  assert.deepEqual(second.json, { error: 'no_free_scout' });
+  assert.equal((await fetch(`${base}/api/march/scout`, { method: 'POST', body: '{}' })).status, 401);
+
+  // Marches of others on the map: the victim sees the army going home, nobody sees the scout.
+  const p = victim.position;
+  const area = `x0=${Math.max(0, p.x - 60)}&y0=${Math.max(0, p.y - 60)}&x1=${Math.min(999, p.x + 60)}&y1=${Math.min(999, p.y + 60)}`;
+  const seen = await get<MapMarchesResponse>(b2, `/api/map/marches?${area}`);
+  assert.deepEqual(seen.marches.map((m) => `${m.kind}:${m.state}`), ['attack:returning']);
+  assert.deepEqual(Object.keys(seen.marches[0]!).sort(), ['arriveAt', 'departAt', 'fromX', 'fromY', 'kind', 'returnAt', 'state', 'toX', 'toY']);
+  assert.deepEqual((await get<MapMarchesResponse>(a2, `/api/map/marches?${area}`)).marches, [], 'not the viewer own');
+  assert.equal((await fetch(`${base}/api/map/marches?${area}`)).status, 401);
+  for (const bad of ['', 'x0=0&y0=0&x1=10', 'x0=0&y0=0&x1=200&y1=10', 'x0=5&y0=0&x1=4&y1=10', 'x0=0&y0=0&x1=10&y1=1000', 'x0=-1&y0=0&x1=10&y1=10', 'x0=0.5&y0=0&x1=10&y1=10', 'x0=a&y0=0&x1=10&y1=10']) {
+    const refused = await fetch(`${base}/api/map/marches?${bad}`, { headers: authed(b2) });
+    assert.equal(refused.status, 400, bad);
+    assert.deepEqual(await refused.json(), { error: 'bad_area' });
+  }
+
+  clock = scout.arriveAt;
+  const report = (await get<ReportsResponse>(a2, '/api/reports')).reports[0]!.report;
+  assert.ok(report.kind === 'scout');
+  assert.equal(report.outcome, 'done');
+  assert.equal(report.defenderName, names.b);
+  clock = NOW_MS;
+});
+
+test('a soldier is trained, sent on a hunt and the report is read, all over HTTP', async () => {
+  const token = await loginAs(1011, 'Охотник');
+  const post = async (path: string, body: unknown): Promise<{ status: number; json: any }> => {
+    const res = await fetch(`${base}${path}`, { method: 'POST', headers: authed(token), body: JSON.stringify(body) });
+    return { status: res.status, json: await res.json() };
+  };
+  const city = async (): Promise<CityResponse> =>
+    (await (await fetch(`${base}/api/city`, { headers: authed(token) })).json()) as CityResponse;
+
+  assert.equal((await upgrade(token, 'castle')).status, 200);
+  clock += 15_000;
+  assert.equal((await upgrade(token, 'barracks')).status, 200);
+  clock += 5_000;
+
+  // Only real JSON numbers are numbers.
+  for (const count of [true, '5', [4], null, '0x5']) {
+    const refused = await post('/api/troops/train', { troop: 'inf1', count });
+    assert.equal(refused.status, 409, JSON.stringify(count));
+    assert.deepEqual(refused.json, { error: 'bad_count' });
+  }
+  // Ten requests at once: one batch is trained and paid for.
+  const food = (await city()).city.resources.food;
+  const answers = await Promise.all(Array.from({ length: 10 }, () => post('/api/troops/train', { troop: 'inf1', count: 10 })));
+  assert.equal(answers.filter((a) => a.status === 200).length, 1);
+  assert.equal(answers.filter((a) => a.status === 409 && a.json.error === 'queue_busy').length, 9);
+  assert.ok(Math.abs((await city()).city.resources.food - (food - 10 * (balance.troops.inf1.cost.food ?? 0))) < 1);
+
+  clock += balance.troops.inf1.trainSec * 10 * 1000;
+  const ready = await city();
+  assert.deepEqual(ready.city.troops, { inf1: 10 });
+
+  let camp: { x: number; y: number } | null = null;
+  for (let r = 1; r < 60 && !camp; r++) {
+    for (let dy = -r; dy <= r && !camp; dy++) {
+      for (let dx = -r; dx <= r && !camp; dx++) {
+        const x = ready.position.x + dx;
+        const y = ready.position.y + dy;
+        if (x < 0 || y < 0 || x >= 1000 || y >= 1000) continue;
+        const tile = tileAt(config.worldSeed, x, y);
+        if (tileObject(tile) === OBJECT.monster && tileLevel(tile) === 1) camp = { x, y };
+      }
+    }
+  }
+  assert.ok(camp, 'there is a level-1 camp near the castle');
+  assert.deepEqual((await post('/api/march/hunt', { x: String(camp.x), y: camp.y })).json, { error: 'not_a_monster' });
+  // A picked army must be an object of whole counts; anything else is a bad request.
+  for (const troops of [[10], 'inf1', null, { inf1: '10' }, { dragon: 1 }]) {
+    const refused = await post('/api/march/hunt', { ...camp, troops });
+    assert.equal(refused.status, 400, JSON.stringify(troops));
+    assert.deepEqual(refused.json, { error: 'bad_army' });
+  }
+  assert.deepEqual((await post('/api/march/hunt', { ...camp, troops: { inf1: 11 } })).json, { error: 'no_troops' });
+  // A hero is named by its id; anything else is a malformed request, a hero not yet in the hall a refusal by the rules.
+  for (const hero of ['dragon', 5, true, ['warlord'], { id: 'warlord' }]) {
+    const refused = await post('/api/march/hunt', { ...camp, hero });
+    assert.equal(refused.status, 400, JSON.stringify(hero));
+    assert.deepEqual(refused.json, { error: 'unknown_hero' });
+  }
+  const locked = await post('/api/march/hunt', { ...camp, hero: 'warlord' });
+  assert.equal(locked.status, 409);
+  assert.deepEqual(locked.json, { error: 'hero_locked' });
+  const sent = await post('/api/march/hunt', camp);
+  assert.equal(sent.status, 200);
+  const march = (sent.json as CityResponse).marches.find((m) => m.kind === 'hunt')!;
+  assert.deepEqual(march.troops, { inf1: 10 });
+  assert.deepEqual((sent.json as CityResponse).city.troops, {});
+
+  clock = march.arriveAt;
+  const fought = await city();
+  assert.ok(fought.lastReportId > 0);
+  const list = (await (await fetch(`${base}/api/reports`, { headers: authed(token) })).json()) as ReportsResponse;
+  assert.equal(list.reports.length, 1);
+  assert.equal(list.reports[0]!.id, fought.lastReportId);
+  const first = list.reports[0]!.report;
+  assert.ok(first.kind === 'hunt');
+  assert.equal(first.outcome, 'won');
+  assert.equal(first.battle!.attacker[0]!.before, 10);
+
+  // Reports are private.
+  const other = await loginAs(1012, 'Сосед');
+  const theirs = (await (await fetch(`${base}/api/reports`, { headers: authed(other) })).json()) as ReportsResponse;
+  assert.deepEqual(theirs.reports, []);
+  clock = NOW_MS;
+});
+
+test('answers are packed for a caller who can unpack them, and only when it is worth it', async () => {
+  const token = await loginAs(1040, 'Сжатый');
+  const packed = await fetch(`${base}/api/balance`, { headers: { 'accept-encoding': 'gzip' } });
+  assert.equal(packed.headers.get('content-encoding'), 'gzip');
+  assert.equal(packed.headers.get('vary'), 'Accept-Encoding');
+  assert.equal(((await packed.json()) as { version: number }).version, balance.version);
+  const plain = await fetch(`${base}/api/balance`, { headers: { 'accept-encoding': 'identity' } });
+  assert.equal(plain.headers.get('content-encoding'), null);
+  assert.ok(Number(plain.headers.get('content-length')) > 5 * Number(packed.headers.get('content-length')), 'the tables pack well');
+  for (const yes of ['gzip', 'br, gzip', 'GZIP', 'gzip;q=0.5', 'deflate, gzip; q=1', '*']) assert.equal(acceptsGzip(yes), true, yes);
+  for (const no of ['', 'identity', 'br', 'gzip;q=0', 'gzip; q=0.0', 'xgzip', '*;q=0']) assert.equal(acceptsGzip(no), false, no);
+  const declined = await fetch(`${base}/api/balance`, { headers: { 'accept-encoding': 'gzip;q=0' } });
+  assert.equal(declined.headers.get('content-encoding'), null);
+  await declined.arrayBuffer();
+  // A short answer is sent as it is.
+  const health = await fetch(`${base}/api/health`, { headers: { 'accept-encoding': 'gzip' } });
+  assert.equal(health.headers.get('content-encoding'), null);
+  assert.deepEqual(await health.json(), { ok: true, time: clock });
+  // The city, the client code and a map chunk: packed or not, the same bytes arrive.
+  for (const path of ['/api/city', '/client/src/screens/map.ts', '/api/map/chunk/3/4', '/client/styles.css']) {
+    const a = await fetch(`${base}${path}`, { headers: { ...authed(token), 'accept-encoding': 'gzip' } });
+    const b = await fetch(`${base}${path}`, { headers: { ...authed(token), 'accept-encoding': 'identity' } });
+    assert.equal(a.status, 200, path);
+    assert.equal(b.headers.get('content-encoding'), null, path);
+    const whole = Buffer.from(await b.arrayBuffer());
+    assert.equal(a.headers.get('content-encoding'), whole.length >= 1024 ? 'gzip' : null, path);
+    assert.deepEqual(Buffer.from(await a.arrayBuffer()), whole, path);
+    if (path !== '/api/city') assert.ok(whole.length >= 1024, `${path} is long enough to be packed`);
+  }
+  // A chunk served twice is the same chunk (it is generated once and kept).
+  const again = await fetch(`${base}/api/map/chunk/3/4`);
+  assert.deepEqual(new Uint8Array(await again.arrayBuffer()), chunkToBytesOf(3, 4));
+});
+
+test('a caller who asks too fast is told to slow down; a player is limited whatever address he comes from', async () => {
+  let time = NOW_MS;
+  const limited = createApp({
+    config: { ...config, trustProxy: true, limits: { ip: { burst: 12, perSec: 1 }, player: { burst: 4, perSec: 1 } } },
+    game,
+    balance,
+    now: () => time,
+    rootDir,
+  });
+  await new Promise<void>((resolve) => limited.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${(limited.address() as AddressInfo).port}`;
+  try {
+    const from = (ip: string, extra: Record<string, string> = {}) => ({ 'x-forwarded-for': `10.9.9.9, ${ip}`, ...extra });
+    // One address: twelve at once, the thirteenth is refused with a hint when to come back.
+    const statuses: number[] = [];
+    for (let i = 0; i < 14; i++) statuses.push((await fetch(`${url}/api/health`, { headers: from('1.1.1.1') })).status);
+    assert.deepEqual(statuses, [...Array(12).fill(200), 429, 429]);
+    const refused = await fetch(`${url}/api/health`, { headers: from('1.1.1.1') });
+    assert.equal(refused.headers.get('retry-after'), '1');
+    assert.deepEqual(await refused.json(), { error: 'rate_limited' });
+    // Another address is not held back by the first; the address is the one the proxy wrote, not the one the caller claims.
+    assert.equal((await fetch(`${url}/api/health`, { headers: from('2.2.2.2') })).status, 200);
+    assert.equal((await fetch(`${url}/api/health`, { headers: { 'x-forwarded-for': '2.2.2.2, 1.1.1.1' } })).status, 429);
+    // Tokens come back with time.
+    time += 3000;
+    const later: number[] = [];
+    for (let i = 0; i < 5; i++) later.push((await fetch(`${url}/api/health`, { headers: from('1.1.1.1') })).status);
+    assert.deepEqual(later, [200, 200, 200, 429, 429]);
+
+    // One player from many addresses: his own bucket holds him.
+    clock = time;
+    const token = await loginAs(1041, 'Торопыга');
+    const mine: number[] = [];
+    for (let i = 0; i < 7; i++) {
+      mine.push((await fetch(`${url}/api/city`, { headers: from(`3.3.3.${i}`, authed(token)) })).status);
+    }
+    assert.deepEqual(mine, [200, 200, 200, 200, 429, 429, 429]);
+    // Another player is not held back by him.
+    const other = await loginAs(1042, 'Спокойный');
+    assert.equal((await fetch(`${url}/api/city`, { headers: from('4.4.4.4', authed(other)) })).status, 200);
+    // A request without a session does not spend the player's tokens: it is refused as before.
+    assert.equal((await fetch(`${url}/api/city`, { headers: from('5.5.5.5') })).status, 401);
+  } finally {
+    clock = NOW_MS;
+    await new Promise<void>((resolve) => limited.close(() => resolve()));
+  }
+});
+
+test('alliances over HTTP: found, join, talk; nobody without a session, no account ids anywhere', async () => {
+  const leader = await loginAs(77001, 'Основатель');
+  const friend = await loginAs(77002, 'Друг');
+  const stranger = await loginAs(77003, 'Чужой');
+  const get = async <T>(token: string, path: string): Promise<{ status: number; json: T; text: string }> => {
+    const res = await fetch(`${base}${path}`, { headers: authed(token) });
+    const text = await res.text();
+    return { status: res.status, json: JSON.parse(text) as T, text };
+  };
+  const post = async (token: string, path: string, body: unknown): Promise<{ status: number; json: any; text: string }> => {
+    const res = await fetch(`${base}${path}`, { method: 'POST', headers: authed(token), body: JSON.stringify(body) });
+    const text = await res.text();
+    return { status: res.status, json: JSON.parse(text), text };
+  };
+
+  // No embassy yet: the rules refuse; a malformed name is a malformed request.
+  assert.deepEqual((await post(leader, '/api/alliance/create', { name: 'Первые', tag: 'ПР' })).json, { error: 'no_embassy' });
+  const record = store.getCity(77001)!;
+  store.saveCity(77001, { ...record.city, buildings: { ...record.city.buildings, castle: 3, embassy: 1 } }, clock);
+  const badName = await post(leader, '/api/alliance/create', { name: 'x', tag: 'ПР' });
+  assert.equal(badName.status, 400);
+  assert.deepEqual(badName.json, { error: 'bad_name' });
+  const founded = await post(leader, '/api/alliance/create', { name: 'Первые', tag: 'пр', open: true });
+  assert.equal(founded.status, 200);
+  const view = founded.json as AllianceView;
+  assert.equal(view.alliance!.tag, 'ПР');
+  const id = view.alliance!.id;
+
+  const list = await get<AllianceListResponse>(stranger, '/api/alliances?q=%D0%BF%D0%B5%D1%80%D0%B2');
+  assert.deepEqual(list.json.alliances.map((a) => a.id), [id]);
+  const joined = await post(friend, '/api/alliance/join', { id });
+  assert.equal(joined.status, 200);
+  assert.deepEqual((joined.json as AllianceView).alliance!.roster.map((m) => `${m.name}:${m.rank}:${m.me}`), ['Основатель:leader:false', 'Друг:member:true']);
+  assert.deepEqual((await post(friend, '/api/alliance/join', { id: String(id) })).json, { error: 'in_alliance' });
+  assert.deepEqual((await post(stranger, '/api/alliance/join', { id: String(id) })).json, { error: 'no_alliance' });
+
+  // The city answer and the map carry the alliance.
+  const city = await get<CityResponse>(friend, '/api/city');
+  assert.deepEqual(city.json.alliance, { id, name: 'Первые', tag: 'ПР', rank: 'member', toHelp: 0, waiting: 0, lastMessageId: 0 });
+  const p = city.json.position;
+  const onMap = await get<MapStateResponse>(leader, `/api/map/state/${Math.floor(p.x / 25)}/${Math.floor(p.y / 25)}`);
+  const castle = onMap.json.castles.find((c) => c.x === p.x && c.y === p.y)!;
+  assert.deepEqual([castle.tag, castle.ally], ['ПР', true]);
+
+  // The chat.
+  const said = await post(friend, '/api/alliance/chat', { text: ' всем привет ' });
+  assert.equal(said.status, 200);
+  assert.equal((await post(friend, '/api/alliance/chat', { text: '' })).status, 400);
+  assert.deepEqual((await post(friend, '/api/alliance/chat', { text: 'ещё' })).json, { error: 'too_fast' });
+  const chat = await get<ChatResponse>(leader, '/api/alliance/chat?after=0');
+  assert.deepEqual(chat.json.messages.map((m) => `${m.name}:${m.text}:${m.mine}`), ['Друг:всем привет:false']);
+  assert.equal((await get<ChatResponse>(leader, `/api/alliance/chat?after=${said.json.id}`)).json.messages.length, 0);
+  assert.equal((await get<ChatResponse>(leader, '/api/alliance/chat?after=abc')).json.messages.length, 1);
+  const outside = await get<{ error: string }>(stranger, '/api/alliance/chat');
+  assert.equal(outside.status, 409);
+  assert.deepEqual(outside.json, { error: 'not_in_alliance' });
+
+  // Help: asked through HTTP, a kind that is not a kind is refused.
+  assert.deepEqual((await post(friend, '/api/alliance/help/ask', { kind: 'build' })).json, { error: 'no_order' });
+  assert.deepEqual((await post(friend, '/api/alliance/help/ask', { kind: ['build'] })).json, { error: 'no_order' });
+  assert.equal((await post(friend, '/api/alliance/help/all', {})).status, 200);
+
+  // Unknown actions find nothing, whatever they are called; nothing works without a session.
+  for (const action of ['dance', 'constructor', '__proto__', 'toString', 'help/', '']) {
+    const res = await post(leader, `/api/alliance/${action}`, {});
+    assert.equal(res.status, 404, action);
+  }
+  for (const path of ['/api/alliance', '/api/alliances', '/api/alliance/chat']) assert.equal((await fetch(`${base}${path}`)).status, 401, path);
+  assert.equal((await fetch(`${base}/api/alliance/leave`, { method: 'POST', body: '{}' })).status, 401);
+
+  // Account ids never leave the server.
+  const everything = [founded.text, joined.text, list.text, chat.text, onMap.text, (await get(friend, '/api/alliance')).text].join('\n');
+  for (const secret of ['77001', '77002', '77003', 'playerId', 'player_id']) assert.ok(!everything.includes(secret), secret);
+
+  assert.equal((await post(friend, '/api/alliance/leave', {})).status, 200);
+  assert.deepEqual((await post(friend, '/api/alliance/leave', {})).json, { error: 'not_in_alliance' });
+});
+
+test('reinforcements over HTTP: an ally sends a guard, the host sees it and sends it home; no account ids in the answers', async () => {
+  const host = await loginAs(78001, 'Хозяин');
+  const guard = await loginAs(78002, 'Страж');
+  const stranger = await loginAs(78003, 'Прохожий');
+  const post = async (token: string, path: string, body: unknown): Promise<{ status: number; json: any; text: string }> => {
+    const res = await fetch(`${base}${path}`, { method: 'POST', headers: authed(token), body: JSON.stringify(body) });
+    const text = await res.text();
+    return { status: res.status, json: JSON.parse(text), text };
+  };
+  for (const id of [78001, 78002, 78003]) {
+    const record = store.getCity(id)!;
+    store.saveCity(id, { ...record.city, buildings: { ...record.city.buildings, castle: 5, embassy: 1 }, troops: { inf1: 50 } }, clock);
+  }
+  const at = store.getCity(78001)!;
+  const where = { x: at.x, y: at.y };
+
+  // Not an ally yet; then a malformed army; then the real thing.
+  assert.deepEqual((await post(guard, '/api/march/reinforce', { ...where, troops: { inf1: 20 } })).json, { error: 'not_ally' });
+  const id = (await post(host, '/api/alliance/create', { name: 'Заставa', tag: 'ЗС' })).json.alliance.id as number;
+  assert.equal((await post(guard, '/api/alliance/join', { id })).status, 200);
+  const bad = await post(guard, '/api/march/reinforce', { ...where, troops: { inf1: '20' } });
+  assert.deepEqual([bad.status, bad.json], [400, { error: 'bad_army' }]);
+  assert.equal((await post(guard, '/api/march/reinforce', { x: String(where.x), y: where.y, troops: { inf1: 20 } })).status, 409);
+  assert.equal((await fetch(`${base}/api/march/reinforce`, { method: 'POST', body: '{}' })).status, 401);
+  const sent = await post(guard, '/api/march/reinforce', { ...where, troops: { inf1: 20 } });
+  assert.equal(sent.status, 200);
+  const march = (sent.json as CityResponse).marches.find((m) => m.kind === 'reinforce')!;
+  assert.deepEqual([march.state, march.targetName, march.troops], ['going', 'Хозяин', { inf1: 20 }]);
+
+  const seen = await fetch(`${base}/api/city`, { headers: authed(host) });
+  const text = await seen.text();
+  const view = JSON.parse(text) as CityResponse;
+  assert.deepEqual(view.guests, [{ id: march.id, ownerName: 'Страж', troops: { inf1: 20 }, arrived: false, arriveAt: march.arriveAt }]);
+  assert.ok(view.guestRoom > 0);
+  assert.ok(!text.includes('78002') && !sent.text.includes('78001'), 'account ids stay on the server');
+
+  // Only the host sends it home.
+  assert.deepEqual((await post(stranger, '/api/guest/dismiss', { id: march.id })).json, { error: 'no_such_guest' });
+  assert.deepEqual((await post(guard, '/api/guest/dismiss', { id: march.id })).json, { error: 'no_such_guest' });
+  assert.deepEqual((await post(host, '/api/guest/dismiss', { id: String(march.id) })).json, { error: 'no_such_guest' });
+  const dismissed = await post(host, '/api/guest/dismiss', { id: march.id });
+  assert.equal(dismissed.status, 200);
+  assert.deepEqual((dismissed.json as CityResponse).guests, []);
+  const back = JSON.parse(await (await fetch(`${base}/api/city`, { headers: authed(guard) })).text()) as CityResponse;
+  assert.equal(back.marches.find((m) => m.id === march.id)!.state, 'returning');
+});

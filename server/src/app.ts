@@ -1,0 +1,488 @@
+import { createServer } from 'node:http';
+import { gzipSync } from 'node:zlib';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
+import { CHUNKS_PER_SIDE, CHUNK_SIZE, MAP_SIZE } from '../../shared/src/map/constants.ts';
+import { chunkToBytes, generateChunk } from '../../shared/src/map/generator.ts';
+import type { Balance } from '../../shared/src/balance/types.ts';
+import type {
+  AllianceListResponse,
+  AllianceView,
+  ChatResponse,
+  CityResponse,
+  LangResponse,
+  LoginResponse,
+  MapMarchesResponse,
+  MapStateResponse,
+  RalliesResponse,
+  ReportsResponse,
+} from '../../shared/src/protocol.ts';
+import { issueSession, verifySession } from './auth/session.ts';
+import type { Session } from './auth/session.ts';
+import { verifyInitData } from './auth/telegram.ts';
+import type { Config } from './config.ts';
+import type { AllianceOutcome, HelpAllOutcome } from './alliances.ts';
+import { GameError } from './game.ts';
+import type { Game } from './game.ts';
+import { createRateLimiter } from './http/rateLimit.ts';
+import { createStaticServer } from './http/static.ts';
+
+export interface AppDeps {
+  config: Config;
+  game: Game;
+  balance: Balance;
+  /** Current time in milliseconds. Injected so tests control the clock. */
+  now: () => number;
+  /** Project root: the folder that holds client/ and shared/. */
+  rootDir: string;
+}
+
+const MAX_BODY_BYTES = 64 * 1024;
+/** The widest area one request for other players' marches may cover, tiles per side. */
+const MAX_MARCHES_SPAN = 150;
+/** Refusals that mean the request itself is malformed, not that the rules forbid it right now. */
+const BAD_INPUT = new Set<string>(['bad_army', 'unknown_hero', 'bad_wait']);
+
+class HttpError extends Error {
+  status: number;
+  code: string;
+  constructor(status: number, code: string) {
+    super(code);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+/** Answers whose caller said it understands gzip. Filled when the request comes in. */
+const gzipAccepted = new WeakSet<ServerResponse>();
+/** Does the Accept-Encoding header allow gzip? "gzip;q=0" is a refusal. */
+export function acceptsGzip(header: string): boolean {
+  for (const part of header.toLowerCase().split(',')) {
+    const [name, ...params] = part.trim().split(';').map((piece) => piece.trim());
+    if (name !== 'gzip' && name !== '*') continue;
+    const q = params.find((param) => param.startsWith('q='));
+    return q === undefined || Number(q.slice(2)) > 0;
+  }
+  return false;
+}
+
+/** Shorter answers are sent as they are: packing them saves nothing. */
+const GZIP_MIN_BYTES = 1024;
+
+/**
+ * Sends a body, packed when the caller can unpack it and the body is worth packing.
+ * `packed` is the body already packed, if the caller keeps one; `false` = never pack (pictures are packed already).
+ */
+function sendBody(res: ServerResponse, status: number, headers: Record<string, string>, body: Buffer | string, packed?: Buffer | false): void {
+  const raw = typeof body === 'string' ? Buffer.from(body, 'utf8') : body;
+  const gzip = packed !== false && gzipAccepted.has(res) && raw.length >= GZIP_MIN_BYTES;
+  const out = gzip ? (packed ?? gzipSync(raw)) : raw;
+  res.writeHead(status, {
+    ...headers,
+    'content-length': String(out.length),
+    vary: 'Accept-Encoding',
+    ...(gzip ? { 'content-encoding': 'gzip' } : {}),
+  });
+  res.end(out);
+}
+
+function sendJson(res: ServerResponse, status: number, body: unknown): void {
+  sendBody(res, status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, JSON.stringify(body));
+}
+
+async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size > MAX_BODY_BYTES) throw new HttpError(413, 'body_too_large');
+    chunks.push(chunk as Buffer);
+  }
+  try {
+    const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('not an object');
+    return parsed as Record<string, unknown>;
+  } catch {
+    throw new HttpError(400, 'bad_json');
+  }
+}
+
+/** A JSON number, or NaN for anything else: `true`, "5", [4] and null are not numbers. */
+function numberOf(value: unknown): number {
+  return typeof value === 'number' ? value : Number.NaN;
+}
+
+export function createApp(deps: AppDeps): Server {
+  const { config, now, game } = deps;
+  // The balance never changes while the server runs, so it is serialized once.
+  const balanceJson = Buffer.from(JSON.stringify(deps.balance), 'utf8');
+  const balanceGzip = gzipSync(balanceJson);
+  const statics = createStaticServer(deps.rootDir, ['client', 'shared']);
+  const nowSec = (): number => Math.floor(now() / 1000);
+  // The static world never changes while the server runs: a chunk is generated and packed once.
+  const chunks = new Map<number, { raw: Buffer; gzip: Buffer }>();
+  const ipLimiter = config.limits.ip.burst > 0 ? createRateLimiter(config.limits.ip) : null;
+  const playerLimiter = config.limits.player.burst > 0 ? createRateLimiter(config.limits.player) : null;
+
+  /** What a player may ask of his alliance, by the last part of the address. A Map: no name finds anything but these. */
+  const allianceActions = new Map<string, (playerId: number, body: Record<string, unknown>) => AllianceOutcome | HelpAllOutcome>([
+    ['create', (id, body) => game.alliance.create(id, body.name, body.tag, body.open)],
+    ['join', (id, body) => game.alliance.join(id, body.id)],
+    ['withdraw', (id, body) => game.alliance.withdraw(id, body.id)],
+    ['leave', (id) => game.alliance.leave(id)],
+    ['kick', (id, body) => game.alliance.kick(id, body.x, body.y)],
+    ['rank', (id, body) => game.alliance.setRank(id, body.x, body.y, body.rank)],
+    ['transfer', (id, body) => game.alliance.transfer(id, body.x, body.y)],
+    ['accept', (id, body) => game.alliance.accept(id, body.x, body.y)],
+    ['decline', (id, body) => game.alliance.decline(id, body.x, body.y)],
+    ['settings', (id, body) => game.alliance.settings(id, body.open, body.notice)],
+    ['help/ask', (id, body) => game.alliance.askHelp(id, body.kind)],
+    ['help', (id, body) => game.alliance.help(id, body.id)],
+    ['help/all', (id) => game.alliance.helpAll(id)],
+  ]);
+
+  /** The address the request came from. Behind a trusted proxy it is the last one the proxy wrote down. */
+  function callerOf(req: IncomingMessage): string {
+    if (config.trustProxy) {
+      const forwarded = req.headers['x-forwarded-for'];
+      const last = (Array.isArray(forwarded) ? forwarded.join(',') : (forwarded ?? '')).split(',').pop()?.trim();
+      if (last) return last;
+    }
+    return req.socket.remoteAddress ?? 'unknown';
+  }
+
+  function requireSession(req: IncomingMessage): Session {
+    const header = req.headers.authorization ?? '';
+    const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+    const session = verifySession(token, config.sessionSecret, nowSec());
+    if (!session) throw new HttpError(401, 'unauthorized');
+    // One player is one phone: whatever address he comes from, he asks no faster than a person plays.
+    if (playerLimiter && !playerLimiter.take(String(session.playerId), now())) throw new HttpError(429, 'rate_limited');
+    return session;
+  }
+
+  async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    let url: URL;
+    try {
+      url = new URL(req.url ?? '/', 'http://localhost');
+    } catch {
+      throw new HttpError(400, 'bad_request');
+    }
+    const path = url.pathname;
+    const method = req.method ?? 'GET';
+    if (ipLimiter && !ipLimiter.take(callerOf(req), now())) throw new HttpError(429, 'rate_limited');
+
+    if (path.startsWith('/api/')) {
+      if (method === 'GET' && path === '/api/health') {
+        return sendJson(res, 200, { ok: true, time: now() });
+      }
+
+      if (method === 'GET' && path === '/api/map/meta') {
+        return sendJson(res, 200, {
+          size: MAP_SIZE,
+          chunkSize: CHUNK_SIZE,
+          chunksPerSide: CHUNKS_PER_SIDE,
+          seed: config.worldSeed,
+        });
+      }
+
+      const chunkMatch = method === 'GET' ? /^\/api\/map\/chunk\/(\d{1,2})\/(\d{1,2})$/.exec(path) : null;
+      if (chunkMatch) {
+        const cx = Number(chunkMatch[1]);
+        const cy = Number(chunkMatch[2]);
+        if (cx >= CHUNKS_PER_SIDE || cy >= CHUNKS_PER_SIDE) throw new HttpError(404, 'no_such_chunk');
+        const key = cy * CHUNKS_PER_SIDE + cx;
+        let chunk = chunks.get(key);
+        if (!chunk) {
+          const raw = Buffer.from(chunkToBytes(generateChunk(config.worldSeed, cx, cy)));
+          chunk = { raw, gzip: gzipSync(raw) };
+          chunks.set(key, chunk);
+        }
+        return sendBody(res, 200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' }, chunk.raw, chunk.gzip);
+      }
+
+      if (method === 'POST' && path === '/api/auth/telegram') {
+        if (!config.botToken) throw new HttpError(503, 'telegram_auth_disabled');
+        const body = await readJsonBody(req);
+        const initData = typeof body.initData === 'string' ? body.initData : '';
+        const result = verifyInitData(initData, config.botToken, nowSec(), config.initDataMaxAgeSec);
+        if (!result.ok) throw new HttpError(401, `init_data_${result.reason}`);
+        // An account with no language set starts in English, like any that is not Russian.
+        const player = game.ensurePlayer(result.user.id, result.user.firstName, result.user.languageCode ?? '');
+        const token = issueSession(player.id, config.sessionSecret, nowSec(), config.sessionTtlSec);
+        return sendJson(res, 200, { token, player, lang: game.lang(player.id) } satisfies LoginResponse);
+      }
+
+      if (method === 'POST' && path === '/api/auth/dev') {
+        if (!config.devAuth) throw new HttpError(404, 'not_found');
+        const body = await readJsonBody(req);
+        const playerId = Number(body.playerId);
+        if (!Number.isSafeInteger(playerId) || playerId <= 0) throw new HttpError(400, 'bad_player_id');
+        const player = game.ensurePlayer(playerId, typeof body.name === 'string' ? body.name : '', typeof body.lang === 'string' ? body.lang : undefined);
+        const token = issueSession(player.id, config.sessionSecret, nowSec(), config.sessionTtlSec);
+        return sendJson(res, 200, { token, player, lang: game.lang(player.id) } satisfies LoginResponse);
+      }
+
+      if (method === 'GET' && path === '/api/me') {
+        const session = requireSession(req);
+        return sendJson(res, 200, { playerId: session.playerId, sessionExpiresAt: session.exp });
+      }
+
+      if (method === 'POST' && path === '/api/lang') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.setLang(session.playerId, body.lang);
+        if (!outcome.ok) throw new HttpError(400, outcome.reason);
+        return sendJson(res, 200, { lang: outcome.lang } satisfies LangResponse);
+      }
+
+      if (method === 'GET' && path === '/api/balance') {
+        return sendBody(res, 200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' }, balanceJson, balanceGzip);
+      }
+
+      const stateMatch = method === 'GET' ? /^\/api\/map\/state\/(\d{1,2})\/(\d{1,2})$/.exec(path) : null;
+      if (stateMatch) {
+        const cx = Number(stateMatch[1]);
+        const cy = Number(stateMatch[2]);
+        const session = requireSession(req);
+        if (cx >= CHUNKS_PER_SIDE || cy >= CHUNKS_PER_SIDE) throw new HttpError(404, 'no_such_chunk');
+        return sendJson(res, 200, game.mapState(cx, cy, session.playerId) satisfies MapStateResponse);
+      }
+
+      if (method === 'GET' && path === '/api/city') {
+        const session = requireSession(req);
+        return sendJson(res, 200, game.getCity(session.playerId) satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/city/upgrade') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        // No await between here and the response: the rules run and the city is saved as one step.
+        // A plot is a number or is not sent at all: `null`, "2" and true are not plots.
+        const plot = body.plot === undefined ? undefined : numberOf(body.plot);
+        const outcome = game.upgrade(session.playerId, typeof body.building === 'string' ? body.building : '', plot);
+        if (!outcome.ok) {
+          throw new HttpError(outcome.reason === 'unknown_building' || outcome.reason === 'bad_plot' ? 400 : 409, outcome.reason);
+        }
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/city/demolish') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.demolish(session.playerId, numberOf(body.plot));
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'bad_plot' ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/march/gather') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.sendGather(session.playerId, numberOf(body.x), numberOf(body.y));
+        if (!outcome.ok) throw new HttpError(409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/research/start') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.research(session.playerId, typeof body.research === 'string' ? body.research : '');
+        if (!outcome.ok) {
+          throw new HttpError(outcome.reason === 'unknown_research' ? 400 : 409, outcome.reason);
+        }
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/march/recall') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.recallMarch(session.playerId, numberOf(body.id));
+        if (!outcome.ok) throw new HttpError(409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/troops/train') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.train(session.playerId, typeof body.troop === 'string' ? body.troop : '', numberOf(body.count));
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'unknown_troop' ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/march/hunt') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.sendHunt(session.playerId, numberOf(body.x), numberOf(body.y), body.troops, body.hero);
+        if (!outcome.ok) throw new HttpError(BAD_INPUT.has(outcome.reason) ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/march/attack') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.sendAttack(session.playerId, numberOf(body.x), numberOf(body.y), body.troops, body.hero);
+        if (!outcome.ok) throw new HttpError(BAD_INPUT.has(outcome.reason) ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/march/scout') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.sendScout(session.playerId, numberOf(body.x), numberOf(body.y));
+        if (!outcome.ok) throw new HttpError(409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/march/reinforce') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.sendReinforce(session.playerId, numberOf(body.x), numberOf(body.y), body.troops);
+        if (!outcome.ok) throw new HttpError(BAD_INPUT.has(outcome.reason) ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/rally/call') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.callRally(session.playerId, numberOf(body.x), numberOf(body.y), body.troops, body.hero, body.wait);
+        if (!outcome.ok) throw new HttpError(BAD_INPUT.has(outcome.reason) ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/rally/join') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.joinRally(session.playerId, numberOf(body.id), body.troops);
+        if (!outcome.ok) throw new HttpError(BAD_INPUT.has(outcome.reason) ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'GET' && path === '/api/rallies') {
+        const session = requireSession(req);
+        return sendJson(res, 200, game.rallies(session.playerId) satisfies RalliesResponse);
+      }
+
+      if (method === 'POST' && path === '/api/guest/dismiss') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.dismissGuest(session.playerId, numberOf(body.id));
+        if (!outcome.ok) throw new HttpError(409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'GET' && path === '/api/map/marches') {
+        const session = requireSession(req);
+        const [x0, y0, x1, y1] = ['x0', 'y0', 'x1', 'y1'].map((name) => {
+          const raw = url.searchParams.get(name) ?? '';
+          return /^\d{1,4}$/.test(raw) ? Number(raw) : Number.NaN;
+        }) as [number, number, number, number];
+        const inside = [x0, y0, x1, y1].every((v) => Number.isInteger(v) && v < MAP_SIZE);
+        if (!inside || x1 < x0 || y1 < y0 || x1 - x0 >= MAX_MARCHES_SPAN || y1 - y0 >= MAX_MARCHES_SPAN) {
+          throw new HttpError(400, 'bad_area');
+        }
+        const marches = game.mapMarches(session.playerId, x0, y0, x1, y1);
+        return sendJson(res, 200, { marches } satisfies MapMarchesResponse);
+      }
+
+      if (method === 'POST' && path === '/api/hospital/heal') {
+        const session = requireSession(req);
+        const outcome = game.heal(session.playerId);
+        if (!outcome.ok) throw new HttpError(409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'GET' && path === '/api/reports') {
+        const session = requireSession(req);
+        return sendJson(res, 200, { reports: game.reports(session.playerId) } satisfies ReportsResponse);
+      }
+
+      if (method === 'POST' && path === '/api/quest/claim') {
+        const session = requireSession(req);
+        const outcome = game.claimQuest(session.playerId);
+        if (!outcome.ok) throw new HttpError(409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      // ---- Alliances
+      if (method === 'GET' && path === '/api/alliance') {
+        const session = requireSession(req);
+        return sendJson(res, 200, game.alliance.view(session.playerId) satisfies AllianceView);
+      }
+
+      if (method === 'GET' && path === '/api/alliances') {
+        const session = requireSession(req);
+        const alliances = game.alliance.list(session.playerId, url.searchParams.get('q') ?? '');
+        return sendJson(res, 200, { alliances } satisfies AllianceListResponse);
+      }
+
+      if (method === 'GET' && path === '/api/alliance/chat') {
+        const session = requireSession(req);
+        const raw = url.searchParams.get('after') ?? '0';
+        const messages = game.alliance.messages(session.playerId, /^\d{1,15}$/.test(raw) ? Number(raw) : Number.NaN);
+        if (!messages) throw new HttpError(409, 'not_in_alliance');
+        return sendJson(res, 200, { messages } satisfies ChatResponse);
+      }
+
+      if (method === 'POST' && path.startsWith('/api/alliance/')) {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const id = session.playerId;
+        const action = path.slice('/api/alliance/'.length);
+        if (action === 'chat') {
+          const said = game.alliance.say(id, body.text);
+          if (!said.ok) throw new HttpError(said.reason.startsWith('bad_') ? 400 : 409, said.reason);
+          return sendJson(res, 200, { id: said.id });
+        }
+        const run = allianceActions.get(action);
+        const outcome = run ? run(id, body) : null;
+        if (!outcome) throw new HttpError(404, 'not_found');
+        if (!outcome.ok) throw new HttpError(outcome.reason.startsWith('bad_') ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies AllianceView);
+      }
+
+      throw new HttpError(404, 'not_found');
+    }
+
+    if (method !== 'GET' && method !== 'HEAD') throw new HttpError(405, 'method_not_allowed');
+    const file = await statics.resolve(path === '/' ? '/client/index.html' : path);
+    if (!file) throw new HttpError(404, 'not_found');
+    if (method === 'HEAD') {
+      res.writeHead(200, { 'content-type': file.contentType, 'cache-control': 'no-cache' });
+      res.end();
+      return;
+    }
+    // A file is packed once and kept beside the file itself until the file changes.
+    const text = /^(text\/|application\/json|image\/svg)/.test(file.contentType);
+    const raw = typeof file.body === 'string' ? Buffer.from(file.body, 'utf8') : file.body;
+    if (text && gzipAccepted.has(res) && raw.length >= GZIP_MIN_BYTES) file.gzip ??= gzipSync(raw);
+    sendBody(res, 200, { 'content-type': file.contentType, 'cache-control': 'no-cache' }, raw, text ? file.gzip : false);
+  }
+
+  return createServer((req, res) => {
+    if (acceptsGzip(String(req.headers['accept-encoding'] ?? ''))) gzipAccepted.add(res);
+    handle(req, res).catch((error: unknown) => {
+      if (error instanceof HttpError) {
+        // The rest of an oversized body is never read, so the connection cannot be reused.
+        if (error.status === 413 && !res.headersSent) res.setHeader('connection', 'close');
+        if (error.status === 429 && !res.headersSent) res.setHeader('retry-after', '1');
+        if (!res.headersSent) sendJson(res, error.status, { error: error.code });
+        else res.end();
+        return;
+      }
+      if (error instanceof GameError) {
+        // A valid session for a player the database does not know: the client must log in again.
+        const status = error.code === 'unknown_player' ? 401 : 503;
+        if (!res.headersSent) sendJson(res, status, { error: error.code });
+        else res.end();
+        return;
+      }
+      // The client went away in the middle of a request: nothing to answer and nothing to log.
+      if (req.destroyed && !res.headersSent) {
+        res.destroy();
+        return;
+      }
+      console.error('Unhandled error', error);
+      if (!res.headersSent) sendJson(res, 500, { error: 'internal' });
+      else res.end();
+    });
+  });
+}

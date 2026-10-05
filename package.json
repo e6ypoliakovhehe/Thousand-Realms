@@ -1,0 +1,26 @@
+{
+  "name": "thegame",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Средневековая фэнтези-стратегия для Telegram Mini App",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node server/src/main.ts",
+    "start:lan": "node server/src/main.ts --lan",
+    "dev": "node --watch server/src/main.ts",
+    "test": "node --test",
+    "typecheck": "tsc -p tsconfig.json",
+    "check": "npm run typecheck && npm test",
+    "sim:economy": "node tools/economy/report.ts",
+    "sim:economy:write": "node tools/economy/report.ts --write",
+    "admin": "node tools/admin.ts",
+    "load": "node tools/load/run.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^6.0.0"
+  }
+}

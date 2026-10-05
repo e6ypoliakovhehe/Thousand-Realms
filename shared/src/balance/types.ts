@@ -1,0 +1,317 @@
+/**
+ * Balance lives in data (shared/balance/*.json), not in code.
+ * The server loads it as config, so numbers change without a release.
+ */
+
+export const RESOURCE_IDS = ['food', 'wood', 'stone', 'gold'] as const;
+export type ResourceId = (typeof RESOURCE_IDS)[number];
+
+export type ResourceBag = Partial<Record<ResourceId, number>>;
+export type Resources = Record<ResourceId, number>;
+
+export const BUILDING_IDS = [
+  'castle',
+  'farm',
+  'sawmill',
+  'quarry',
+  'goldMine',
+  'warehouse',
+  'wall',
+  'barracks',
+  'range',
+  'stable',
+  'siegeWorkshop',
+  'hospital',
+  'watchtower',
+  'academy',
+  'heroHall',
+  'embassy',
+] as const;
+export type BuildingId = (typeof BUILDING_IDS)[number];
+
+/**
+ * Buildings that give resources. They do not have a place of their own in the castle:
+ * the player puts them on the plots of the yard, several of a kind if he likes (see plots.ts).
+ */
+export const PRODUCTION_BUILDINGS = ['farm', 'sawmill', 'quarry', 'goldMine'] as const;
+export type ProductionBuilding = (typeof PRODUCTION_BUILDINGS)[number];
+
+export function isProductionBuilding(id: string): id is ProductionBuilding {
+  return (PRODUCTION_BUILDINGS as readonly string[]).includes(id);
+}
+
+export interface BuildingLevel {
+  /** Price of reaching this level from the previous one. */
+  cost: ResourceBag;
+  /** Build time in seconds. */
+  timeSec: number;
+  /** Production buildings: units per hour at this level. */
+  productionPerHour?: number;
+  /** Warehouse: storage cap per resource at this level. */
+  capacity?: number;
+  /** Warehouse: amount of each resource that cannot be looted. */
+  protectedAmount?: number;
+}
+
+export interface BuildingDef {
+  name: string;
+  /** Castle level at which the building appears. */
+  unlockCastleLevel: number;
+  /** Resource this building produces, if any. Exactly the PRODUCTION_BUILDINGS have one. */
+  produces?: ResourceId;
+  /** levels[0] describes level 1. */
+  levels: BuildingLevel[];
+}
+
+export const RESEARCH_IDS = ['farming', 'forestry', 'wagons', 'architecture', 'roads', 'masonry'] as const;
+export type ResearchId = (typeof RESEARCH_IDS)[number];
+
+/** What a research improves. Bonuses of the same kind add up. */
+export type ResearchEffect =
+  | { kind: 'production'; resource: ResourceId }
+  | { kind: 'buildSpeed' }
+  | { kind: 'caravanCapacity' }
+  | { kind: 'marchSpeed' };
+
+export interface ResearchLevel {
+  /** Academy level needed to start this research level. */
+  academyLevel: number;
+  cost: ResourceBag;
+  timeSec: number;
+  /** Total bonus at this level, percent (not the step from the previous level). */
+  bonusPct: number;
+}
+
+export interface ResearchDef {
+  name: string;
+  /** One line for the player: what gets better. */
+  description: string;
+  effect: ResearchEffect;
+  /** levels[0] describes level 1. */
+  levels: ResearchLevel[];
+}
+
+export const TROOP_TYPES = ['infantry', 'archers', 'cavalry'] as const;
+export type TroopType = (typeof TROOP_TYPES)[number];
+
+export const TROOP_IDS = [
+  'inf1',
+  'inf2',
+  'inf3',
+  'inf4',
+  'arc1',
+  'arc2',
+  'arc3',
+  'arc4',
+  'cav1',
+  'cav2',
+  'cav3',
+  'cav4',
+] as const;
+export type TroopId = (typeof TROOP_IDS)[number];
+
+/** Buildings that train troops. Each has its own training queue. */
+export const TRAINING_BUILDINGS = ['barracks', 'range', 'stable'] as const;
+export type TrainingBuilding = (typeof TRAINING_BUILDINGS)[number];
+
+export type TroopBag = Partial<Record<TroopId, number>>;
+
+export interface TroopDef {
+  name: string;
+  type: TroopType;
+  tier: number;
+  /** Where the troop is trained, and the level that building must have. */
+  building: TrainingBuilding;
+  buildingLevel: number;
+  attack: number;
+  defense: number;
+  health: number;
+  /** Tiles per minute. A march moves at the speed of its slowest troop. */
+  speed: number;
+  /** Loot one soldier carries home. */
+  load: number;
+  /** Price of one soldier. */
+  cost: ResourceBag;
+  /** Training time of one soldier, seconds. */
+  trainSec: number;
+}
+
+/** Heroes lead marches and defend the castle. One hero per troop type for now. */
+export const HERO_IDS = ['warlord', 'huntress', 'rider'] as const;
+export type HeroId = (typeof HERO_IDS)[number];
+
+export interface HeroDef {
+  name: string;
+  /** The troops the hero makes stronger. */
+  type: TroopType;
+  /** The hero joins the player when the hall of heroes reaches this level. */
+  hallLevel: number;
+  /** Attack and defence of his troops grow by this much per hero level, percent. */
+  bonusPctPerLevel: number;
+}
+
+/** A camp of monsters on the map: one group of identical fighters. Index in the table = level - 1. */
+export interface MonsterDef {
+  name: string;
+  type: TroopType;
+  count: number;
+  attack: number;
+  defense: number;
+  health: number;
+  /** Loot for the winner, limited by what the surviving soldiers can carry. */
+  reward: ResourceBag;
+}
+
+/** What a quest asks for: a building at a level, a research at a level, or caravans sent in total. */
+export type QuestGoal =
+  | { building: BuildingId; level: number }
+  | { research: ResearchId; level: number }
+  | { caravansSent: number }
+  | { troopsTrained: number }
+  | { monstersKilled: number };
+
+export interface QuestDef {
+  id: string;
+  /** Shown to the player as is. */
+  title: string;
+  goal: QuestGoal;
+  reward: ResourceBag;
+}
+
+export interface Balance {
+  version: number;
+  /** Highest building level described by the tables. */
+  maxLevel: number;
+  resources: Record<ResourceId, { name: string; unlockCastleLevel: number }>;
+  /** Storage cap per resource before the warehouse is built. */
+  baseStorage: number;
+  start: {
+    resources: Resources;
+    buildings: Partial<Record<BuildingId, number>>;
+  };
+  buildings: Record<BuildingId, BuildingDef>;
+  /** The yard of the castle: plots for the production buildings. */
+  plots: {
+    /** Plots the player may build on. Index = castle level - 1; never goes down. */
+    countByCastleLevel: number[];
+  };
+  /** Key = target castle level; value = buildings that must be at least that level. */
+  castleRequirements: Record<string, Partial<Record<BuildingId, number>>>;
+  /** Key = castle level reached; value = one-time reward. */
+  castleRewards: Record<string, ResourceBag>;
+  march: {
+    /** Marches move in a straight line at this speed. */
+    speedTilesPerMin: number;
+    /** No march is shorter than this, however close the target is. */
+    minTravelSec: number;
+  };
+  /** Caravans gather resources on the map until troops exist. Index = castle level - 1. */
+  caravan: {
+    slotsByCastleLevel: number[];
+    capacityByCastleLevel: number[];
+    /** Units a caravan loads per hour while it stands on a resource node. */
+    gatherPerHour: number;
+  };
+  nodes: {
+    /** Amount a fresh resource node holds. Index = node level - 1. */
+    capacityByLevel: number[];
+    /** A depleted node comes back full after this time. */
+    respawnSec: number;
+  };
+  /** Researches of the academy: the second queue of the city. */
+  research: Record<ResearchId, ResearchDef>;
+  troops: Record<TroopId, TroopDef>;
+  army: {
+    /** Most soldiers one training order may hold. Index = level of the training building - 1. */
+    batchByBuildingLevel: number[];
+    /** Army marches at the same time. Index = castle level - 1. */
+    marchSlotsByCastleLevel: number[];
+    /** Most soldiers in one march. Index = castle level - 1. */
+    marchSizeByCastleLevel: number[];
+  };
+  battle: {
+    maxRounds: number;
+    /** Multiplier of all damage: sets how many rounds a typical battle lasts. */
+    damageScale: number;
+    /** Each group's damage varies by this much each round, from the battle seed. */
+    randomPct: number;
+    /** Extra damage against the type a troop is strong against, and the cut against the type it is weak to. */
+    strongPct: number;
+    weakPct: number;
+    /** Key beats value: infantry beats cavalry, archers beat infantry, cavalry beats archers. */
+    strongAgainst: Record<TroopType, TroopType>;
+  };
+  hospital: {
+    /** Wounded soldiers the hospital holds, healing ones included. Index = hospital level - 1. */
+    capacityByLevel: number[];
+    /** Share of the soldiers lost in a battle who are wounded, not killed, while the hospital has room. */
+    woundedPct: number;
+    /** Healing a soldier costs this share of his training price and takes this share of his training time. */
+    healCostPct: number;
+    healTimePct: number;
+  };
+  heroes: {
+    /** Experience for every enemy fighter the hero's side takes down, times the fighter's rank. */
+    xpPerKill: number;
+    /** Experience needed to be at a level. Index = level - 1; the first entry is 0. */
+    xpByLevel: number[];
+    list: Record<HeroId, HeroDef>;
+  };
+  alliance: {
+    maxMembers: number;
+    /** The embassy level a player needs to found an alliance. Joining needs no embassy. */
+    createEmbassyLevel: number;
+    /** How many allies may help with one order: the base, plus this much per level of the asker's embassy. */
+    helpBase: number;
+    helpPerEmbassyLevel: number;
+    /** One help cuts this share of the order's whole time, but no less than the minimum. */
+    helpCutPct: number;
+    helpCutMinSec: number;
+    /** Chat messages an alliance keeps. */
+    chatKeep: number;
+    /** A player removed from an alliance cannot come back to it for this long. */
+    kickBanHours: number;
+    /** How many soldiers of allies may stand in a castle, by the level of its embassy. Without an embassy: none. */
+    reinforceCapacityByEmbassyLevel: number[];
+    /** How many soldiers a rally may gather, the caller's own included, by the level of his embassy. */
+    rallyCapacityByEmbassyLevel: number[];
+    /** How long a rally may wait for the allies before it sets out: the caller picks one of these. */
+    rallyWaitMinutes: number[];
+  };
+  /** Attacks on other players' castles. */
+  pvp: {
+    /** A new castle cannot be attacked for this long... */
+    newbieShieldSec: number;
+    /** ...or until it reaches this castle level, or until its owner attacks someone. */
+    newbieShieldMaxCastle: number;
+    /**
+     * After looting a castle the same attacker cannot attack it again for this long. Other
+     * players can: a looted castle is not made safe from everyone by one small raid.
+     */
+    repeatAttackCooldownSec: number;
+    /** Amount of each resource that cannot be looted from a castle without a warehouse. */
+    protectedWithoutWarehouse: number;
+    /** Bonus to the defence of the soldiers who fight at home. Index = wall level - 1. */
+    wallDefensePctByLevel: number[];
+    /** Share of the defender's losses who are wounded, not killed: more than for an army in the field. */
+    defenderWoundedPct: number;
+    /** A scout rides alone and fast. */
+    scoutSpeedTilesPerMin: number;
+    /** Scouts a city may have out at the same time. */
+    scoutSlots: number;
+  };
+  /** Action points: hunting spends them, time brings them back. */
+  stamina: {
+    max: number;
+    regenPerHour: number;
+    /** Points one march against a monster camp costs. */
+    huntCost: number;
+  };
+  monsters: {
+    /** A killed camp comes back after this time. */
+    respawnSec: number;
+    levels: MonsterDef[];
+  };
+  /** The newcomer's quest chain, in order. */
+  quests: QuestDef[];
+}
