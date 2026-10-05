@@ -31,7 +31,9 @@ export type NotifyEvent =
   // The plague came unannounced and took `lost` of the player's soldiers.
   | { kind: 'plague_struck'; lost: number }
   // The event has ended and the player took a rewarded place in it; `event` is its Russian name.
-  | { kind: 'event_place'; event: string; place: number };
+  | { kind: 'event_place'; event: string; place: number }
+  // A friend who came by the player's invitation has grown his castle: the reward waits in the game.
+  | { kind: 'friend_grew'; friendName: string; castle: number };
 
 /**
  * Why a rally goes on without the player's army. `cancelled`: the caller called it off. `left`: the
@@ -127,6 +129,9 @@ function compose(event: NotifyEvent): string {
   }
   if (event.kind === 'rally_off') return rallyOffText(event.leaderName, event.mine, event.reason);
   if (event.kind === 'event_place') return t`🏆 Мероприятие «${t(event.event)}» окончено: вы на ${event.place} месте. Награда уже в замке.`;
+  if (event.kind === 'friend_grew') {
+    return t`🤝 Ваш друг ${nameOf(event.friendName)} отстроил замок ${event.castle} уровня. Награда за приглашение ждёт в игре.`;
+  }
   if (event.kind === 'plague_struck') {
     return t`☠️ Астрологи ошиблись: пришла неделя чумы. Чума унесла ${counted(event.lost, SOLDIERS)} из вашего войска.`;
   }

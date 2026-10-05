@@ -263,3 +263,21 @@ test('without payments the bot asks Telegram for messages only and ignores payme
   await withPay.bot.run();
   assert.deepEqual(withPay.calls[0]!.body.allowed_updates, ['message', 'pre_checkout_query']);
 });
+
+test('/start with a parameter hands it on (an invitation), and a broken hand-off does not stop the greeting', async () => {
+  const heard: [number, string][] = [];
+  const { bot, calls } = harness(undefined, { heardStart: (id, param) => heard.push([id, param]) });
+  await bot.handle(message('/start inv_Abc12345', 'ru', 77));
+  await bot.handle(message('/start', 'ru', 78));
+  assert.deepEqual(heard, [[77, 'inv_Abc12345']]);
+  assert.equal(calls.filter((c) => c.method === 'sendMessage').length, 2);
+
+  const broken = harness(undefined, {
+    heardStart: () => {
+      throw new Error('database is locked');
+    },
+  });
+  await broken.bot.handle(message('/start inv_Abc12345', 'ru', 77));
+  assert.ok(broken.calls.some((c) => c.method === 'sendMessage'));
+  assert.deepEqual(broken.logs, ['bot: a start parameter was not kept (database is locked)']);
+});

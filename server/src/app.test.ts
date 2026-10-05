@@ -14,6 +14,8 @@ import type {
   AllianceListResponse,
   AllianceView,
   ChatResponse,
+  InvitesClaimResponse,
+  InvitesResponse,
   CityResponse,
   LoginResponse,
   MapMarchesResponse,
@@ -1105,4 +1107,59 @@ test('the shop says whether it sells for Stars, and hands out an invoice only wh
   } finally {
     await new Promise<void>((resolve) => selling.close(() => resolve()));
   }
+});
+
+test('invitations over HTTP: a friend comes by the start parameter, the reward is taken; no account ids in the answers', async () => {
+  const host = await loginAs(9101, 'Зазывала');
+  const mine = await fetch(`${base}/api/invites`, { headers: authed(host) });
+  assert.equal(mine.status, 200);
+  assert.deepEqual(await mine.json(), { link: null, friends: [], ready: 0, rewarded: 0, invitedBy: null });
+  assert.equal((await fetch(`${base}/api/invites`)).status, 401);
+  const code = store.inviteCode(9101, () => 'unused');
+
+  const initData = signInitData(
+    { auth_date: String(Math.floor(clock / 1000) - 5), user: JSON.stringify({ id: 9102, first_name: 'Приглашённый' }), start_param: `inv_${code}` },
+    BOT_TOKEN,
+  );
+  const login = await fetch(`${base}/api/auth/telegram`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ initData }) });
+  assert.equal(login.status, 200);
+  const friend = ((await login.json()) as LoginResponse).token;
+  assert.equal(((await (await fetch(`${base}/api/invites`, { headers: authed(friend) })).json()) as InvitesResponse).invitedBy, 'Зазывала');
+
+  const early = await fetch(`${base}/api/invites/claim`, { method: 'POST', headers: authed(host), body: '{}' });
+  assert.equal(early.status, 409);
+  const record = store.getCity(9102)!;
+  store.saveCity(9102, { ...record.city, buildings: { ...record.city.buildings, castle: balance.invites.needCastle } }, clock);
+  const listed = await (await fetch(`${base}/api/invites`, { headers: authed(host) })).text();
+  assert.ok(!listed.includes('9102'));
+  assert.deepEqual(JSON.parse(listed).friends, [{ name: 'Приглашённый', castle: balance.invites.needCastle, rewarded: false }]);
+  const claim = await fetch(`${base}/api/invites/claim`, { method: 'POST', headers: authed(host), body: '{}' });
+  assert.equal(claim.status, 200);
+  const taken = (await claim.json()) as InvitesClaimResponse;
+  assert.equal(taken.friends, 1);
+  assert.ok((taken.reward.food ?? 0) > 0);
+});
+
+test('on a real server the page lists every module of its release, and those modules are kept for good', async () => {
+  const release = (await fetch(`${base}/api/health`)).headers.get('x-release')!;
+  const page = await (await fetch(`${base}/`)).text();
+  assert.match(page, new RegExp(`<script type="module" src="/client/src/main\\.ts\\?r=${release}"></script>`));
+  const preloads = [...page.matchAll(/<link rel="modulepreload" href="([^"]+)" \/>/g)].map((m) => m[1]!);
+  assert.ok(preloads.length > 20, `only ${preloads.length} modules listed`);
+  assert.ok(preloads.includes(`/client/src/main.ts?r=${release}`));
+  assert.ok(preloads.includes(`/shared/src/city.ts?r=${release}`));
+  for (const href of preloads) {
+    const res = await fetch(`${base}${href}`);
+    assert.equal(res.status, 200, href);
+    assert.equal(res.headers.get('cache-control'), 'public, max-age=31536000, immutable', href);
+    // Every import inside a pinned module is pinned too, and listed on the page.
+    for (const m of (await res.text()).matchAll(/\bfrom\s*['"]([^'"]+)['"]/g)) {
+      if (m[1]!.startsWith('node:')) continue;
+      assert.ok(preloads.includes(m[1]!), `${href} imports ${m[1]} which the page does not list`);
+    }
+  }
+  // Another release, or none: the module is asked about each time, as before.
+  const old = await fetch(`${base}/client/src/main.ts?r=000000000000`);
+  assert.equal(old.headers.get('cache-control'), 'no-cache');
+  assert.match(await old.text(), /from '\.\/api\.ts'/);
 });

@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { BUILDING_IDS, RESEARCH_IDS, RESOURCE_IDS, TROOP_IDS } from '../../shared/src/balance/types.ts';
 import type { Balance, BuildingId, ResearchId, ResourceBag, TroopBag, TroopId } from '../../shared/src/balance/types.ts';
 import { CALM_WEEK } from '../../shared/src/balance/validate.ts';
@@ -46,6 +47,7 @@ import type {
   ReinforceError,
   RankingsResponse,
   EventResponse,
+  InvitesResponse,
   StoredReport,
   WeekView,
 } from '../../shared/src/protocol.ts';
@@ -83,6 +85,7 @@ import {
 import type { NotifyEvent, RallyOffReason } from './notify/messages.ts';
 import type { ResearchBlock } from '../../shared/src/research.ts';
 import { spendStamina } from '../../shared/src/stamina.ts';
+import { friendsReward, inviteCodeOf, inviteGift, inviteParam, rewardableFriends } from '../../shared/src/invites.ts';
 import {
   addTroops,
   armyMarchSize,
@@ -104,7 +107,8 @@ import { createAllianceActions } from './alliances.ts';
 import { RANKED_ALLIANCES, RANKED_PLAYERS, buildRankings } from './rankings.ts';
 import type { Rankings } from './rankings.ts';
 import type { AllianceActions } from './alliances.ts';
-import type { Store } from './store/store.ts';
+import { PENDING_INVITE_MS } from './store/store.ts';
+import type { InvitedFriend, Store } from './store/store.ts';
 import { findCastleSpot } from './world/placement.ts';
 
 /**
@@ -143,6 +147,8 @@ export interface GameDeps {
   weekSeed?: (week: number) => number;
   /** Told about a city whose finished orders could not be written down. It is looked at again later. */
   onNoticeError?: (playerId: number, error: unknown) => void;
+  /** The link that opens the game with a start parameter; absent or null while the bot is unknown. */
+  gameLink?: (startParam: string) => string | null;
 }
 
 export interface CityView {
@@ -175,6 +181,7 @@ export type HealOutcome = { ok: true; view: CityView } | { ok: false; reason: He
 export type GatherOutcome = { ok: true; view: CityView } | { ok: false; reason: GatherError };
 export type GoalOutcome = { ok: true; view: CityView; reward: ResourceBag } | { ok: false; reason: 'bad_goal' | 'taken' | 'not_enough_points' };
 export type ChestOutcome = { ok: true; view: CityView; reward: ResourceBag } | { ok: false; reason: 'bad_chest' | 'opened' | 'not_enough_points' };
+export type InvitesOutcome = { ok: true; view: CityView; reward: ResourceBag; friends: number } | { ok: false; reason: 'nothing_ready' };
 export type LoginOutcome = { ok: true; view: CityView; reward: ResourceBag } | { ok: false; reason: 'claimed' };
 export type ClaimOutcome = { ok: true; view: CityView } | { ok: false; reason: 'no_quest' | 'not_done' };
 /** Refusals of the shop: `bad_price` = the request named no price; `price_changed` = it is higher than the one named. */
@@ -209,7 +216,17 @@ export interface Game {
    * `langCode` is the language of the account he came with (Telegram's `language_code`): a new
    * player starts in Russian if it is Russian and in English otherwise. Later logins do not change it.
    */
-  ensurePlayer(id: number, name: string, langCode?: string): PlayerInfo;
+  /**
+   * The player, made with a castle if he is new. `startParam` is the start parameter the game was
+   * opened with: an invitation in it counts for a new player only.
+   */
+  ensurePlayer(id: number, name: string, langCode?: string, startParam?: unknown): PlayerInfo;
+  /** The bot heard /start with a start parameter from this Telegram user. */
+  heardStart(telegramId: number, startParam: string): void;
+  /** The player's invitation link and the friends who came by it. */
+  invites(playerId: number): InvitesResponse;
+  /** Takes the rewards for the friends whose castles have grown tall enough. */
+  claimInvites(playerId: number): InvitesOutcome;
   /** The language the game and the bot speak to the player in. Russian until something else is known. */
   lang(playerId: number): Lang;
   /** The player picks a language in the game. Anything but a known language is refused. */
@@ -489,6 +506,7 @@ export function createGame(deps: GameDeps): Game {
         // A name that has left the balance tables since the order was placed is told by its id.
         if (done.kind === 'build') {
           tell(playerId, { kind: 'built', building: balance.buildings[done.building]?.name ?? done.building, level: done.level }, done.at);
+          if (done.building === 'castle' && done.level === baseBalance.invites.needCastle) friendGrew(playerId, done.level, done.at);
         } else if (done.kind === 'research') {
           tell(playerId, { kind: 'researched', research: balance.research[done.research]?.name ?? done.research, level: done.level }, done.at);
         } else if (done.kind === 'training') {
@@ -499,6 +517,31 @@ export function createGame(deps: GameDeps): Game {
       }
     }
     store.saveCity(playerId, city, at);
+  }
+
+  /** The castle of a player who came by an invitation has grown tall enough: his inviter may take the reward. */
+  function friendGrew(playerId: number, castle: number, at: number): void {
+    const referrer = store.referrerOf(playerId);
+    if (!referrer) return;
+    const rewarded = store.invitedFriends(referrer.inviterId, at).filter((friend) => friend.rewardedAt !== null).length;
+    if (rewardableFriends(baseBalance, 1, rewarded) === 0) return;
+    tell(referrer.inviterId, { kind: 'friend_grew', friendName: store.getPlayer(playerId)?.name ?? '', castle }, at);
+  }
+
+  /** Who invited a new player: by the start parameter he opened the game with, or by a code the bot heard from him. */
+  function inviterOf(playerId: number, startParam: unknown, at: number): number | null {
+    const code = inviteCodeOf(startParam);
+    const pending = store.takePendingInvite(playerId, at - PENDING_INVITE_MS);
+    const inviter = (code === null ? null : store.inviterOfCode(code)) ?? pending;
+    return inviter !== null && inviter !== playerId && store.getPlayer(inviter) ? inviter : null;
+  }
+
+  /** The friends who came by the player's invitation, and which of them may be rewarded now. */
+  function friendsOf(playerId: number, at: number): { friends: InvitedFriend[]; rewarded: number; ready: number[] } {
+    const friends = store.invitedFriends(playerId, at);
+    const rewarded = friends.filter((friend) => friend.rewardedAt !== null).length;
+    const grown = friends.filter((friend) => friend.rewardedAt === null && friend.castle >= baseBalance.invites.needCastle);
+    return { friends, rewarded, ready: grown.slice(0, rewardableFriends(baseBalance, grown.length, rewarded)).map((friend) => friend.playerId) };
   }
 
   /** Level of the monster camp on a tile, or null if the tile holds something else. */
@@ -1418,7 +1461,7 @@ export function createGame(deps: GameDeps): Game {
       return { ok: true, lang };
     },
 
-    ensurePlayer(id, rawName, langCode) {
+    ensurePlayer(id, rawName, langCode, startParam) {
       const at = now();
       const existing = store.getPlayer(id);
       const stored = existing ? store.playerLang(id) : null;
@@ -1438,7 +1481,12 @@ export function createGame(deps: GameDeps): Game {
       for (let attempt = 0; attempt < PLACEMENT_ATTEMPTS; attempt++) {
         const spot = findCastleSpot(placementWorld, rng);
         if (!spot) continue;
-        store.createPlayerWithCity(id, name, createCity(balance, at), spot.x, spot.y, at);
+        store.transaction(() => {
+          const inviter = inviterOf(id, startParam, at);
+          const city = createCity(balance, at);
+          store.createPlayerWithCity(id, name, inviter === null ? city : inviteGift(city, baseBalance).city, spot.x, spot.y, at);
+          if (inviter !== null) store.addReferral(id, inviter, at);
+        });
         if (langCode !== undefined) store.setPlayerLang(id, langFromCode(langCode));
         return { id, name };
       }
@@ -2022,6 +2070,41 @@ export function createGame(deps: GameDeps): Game {
         if (!result.ok) return { ok: false, reason: result.reason };
         saveCity(playerId, result.city, view.now);
         return { ok: true, view: { ...view, city: result.city }, reward: result.reward };
+      });
+    },
+
+    heardStart(telegramId, startParam) {
+      const code = inviteCodeOf(startParam);
+      // Only somebody new can be invited: a player already in the game came by his own way.
+      if (code === null || store.getPlayer(telegramId)) return;
+      const inviter = store.inviterOfCode(code);
+      if (inviter !== null && inviter !== telegramId) store.setPendingInvite(telegramId, inviter, now());
+    },
+
+    invites(playerId) {
+      seen(playerId);
+      if (!store.getPlayer(playerId)) throw new GameError('unknown_player');
+      const code = store.inviteCode(playerId, () => randomBytes(6).toString('base64url'));
+      const { friends, rewarded, ready } = friendsOf(playerId, now());
+      return {
+        link: deps.gameLink?.(inviteParam(code)) ?? null,
+        friends: friends.map((friend) => ({ name: friend.name, castle: friend.castle, rewarded: friend.rewardedAt !== null })),
+        ready: ready.length,
+        rewarded,
+        invitedBy: store.referrerOf(playerId)?.name ?? null,
+      };
+    },
+
+    claimInvites(playerId) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const { ready } = friendsOf(playerId, view.now);
+        if (ready.length === 0) return { ok: false, reason: 'nothing_ready' };
+        const result = friendsReward(view.city, baseBalance, ready.length);
+        store.markFriendsRewarded(playerId, ready, view.now);
+        saveCity(playerId, result.city, view.now);
+        return { ok: true, view: { ...view, city: result.city }, reward: result.reward, friends: ready.length };
       });
     },
 

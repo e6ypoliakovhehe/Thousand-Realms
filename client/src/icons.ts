@@ -38,6 +38,8 @@ export const ICONS = {
   /** The player's own castle on the map. */
   'i-home': '<path d="M3.5 11.5 12 4l8.5 7.5"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/>',
   /** The throne in the middle of the world. */
+  /** A friend to bring: a person and a plus. */
+  'i-invite': '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6.5 6.5-6.5s6.5 2.9 6.5 6.5"/><path d="M19 8v6M16 11h6"/>',
   'i-crown': '<path d="M4 18h16"/><path d="M4.5 15 3.5 7l5 4L12 5l3.5 6 5-4-1 8z"/>',
   /** The whole map at once. */
   'i-expand': '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',

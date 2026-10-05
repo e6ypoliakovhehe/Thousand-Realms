@@ -853,6 +853,22 @@ export const EN: Record<string, string> = {
   'Очки за ресурсы, привезённые обозами: 1 за каждые 10.': 'Points for resources brought home by caravans: 1 for every 10.',
   'Мощь королевства': 'Might of the Kingdom',
   'Очки за обученных воинов: столько, сколько они прибавили силы.': 'Points for trained soldiers: as much as the power they add.',
+  'Пригласить друзей': "Invite friends",
+  'Друг, пришедший по вашей ссылке, найдёт в замке подарок: {0} ч добычи. Когда его замок дорастёт до {1} уровня, вы получите {2} ч добычи своего замка.': "A friend who comes by your link finds a gift in their castle: {0} h of production. When their castle reaches level {1}, you get {2} h of your castle's production.",
+  'Отправить в Telegram': "Send in Telegram",
+  'Скопировать': "Copy",
+  'Друзья': "Friends",
+  'Ссылка появится, когда игра откроется в Telegram.': "The link appears when the game is opened in Telegram.",
+  'Друзей отстроили замок: {0}. Награда — {1} ч добычи.': "Friends who built up their castle: {0}. Reward: {1} h of production.",
+  'награда получена': "reward taken",
+  'замок {0} из {1}': "castle {0} of {1}",
+  'По вашей ссылке пока никто не пришёл.': "Nobody has come by your link yet.",
+  'Вас пригласил игрок {0}.': "You were invited by {0}.",
+  'Наград за друзей осталось: {0} из {1}.': "Friend rewards left: {0} of {1}.",
+  'Играем вместе в Thousand Realms: замок, войско и альянсы на одной карте.': "Let's play Thousand Realms together: castles, armies and alliances on one shared map.",
+  'Ссылка скопирована.': "Link copied.",
+  'Не получилось скопировать. Нажмите на ссылку и скопируйте её сами.': "Could not copy. Tap the link and copy it yourself.",
+  '🤝 Ваш друг {0} отстроил замок {1} уровня. Награда за приглашение ждёт в игре.': "🤝 Your friend {0} has built their castle up to level {1}. Your invitation reward is waiting in the game.",
 };
 
 /** English nouns for counts, keyed by the first of the three Russian forms: [one, many]. */

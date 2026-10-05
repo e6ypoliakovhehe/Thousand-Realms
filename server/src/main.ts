@@ -43,6 +43,9 @@ const notifier =
         appUrl: config.appUrl,
         fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(10_000) }),
         now,
+        // Kept in the database: messages waiting at a restart are sent after it.
+        outbox: store.outbox,
+        maxQueue: 20_000,
         onError: (playerId, reason) => console.error(`notification to player ${playerId} was not sent: ${reason}`),
       })
     : null;
@@ -103,15 +106,28 @@ const bot =
         now,
         payments,
         alert: moneyAlert,
+        heardStart: (telegramId, startParam) => game.heardStart(telegramId, startParam),
       })
     : null;
+// The bot's @name makes the links that open the game, invitations among them. Asked once at startup.
+let botUsername: string | null = null;
+if (bot && config.botToken) {
+  void telegramCall(config.botToken, (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(15_000) }))('getMe', {}).then((me) => {
+    const name = (me.result as { username?: unknown } | null)?.username;
+    if (me.ok && typeof name === 'string') botUsername = name;
+    else console.error(`бот не назвал своё имя (${me.description}): ссылки-приглашения не работают до перезапуска`);
+  });
+}
 if (bot) void bot.setup().then(() => bot.run());
+notifier?.resume();
 
 const game = createGame({
   store,
   balance,
   worldSeed: config.worldSeed,
   now,
+  // Opens the game itself (the bot's main Mini App), with the parameter in its start data.
+  gameLink: (startParam) => (botUsername ? `https://t.me/${botUsername}?startapp=${startParam}` : null),
   onEventError: (march, error) => {
     console.error(`march ${march.id} (${march.state}) failed and will be retried:`, error);
     owner?.alert('march_event', `Событие марша ${march.id} (${march.state}) не исполнилось, сервер будет пробовать снова: ${firstLine(error)}. Подробности — в журнале сервера.`);

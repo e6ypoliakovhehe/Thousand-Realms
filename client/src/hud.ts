@@ -12,6 +12,7 @@ import type { Api } from './api.ts';
 import { el, setText } from './dom.ts';
 import { icon, setIcon } from './icons.ts';
 import type { IconId } from './icons.ts';
+import { createInvites } from './invites.ts';
 import { createRankings } from './rankings.ts';
 import { createShop } from './shop.ts';
 import { createTasks } from './tasks.ts';
@@ -140,6 +141,7 @@ export function createHud(options: HudOptions): Hud {
       sheet.hidden = true;
       weekSheet.hidden = true;
       rankings.close();
+      invites.close();
       tasks.close();
       events.close();
       player.setAttribute('aria-expanded', 'false');
@@ -150,6 +152,22 @@ export function createHud(options: HudOptions): Hud {
     api,
     onOpen: () => {
       shop.close();
+      invites.close();
+      tasks.close();
+      events.close();
+      sheet.hidden = true;
+      weekSheet.hidden = true;
+      player.setAttribute('aria-expanded', 'false');
+    },
+  });
+  // Invitations: their button stands under the rankings'.
+  const invites = createInvites({
+    balance,
+    api,
+    store,
+    onOpen: () => {
+      shop.close();
+      rankings.close();
       tasks.close();
       events.close();
       sheet.hidden = true;
@@ -165,6 +183,7 @@ export function createHud(options: HudOptions): Hud {
     onOpen: () => {
       shop.close();
       rankings.close();
+      invites.close();
       events.close();
       sheet.hidden = true;
       weekSheet.hidden = true;
@@ -180,6 +199,7 @@ export function createHud(options: HudOptions): Hud {
     onOpen: () => {
       shop.close();
       rankings.close();
+      invites.close();
       tasks.close();
       events.close();
       sheet.hidden = true;
@@ -248,6 +268,7 @@ export function createHud(options: HudOptions): Hud {
   player.addEventListener('click', () => {
     shop.close();
     rankings.close();
+    invites.close();
     tasks.close();
     events.close();
     weekSheet.hidden = true;
@@ -270,6 +291,7 @@ export function createHud(options: HudOptions): Hud {
     if (!weekSheet.hidden) {
       shop.close();
       rankings.close();
+      invites.close();
       tasks.close();
       sheet.hidden = true;
       player.setAttribute('aria-expanded', 'false');
@@ -295,7 +317,7 @@ export function createHud(options: HudOptions): Hud {
   }
   const isPlague = (kind: string): boolean => (balance.weeks.list[kind]?.effects ?? []).some((effect) => effect.kind === 'plague');
 
-  top.append(row, resources, popup, sheet, weekSheet, shop.sheet, rankings.sheet, tasks.sheet, events.sheet);
+  top.append(row, resources, popup, sheet, weekSheet, shop.sheet, rankings.sheet, invites.sheet, tasks.sheet, events.sheet);
 
   // ---- The left and right columns: the queues and the quick buttons
   const side = el('div', 'hud-side');
@@ -578,8 +600,11 @@ export function createHud(options: HudOptions): Hud {
       setText(toggleLabel, toCity ? t('Город') : t('Карта'));
       // The columns: in the flow of the city, over the map, nowhere on the screens of lists.
       quick.textContent = '';
-      if (tab === 'city') quick.append(rankings.button);
-      else rankings.close();
+      if (tab === 'city') quick.append(rankings.button, invites.button);
+      else {
+        rankings.close();
+        invites.close();
+      }
       const buttons = options.quick[tab];
       if (buttons) quick.append(buttons);
       if (tab === 'city') options.citySlot.append(side);

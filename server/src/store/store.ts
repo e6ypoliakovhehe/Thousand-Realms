@@ -8,6 +8,7 @@ import type { BattleHero } from '../../../shared/src/heroes.ts';
 import { NEVER } from '../../../shared/src/march.ts';
 import type { March, MarchKind, MarchState, NodeState } from '../../../shared/src/march.ts';
 import type { Report, StoredReport } from '../../../shared/src/protocol.ts';
+import type { Outbox } from '../notify/telegram.ts';
 import { cityMilestones, dayOf } from '../analytics.ts';
 import type { AnalyticsRows } from '../analytics.ts';
 import type { SupportMessage } from '../notify/bot.ts';
@@ -389,6 +390,26 @@ export interface Store {
   lastEndedEvent(): number | null;
   markEventEnded(event: number, kind: string, at: number): void;
 
+  /** The player's invitation code; made with `fresh` the first time it is asked for. */
+  inviteCode(playerId: number, fresh: () => string): string;
+  /** Whose code it is, or null. */
+  inviterOfCode(code: string): number | null;
+  /** Writes down that the player came by the inviter's code. False if he came by someone's before. */
+  addReferral(inviteeId: number, inviterId: number, at: number): boolean;
+  /** Who invited the player, if anybody did and is still in the game. */
+  referrerOf(inviteeId: number): { inviterId: number; name: string } | null;
+  /** The friends who came by the player's code, with their castles at `now`, the first first. */
+  invitedFriends(inviterId: number, now: number): InvitedFriend[];
+  /** Marks the friends whose reward the inviter has taken. */
+  markFriendsRewarded(inviterId: number, inviteeIds: number[], at: number): void;
+  /** Keeps a code the bot heard from somebody with no account yet, for when he opens the game. */
+  setPendingInvite(telegramId: number, inviterId: number, at: number): void;
+  /** The inviter of a code heard from this Telegram user not before `since`, forgotten as it is read. */
+  takePendingInvite(telegramId: number, since: number): number | null;
+
+  /** Messages of the bot waiting to be sent, oldest first (see notify/telegram.ts). */
+  outbox: Outbox;
+
   /** Writes a whole, consistent copy of the database into a new file. The file must not exist. */
   backupTo(path: string): void;
 
@@ -640,7 +661,51 @@ export const MIGRATIONS: readonly string[] = [
     ended_at INTEGER NOT NULL
   );
 `,
+  `
+  -- Invitations: each player's code, who came by whose code, and the codes the bot heard from
+  -- somebody who has not opened the game yet (see shared/src/invites.ts).
+  CREATE TABLE invite_codes (
+    player_id INTEGER PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE
+  );
+  CREATE TABLE referrals (
+    invitee_id INTEGER PRIMARY KEY,
+    inviter_id INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    rewarded_at INTEGER
+  );
+  CREATE INDEX referrals_inviter ON referrals (inviter_id, at);
+  CREATE TABLE invite_pending (
+    telegram_id INTEGER PRIMARY KEY,
+    inviter_id INTEGER NOT NULL,
+    at INTEGER NOT NULL
+  );
+`,
+  `
+  -- Messages of the bot waiting to be sent: a restart of the server loses none of them.
+  CREATE TABLE bot_outbox (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    player_id INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    open_text TEXT NOT NULL,
+    retried INTEGER NOT NULL DEFAULT 0,
+    expires_at INTEGER NOT NULL
+  );
+`,
 ];
+
+/** A friend who came by a player's invitation, as the inviter sees him. */
+export interface InvitedFriend {
+  playerId: number;
+  name: string;
+  /** His castle level now. */
+  castle: number;
+  at: number;
+  rewardedAt: number | null;
+}
+
+/** A code the bot heard is kept this long for its sender to open the game. */
+export const PENDING_INVITE_MS = 7 * 24 * 3600_000;
 
 /** A player keeps this many reports; older ones are deleted when a new one arrives. */
 export const REPORTS_KEPT = 30;
@@ -713,6 +778,33 @@ export function openStore(path: string): Store {
   );
   const selectClientErrors = db.prepare('SELECT * FROM client_errors ORDER BY last_at DESC, id DESC LIMIT ?');
   const deleteClientErrors = db.prepare('DELETE FROM client_errors');
+  const selectInviteCode = db.prepare('SELECT code FROM invite_codes WHERE player_id = ?');
+  const insertInviteCode = db.prepare('INSERT OR IGNORE INTO invite_codes (player_id, code) VALUES (?, ?)');
+  const selectCodeOwner = db.prepare('SELECT player_id FROM invite_codes WHERE code = ?');
+  const insertReferral = db.prepare('INSERT OR IGNORE INTO referrals (invitee_id, inviter_id, at) VALUES (?, ?, ?)');
+  const selectReferrer = db.prepare(
+    'SELECT r.inviter_id, p.name FROM referrals r JOIN players p ON p.id = r.inviter_id WHERE r.invitee_id = ?',
+  );
+  const selectFriends = db.prepare(
+    `SELECT r.invitee_id, p.name, r.at, r.rewarded_at,
+            CASE WHEN c.castle_next_at IS NOT NULL AND c.castle_next_at <= ?
+                 THEN c.castle_next_level ELSE c.castle_level END AS castle
+       FROM referrals r JOIN players p ON p.id = r.invitee_id JOIN cities c ON c.player_id = r.invitee_id
+      WHERE r.inviter_id = ?
+      ORDER BY r.at, r.invitee_id`,
+  );
+  const markReferralRewarded = db.prepare('UPDATE referrals SET rewarded_at = ? WHERE inviter_id = ? AND invitee_id = ? AND rewarded_at IS NULL');
+  const deleteOldPending = db.prepare('DELETE FROM invite_pending WHERE at < ?');
+  const upsertPending = db.prepare(
+    'INSERT INTO invite_pending (telegram_id, inviter_id, at) VALUES (?, ?, ?) ON CONFLICT (telegram_id) DO UPDATE SET inviter_id = excluded.inviter_id, at = excluded.at',
+  );
+  const selectPending = db.prepare('SELECT inviter_id, at FROM invite_pending WHERE telegram_id = ?');
+  const deletePending = db.prepare('DELETE FROM invite_pending WHERE telegram_id = ?');
+  const insertOutbox = db.prepare('INSERT INTO bot_outbox (player_id, text, open_text, retried, expires_at) VALUES (?, ?, ?, ?, ?)');
+  const selectOutboxFirst = db.prepare('SELECT * FROM bot_outbox ORDER BY id LIMIT 1');
+  const deleteOutbox = db.prepare('DELETE FROM bot_outbox WHERE id = ?');
+  const markOutboxRetried = db.prepare('UPDATE bot_outbox SET retried = 1 WHERE id = ?');
+  const countOutbox = db.prepare('SELECT COUNT(*) AS n FROM bot_outbox');
   const insertStarOrder = db.prepare('INSERT INTO star_orders (player_id, stars, crystals, created_at) VALUES (?, ?, ?, ?)');
   const selectStarOrder = db.prepare('SELECT * FROM star_orders WHERE id = ?');
   const countOpenStarOrders = db.prepare('SELECT COUNT(*) AS n FROM star_orders WHERE player_id = ? AND paid_at IS NULL AND created_at >= ?');
@@ -759,6 +851,12 @@ export function openStore(path: string): Store {
     'DELETE FROM alliance_messages WHERE player_id = ?',
     'DELETE FROM alliance_members WHERE player_id = ?',
     'DELETE FROM event_points WHERE player_id = ?',
+    'DELETE FROM invite_codes WHERE player_id = ?',
+    'DELETE FROM referrals WHERE invitee_id = ?',
+    'DELETE FROM referrals WHERE inviter_id = ?',
+    'DELETE FROM invite_pending WHERE telegram_id = ?',
+    'DELETE FROM invite_pending WHERE inviter_id = ?',
+    'DELETE FROM bot_outbox WHERE player_id = ?',
     'DELETE FROM reports WHERE player_id = ?',
     'DELETE FROM marches WHERE player_id = ?',
     'DELETE FROM activity WHERE player_id = ?',
@@ -1589,6 +1687,90 @@ export function openStore(path: string): Store {
         last.members.push(Number(row.player_id));
       }
       return out;
+    },
+
+    inviteCode(playerId, fresh) {
+      const have = selectInviteCode.get(playerId) as Row | undefined;
+      if (have) return String(have.code);
+      // A code another player already holds is drawn again; a handful of tries is plenty.
+      for (let attempt = 0; attempt < 5; attempt++) {
+        insertInviteCode.run(playerId, fresh());
+        const made = selectInviteCode.get(playerId) as Row | undefined;
+        if (made) return String(made.code);
+      }
+      throw new Error('could not make an invitation code');
+    },
+
+    inviterOfCode(code) {
+      const row = selectCodeOwner.get(code) as Row | undefined;
+      return row ? Number(row.player_id) : null;
+    },
+
+    addReferral(inviteeId, inviterId, at) {
+      return Number(insertReferral.run(inviteeId, inviterId, at).changes) > 0;
+    },
+
+    referrerOf(inviteeId) {
+      const row = selectReferrer.get(inviteeId) as Row | undefined;
+      return row ? { inviterId: Number(row.inviter_id), name: String(row.name) } : null;
+    },
+
+    invitedFriends(inviterId, now) {
+      return (selectFriends.all(now, inviterId) as Row[]).map((row) => ({
+        playerId: Number(row.invitee_id),
+        name: String(row.name),
+        castle: Number(row.castle),
+        at: Number(row.at),
+        rewardedAt: row.rewarded_at === null ? null : Number(row.rewarded_at),
+      }));
+    },
+
+    markFriendsRewarded(inviterId, inviteeIds, at) {
+      transaction(() => {
+        for (const id of inviteeIds) markReferralRewarded.run(at, inviterId, id);
+      });
+    },
+
+    setPendingInvite(telegramId, inviterId, at) {
+      transaction(() => {
+        deleteOldPending.run(at - PENDING_INVITE_MS);
+        upsertPending.run(telegramId, inviterId, at);
+      });
+    },
+
+    takePendingInvite(telegramId, since) {
+      const row = selectPending.get(telegramId) as Row | undefined;
+      if (!row) return null;
+      deletePending.run(telegramId);
+      return Number(row.at) >= since ? Number(row.inviter_id) : null;
+    },
+
+    outbox: {
+      add(item) {
+        insertOutbox.run(item.playerId, item.text, item.openText, item.retried ? 1 : 0, item.expiresAt);
+      },
+      first() {
+        const row = selectOutboxFirst.get() as Row | undefined;
+        return row
+          ? {
+              id: Number(row.id),
+              playerId: Number(row.player_id),
+              text: String(row.text),
+              openText: String(row.open_text),
+              retried: Number(row.retried) === 1,
+              expiresAt: Number(row.expires_at),
+            }
+          : null;
+      },
+      remove(id) {
+        deleteOutbox.run(id);
+      },
+      markRetried(id) {
+        markOutboxRetried.run(id);
+      },
+      size() {
+        return Number((countOutbox.get() as Row).n);
+      },
     },
 
     backupTo(path) {

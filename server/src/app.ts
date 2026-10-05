@@ -18,6 +18,8 @@ import type {
   RalliesResponse,
   RankingsResponse,
   EventResponse,
+  InvitesClaimResponse,
+  InvitesResponse,
   ReportsResponse,
 } from '../../shared/src/protocol.ts';
 import { issueSession, verifySession } from './auth/session.ts';
@@ -30,8 +32,10 @@ import type { Game } from './game.ts';
 import { createRateLimiter } from './http/rateLimit.ts';
 import type { Payments } from './notify/payments.ts';
 import type { RateLimit } from './http/rateLimit.ts';
+import { RELEASE_PARAM, moduleGraph, pinImports, pinPage } from './http/modules.ts';
 import { releaseId } from './http/release.ts';
 import { createStaticServer } from './http/static.ts';
+import type { StaticFile } from './http/static.ts';
 
 export interface AppDeps {
   config: Config;
@@ -150,6 +154,43 @@ export function createApp(deps: AppDeps): Server {
   const balanceJson = Buffer.from(JSON.stringify(deps.balance), 'utf8');
   const balanceGzip = gzipSync(balanceJson);
   const statics = createStaticServer(deps.rootDir, ['client', 'shared']);
+  /**
+   * The client pinned to this release (see http/modules.ts): only on a real server, whose files
+   * never change under it. A developer edits files while the server runs and needs them fresh.
+   */
+  const pinned = !deps.config.devAuth;
+  const pinnedFiles = new Map<string, StaticFile>();
+  let pinnedPage: Promise<StaticFile | null> | null = null;
+  const ENTRY = '/client/src/main.ts';
+
+  /** The page, listing every module of this release. Made once. */
+  function releasePage(): Promise<StaticFile | null> {
+    pinnedPage ??= (async () => {
+      const page = await statics.resolve('/client/index.html');
+      if (!page) return null;
+      const modules = await moduleGraph(ENTRY, async (path) => {
+        const file = await statics.resolve(path);
+        return file ? String(file.body) : null;
+      });
+      const body = pinPage(String(page.body), ENTRY, modules, release);
+      return { body, contentType: page.contentType, etag: `"${release}-${page.etag.replaceAll('"', '')}"` };
+    })().catch((error: unknown) => {
+      pinnedPage = null;
+      throw error;
+    });
+    return pinnedPage;
+  }
+
+  /** A module of this release, its imports pinned to it too. */
+  async function releaseModule(path: string): Promise<StaticFile | null> {
+    const have = pinnedFiles.get(path);
+    if (have) return have;
+    const file = await statics.resolve(path);
+    if (!file) return null;
+    const made: StaticFile = { body: pinImports(String(file.body), path, release), contentType: file.contentType, etag: `"${release}"` };
+    pinnedFiles.set(path, made);
+    return made;
+  }
   const release = releaseId(deps.rootDir, ['client', 'shared'], balanceJson.toString('utf8'));
   const nowSec = (): number => Math.floor(now() / 1000);
   // The static world never changes while the server runs: a chunk is generated and packed once.
@@ -256,7 +297,7 @@ export function createApp(deps: AppDeps): Server {
         const result = verifyInitData(initData, config.botToken, nowSec(), config.initDataMaxAgeSec);
         if (!result.ok) throw new HttpError(401, `init_data_${result.reason}`);
         // An account with no language set starts in English, like any that is not Russian.
-        const player = game.ensurePlayer(result.user.id, result.user.firstName, result.user.languageCode ?? '');
+        const player = game.ensurePlayer(result.user.id, result.user.firstName, result.user.languageCode ?? '', result.startParam);
         if (game.bannedUntil(player.id) !== null) throw new HttpError(403, 'banned');
         const token = issueSession(player.id, config.sessionSecret, nowSec(), config.sessionTtlSec);
         return sendJson(res, 200, { token, player, lang: game.lang(player.id) } satisfies LoginResponse);
@@ -267,7 +308,7 @@ export function createApp(deps: AppDeps): Server {
         const body = await readJsonBody(req);
         const playerId = Number(body.playerId);
         if (!Number.isSafeInteger(playerId) || playerId <= 0) throw new HttpError(400, 'bad_player_id');
-        const player = game.ensurePlayer(playerId, typeof body.name === 'string' ? body.name : '', typeof body.lang === 'string' ? body.lang : undefined);
+        const player = game.ensurePlayer(playerId, typeof body.name === 'string' ? body.name : '', typeof body.lang === 'string' ? body.lang : undefined, body.startParam);
         if (game.bannedUntil(player.id) !== null) throw new HttpError(403, 'banned');
         const token = issueSession(player.id, config.sessionSecret, nowSec(), config.sessionTtlSec);
         return sendJson(res, 200, { token, player, lang: game.lang(player.id) } satisfies LoginResponse);
@@ -509,6 +550,18 @@ export function createApp(deps: AppDeps): Server {
         return sendJson(res, 200, outcome.view satisfies CityResponse);
       }
 
+      if (method === 'GET' && path === '/api/invites') {
+        const session = requireSession(req);
+        return sendJson(res, 200, game.invites(session.playerId) satisfies InvitesResponse);
+      }
+
+      if (method === 'POST' && path === '/api/invites/claim') {
+        const session = requireSession(req);
+        const outcome = game.claimInvites(session.playerId);
+        if (!outcome.ok) throw new HttpError(409, outcome.reason);
+        return sendJson(res, 200, { ...outcome.view, reward: outcome.reward, friends: outcome.friends } satisfies InvitesClaimResponse);
+      }
+
       if (method === 'GET' && path === '/api/event') {
         const session = requireSession(req);
         return sendJson(res, 200, game.eventTable(session.playerId) satisfies EventResponse);
@@ -575,10 +628,13 @@ export function createApp(deps: AppDeps): Server {
     }
 
     if (method !== 'GET' && method !== 'HEAD') throw new HttpError(405, 'method_not_allowed');
-    const file = await statics.resolve(path === '/' ? '/client/index.html' : path);
+    const isPage = path === '/' || path === '/client/index.html';
+    // A module of the current release never changes: the browser keeps it without asking again.
+    const forGood = pinned && path.endsWith('.ts') && url.searchParams.get(RELEASE_PARAM) === release;
+    const file = pinned && isPage ? await releasePage() : forGood ? await releaseModule(path) : await statics.resolve(isPage ? '/client/index.html' : path);
     if (!file) throw new HttpError(404, 'not_found');
     // "no-cache" means "ask first": a browser that holds this very file gets a short "not modified".
-    const cacheHeaders = { 'cache-control': 'no-cache', etag: file.etag };
+    const cacheHeaders = { 'cache-control': forGood ? 'public, max-age=31536000, immutable' : 'no-cache', etag: file.etag };
     if (method === 'HEAD') {
       res.writeHead(200, { 'content-type': file.contentType, ...cacheHeaders });
       res.end();

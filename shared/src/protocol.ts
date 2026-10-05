@@ -514,3 +514,23 @@ export interface EventResponse {
   top: EventRow[];
   me: EventRow | null;
 }
+
+/** GET /api/invites: the player's invitation link and the friends who came by it. */
+export interface InvitesResponse {
+  /** The link to share; null while the server does not know its bot (a test server). */
+  link: string | null;
+  /** Friends in the order they came. Numbers of players are not given out. */
+  friends: { name: string; castle: number; rewarded: boolean }[];
+  /** Friends whose reward can be taken now. */
+  ready: number;
+  /** Friends already rewarded, counting toward `invites.maxRewarded`. */
+  rewarded: number;
+  /** The name of whoever invited the player, if anybody did. */
+  invitedBy: string | null;
+}
+
+/** POST /api/invites/claim: the city with the reward in it. */
+export interface InvitesClaimResponse extends CityResponse {
+  reward: ResourceBag;
+  friends: number;
+}

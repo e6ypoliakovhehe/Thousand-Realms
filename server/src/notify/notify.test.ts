@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { messageFor } from './messages.ts';
 import type { NotifyEvent } from './messages.ts';
+import { openStore } from '../store/store.ts';
 import { createTelegramNotifier } from './telegram.ts';
 import type { TelegramNotifierDeps } from './telegram.ts';
 
@@ -294,4 +295,32 @@ test('the end of one order is not hidden behind the end of another; the very sam
   );
   assert.match(calls[1]!.body.text, /Ополченец/);
   assert.match(calls[2]!.body.text, /Лучник — 5/);
+});
+
+test('messages left waiting by the last run of the server are sent after a restart; old news is dropped', async () => {
+  const store = openStore(':memory:');
+  try {
+    // The last run queued three and stopped before sending them.
+    const before = harness([], { outbox: store.outbox });
+    before.notifier.notify(1, held);
+    before.notifier.notify(2, incoming('Борис', 1_000_000));
+    store.outbox.add({ playerId: 3, text: 'старое', openText: 'Открыть игру', retried: false, expiresAt: 1_000_000 });
+    await before.notifier.idle();
+    assert.equal(store.outbox.size(), 0, 'sent and gone');
+
+    store.outbox.add({ playerId: 4, text: 'дождался', openText: 'Открыть игру', retried: false, expiresAt: 2_000_000 });
+    store.outbox.add({ playerId: 5, text: 'устарело', openText: 'Открыть игру', retried: false, expiresAt: 1_000_000 });
+    // Telegram asks to wait once: the message stays first in line and goes after the wait.
+    const after = harness([{ status: 429, body: { parameters: { retry_after: 2 } } }], { outbox: store.outbox });
+    after.notifier.resume();
+    await after.notifier.idle();
+    assert.deepEqual(after.calls.map((c) => [c.body.chat_id, c.body.text]), [
+      [4, 'дождался'],
+      [4, 'дождался'],
+    ]);
+    assert.deepEqual(after.sleeps.slice(0, 1), [2000]);
+    assert.equal(store.outbox.size(), 0);
+  } finally {
+    store.close();
+  }
 });

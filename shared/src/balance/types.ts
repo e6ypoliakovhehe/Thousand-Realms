@@ -343,6 +343,17 @@ export interface Balance {
   };
   /** The reward for coming to the game: hours of production, by day of the calendar; it goes round. */
   login: { hoursByDay: number[] };
+  /** Friends brought by an invitation link (see invites.ts). Rewards are hours of production. */
+  invites: {
+    /** The inviter's reward for a friend is his once the friend's castle reaches this level. */
+    needCastle: number;
+    /** Hours of the inviter's production, for each such friend. */
+    inviterHours: number;
+    /** Hours of production the friend finds in his new castle. */
+    inviteeHours: number;
+    /** Friends one player is rewarded for, at most. */
+    maxRewarded: number;
+  };
   /** Events of several days with points and places (see events.ts). */
   events: {
     /** An event begins this many days after the week begins (Monday 00:00 UTC)... */
