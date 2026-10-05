@@ -130,8 +130,8 @@ export interface MapRenderer {
   /** The fort or fortress on the tile as the server last told: who holds it and what guards it (Р-088). */
   fortAt(x: number, y: number): FortOnMap | null;
   /**
-   * The fog of war the player sees the map through (Р-106); null shows the map without it. What
-   * was loaded is asked for again: cells that opened have something to show now.
+   * The fog of war the player sees the map through (Р-106); null shows the map without it. The
+   * chunks whose cells opened or closed are asked for again: they have something else to show now.
    */
   setFog(fog: Fog | null): void;
   /** Does the tile lie under the fog of war? */
@@ -807,8 +807,7 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
       options.onNeedsRedraw();
     },
     setFog(fog) {
-      fogLayer.set(fog);
-      this.refreshState();
+      this.refreshChunks(fogLayer.set(fog));
     },
     fogged(x, y) {
       return fogLayer.covers(x, y);

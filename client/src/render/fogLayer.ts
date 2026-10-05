@@ -20,8 +20,11 @@ const PATTERN_PX = 256;
 const PATTERN_TILES = 16;
 
 export interface FogLayer {
-  /** The fog to draw; null draws none (the map probe, or before the first answer). */
-  set(fog: Fog | null): void;
+  /**
+   * The fog to draw; null draws none (the map probe, or before the first answer). Returns the
+   * chunks whose seen cells changed: what the server says of them is worth asking again.
+   */
+  set(fog: Fog | null): number[];
   /** Has the player seen any cell of the chunk? Without a fog, every chunk is seen. */
   seesChunk(key: number): boolean;
   /** Does the tile lie under the fog? Without a fog, nothing does. */
@@ -35,7 +38,8 @@ export interface FogLayer {
 
 export function createFogLayer(): FogLayer {
   let fog: Fog | null = null;
-  const seenChunks = new Uint8Array(CHUNKS_PER_SIDE * CHUNKS_PER_SIDE);
+  /** chunk → its seen cells (chunkMask); -1 without a fog, where every chunk counts as seen. */
+  const masks = new Int32Array(CHUNKS_PER_SIDE * CHUNKS_PER_SIDE).fill(-1);
   const mask = document.createElement('canvas');
   mask.width = FOG_SIDE * PX;
   mask.height = FOG_SIDE * PX;
@@ -102,12 +106,18 @@ export function createFogLayer(): FogLayer {
   return {
     set(next) {
       fog = next;
-      for (let key = 0; key < seenChunks.length; key++) seenChunks[key] = !fog || chunkMask(fog, key) !== 0 ? 1 : 0;
-      buildMask();
+      const changed: number[] = [];
+      for (let key = 0; key < masks.length; key++) {
+        const mask = fog ? chunkMask(fog, key) : -1;
+        if (mask !== masks[key]) changed.push(key);
+        masks[key] = mask;
+      }
+      if (changed.length > 0) buildMask();
+      return changed;
     },
 
     seesChunk(key) {
-      return seenChunks[key] === 1;
+      return masks[key] !== 0;
     },
 
     covers(x, y) {

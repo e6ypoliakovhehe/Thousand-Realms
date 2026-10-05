@@ -5,7 +5,7 @@ import type { CityState } from '../../shared/src/city.ts';
 import { decodeFog, sees } from '../../shared/src/fog.ts';
 import { CHUNK_SIZE } from '../../shared/src/map/constants.ts';
 import { tileAt } from '../../shared/src/map/generator.ts';
-import { OBJECT, tileObject } from '../../shared/src/map/tiles.ts';
+import { OBJECT, TERRAIN, tileObject, tileTerrain } from '../../shared/src/map/tiles.ts';
 import { createGame } from './game.ts';
 import type { Game } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
@@ -100,10 +100,11 @@ test('nothing is sent into the fog but a scout; what he saw stays open', () => {
   const scout = view.marches.find((m) => m.kind === 'scout')!;
   assert.equal(scout.state, 'going');
   assert.deepEqual(w.game.sendExplore(1, 10, 10), { ok: false, reason: 'no_free_scout' }, 'one scout at a time, as for castles');
-  // On the way he has seen nothing yet.
+  // On the way he has seen his road, not yet the land around the place.
   w.clock.now = scout.arriveAt - 1;
   w.game.processDue();
-  assert.ok(!sees(fogOf(w, 1), HOMES[2]!.x, HOMES[2]!.y));
+  assert.ok(sees(fogOf(w, 1), 200, 56), 'on the road');
+  assert.ok(!sees(fogOf(w, 1), HOMES[2]!.x + 10, HOMES[2]!.y));
 
   w.clock.now = scout.arriveAt;
   w.game.processDue();
@@ -171,4 +172,40 @@ test('a deleted account takes what its scouts saw with it', () => {
   assert.ok(w.store.fogRows([1]).length > 0);
   w.store.deletePlayer(1);
   assert.deepEqual(w.store.fogRows([1]), []);
+});
+
+test('the fog clears behind the scout as he rides, not only where he arrives', () => {
+  const w = world();
+  const to = { x: 450, y: 50 };
+  const scout = ok(w.game.sendExplore(1, to.x, to.y)).view.marches[0]!;
+  const along = (k: number) => Math.round(50 + (to.x - 50) * k);
+  w.clock.now = scout.departAt + (scout.arriveAt - scout.departAt) / 2;
+  const half = fogOf(w, 1);
+  assert.ok(sees(half, along(0.3), 50) && sees(half, along(0.45), 50), 'the road behind him');
+  assert.ok(!sees(half, along(0.6), 50) && !sees(half, along(0.9), 50), 'not the road ahead');
+  // What he has passed is open to the server's rules too: a march may go there already.
+  assert.notDeepEqual(w.game.sendAttack(1, along(0.4), 50), { ok: false, reason: 'fogged' });
+  assert.deepEqual(w.game.sendAttack(1, along(0.8), 50), { ok: false, reason: 'fogged' });
+  // Nothing has been written down yet: the ride is counted from the clock.
+  assert.deepEqual(w.store.fogRows([1]), []);
+});
+
+/** The first tile of the terrain, scanning the map's outskirts from (x0, y0). */
+function terrainNear(terrain: number, x0: number, y0: number): { x: number; y: number } {
+  for (let y = y0; y < y0 + 200; y++) for (let x = x0; x < x0 + 200; x++) if (tileTerrain(tileAt(SEED, x, y)) === terrain) return { x, y };
+  throw new Error('no such terrain');
+}
+
+test('a scout rides to a mountain or to water like to any tile: he only looks', () => {
+  for (const terrain of [TERRAIN.mountain, TERRAIN.water]) {
+    const w = world();
+    const to = terrainNear(terrain, 120, 120);
+    assert.ok(!sees(fogOf(w, 1), to.x, to.y));
+    const scout = ok(w.game.sendExplore(1, to.x, to.y)).view.marches[0]!;
+    w.clock.now = scout.arriveAt;
+    w.game.processDue();
+    assert.ok(sees(fogOf(w, 1), to.x, to.y), `terrain ${terrain}`);
+    assert.ok(sees(fogOf(w, 1), Math.min(999, to.x + balance.fog.scoutRadius - 3), to.y));
+    assert.equal(w.game.getCity(1).marches[0]!.state, 'returning');
+  }
 });
