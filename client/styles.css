@@ -2341,3 +2341,67 @@ body:not(.probe) #info {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+
+/* ---- A wide screen: a browser on a computer or a tablet (Р-105).
+   The map and the castle scene stay as wide as the screen and the HUD keeps to its corners, as in strategy games
+   on a computer; everything that is read (screens, sheets, lists, the panel of a tile, the chat line) keeps the
+   width of a phone column in the middle, so a line of text never runs across the whole monitor.
+   Below 720px nothing here applies: the phone and the Telegram window look as before. */
+@media (min-width: 720px) {
+  :root {
+    --col: 600px;
+    --col-side: max(10px, calc((100% - var(--col)) / 2));
+  }
+
+  /* Screens scroll at the edge of the window, their content stands in the column. */
+  .city-scroll {
+    padding-left: var(--col-side);
+    padding-right: var(--col-side);
+  }
+
+  /* The resources, their popup and every sheet under the top row: the column, not the whole width. */
+  .hud-top > :not(.hud-row) {
+    align-self: center;
+    width: 100%;
+    max-width: var(--col);
+  }
+
+  .hud-top > .hud-sheet {
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  }
+
+  /* The panel of the chosen tile, the chat line and the error line: in the column above the tab bar. */
+  body:not(.probe) #info,
+  .toast {
+    left: var(--col-side);
+    right: var(--col-side);
+  }
+
+  .hud-chat {
+    left: var(--col-side);
+    right: max(82px, calc((100% - var(--col)) / 2));
+  }
+
+  /* The tab bar: the dark strip runs edge to edge, its cells gather in the middle. */
+  #tabs {
+    grid-template-columns: repeat(4, minmax(0, 120px)) 96px;
+    justify-content: center;
+  }
+}
+
+/* Wide enough for the resources to fit between the player and the crystals: one top row, more room below. */
+@media (min-width: 1100px) {
+  :root {
+    --hud-top-h: calc(env(safe-area-inset-top) + 62px);
+  }
+
+  .hud-top > .hud-res {
+    max-width: 560px;
+    margin-top: -52px;
+    height: 46px;
+  }
+
+  .hud-player {
+    max-width: calc(50% - 300px);
+  }
+}
