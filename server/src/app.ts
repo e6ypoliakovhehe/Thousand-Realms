@@ -826,6 +826,14 @@ export function createApp(deps: AppDeps): Server {
         return sendJson(res, 200, outcome.view satisfies CityResponse);
       }
 
+      if (method === 'POST' && path === '/api/feat/claim') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.claimFeat(session.playerId, body.feat);
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'bad_feat' ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
       if (method === 'POST' && path === '/api/daily/login') {
         const session = requireSession(req);
         const outcome = game.claimLogin(session.playerId);

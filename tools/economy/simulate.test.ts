@@ -76,6 +76,15 @@ test('caravans, research, daily rewards and VIP make the road shorter, and the p
   assert.ok(at(full, 30) - at(vip, 30) < 60 * DAY);
 });
 
+test('quests and feats pay, but do not inflate: the road to castle 30 stays a year', () => {
+  const full = simulateEconomy(balance);
+  const none = simulateEconomy(balance, { quests: false });
+  assert.ok(full.questRewards.food > 0 && full.questRewards.stone > 0, 'the chain and the feats are taken');
+  assert.deepEqual(none.questRewards, { food: 0, wood: 0, stone: 0, gold: 0 });
+  // The model takes every quest the moment the chain reaches it, faster than any player: even so a few per cent at most.
+  for (const level of [10, 15, 30]) assert.ok(at(full, level) >= at(none, level) * 0.97, `castle ${level}`);
+});
+
 test('the simulation is deterministic', () => {
   assert.deepEqual(simulateEconomy(balance).orders, simulateEconomy(balance).orders);
 });

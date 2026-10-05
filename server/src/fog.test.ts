@@ -140,9 +140,11 @@ test('a scout sent at a castle opens the land on his way too', () => {
   explore(w, 1, { x: 296, y: 60 });
   ok(w.game.sendScout(1, HOMES[2]!.x, HOMES[2]!.y));
   const scout = w.game.getCity(1).marches[0]!;
+  assert.equal(w.game.getCity(1).city.scoutsSent, 1, 'the explorer counted; this scout counts only once he gets there');
   w.clock.now = scout.arriveAt;
   w.game.processDue();
   assert.equal(w.game.reports(1)[0]?.report.kind, 'scout');
+  assert.equal(w.game.getCity(1).city.scoutsSent, 2);
   assert.ok(sees(fogOf(w, 1), HOMES[2]!.x + balance.fog.scoutRadius - 3, HOMES[2]!.y));
 });
 

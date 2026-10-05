@@ -16,6 +16,7 @@ import {
 import { formatCompact, formatDuration } from '../../shared/src/format.ts';
 import { t } from '../../shared/src/i18n.ts';
 import { currentQuest, isQuestDone, questProgress } from '../../shared/src/quests.ts';
+import { featProgress, featsReady } from '../../shared/src/feats.ts';
 import type { CityResponse } from '../../shared/src/protocol.ts';
 import type { Api } from './api.ts';
 import { el, setText } from './dom.ts';
@@ -24,7 +25,7 @@ import type { GameStore } from './store.ts';
 
 /**
  * The tasks sheet the quests cell of the tab bar opens: the reward for coming today, the day's
- * tasks with their chests, and the newcomer's quest. It counts what may be taken now, for the
+ * tasks with their chests, the newcomer's quest and the feats. It counts what may be taken now, for the
  * mark on the cell. The rules are the server's (shared/src/daily.ts); the sheet shows them.
  */
 
@@ -99,9 +100,24 @@ export function createTasks(options: TasksOptions): TasksSheet {
     options.onQuest();
   });
 
+  const featTitle = el('h3', 'shop-title', t('Подвиги'));
+  const featList = el('ul', 'tasks-list');
+  const featRows = balance.feats.map((feat) => {
+    const item = el('li', 'tasks-row');
+    const mark = el('span', 'tasks-mark');
+    const name = el('span', 'tasks-name', feat.title);
+    const count = el('span', 'tasks-count hud-num');
+    const claim = el('button', 'tasks-claim tasks-feat-claim', t('Забрать'));
+    claim.type = 'button';
+    claim.addEventListener('click', () => run(() => api.claimFeat(feat.id)));
+    item.append(mark, name, count, claim);
+    featList.append(item);
+    return { feat, item, mark, count, claim };
+  });
+
   const message = el('p', 'hud-sheet-text shop-message');
   message.hidden = true;
-  sheet.append(loginTitle, loginRow, dayTitle, pointsLine, bar, chests, list, questTitle, questRow, message);
+  sheet.append(loginTitle, loginRow, dayTitle, pointsLine, bar, chests, list, questTitle, questRow, featTitle, featList, message);
 
   let busy = false;
   loginButton.addEventListener('click', () => run(() => api.claimLogin()));
@@ -151,7 +167,8 @@ export function createTasks(options: TasksOptions): TasksSheet {
     waiting += openable.length;
 
     const quest = currentQuest(city, balance);
-    if (quest && isQuestDone(city, quest)) waiting++;
+    if (quest && isQuestDone(city, quest, balance)) waiting++;
+    waiting += featsReady(city, balance);
     if (sheet.hidden) return waiting;
 
     const days = balance.login.hoursByDay.length;
@@ -188,9 +205,27 @@ export function createTasks(options: TasksOptions): TasksSheet {
     questRow.hidden = !quest;
     if (quest) {
       setText(questName, quest.title);
-      const progress = questProgress(city, quest);
-      setText(questCount, isQuestDone(city, quest) ? t('Выполнено') : `${progress.have}/${progress.need}`);
-      questRow.classList.toggle('tasks-done', isQuestDone(city, quest));
+      const progress = questProgress(city, quest, balance);
+      setText(questCount, isQuestDone(city, quest, balance) ? t('Выполнено') : `${progress.have}/${progress.need}`);
+      questRow.classList.toggle('tasks-done', isQuestDone(city, quest, balance));
+    }
+
+    for (const row of featRows) {
+      const progress = featProgress(city, row.feat);
+      const steps = row.feat.steps.length;
+      row.item.classList.toggle('tasks-done', !progress.step);
+      row.mark.textContent = '';
+      if (!progress.step) row.mark.append(icon('i-quest'));
+      row.claim.hidden = !progress.done;
+      row.claim.disabled = busy;
+      row.count.hidden = progress.done;
+      setText(
+        row.count,
+        progress.step ? `${formatCompact(Math.min(progress.have, progress.step.need))}/${formatCompact(progress.step.need)}` : t('Пройдено'),
+      );
+      row.item.title = progress.step
+        ? t`Ступень ${progress.taken + 1} из ${steps}: ${rewardText(productionReward(city, balance, progress.step.hours))}`
+        : t('Все ступени пройдены');
     }
     return waiting;
   }
