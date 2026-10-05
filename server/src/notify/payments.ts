@@ -140,16 +140,18 @@ export function createPayments(deps: PaymentsDeps): Payments {
       const payerId = query.from?.id;
       const orderId = orderIdOf(query.invoice_payload);
       const order = orderId === null ? null : store.starOrder(orderId);
+      // The payer is a Telegram user; his account is the one his Telegram is linked to (Р-092).
+      const account = typeof payerId === 'number' ? store.accounts.playerOfTelegram(payerId) : null;
       const refuse = (text: string): PreCheckoutAnswer => ({
         queryId,
         ok: false,
-        error: typeof payerId === 'number' ? inLang(payerId, () => t(text)) : t(text),
+        error: account !== null ? inLang(account, () => t(text)) : t(text),
       });
       if (!deps.selling) return refuse(REFUSED.off);
-      if (!order || typeof payerId !== 'number' || order.playerId !== payerId) return refuse(REFUSED.order);
+      if (!order || account === null || order.playerId !== account) return refuse(REFUSED.order);
       if (query.currency !== 'XTR' || query.total_amount !== order.stars) return refuse(REFUSED.order);
       if (order.paidAt !== null || now() - order.createdAt > ORDER_TTL_MS) return refuse(REFUSED.order);
-      if (!store.getPlayer(payerId) || store.sanctions(payerId).bannedUntil !== null) return refuse(REFUSED.player);
+      if (!store.getPlayer(account) || store.sanctions(account).bannedUntil !== null) return refuse(REFUSED.player);
       return { queryId, ok: true };
     },
 
@@ -163,22 +165,24 @@ export function createPayments(deps: PaymentsDeps): Payments {
       const chatId = message?.chat?.id;
       const payerId = message?.from?.id;
       if (!payment || typeof chatId !== 'number' || typeof payerId !== 'number') return null;
+      // Told in the language of the payer's account; a payer with no account here hears Russian.
+      const speaker = store.accounts.playerOfTelegram(payerId) ?? payerId;
       const chargeId = payment.telegram_payment_charge_id;
       const stars = payment.total_amount;
       if (typeof chargeId !== 'string' || chargeId === '' || typeof stars !== 'number' || payment.currency !== 'XTR') {
-        return { chatId, text: inLang(payerId, () => t('Оплата получена, но не распознана. Напишите /paysupport — разберёмся и всё вернём.')), problem: { kind: 'unrecognized', payerId, payment } };
+        return { chatId, text: inLang(speaker, () => t('Оплата получена, но не распознана. Напишите /paysupport — разберёмся и всё вернём.')), problem: { kind: 'unrecognized', payerId, payment } };
       }
       const orderId = orderIdOf(payment.invoice_payload);
       const result = store.recordStarPayment({ orderId, payerId, chargeId, stars, at: now() });
       if (result.ok) {
         const { crystals, balance: left } = result;
-        return { chatId, text: inLang(payerId, () => t`Зачислено: ${crystalsText(crystals)}. Теперь у вас ${formatAmount(left)}. Спасибо за поддержку игры!`) };
+        return { chatId, text: inLang(speaker, () => t`Зачислено: ${crystalsText(crystals)}. Теперь у вас ${formatAmount(left)}. Спасибо за поддержку игры!`) };
       }
       // Told twice: the crystals are already there, the player heard about them the first time.
       if (result.reason === 'duplicate') return { chatId, text: '' };
       return {
         chatId,
-        text: inLang(payerId, () => t('Оплата получена, но кристаллы не зачислены. Мы уже знаем и вернём Stars или зачислим вручную.')),
+        text: inLang(speaker, () => t('Оплата получена, но кристаллы не зачислены. Мы уже знаем и вернём Stars или зачислим вручную.')),
         problem: { kind: 'not_credited', payerId, stars, orderId: orderId ?? 0, chargeId, reason: result.reason },
       };
     },

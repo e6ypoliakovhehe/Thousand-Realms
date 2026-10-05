@@ -9,6 +9,8 @@ import { createGame } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
 import { createBot } from './notify/bot.ts';
 import { createTelegramNotifier } from './notify/telegram.ts';
+import { createSmtpMailer } from './notify/mail.ts';
+import { createPushNotifier, generateVapidKeys, isVapidKeys } from './notify/webpush.ts';
 import { createOwnerAlerts, paymentProblemText } from './ownerAlerts.ts';
 import type { PaymentProblem } from './ownerAlerts.ts';
 import { createPayments, telegramCall } from './notify/payments.ts';
@@ -63,8 +65,37 @@ const notifier =
         outbox: store.outbox,
         maxQueue: 20_000,
         onError: (playerId, reason) => console.error(`notification to player ${playerId} was not sent: ${reason}`),
+        // A player is written to in the Telegram linked to his account (Р-092), if there is one.
+        chatOf: (playerId) => store.accounts.telegramOf(playerId),
       })
     : null;
+// Notifications to browsers (Р-093). The keys are made once and kept in the database: a new pair
+// would leave every browser that subscribed with the old one deaf.
+const vapid = ((): { publicKey: string; privateKey: string } => {
+  const kept = store.accounts.serverKey('vapid');
+  try {
+    const parsed: unknown = kept ? JSON.parse(kept) : null;
+    if (isVapidKeys(parsed)) return parsed;
+  } catch {
+    // Unreadable: a new pair is made below, and the browsers subscribe again.
+  }
+  const made = generateVapidKeys();
+  store.accounts.setServerKey('vapid', JSON.stringify(made));
+  return made;
+})();
+const push = createPushNotifier({
+  keys: vapid,
+  // Push services want to know whom to tell when something is wrong.
+  subject: config.appUrl || 'mailto:owner@thousandrealms.invalid',
+  subsOf: (playerId) => store.accounts.pushSubsOf(playerId),
+  removeSub: (endpoint) => store.accounts.removePushSub(endpoint),
+  fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(10_000) }),
+  now,
+  onError: (playerId, reason) => console.error(`push to player ${playerId} was not sent: ${reason}`),
+});
+// The codes of e-mail login (Р-092, Р-094). Without SMTP settings the server sends none:
+// on a real server e-mail login is then hidden; in development the code goes to the log.
+const mailer = config.smtp ? createSmtpMailer(config.smtp, { onError: (reason) => console.error(`письмо не отправлено: ${reason}`) }) : null;
 // The bot tells the owner about trouble and keeps the backup copies in his chat. Same condition, and his id.
 const owner =
   config.botToken && !config.devAuth && config.ownerTelegramId > 0
@@ -109,8 +140,9 @@ const bot =
         appUrl: config.appUrl,
         // Telegram holds a poll open for 25 seconds; a request still silent after 40 is dead.
         fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(40_000) }),
-        playerLang: (id) => {
-          const lang = store.playerLang(id);
+        // The bot hears a Telegram user; his language is the one of the account his Telegram is linked to.
+        playerLang: (telegramId) => {
+          const lang = store.playerLang(store.accounts.playerOfTelegram(telegramId) ?? telegramId);
           return isLang(lang) ? lang : null;
         },
         log: (message) => console.error(message),
@@ -161,8 +193,17 @@ const game = createGame({
   weekSeed: (week) => createHmac('sha256', config.sessionSecret).update(`week:${week}`).digest().readUInt32BE(0),
   onWeekError: (week, error) => console.error(`week ${week} could not be drawn or begun and will be tried again:`, error),
   onPlacesError: (event, error) => console.error(`places of event ${event} could not be given out and will be tried again:`, error),
-  // The bot writes to each player in the language he plays in.
-  notify: notifier ? (playerId, event) => notifier.notify(playerId, event, playerLang(playerId)) : undefined,
+  // The bot writes to each player in the language he plays in, if his account has Telegram;
+  // the browsers he turned notifications on in hear the same.
+  notify: (playerId, event) => {
+    const lang = playerLang(playerId);
+    if (notifier && store.accounts.telegramOf(playerId) !== null) notifier.notify(playerId, event, lang);
+    push.notify(playerId, event, lang);
+  },
+  mailer,
+  devCodes: config.devAuth,
+  codeSecret: createHmac('sha256', config.sessionSecret).update('email-codes').digest('hex'),
+  log: (line) => console.log(line),
 });
 
 const app = createApp({
@@ -172,6 +213,7 @@ const app = createApp({
   now,
   rootDir,
   payments: config.payments ? payments : undefined,
+  pushKey: vapid.publicKey,
   live,
   // Counted in the database; the owner hears of a new kind at once (npm run admin -- errors lists them).
   onClientError: (error) => {
@@ -185,6 +227,13 @@ app.listen(config.port, config.host, () => {
   console.log(`Зерно мира: ${config.worldSeed}. Баланс: версия ${balance.version}, уровни 1–${balance.maxLevel}.`);
   if (config.devAuth) console.log('Режим разработки: вход без Telegram разрешён (DEV_AUTH=1).');
   if (!config.botToken) console.log('BOT_TOKEN не задан: вход через Telegram выключен.');
+  console.log(
+    mailer
+      ? `Вход по почте включён: письма уходят через ${config.smtp!.host}:${config.smtp!.port}.`
+      : config.devAuth
+        ? 'Почта не настроена: коды входа по почте печатаются здесь (режим разработки).'
+        : 'Почта не настроена (SMTP_HOST, MAIL_FROM): вход по почте скрыт, есть гостевой вход.',
+  );
   console.log(notifier ? 'Уведомления бота включены.' : 'Уведомления бота выключены (нужен BOT_TOKEN и DEV_AUTH=0).');
   console.log(owner ? 'Владелец получает от бота копии базы и сообщения о сбоях.' : 'OWNER_TELEGRAM_ID не задан: копии базы лежат только на этом сервере.');
   // A restart nobody asked for (a crash, a reboot) is worth knowing about.
@@ -264,7 +313,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     app.close();
     store.close();
     // Messages already queued for the bot get a moment to leave.
-    const sent = Promise.all([notifier?.idle(), owner?.idle()]);
+    const sent = Promise.all([notifier?.idle(), owner?.idle(), push.idle()]);
     const patience = new Promise<void>((done) => setTimeout(done, 3000));
     void Promise.race([sent, patience]).finally(() => process.exit(0));
   });

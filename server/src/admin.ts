@@ -322,7 +322,8 @@ export function broadcast(store: Store, id: number, now: number): number {
   const announcement = store.announcement(id);
   if (!announcement) throw new AdminError(`Объявления ${id} нет`);
   if (announcement.broadcastAt !== null) throw new AdminError(`Объявление ${id} уже разослано`);
-  const players = store.playersSeenSince(now - BROADCAST_SEEN_DAYS * 24 * 3600_000);
+  // The bot writes only to accounts with Telegram (Р-092); the others see the line in the game.
+  const players = store.playersSeenSince(now - BROADCAST_SEEN_DAYS * 24 * 3600_000).filter((player) => store.accounts.telegramOf(player.id) !== null);
   store.transaction(() => {
     for (const player of players) {
       const lang = player.lang === 'en' ? 'en' : 'ru';

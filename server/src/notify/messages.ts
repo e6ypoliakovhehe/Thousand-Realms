@@ -44,6 +44,32 @@ export type NotifyEvent =
  */
 export type RallyOffReason = 'cancelled' | 'left' | 'gone' | 'shielded' | 'allied' | 'cooldown' | 'late' | 'own_cooldown' | 'fallen';
 
+/**
+ * The kind of a message and what it is about. A player gets one message with the same key in a
+ * while (the notifiers keep the pause). A looted castle is never hidden behind an attack that was
+ * beaten off a minute earlier, nor the end of one order behind the end of another: the key names the subject.
+ */
+export function notifyKey(event: NotifyEvent): string {
+  const subject =
+    event.kind === 'defense' || event.kind === 'attack'
+      ? event.outcome
+      : event.kind === 'built'
+        ? event.building
+        : event.kind === 'researched'
+          ? event.research
+          : event.kind === 'trained'
+            ? event.troop
+            : event.kind === 'reinforced'
+              ? event.allyName
+              : event.kind === 'guard_fought'
+                ? // A guard that fell is never hidden behind one that held a minute earlier.
+                  `${event.hostName}:${event.outcome}`
+                : event.kind === 'guard_sent_home'
+                  ? event.hostName
+                  : '';
+  return `${event.kind}:${subject}`;
+}
+
 const RALLY_OFF: Record<'left' | 'gone' | 'shielded' | 'allied' | 'cooldown', string> = {
   left: 'вы больше не в одном альянсе',
   gone: 'замка на месте не оказалось',

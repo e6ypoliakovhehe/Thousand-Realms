@@ -3,6 +3,12 @@ import type { SpeedupTarget } from '../../shared/src/crystals.ts';
 import { getLang } from '../../shared/src/i18n.ts';
 import type { Lang } from '../../shared/src/i18n.ts';
 import type {
+  AccountResponse,
+  AccountView,
+  AuthMethodsResponse,
+  LinkOfferResponse,
+  LoginKind,
+  LoginNotice,
   AllianceInfo,
   AllianceView,
   ChatMessageView,
@@ -37,10 +43,43 @@ export class ApiError extends Error {
 export interface Api {
   /** Tells the server about an error of this page. Never fails, never waits: a report that is lost is lost. */
   reportError(message: string, source: string): void;
-  /** Logs in. A new player starts in the language given here; an old one keeps his own. */
+  /**
+   * Logs in by itself: with Telegram's launch data inside Telegram, with the guest secret of this
+   * device outside it. Fails with `login_required` when the player has to choose a way in (login.ts).
+   * A new player starts in the language given here; an old one keeps his own.
+   */
   login(): Promise<PlayerInfo>;
   /** This device holds a session from an earlier login. */
   hasSession(): boolean;
+  /** The page runs inside Telegram. */
+  inTelegram(): boolean;
+  /** This device can log in by itself (Telegram, a session, a guest secret). */
+  canLogIn(): boolean;
+  /** What happened to a Telegram link at the last login; told once. */
+  takeNotice(): LoginNotice | null;
+  /** What the server outside Telegram lets the player log in with. */
+  authMethods(): Promise<AuthMethodsResponse>;
+  /** Makes a guest account kept on this device. */
+  loginGuest(): Promise<PlayerInfo>;
+  /** Sends a code to the address. In development the code comes back. */
+  sendLoginCode(email: string): Promise<{ devCode?: string }>;
+  loginEmail(email: string, code: string): Promise<PlayerInfo>;
+  /** The ways into the account. */
+  account(): Promise<AccountView>;
+  /** Sends a code that links the address to the account. */
+  sendLinkCode(email: string): Promise<{ devCode?: string }>;
+  linkEmail(email: string, code: string): Promise<AccountView>;
+  /** A link into the bot that links the Telegram opening it. */
+  telegramLink(): Promise<string>;
+  /** Unlinks a way in; every other session of the account ends. */
+  unlink(kind: LoginKind): Promise<AccountView>;
+  /** Ends every session of the account but this one. */
+  logoutAll(): Promise<AccountView>;
+  /** Forgets the session on this device. A guest keeps his secret to come back. */
+  logout(): void;
+  /** Keeps a browser's subscription to notifications on the server. */
+  pushSubscribe(subscription: PushSubscriptionJSON): Promise<void>;
+  pushUnsubscribe(endpoint: string): Promise<void>;
   /** The language the server keeps for the player, as the last login told it. */
   serverLang(): Lang | null;
   /** Tells the server the language the player picked: the bot will write in it. */
@@ -123,7 +162,8 @@ export interface Api {
 }
 
 const TOKEN_KEY = 'thegame.token';
-const DEV_ID_KEY = 'thegame.devPlayerId';
+/** The secret that brings a guest back to his account on this device (Р-092). */
+const GUEST_KEY = 'thegame.guest';
 
 function readStored(key: string): string | null {
   try {
@@ -149,24 +189,18 @@ export function telegramInitData(): string {
   return new URLSearchParams(location.hash.replace(/^#/, '')).get('tgWebAppData') ?? '';
 }
 
-let rememberedDevId = 0;
-
-/** A random player for local development: the same one for the whole page life, and across reloads if storage works. */
-function devPlayerId(): number {
-  if (rememberedDevId > 0) return rememberedDevId;
-  const stored = Number(readStored(DEV_ID_KEY));
-  rememberedDevId = Number.isSafeInteger(stored) && stored > 0 ? stored : 1_000_000 + Math.floor(Math.random() * 8_000_000);
-  writeStored(DEV_ID_KEY, String(rememberedDevId));
-  return rememberedDevId;
-}
-
 /**
  * @param onNewRelease told once when the server answers from a newer release than the one this
  *   page was loaded from: the page should reload itself (decision Р-069).
+ * @param onLoggedOut told when the session is over and this device cannot log in by itself (Р-092).
+ * @param askLink asks the player whether to tie this Telegram to the named account: the game was
+ *   opened by a link made for that (Р-092). Without it the answer is no.
  */
-export function createApi(baseUrl = '', onNewRelease?: () => void): Api {
+export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?: () => void, askLink?: (name: string) => Promise<boolean>): Api {
   let token = readStored(TOKEN_KEY) ?? '';
+  let guestSecret = readStored(GUEST_KEY) ?? '';
   let serverLang: Lang | null = null;
+  let notice: LoginNotice | null = null;
   let deleted = false;
   // Server time is tracked against the monotonic clock, so changing the device clock cannot move game time.
   let syncedServerNow = Date.now();
@@ -208,31 +242,69 @@ export function createApi(baseUrl = '', onNewRelease?: () => void): Api {
     return body as T;
   }
 
+  /** The start parameter the page was opened with outside Telegram: an invitation. */
+  const startParam = (): string | null => new URLSearchParams(location.search).get('startapp');
+
+  function loggedIn(data: LoginResponse): PlayerInfo {
+    token = data.token;
+    writeStored(TOKEN_KEY, token);
+    if (data.guestSecret) {
+      guestSecret = data.guestSecret;
+      writeStored(GUEST_KEY, guestSecret);
+    }
+    serverLang = data.lang ?? null;
+    notice = data.notice ?? null;
+    return data.player;
+  }
+
+  async function post<T>(path: string, body: unknown): Promise<T> {
+    return parse<T>(await send(path, { method: 'POST', body: JSON.stringify(body) }, false));
+  }
+
   async function login(): Promise<PlayerInfo> {
     // After the account is deleted, nothing on this page may found a new one behind the player's back.
     if (deleted) throw new ApiError(0, 'account_deleted');
     const initData = telegramInitData();
-    const res = initData
-      ? await send('/api/auth/telegram', { method: 'POST', body: JSON.stringify({ initData }) }, false)
-      : await send('/api/auth/dev', { method: 'POST', body: JSON.stringify({ playerId: devPlayerId(), lang: getLang(), startParam: new URLSearchParams(location.search).get('startapp') }) }, false);
-    if (!initData && res.status === 404) throw new ApiError(404, 'telegram_required');
-    const data = await parse<LoginResponse>(res);
-    token = data.token;
-    writeStored(TOKEN_KEY, token);
-    serverLang = data.lang ?? null;
-    return data.player;
+    if (initData) {
+      const first = await post<LoginResponse | LinkOfferResponse>('/api/auth/telegram', { initData });
+      if (!('linkOffer' in first)) return loggedIn(first);
+      const yes = askLink ? await askLink(first.linkOffer.name) : false;
+      return loggedIn(await post<LoginResponse>('/api/auth/telegram', { initData, link: yes ? 'yes' : 'no' }));
+    }
+    if (!guestSecret) throw new ApiError(401, 'login_required');
+    try {
+      return loggedIn(await post<LoginResponse>('/api/auth/guest', { secret: guestSecret }));
+    } catch (error) {
+      // The guest login was unlinked from the account: the secret is worth nothing now.
+      if (error instanceof ApiError && error.code === 'unknown_guest') {
+        guestSecret = '';
+        writeStored(GUEST_KEY, '');
+        throw new ApiError(401, 'login_required');
+      }
+      throw error;
+    }
   }
 
   /** Authorized request. An expired or unknown session is renewed once, silently. */
   async function authed<T>(path: string, init: RequestInit): Promise<T> {
     if (deleted) throw new ApiError(0, 'account_deleted');
-    if (!token) await login();
-    let res = await send(path, init, true);
-    if (res.status === 401) {
-      await login();
-      res = await send(path, init, true);
+    try {
+      if (!token) await login();
+      let res = await send(path, init, true);
+      if (res.status === 401) {
+        await login();
+        res = await send(path, init, true);
+      }
+      return await parse<T>(res);
+    } catch (error) {
+      // The session is over and this device cannot log in by itself: the player chooses a way in again.
+      if (error instanceof ApiError && error.code === 'login_required') {
+        token = '';
+        writeStored(TOKEN_KEY, '');
+        onLoggedOut?.();
+      }
+      throw error;
     }
-    return parse<T>(res);
   }
 
   function track(view: CityResponse): CityResponse {
@@ -243,6 +315,70 @@ export function createApi(baseUrl = '', onNewRelease?: () => void): Api {
 
   return {
     login,
+    inTelegram: () => telegramInitData() !== '',
+    canLogIn: () => telegramInitData() !== '' || token !== '' || guestSecret !== '',
+    takeNotice() {
+      const told = notice;
+      notice = null;
+      return told;
+    },
+    async authMethods() {
+      return parse<AuthMethodsResponse>(await send('/api/auth/methods', { method: 'GET' }, false));
+    },
+    async loginGuest() {
+      // A guest of this device comes back to his castle rather than founding another.
+      if (guestSecret) return login();
+      return loggedIn(await post<LoginResponse>('/api/auth/guest', { lang: getLang(), startParam: startParam() }));
+    },
+    async sendLoginCode(email) {
+      return post<{ devCode?: string }>('/api/auth/email/send', { email, lang: getLang() });
+    },
+    async loginEmail(email, code) {
+      return loggedIn(await post<LoginResponse>('/api/auth/email/login', { email, code, lang: getLang(), startParam: startParam() }));
+    },
+    async account() {
+      return (await authed<AccountResponse>('/api/account', { method: 'GET' })).account;
+    },
+    async sendLinkCode(email) {
+      return authed<{ devCode?: string }>('/api/account/email/send', { method: 'POST', body: JSON.stringify({ email }) });
+    },
+    async linkEmail(email, code) {
+      return (await authed<AccountResponse>('/api/account/email/link', { method: 'POST', body: JSON.stringify({ email, code }) })).account;
+    },
+    async telegramLink() {
+      return (await authed<{ link: string }>('/api/account/telegram/link', { method: 'POST', body: '{}' })).link;
+    },
+    async unlink(kind) {
+      const answer = await authed<AccountResponse>('/api/account/unlink', { method: 'POST', body: JSON.stringify({ kind }) });
+      // Every older session has ended, this device's too: it carries on with the new one.
+      if (answer.token) {
+        token = answer.token;
+        writeStored(TOKEN_KEY, token);
+      }
+      if (kind === 'guest') {
+        guestSecret = '';
+        writeStored(GUEST_KEY, '');
+      }
+      return answer.account;
+    },
+    async logoutAll() {
+      const answer = await authed<AccountResponse>('/api/account/logout-all', { method: 'POST', body: '{}' });
+      if (answer.token) {
+        token = answer.token;
+        writeStored(TOKEN_KEY, token);
+      }
+      return answer.account;
+    },
+    logout() {
+      token = '';
+      writeStored(TOKEN_KEY, '');
+    },
+    async pushSubscribe(subscription) {
+      await authed<unknown>('/api/push/subscribe', { method: 'POST', body: JSON.stringify({ subscription }) });
+    },
+    async pushUnsubscribe(endpoint) {
+      await authed<unknown>('/api/push/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint }) });
+    },
     reportError(message, source) {
       // Not through `send`: a report must not reload the page or report a failure of its own.
       const body = JSON.stringify({ message, source, release: release ?? '' });
@@ -265,6 +401,8 @@ export function createApi(baseUrl = '', onNewRelease?: () => void): Api {
       deleted = true;
       token = '';
       writeStored(TOKEN_KEY, '');
+      guestSecret = '';
+      writeStored(GUEST_KEY, '');
     },
     async upgrade(building, plot) {
       return track(await authed<CityResponse>('/api/city/upgrade', { method: 'POST', body: JSON.stringify({ building, plot }) }));
