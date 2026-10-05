@@ -5,6 +5,7 @@ import type { ForgeBlock, HeroBlock, HireBlock } from './heroes.ts';
 import type { Lang } from './i18n.ts';
 import type { HealBlock } from './hospital.ts';
 import type { BossReport } from './boss.ts';
+import type { FortReport, FortType } from './forts.ts';
 import type { HuntReport } from './hunt.ts';
 import type { March } from './march.ts';
 import type { ReinforceReport } from './reinforce.ts';
@@ -164,6 +165,9 @@ export interface AllianceView {
         centerLevel: number;
         /** Trophies from bosses in the treasury, not yet spent on the centre. */
         trophies: number;
+        /** The forts the alliance holds, and how much they raise the production of every member, in percent. */
+        forts: { x: number; y: number; type: FortType; takenAt: number | null }[];
+        fortPct: number;
       })
     | null;
   /** Ids of the alliances the player has asked to join. */
@@ -255,6 +259,9 @@ export interface FlagOnMap {
   readyAt: number;
   /** The banner of the viewer's own alliance. */
   ours: boolean;
+  /** A held fort paints the land like a banner, with a square of its own size. */
+  radius?: number;
+  fort?: true;
 }
 
 /** A player's castle as other players see it on the map. Account ids never leave the server. */
@@ -283,6 +290,8 @@ export type MarchView = Omit<March, 'playerId'> & {
   targetName?: string;
   /** A rally on a boss, not on a castle. */
   targetBoss?: true;
+  /** A rally on a fort, or a reinforcement standing in one: `targetName` is its Russian name. */
+  targetFort?: true;
   /** An ally's army in a rally: who called it and the castle it is called on. */
   rallyLeader?: string;
   rallyX?: number;
@@ -305,7 +314,7 @@ export interface IncomingAttack {
 }
 
 /** Everything a player can find in the reports list. */
-export type Report = HuntReport | AttackReport | DefenseReport | ScoutReport | ScoutedReport | ReinforceReport | PlagueReport | EventReport | BossReport;
+export type Report = HuntReport | AttackReport | DefenseReport | ScoutReport | ScoutedReport | ReinforceReport | PlagueReport | EventReport | BossReport | FortReport;
 
 export interface StoredReport {
   id: number;
@@ -428,6 +437,27 @@ export interface MapStateResponse {
   deadMonsters: { x: number; y: number }[];
   /** Bosses that are dead or wounded right now; the others are whole. Absent from older servers. */
   bosses?: BossOnMap[];
+  /** Forts and fortresses standing in the chunk (Р-088). Absent from older servers. */
+  forts?: FortOnMap[];
+}
+
+/** A fort or a fortress as everybody sees it on the map. */
+export interface FortOnMap {
+  x: number;
+  y: number;
+  type: FortType;
+  /** Tag of the alliance that holds it; null while it is nobody's. */
+  tag: string | null;
+  /** Color index of the holder's alliance, as on its castles and banners. */
+  banner: number | null;
+  /** The viewer's alliance holds it. */
+  ours: boolean;
+  /** Nobody may attack it until then: its new holder brings his guards. */
+  peaceUntil: number | null;
+  /** The monsters left in a fort nobody holds; 0 once it is held. */
+  guards: number;
+  /** The holder's members only: how many more soldiers it takes in. */
+  room?: number;
 }
 
 /** A boss that is not whole: dead until `backAt`, or wounded with `left` of its `count` fighters. */
@@ -580,6 +610,8 @@ export interface RallyView {
   targetLevel: number;
   /** The rally goes against a boss, not a castle. Absent for a castle. */
   boss?: true;
+  /** The rally goes against a fort of this type: `targetName` is its Russian name. */
+  fort?: FortType;
   /** `waiting` until it sets out at `departAt`, then `marching` until the battle at `arriveAt`. */
   state: 'waiting' | 'marching';
   departAt: number;
@@ -608,6 +640,12 @@ export type CallRallyError =
   | AttackError
   /** The boss on the tile is dead: it comes back later. */
   | 'boss_dead'
+  /** The player's alliance holds the fort already. */
+  | 'fort_ours'
+  /** The fort was taken not long ago: its new holder has a peace to bring his guards. */
+  | 'fort_peace'
+  /** The fort is too far from the alliance's land: forts are taken from the approaches. */
+  | 'fort_far'
   | 'not_in_alliance'
   /** A rally is called from the embassy. */
   | 'no_embassy'

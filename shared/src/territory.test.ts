@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadBalance } from '../../server/src/loadBalance.ts';
 import { OBJECT, TERRAIN, packTile } from './map/tiles.ts';
-import { flagBlock, flagLimit, landShare, landTravelMs, territoryOf } from './territory.ts';
+import { flagBlock, flagLimit, landDistance, landShare, landTravelMs, territoryOf } from './territory.ts';
 import type { Flag } from './territory.ts';
 
 const balance = loadBalance();
@@ -113,4 +113,24 @@ test('the part of a trip over own land goes faster by the bonus', () => {
   const shortest = balance.march.minTravelSec * 1000;
   assert.equal(landTravelMs(balance, shortest, 1), shortest, 'never below the shortest trip');
   assert.equal(landTravelMs(balance, shortest - 1, 1), shortest - 1, 'nor longer than it was');
+});
+
+test('a held fort paints a bigger square, lets the land grow out of it and does not count as a banner', () => {
+  const fort: Flag = { id: -1, allianceId: 1, x: 100, y: 100, readyAt: 0, radius: 10, fort: true };
+  const touch = R + 10 + 1;
+  assert.equal(place({ x: 100 + touch, flags: [fort] }), null);
+  assert.equal(place({ x: 100 + touch + 1, flags: [fort] }), 'too_far');
+  assert.equal(place({ x: 100 + 10, flags: [{ ...fort, allianceId: 2 }] }), 'foreign_land');
+  const limit = flagLimit(balance, 3);
+  const flags = [fort, ...Array.from({ length: limit - 1 }, (_, i) => flag(i + 1, 1, 100 + i, 120))];
+  assert.equal(place({ x: 100, y: 125, members: 3, flags }), null, 'the fort is not one of the banners');
+});
+
+test('how far a tile is from the land of an alliance', () => {
+  const flags = [flag(1, 1, 100, 100), { id: -1, allianceId: 1, x: 200, y: 200, readyAt: 0, radius: 10, fort: true as const }, flag(2, 2, 150, 100)];
+  assert.equal(landDistance(balance, flags, 1, 100 + R, 100, 0), 0);
+  assert.equal(landDistance(balance, flags, 1, 100 + R + 5, 100 + 3, 0), 5);
+  assert.equal(landDistance(balance, flags, 1, 200, 215, 0), 5, 'from the square of a fort');
+  assert.equal(landDistance(balance, flags, 3, 100, 100, 0), Infinity);
+  assert.equal(landDistance(balance, [flag(1, 1, 100, 100, 50)], 1, 100, 100, 0), Infinity, 'a banner still being built is no land');
 });

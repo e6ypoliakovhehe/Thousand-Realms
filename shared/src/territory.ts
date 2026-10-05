@@ -20,6 +20,10 @@ export interface Flag {
   y: number;
   /** When the banner is built and starts to paint the land. */
   readyAt: number;
+  /** A fort the alliance holds paints the land like a banner, with its own radius (Р-088). */
+  radius?: number;
+  /** Not a banner but a held fort: it does not count against the limit of banners. */
+  fort?: true;
 }
 
 export type FlagBlock =
@@ -42,9 +46,14 @@ export function flagReady(flag: Pick<Flag, 'readyAt'>, now: number): boolean {
   return now >= flag.readyAt;
 }
 
+/** How far the square of a banner (or of a held fort) reaches to each side of it. */
+export function flagRadius(balance: Balance, flag: Pick<Flag, 'radius'>): number {
+  return flag.radius ?? balance.territory.flagRadius;
+}
+
 /** Does the banner's square cover the tile? */
-export function flagCovers(balance: Balance, flag: Pick<Flag, 'x' | 'y'>, x: number, y: number): boolean {
-  const r = balance.territory.flagRadius;
+export function flagCovers(balance: Balance, flag: Pick<Flag, 'x' | 'y' | 'radius'>, x: number, y: number): boolean {
+  const r = flagRadius(balance, flag);
   return Math.abs(flag.x - x) <= r && Math.abs(flag.y - y) <= r;
 }
 
@@ -65,7 +74,8 @@ export interface Territory {
 }
 
 export function territoryOf(balance: Balance, flags: readonly Flag[], now: number): Territory {
-  const r = balance.territory.flagRadius;
+  let r = balance.territory.flagRadius;
+  for (const flag of flags) r = Math.max(r, flagRadius(balance, flag));
   const byChunk = new Map<number, Flag[]>();
   const chunksPerSide = CHUNKS_PER_SIDE;
   for (const flag of flags) {
@@ -89,7 +99,7 @@ export function territoryOf(balance: Balance, flags: readonly Flag[], now: numbe
         const list = byChunk.get(ky * chunksPerSide + kx);
         if (!list) continue;
         for (const flag of list) {
-          if (Math.abs(flag.x - x) <= r && Math.abs(flag.y - y) <= r && (best === null || earlier(flag, best))) best = flag;
+          if (flagCovers(balance, flag, x, y) && (best === null || earlier(flag, best))) best = flag;
         }
       }
     }
@@ -131,14 +141,32 @@ export function flagBlock(
   const owner = land.ownerAt(x, y);
   if (owner !== null && owner !== allianceId) return 'foreign_land';
   const own = input.flags.filter((flag) => flag.allianceId === allianceId);
-  if (own.length >= flagLimit(balance, input.members)) return 'too_many';
-  // The new square must touch the land the alliance already has (built or being built).
-  const touch = 2 * balance.territory.flagRadius + 1;
-  if (own.length > 0 && !own.some((flag) => Math.abs(flag.x - x) <= touch && Math.abs(flag.y - y) <= touch)) return 'too_far';
+  if (own.filter((flag) => !flag.fort).length >= flagLimit(balance, input.members)) return 'too_many';
+  // The new square must touch the land the alliance already has (built or being built), a held fort's too.
+  const touches = (flag: Flag): boolean => {
+    const touch = balance.territory.flagRadius + flagRadius(balance, flag) + 1;
+    return Math.abs(flag.x - x) <= touch && Math.abs(flag.y - y) <= touch;
+  };
+  if (own.length > 0 && !own.some(touches)) return 'too_far';
   for (const [id, amount] of Object.entries(balance.territory.flagCost)) {
     if ((input.resources[id as keyof ResourceBag] ?? 0) < (amount ?? 0)) return 'not_enough_resources';
   }
   return null;
+}
+
+/**
+ * How many tiles the tile is from the nearest square of the alliance's built banners and held forts:
+ * 0 inside one, Infinity when it has none. Squares are counted whole, even where another alliance's
+ * older banner has the tile: the approaches are measured, not who owns them.
+ */
+export function landDistance(balance: Balance, flags: readonly Flag[], allianceId: number, x: number, y: number, now: number): number {
+  let best = Infinity;
+  for (const flag of flags) {
+    if (flag.allianceId !== allianceId || !flagReady(flag, now)) continue;
+    const r = flagRadius(balance, flag);
+    best = Math.min(best, Math.max(0, Math.abs(flag.x - x) - r, Math.abs(flag.y - y) - r));
+  }
+  return best;
 }
 
 /** Steps per tile when the way is measured: a corner of a square is crossed by at least one step. */

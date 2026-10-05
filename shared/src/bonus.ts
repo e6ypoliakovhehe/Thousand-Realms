@@ -3,8 +3,9 @@ import type { CityState } from './city.ts';
 import { vipRow } from './vip.ts';
 
 /**
- * Bonuses a city has earned: from research, from VIP status, and the march size also from the
- * centre of the player's alliance. Later sources add here, and every rule keeps asking this one place.
+ * Bonuses a city has earned: from research, from VIP status, production also from the forts of the
+ * player's alliance, and the march size also from the centre of the player's alliance. Later sources
+ * add here, and every rule keeps asking this one place.
  * A bonus is a fraction: 0.15 means +15 %.
  */
 
@@ -28,7 +29,17 @@ function vipBonus(city: CityState, balance: Balance, key: 'productionPct' | 'bui
 }
 
 export function productionBonus(city: CityState, balance: Balance, resource: ResourceId): number {
-  return sumBonus(city, balance, (effect) => effect.kind === 'production' && effect.resource === resource) + vipBonus(city, balance, 'productionPct');
+  return (
+    sumBonus(city, balance, (effect) => effect.kind === 'production' && effect.resource === resource) +
+    vipBonus(city, balance, 'productionPct') +
+    fortBonus(city)
+  );
+}
+
+/** The forts the player's alliance holds raise all production; the cap is applied where the server sets it (forts.ts). */
+function fortBonus(city: CityState): number {
+  const pct = city.fortPct ?? 0;
+  return Number.isFinite(pct) && pct > 0 ? pct / 100 : 0;
 }
 
 export function buildSpeedBonus(city: CityState, balance: Balance): number {

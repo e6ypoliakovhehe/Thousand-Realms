@@ -7,6 +7,7 @@ import { heroCard, heroUnlocked, nextGear } from '../../../shared/src/heroes.ts'
 import { checkHeal, hospitalCapacity, hospitalOccupied } from '../../../shared/src/hospital.ts';
 import { monsterOf } from '../../../shared/src/hunt.ts';
 import { loadedAt } from '../../../shared/src/march.ts';
+import { STRONGHOLD_NAMES } from '../../../shared/src/map/tiles.ts';
 import { staminaAt, staminaWaitMs } from '../../../shared/src/stamina.ts';
 import type { MarchView, Report, StoredReport } from '../../../shared/src/protocol.ts';
 import { affordableBatch, armyPower, armySize, checkTrain, maxBatch, trainCost, troopCount } from '../../../shared/src/troops.ts';
@@ -65,7 +66,7 @@ const ERROR_TEXT: Record<string, string> = {
 /** What a piece of gear raises. */
 const GEAR_STAT: Record<string, string> = { weapon: 'атаки', armor: 'защиты' };
 
-const KNOWN_REPORTS: readonly string[] = ['hunt', 'attack', 'defense', 'scout', 'scouted', 'reinforce', 'plague', 'boss'];
+const KNOWN_REPORTS: readonly string[] = ['hunt', 'attack', 'defense', 'scout', 'scouted', 'reinforce', 'plague', 'boss', 'fort'];
 const SOLDIERS = ['воин', 'воина', 'воинов'] as const;
 const ROUNDS = ['раунд', 'раунда', 'раундов'] as const;
 const PLAYERS = ['игрок', 'игрока', 'игроков'] as const;
@@ -363,7 +364,9 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
     if (march.kind === 'rally' && march.state !== 'returning') {
       const castle = march.targetBoss
         ? t`босса ${t(march.targetName ?? '')} ${formatCoords(march.rallyX ?? march.toX, march.rallyY ?? march.toY)}`
-        : t`замок игрока ${march.targetName ?? ''} ${formatCoords(march.rallyX ?? march.toX, march.rallyY ?? march.toY)}`;
+        : march.targetFort
+          ? `${t(march.targetName ?? '')} ${formatCoords(march.rallyX ?? march.toX, march.rallyY ?? march.toY)}`
+          : t`замок игрока ${march.targetName ?? ''} ${formatCoords(march.rallyX ?? march.toX, march.rallyY ?? march.toY)}`;
       // An ally's army rides with the rally and has no event of its own: the battle comes at the arrival.
       const strike = formatDuration(Math.max(0, march.arriveAt - now));
       if (march.state === 'waiting') return t`Ваш сбор на ${castle}: ${soldiers} ждут союзников, выступление через ${left}`;
@@ -387,7 +390,9 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
         : t`Домой: ${soldiers}, ещё ${left}`;
     }
     if (march.kind === 'reinforce' && march.state !== 'returning') {
-      const castle = t`замок игрока ${march.targetName ?? ''} ${formatCoords(march.toX, march.toY)}`;
+      const castle = march.targetFort
+        ? `${t(march.targetName ?? '')} ${formatCoords(march.toX, march.toY)}`
+        : t`замок игрока ${march.targetName ?? ''} ${formatCoords(march.toX, march.toY)}`;
       return march.state === 'stationed' ? t`На страже: ${castle} — ${soldiers}` : t`Подкрепление → ${castle} — ${soldiers} в пути, ещё ${left}`;
     }
     if (march.state === 'going') {
@@ -828,6 +833,36 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
         };
       }
       return { title: t`Босс устоял: ${target}`, tone: 'bad', lines: [...lines, t`Раны босса заживут, если его не добить. ${rounds}`, place] };
+    }
+
+    if (report.kind === 'fort') {
+      const target = `${t(STRONGHOLD_NAMES[report.fortType])} ${formatCoords(report.x, report.y)}`;
+      const together = t`Сбор игрока ${report.rally.leaderName}: ${counted(report.rally.members, PLAYERS)}, ${counted(report.rally.soldiers, SOLDIERS)}.`;
+      const own = `${lossesText(report.lost, report.wounded, t('Ваши потери'))}.`;
+      const rounds = report.battle && report.battle.rounds.length > 0 ? t`Бой шёл ${counted(report.battle.rounds.length, ROUNDS)}.` : '';
+      if (report.side === 'defence') {
+        const enemy = t`Напал сбор альянса [${report.attackerTag}]: ${counted(report.rally.members, PLAYERS)}, ${counted(report.rally.soldiers, SOLDIERS)}.`;
+        const stood = t`В гарнизоне было ваших: ${counted(armySize(report.troops), SOLDIERS)}.`;
+        if (report.outcome === 'won') return { title: t`Гарнизон выстоял: ${target}`, tone: 'good', lines: [enemy, `${stood} ${own}`, rounds].filter(Boolean) };
+        if (report.outcome === 'draw') {
+          return { title: t`Пали все: ${target}`, tone: 'bad', lines: [enemy, `${stood} ${own}`, t('Место осталось за вашим альянсом.')] };
+        }
+        return { title: t`Потеряно: ${target}`, tone: 'bad', lines: [enemy, `${stood} ${own}`, t`Теперь место держит альянс [${report.attackerTag}].`] };
+      }
+      if (!report.battle || report.outcome === 'gone') {
+        return { title: t`Без боя: ${target}`, tone: 'plain', lines: [t('Сбору не с кем было биться: место уже за вашим альянсом или под миром нового хозяина. Войско вернулось.')] };
+      }
+      const holder = report.holderTag ? t`Место держал альянс [${report.holderTag}].` : t('Место сторожил гарнизон чудовищ.');
+      const lines = [together, holder, `${own} ${rounds}`.trim()];
+      if (report.outcome === 'won') {
+        return { title: t`Взято: ${target}`, tone: 'good', lines: [...lines, t('Теперь место за вашим альянсом: добыча всех участников растёт. Пришлите воинов в гарнизон.')] };
+      }
+      if (report.outcome === 'draw') return { title: t`Пали все: ${target}`, tone: 'bad', lines: [...lines, t('Захвата нет: некому войти в ворота.')] };
+      return {
+        title: t`Не взято: ${target}`,
+        tone: 'bad',
+        lines: [...lines, report.holderTag ? t('Защитники выстояли.') : t('Гарнизон поредел и не восстанавливается: следующий сбор добьёт остаток.')],
+      };
     }
 
     if (report.kind === 'event') {

@@ -5627,6 +5627,23 @@
     "membersPerFlag": 3,
     "speedBonusPct": 50
   },
+  "forts": {
+    "fort": {
+      "guards": { "inf3": 450, "inf4": 400, "arc3": 450, "arc4": 400, "cav3": 450, "cav4": 350 },
+      "capacity": 5000,
+      "radius": 10,
+      "productionPct": 5
+    },
+    "fortress": {
+      "guards": { "inf5": 1700, "inf6": 1300, "arc5": 1700, "arc6": 1300, "cav5": 1700, "cav6": 1300 },
+      "capacity": 15000,
+      "radius": 14,
+      "productionPct": 10
+    },
+    "productionCapPct": 30,
+    "peaceSec": 7200,
+    "reachTiles": 20
+  },
   "quests": [
     {
       "id": "farm1",

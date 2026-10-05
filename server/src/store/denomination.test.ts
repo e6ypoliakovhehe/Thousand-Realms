@@ -45,7 +45,8 @@ test('a world saved before the denomination holds the same worth in the new numb
 
     // The world as the release before the denomination left it.
     const db = new DatabaseSync(path);
-    db.exec(`PRAGMA user_version = ${MIGRATIONS.length - 1}`);
+    // Migrations after it are undone too: they add tables, and the denomination is found by its place.
+    db.exec(`DROP TABLE forts; PRAGMA user_version = ${MIGRATIONS.findIndex((sql) => sql.includes('Denomination (Р-103)'))}`);
     db.close();
 
     store = openStore(path);

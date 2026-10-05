@@ -5,6 +5,7 @@ import type { ResourceBag, ResourceId, TroopBag } from '../../../shared/src/bala
 import { nextOrderEnd } from '../../../shared/src/city.ts';
 import type { CityState } from '../../../shared/src/city.ts';
 import type { BossRecord } from '../../../shared/src/boss.ts';
+import type { FortRecord } from '../../../shared/src/forts.ts';
 import type { BattleHero } from '../../../shared/src/heroes.ts';
 import { NEVER } from '../../../shared/src/march.ts';
 import { removeVipPoints, vipPoints } from '../../../shared/src/vip.ts';
@@ -378,6 +379,12 @@ export interface Store {
   saveBoss(x: number, y: number, record: BossRecord): void;
   /** Bosses inside the rectangle fought at `since` or later, or killed then. */
   bossesIn(x0: number, y0: number, x1: number, y1: number, since: number): ({ x: number; y: number } & BossRecord)[];
+
+  /** What is kept of the fort on the tile since it was first fought, or null if it never was (Р-088). */
+  fortRecord(x: number, y: number): FortRecord | null;
+  saveFort(x: number, y: number, record: FortRecord): void;
+  /** Every fort that has been fought, with the tag of its holder's alliance. There are a few dozen at most. */
+  forts(): ({ x: number; y: number; tag: string | null } & FortRecord)[];
 
   /** Saves a report for the player and returns its id. Old reports beyond the limit are dropped. */
   addReport(playerId: number, at: number, report: Report): number;
@@ -851,6 +858,19 @@ export const MIGRATIONS: readonly string[] = [
   UPDATE nodes SET remaining = CAST(remaining / 100 AS INTEGER);
   DROP TABLE denomination;
 `,
+  `
+  -- Forts and fortresses that have been fought (Р-088). A fort with no row is nobody's, with its whole
+  -- garrison. guards: the garrison left while nobody holds it (JSON), null when whole or held.
+  CREATE TABLE forts (
+    x INTEGER NOT NULL,
+    y INTEGER NOT NULL,
+    alliance_id INTEGER REFERENCES alliances(id) ON DELETE SET NULL,
+    taken_at INTEGER,
+    guards TEXT,
+    PRIMARY KEY (x, y)
+  );
+  CREATE INDEX forts_alliance ON forts (alliance_id);
+`,
 ];
 
 /** An announcement of the owner, in both languages of the game. */
@@ -1195,6 +1215,23 @@ export function openStore(path: string): Store {
     hitAt: Number(row.hit_at),
     killedAt: row.killed_at === null || row.killed_at === undefined ? null : Number(row.killed_at),
   });
+  const selectFort = db.prepare('SELECT alliance_id, taken_at, guards FROM forts WHERE x = ? AND y = ?');
+  const upsertFort = db.prepare(
+    `INSERT INTO forts (x, y, alliance_id, taken_at, guards) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (x, y) DO UPDATE SET alliance_id = excluded.alliance_id, taken_at = excluded.taken_at, guards = excluded.guards`,
+  );
+  const selectForts = db.prepare(
+    'SELECT f.x, f.y, f.alliance_id, f.taken_at, f.guards, a.tag FROM forts f LEFT JOIN alliances a ON a.id = f.alliance_id ORDER BY f.y, f.x',
+  );
+  const toFort = (row: Row): FortRecord => {
+    // A holder that is gone (its row deleted without the forts) leaves the fort nobody's.
+    const held = row.alliance_id !== null && row.alliance_id !== undefined && (row.tag === undefined || row.tag !== null);
+    return {
+      allianceId: held ? Number(row.alliance_id) : null,
+      takenAt: held && row.taken_at !== null && row.taken_at !== undefined ? Number(row.taken_at) : null,
+      guards: !held && typeof row.guards === 'string' ? (JSON.parse(row.guards) as TroopBag) : null,
+    };
+  };
   const insertReport = db.prepare('INSERT INTO reports (player_id, created_at, data) VALUES (?, ?, ?)');
   const trimReports = db.prepare(
     `DELETE FROM reports WHERE player_id = ? AND id NOT IN
@@ -1861,6 +1898,24 @@ export function openStore(path: string): Store {
 
     bossesIn(x0, y0, x1, y1, since) {
       return (selectBossesIn.all(x0, x1, y0, y1, since, since) as Row[]).map((row) => ({ x: Number(row.x), y: Number(row.y), ...toBoss(row) }));
+    },
+
+    fortRecord(x, y) {
+      const row = selectFort.get(x, y) as Row | undefined;
+      return row ? toFort(row) : null;
+    },
+
+    saveFort(x, y, record) {
+      upsertFort.run(x, y, record.allianceId, record.takenAt, record.guards ? JSON.stringify(record.guards) : null);
+    },
+
+    forts() {
+      return (selectForts.all() as Row[]).map((row) => ({
+        x: Number(row.x),
+        y: Number(row.y),
+        tag: typeof row.tag === 'string' ? row.tag : null,
+        ...toFort(row),
+      }));
     },
 
     addReport(playerId, at, report) {

@@ -2,7 +2,9 @@ import { existsSync, rmSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { HERO_IDS } from '../../shared/src/balance/types.ts';
 import type { Balance } from '../../shared/src/balance/types.ts';
+import { FORT_SITES } from '../../shared/src/forts.ts';
 import { heroCard } from '../../shared/src/heroes.ts';
+import { CHUNK_SIZE } from '../../shared/src/map/constants.ts';
 import { weekIndex, weekStart } from '../../shared/src/weeks.ts';
 import { anticheatRound } from './anticheat.ts';
 import { createGame } from './game.ts';
@@ -107,6 +109,14 @@ export function checkUpgrade(livePath: string, copyPath: string, balance: Balanc
           }
         } catch (error) {
           note('рейтинг', error);
+        }
+      }
+      // Forts (Р-088): each one as the map shows it, held or nobody's, with the land it paints.
+      if (first) {
+        try {
+          for (const site of FORT_SITES) game.mapState(Math.floor(site.x / CHUNK_SIZE), Math.floor(site.y / CHUNK_SIZE), first.id);
+        } catch (error) {
+          note('форты', error);
         }
       }
       // The hourly round of the anticheat (Р-101) on the old journal and referrals: it only reads and writes its own tables.

@@ -20,6 +20,8 @@ import { addBag, advance } from '../../shared/src/city.ts';
 import type { CityState } from '../../shared/src/city.ts';
 import { MAP_SIZE } from '../../shared/src/map/constants.ts';
 import { flagBlock, flagLimit } from '../../shared/src/territory.ts';
+import type { Flag } from '../../shared/src/territory.ts';
+import { fortSiteAt, holdPct } from '../../shared/src/forts.ts';
 import type { AllianceError, AllianceInfo, AllianceView, ChatMessageView, HelpView, MyAlliance } from '../../shared/src/protocol.ts';
 import type { NotifyEvent } from './notify/messages.ts';
 import type { AllianceListRow, HelpRow } from './store/allianceStore.ts';
@@ -47,6 +49,10 @@ export interface AllianceContext {
   tell: (playerId: number, event: NotifyEvent) => void;
   /** The player is no ally of anybody any more: reinforcements between him and the others go home. */
   partWays: (playerId: number) => void;
+  /** The player has joined an alliance: its forts raise his production from now on. */
+  joined: (playerId: number) => void;
+  /** The forts held by alliances, as banners that paint the land (Р-088). */
+  fortFlags: () => Flag[];
   /** Throws if the player does not exist. */
   requirePlayer: (playerId: number) => { name: string };
   /** The static tile of the map at (x, y), inside the map. */
@@ -168,6 +174,8 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
         helps: helps.map((h) => helpView(h, playerId, given)),
         flags: db.flagsOf(row.id).map((f) => ({ id: f.id, x: f.x, y: f.y, readyAt: f.readyAt })),
         flagLimit: flagLimit(balance, members.length),
+        forts: heldForts(row.id),
+        fortPct: holdPct(balance, heldForts(row.id).map((fort) => fort.type)),
         centerLevel: row.centerLevel,
         trophies: row.trophies,
       },
@@ -178,6 +186,18 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
 
   const done = (playerId: number): AllianceOutcome => ({ ok: true, view: viewOf(playerId) });
   const refuse = (reason: AllianceError): { ok: false; reason: AllianceError } => ({ ok: false, reason });
+
+  /** The forts the alliance holds, from the oldest capture. */
+  function heldForts(allianceId: number): { x: number; y: number; type: 'fort' | 'fortress'; takenAt: number | null }[] {
+    return store
+      .forts()
+      .filter((row) => row.allianceId === allianceId)
+      .flatMap((row) => {
+        const site = fortSiteAt(row.x, row.y);
+        return site ? [{ x: site.x, y: site.y, type: site.type, takenAt: row.takenAt }] : [];
+      })
+      .sort((a, b) => (a.takenAt ?? 0) - (b.takenAt ?? 0));
+  }
 
   /** Whose castle stands on the tile, if anybody's. */
   function ownerAt(x: unknown, y: unknown): number | null {
@@ -309,6 +329,7 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
         if (row.open) {
           db.addMember(row.id, playerId, 'member', now());
           db.removeRequestsOf(playerId);
+          ctx.joined(playerId);
           return done(playerId);
         }
         if (db.hasRequest(row.id, playerId)) return refuse('already_applied');
@@ -402,6 +423,7 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
         if (db.countMembers(membership.allianceId) >= balance.alliance.maxMembers) return refuse('full');
         db.addMember(membership.allianceId, targetId, 'member', now());
         db.removeRequestsOf(targetId);
+        ctx.joined(targetId);
         const row = db.byId(membership.allianceId);
         if (row) ctx.tell(targetId, { kind: 'alliance_accepted', alliance: row.name, tag: row.tag });
         return done(playerId);
@@ -584,7 +606,8 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
           y,
           tile: inMap ? ctx.tileAt(x, y) : 0,
           occupied: inMap && store.isOccupied(x, y),
-          flags: [...near, ...own],
+          // Held forts paint the land too: a banner may grow the land out of one.
+          flags: [...near, ...own, ...ctx.fortFlags()],
           resources: city.resources,
           now: at,
         });

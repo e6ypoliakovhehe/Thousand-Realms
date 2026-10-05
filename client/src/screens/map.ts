@@ -2,14 +2,15 @@ import type { Balance } from '../../../shared/src/balance/types.ts';
 import { advance, castleLevel } from '../../../shared/src/city.ts';
 import { counted, formatCompact, formatCoords, formatDuration } from '../../../shared/src/format.ts';
 import { MAP_SIZE } from '../../../shared/src/map/constants.ts';
-import { OBJECT, RESOURCE_NODE_TYPES, describeTile, isBuildable, tileLevel, tileObject, tileSubtype } from '../../../shared/src/map/tiles.ts';
+import { OBJECT, RESOURCE_NODE_TYPES, STRONGHOLD_NAMES, STRONGHOLD_TYPES, describeTile, isBuildable, tileLevel, tileObject, tileSubtype } from '../../../shared/src/map/tiles.ts';
 import { canManage } from '../../../shared/src/alliance.ts';
 import { flagReady } from '../../../shared/src/territory.ts';
 import type { FlagOnMap } from '../../../shared/src/protocol.ts';
 import { ZONES, inBounds, zoneAt } from '../../../shared/src/map/zones.ts';
 import { armyTravelMs, forecastBattle, forecastHunt, monsterOf, monsterPower } from '../../../shared/src/hunt.ts';
 import { bossOf } from '../../../shared/src/boss.ts';
-import { monsterGroups } from '../../../shared/src/battle.ts';
+import { monsterGroups, troopGroups } from '../../../shared/src/battle.ts';
+import type { BattleGroup } from '../../../shared/src/battle.ts';
 import { caravanSlots, cityCaravanCapacity, cityTravelMs, gatherRate, isArmyMarch, nodeCapacity, tileDistance } from '../../../shared/src/march.ts';
 import { forageCapacity } from '../../../shared/src/forage.ts';
 import type { LiveMapChange, PublicMarch } from '../../../shared/src/protocol.ts';
@@ -113,6 +114,9 @@ const GATHER_ERRORS: Record<string, string> = {
   monster_dead: 'Лагерь уже разбит. Он вернётся позже',
   boss_rally_only: 'На босса идут только сбором альянса',
   boss_dead: 'Босс уже повержен. Он вернётся позже',
+  fort_ours: 'Этот форт уже за вашим альянсом',
+  fort_peace: 'Форт только что взяли: на нём мир, пока хозяин приводит гарнизон',
+  fort_far: 'Форт слишком далеко от земли альянса: поставьте знамя ближе',
   network: 'Нет связи с сервером',
   rate_limited: 'Слишком часто. Подождите секунду и повторите',
   not_in_alliance: 'Сбор объявляют вместе с альянсом: вступите в альянс',
@@ -393,6 +397,8 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     const dead = renderer.isMonsterDead(x, y);
     const boss = renderer.bossAt(x, y);
     const bossState = boss ? `${boss.left}:${boss.backAt === null ? '' : Math.ceil((boss.backAt - (game?.store.now() ?? 0)) / 60_000)}` : 'whole';
+    const fort = renderer.fortAt(x, y);
+    const fortState = fort ? `${fort.tag}:${fort.guards}:${fort.room ?? ''}:${fort.peaceUntil === null ? '' : Math.ceil((fort.peaceUntil - (game?.store.now() ?? 0)) / 60_000)}` : '';
     // Whole action points and whole minutes of waiting: the camp panel shows both.
     let rested = '';
     if (view) {
@@ -419,7 +425,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
         ].join(':')
       : '';
     const alliance = view?.alliance ? `${view.alliance.centerLevel}` : 'none';
-    return `${state ? `${state.remaining}:${state.busy}:${state.depleted}` : 'full'}|${dead}|${bossState}|${alliance}|${marches}|${city}|${rested}|${siege}`;
+    return `${state ? `${state.remaining}:${state.busy}:${state.depleted}` : 'full'}|${dead}|${bossState}|${fortState}|${alliance}|${marches}|${city}|${rested}|${siege}`;
   }
 
   /** The panel for a resource node: what a caravan would bring and how long the trip takes. */
@@ -771,6 +777,18 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     lines.push(t`Добыча: ${reward}. Трофеи альянсу: ${boss.trophies}`);
     lines.push(t('На босса идут только сбором альянса. Урон остаётся: следующий сбор бьёт то, что осталось'));
 
+    offerRally(x, y, lines, monsterGroups(wounded), t`Сбор на босса «${boss.name}» объявлен: союзники увидят его на вкладке «Альянс».`, () => showBoss(x, y, tile));
+  }
+
+  /**
+   * The rally part of a panel: the army that goes, its hero, the forecast against `enemy` (none when
+   * the defenders are not known) and the button that calls the rally. `called` is said once it is.
+   */
+  function offerRally(x: number, y: number, lines: string[], enemy: BattleGroup[] | null, called: string, repaint: () => void): void {
+    if (!game || !home) return;
+    const { balance, store, api } = game;
+    const view = store.view();
+    const city = advance(view.city, balance, store.now());
     const gathers = view.alliance ? rallyCapacity(balance, city) : 0;
     const center = view.alliance?.centerLevel ?? 0;
     const waits = balance.alliance.rallyWaitMinutes;
@@ -805,10 +823,10 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       heroesHome = leader.home.length;
       if (heroesHome > 0) lines.push(led ? t`Во главе сбора: ${heroLine(balance, led)}` : t('Сбор идёт без героя'));
       // The forecast is for the caller's own army: every ally who joins makes the rally stronger.
-      const forecast = forecastBattle(balance, army, monsterGroups(wounded), led);
-      if (forecast.verdict === 'win') lines.push(t('Прогноз: ваше войско справится и одно'));
-      else if (forecast.verdict === 'risky') lines.push(t('Прогноз: одному войску исход неясен, позовите союзников'));
-      else lines.push(t('Прогноз: одному войску не одолеть. Союзники присоединятся на вкладке «Альянс»'));
+      const forecast = enemy ? forecastBattle(balance, army, enemy, led) : null;
+      if (forecast?.verdict === 'win') lines.push(t('Прогноз: ваше войско справится и одно'));
+      else if (forecast?.verdict === 'risky') lines.push(t('Прогноз: одному войску исход неясен, позовите союзников'));
+      else if (forecast) lines.push(t('Прогноз: одному войску не одолеть. Союзники присоединятся на вкладке «Альянс»'));
       lines.push(t`Сбор: союзники присоединятся за ${wait} мин. Сбор вместит до ${counted(gathers, SOLDIERS)}`);
       label = t`Объявить сбор: ${counted(soldiers, SOLDIERS)}`;
       enabled = true;
@@ -823,7 +841,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
         store
           .run(() => api.callRally(x, y, wait, army, leading))
           .then(() => {
-            showInfo(t`Сбор на босса «${boss.name}» объявлен: союзники увидят его на вкладке «Альянс». Выступление через ${wait} мин.`);
+            showInfo(`${called} ${t`Выступление через ${wait} мин.`}`);
             renderer.setSelected(null);
           })
           .catch((error: unknown) => {
@@ -836,10 +854,134 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       },
     });
     if (canPick) {
-      repaintCamp = () => showBoss(x, y, tile);
+      repaintCamp = repaint;
       heroToggle.hidden = heroesHome === 0;
       waitToggle.hidden = false;
       waitToggle.textContent = t`Ждать: ${wait} мин`;
+      pickerToggle.hidden = false;
+      pickerToggle.textContent = pickerOpen ? t('Скрыть состав') : t('Состав войска');
+      pickerBox.hidden = !pickerOpen;
+      if (pickerOpen) renderPicker(balance, city.troops ?? {}, army, marchSize);
+    }
+  }
+
+  /**
+   * The panel for a fort or a fortress (Р-088): who holds it, what it gives, and a rally on it, or
+   * guards for it when the player's alliance holds it. False for a stronghold of the seasons.
+   */
+  function showFort(x: number, y: number, tile: number): boolean {
+    const type = STRONGHOLD_TYPES[tileSubtype(tile)];
+    if (!game || !home || (type !== 'fort' && type !== 'fortress')) return false;
+    const { balance, store } = game;
+    const now = store.now();
+    const def = balance.forts[type];
+    const state = renderer.fortAt(x, y);
+    const name = t(STRONGHOLD_NAMES[type]);
+    tappedSignature = nodeSignature(x, y);
+    const side = def.radius * 2 + 1;
+    const lines = [`${name} · ${formatCoords(x, y)}`];
+    lines.push(t`Пока альянс держит это место, добыча всех участников растёт на ${def.productionPct} % (от всех фортов не больше ${balance.forts.productionCapPct} %), а земля вокруг — ${side}×${side} клеток — становится землёй альянса`);
+    if (state?.peaceUntil) lines.push(t`Мир после захвата: напасть можно через ${formatDuration(Math.max(0, state.peaceUntil - now))}`);
+    if (state?.ours) {
+      lines.push(t('Держит ваш альянс'));
+      showFortGuard(x, y, tile, name, state.room ?? 0, lines);
+      return true;
+    }
+    let enemy: BattleGroup[] | null = null;
+    if (state?.tag) {
+      lines.push(t`Держит альянс [${state.tag}]. Сколько воинов в гарнизоне, знают только они`);
+    } else {
+      const whole = armySize(def.guards);
+      const guards = state ? state.guards : whole;
+      // The garrison thins out evenly: its strength is told by the share that is left.
+      lines.push(
+        guards < whole
+          ? t`Ничей. Гарнизон чудовищ поредел: ${formatCompact(guards)} из ${formatCompact(whole)} воинов, и он не восстанавливается`
+          : t`Ничей. Гарнизон чудовищ: ${formatCompact(whole)} воинов, сила ${formatCompact(armyPower(balance, def.guards))}`,
+      );
+      if (guards > 0) {
+        const scaled: TroopBag = {};
+        for (const id of TROOP_IDS) {
+          const count = Math.round((troopCount(def.guards, id) * guards) / whole);
+          if (count > 0) scaled[id] = count;
+        }
+        enemy = troopGroups(balance, scaled);
+      }
+    }
+    lines.push(t`Форты берут сбором альянса с подступов: не дальше ${balance.forts.reachTiles} клеток от земли альянса`);
+    if (state?.peaceUntil) return (showInfo(lines.join('\n')), true);
+    offerRally(x, y, lines, enemy, t`Сбор объявлен: ${name} ${formatCoords(x, y)}. Союзники увидят его на вкладке «Альянс».`, () => showFort(x, y, tile));
+    return true;
+  }
+
+  /** The guards of a fort the player's alliance holds: an army may go there to stand in it. */
+  function showFortGuard(x: number, y: number, tile: number, name: string, room: number, lines: string[]): void {
+    if (!game || !home) return;
+    const { balance, store, api } = game;
+    const view = store.view();
+    const city = advance(view.city, balance, store.now());
+    const mine = view.marches.find((m) => m.kind === 'reinforce' && m.toX === x && m.toY === y && m.state !== 'returning');
+    if (mine) {
+      const guard = counted(armySize(mine.troops ?? {}), SOLDIERS);
+      lines.push(
+        mine.state === 'stationed'
+          ? t`Ваши воины стоят в гарнизоне: ${guard}. Вернуть их можно на вкладке «Войско»`
+          : t`Ваши воины идут в гарнизон: ${guard}, ещё ${formatDuration(Math.max(0, mine.arriveAt - store.now()))}`,
+      );
+      return showInfo(lines.join('\n'));
+    }
+    if (room <= 0) {
+      lines.push(t`Гарнизон полон: в нём ${counted(balance.forts[STRONGHOLD_TYPES[tileSubtype(tile)] === 'fortress' ? 'fortress' : 'fort'].capacity, SOLDIERS)}`);
+      return showInfo(lines.join('\n'));
+    }
+    const center = view.alliance?.centerLevel ?? 0;
+    const marchSize = Math.min(armyMarchSize(balance, castleLevel(city), center), room);
+    const army = clampArmy(balance, pickedArmy ?? pickArmy(city, balance, center), city.troops, marchSize);
+    const soldiers = armySize(army);
+    const onTheWay = view.marches.filter(isArmyMarch);
+    let label = '';
+    let enabled = false;
+    let canPick = false;
+    lines.push(t`В гарнизоне есть место: ещё ${counted(room, SOLDIERS)}`);
+    if (armySize(city.troops) === 0) {
+      label = onTheWay.length > 0 ? t('Войско в походе') : t('Нет войска: обучите воинов');
+    } else if (onTheWay.length >= armyMarchSlots(balance, castleLevel(city))) {
+      label = t('Войско уже в походе');
+    } else if (soldiers === 0) {
+      canPick = true;
+      lines.push(t('В гарнизон никто не выбран'));
+      label = t('Выберите воинов');
+    } else {
+      canPick = true;
+      const travel = armyTravelMs(balance, city, army, tileDistance(home.x, home.y, x, y));
+      lines.push(t`В гарнизон: ${counted(soldiers, SOLDIERS)}, сила ${formatCompact(armyPower(balance, army))} · дорога ${formatDuration(travel)}`);
+      lines.push(t('Воины встанут в форте и будут биться за него с чужими сборами. Поход занят, пока вы не вернёте войско'));
+      label = t`Отправить в гарнизон: ${counted(soldiers, SOLDIERS)}`;
+      enabled = true;
+    }
+    showInfo(lines.join('\n'), {
+      label,
+      enabled,
+      run: () => {
+        tappedNode = null;
+        infoAction.disabled = true;
+        store
+          .run(() => api.reinforce(x, y, army))
+          .then(() => {
+            showInfo(t`Воины идут в гарнизон: ${name} ${formatCoords(x, y)}. Вернуть их можно на вкладке «Войско».`);
+            renderer.setSelected(null);
+          })
+          .catch((error: unknown) => {
+            const code = error instanceof ApiError ? error.code : 'network';
+            showInfo(t(GATHER_ERRORS[code] ?? 'Не получилось отправить войско'));
+            void store.refresh();
+            renderer.refreshStateAt(x, y);
+          })
+          .finally(requestDraw);
+      },
+    });
+    if (canPick) {
+      repaintCamp = () => showFort(x, y, tile);
       pickerToggle.hidden = false;
       pickerToggle.textContent = pickerOpen ? t('Скрыть состав') : t('Состав войска');
       pickerBox.hidden = !pickerOpen;
@@ -1140,6 +1282,11 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
         renderer.refreshStateAt(x, y);
         return showBoss(x, y, tile);
       }
+      if (game && tileObject(tile) === OBJECT.stronghold && showFort(x, y, tile)) {
+        tappedNode = { x, y, tile };
+        renderer.refreshStateAt(x, y);
+        return;
+      }
       if (showDensity && fakeCastleAt(x, y, tile, zone)) {
         return showInfo(t`Условный замок (тест плотности) · ${formatCoords(x, y)}`);
       }
@@ -1323,6 +1470,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
           if (tappedNode.castle) showCastle(tappedNode.x, tappedNode.y, tappedNode.tile);
           else if (tileObject(tappedNode.tile) === OBJECT.monster) showMonster(tappedNode.x, tappedNode.y, tappedNode.tile);
           else if (tileObject(tappedNode.tile) === OBJECT.boss) showBoss(tappedNode.x, tappedNode.y, tappedNode.tile);
+          else if (tileObject(tappedNode.tile) === OBJECT.stronghold) showFort(tappedNode.x, tappedNode.y, tappedNode.tile);
           else showNode(tappedNode.x, tappedNode.y, tappedNode.tile);
         }
       }

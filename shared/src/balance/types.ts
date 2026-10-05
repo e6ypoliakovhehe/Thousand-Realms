@@ -235,6 +235,18 @@ export interface QuestDef {
   reward: ResourceBag;
 }
 
+/** One kind of stronghold an alliance can hold. */
+export interface FortDef {
+  /** The monsters' garrison of a fort nobody holds. It does not heal while the fort stays nobody's. */
+  guards: TroopBag;
+  /** How many soldiers of the holder's members stand in it. */
+  capacity: number;
+  /** It paints the square this many tiles to each side of it, like a banner. */
+  radius: number;
+  /** Production of every member of the holder's alliance grows by this much, in percent. */
+  productionPct: number;
+}
+
 export interface Balance {
   version: number;
   /** Highest building level described by the tables. */
@@ -366,6 +378,17 @@ export interface Balance {
     membersPerFlag: number;
     /** Marches over their own alliance's land are this much faster, in percent. */
     speedBonusPct: number;
+  };
+  /** Forts and fortresses an alliance captures with a rally and holds with reinforcements (Р-088). */
+  forts: {
+    fort: FortDef;
+    fortress: FortDef;
+    /** All the forts an alliance holds raise production of its members by no more than this, in percent. */
+    productionCapPct: number;
+    /** After a capture nobody may attack the fort for this long: the new holder brings his guards. */
+    peaceSec: number;
+    /** A rally on a fort sets out from the approaches: the fort is at most this many tiles from own land. */
+    reachTiles: number;
   };
   /** Attacks on other players' castles. */
   pvp: {
