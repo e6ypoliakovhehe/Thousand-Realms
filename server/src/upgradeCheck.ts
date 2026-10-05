@@ -1,13 +1,15 @@
 import { existsSync, rmSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import type { Balance } from '../../shared/src/balance/types.ts';
+import { weekIndex, weekStart } from '../../shared/src/weeks.ts';
 import { createGame } from './game.ts';
 import { openStore } from './store/store.ts';
 
 /**
  * The rehearsal of an update on the live world (decision Р-069). Before the running game is
  * stopped, the new code takes a copy of its database, brings the copy to its own schema, opens
- * every city and settles every world event that is due. If any of that fails, the update is
+ * every city, settles every world event that is due and then carries out the beginning of the
+ * next week of the astrologers (the plague included) on the copy. If any of that fails, the update is
  * called off and the game keeps running on the old code: the live database is never touched.
  */
 
@@ -63,12 +65,14 @@ export function checkUpgrade(livePath: string, copyPath: string, balance: Balanc
       const copy = new DatabaseSync(copyPath, { readOnly: true });
       toVersion = schemaVersion(copy);
       copy.close();
+      const clock = { now };
       const game = createGame({
         store,
         balance,
         worldSeed,
-        now: () => now,
+        now: () => clock.now,
         onEventError: (march, error) => note(`событие марша ${march.id}`, error),
+        onWeekError: (week, error) => note(`неделя ${week}`, error),
       });
       game.processDue();
       for (const player of store.listPlayers(Number.MAX_SAFE_INTEGER)) {
@@ -80,6 +84,9 @@ export function checkUpgrade(livePath: string, copyPath: string, balance: Balanc
           note(`игрок ${player.id}`, error);
         }
       }
+      // The beginning of the next week, the plague included, as the new code would carry it out on this world.
+      clock.now = weekStart(weekIndex(now) + 1);
+      game.processDue();
     } finally {
       store.close();
     }

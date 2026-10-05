@@ -1,4 +1,4 @@
-import { BUILDING_IDS, HERO_IDS, RESEARCH_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS, TROOP_TYPES, isProductionBuilding } from './types.ts';
+import { BUILDING_IDS, HERO_IDS, RESEARCH_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS, TROOP_TYPES, WEEK_SCALES, isProductionBuilding } from './types.ts';
 import type { Balance, BuildingId, ResearchId, ResourceBag, ResourceId, TroopType } from './types.ts';
 
 /**
@@ -261,6 +261,8 @@ export function validateBalance(raw: unknown): Balance {
   const huntCost = asInt(stamina.huntCost, 'stamina.huntCost', 0);
   if (huntCost > stamina.max) throw new Error('stamina.huntCost: more than stamina.max, no hunt would ever be possible');
 
+  checkWeeks(root.weeks);
+
   const monsters = asObject(root.monsters, 'monsters');
   asInt(monsters.respawnSec, 'monsters.respawnSec', 0);
   // The map generator places monsters up to level 30.
@@ -379,5 +381,48 @@ function checkLevelKey(key: string, path: string, maxLevel: number): void {
   const n = Number(key);
   if (!Number.isInteger(n) || n < 2 || n > maxLevel) {
     throw new Error(`${path}.${key}: key must be a castle level from 2 to ${maxLevel}`);
+  }
+}
+
+/** The id of the week that comes when no other may: the one a missed or first week gets. */
+export const CALM_WEEK = 'calm';
+
+function checkWeeks(raw: unknown): void {
+  const weeks = asObject(raw, 'weeks');
+  const announce = asInt(weeks.announceHours, 'weeks.announceHours', 0);
+  if (announce > 6 * 24) throw new Error('weeks.announceHours: a week must be proclaimed after the previous one has begun');
+  const list = asObject(weeks.list, 'weeks.list');
+  const calm = asObject(list[CALM_WEEK], `weeks.list.${CALM_WEEK}`);
+  if (Array.isArray(calm.effects) && (calm.effects as { kind?: unknown }[]).some((effect) => effect?.kind === 'plague')) {
+    throw new Error(`weeks.list.${CALM_WEEK}: the calm week is the safe one, it cannot strike`);
+  }
+  for (const [id, value] of Object.entries(list)) {
+    const path = `weeks.list.${id}`;
+    if (!/^[a-z][a-zA-Z0-9]*$/.test(id)) throw new Error(`${path}: bad id`);
+    const def = asObject(value, path);
+    asString(def.name, `${path}.name`);
+    asString(def.description, `${path}.description`);
+    asInt(def.weight, `${path}.weight`, 0);
+    asInt(def.minGapWeeks, `${path}.minGapWeeks`, 1);
+    if (def.notBeforeWeeks !== undefined) asInt(def.notBeforeWeeks, `${path}.notBeforeWeeks`, 0);
+    if (!Array.isArray(def.effects)) throw new Error(`${path}.effects: expected a list`);
+    const seen = new Set<string>();
+    (def.effects as unknown[]).forEach((item, i) => {
+      const effect = asObject(item, `${path}.effects[${i}]`);
+      const kind = effect.kind;
+      if (typeof kind !== 'string' || seen.has(kind)) throw new Error(`${path}.effects[${i}].kind: unknown or repeated`);
+      seen.add(kind);
+      if (kind === 'plague') {
+        const loss = asInt(effect.lossPct, `${path}.effects[${i}].lossPct`, 1);
+        if (loss > 100) throw new Error(`${path}.effects[${i}].lossPct: expected 1..100`);
+        return;
+      }
+      if (!(WEEK_SCALES as readonly string[]).includes(kind)) throw new Error(`${path}.effects[${i}].kind: unknown effect`);
+      const pct = effect.pct;
+      // Nothing may fall to zero: a free build, an instant march or a castle with no protection at all.
+      if (typeof pct !== 'number' || !Number.isFinite(pct) || pct <= -90 || pct > 400) {
+        throw new Error(`${path}.effects[${i}].pct: expected more than -90 and at most 400`);
+      }
+    });
   }
 }

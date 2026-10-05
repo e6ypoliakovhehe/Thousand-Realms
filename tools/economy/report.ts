@@ -8,6 +8,9 @@ import { formatAmount, formatDuration } from '../../shared/src/format.ts';
 import { monsterGroups, resolveBattle, troopGroups } from '../../shared/src/battle.ts';
 import { monsterPower } from '../../shared/src/hunt.ts';
 import { gatherMs } from '../../shared/src/march.ts';
+import { hashCoords } from '../../shared/src/rng.ts';
+import { drawWeek, plagueLossPct } from '../../shared/src/weeks.ts';
+import type { PastWeek } from '../../shared/src/weeks.ts';
 import { DEFAULT_SIM_OPTIONS, simulateEconomy } from './simulate.ts';
 
 /**
@@ -337,6 +340,44 @@ function buildReport(balance: Balance): string {
   balance.quests.forEach((quest, i) => {
     lines.push(`| ${i + 1} | ${quest.title} | ${bagText(balance, quest.reward)} |`);
   });
+  lines.push('');
+
+  lines.push('## Недели астрологов');
+  lines.push('');
+  lines.push(
+    `Неделя идёт с понедельника 00:00 UTC, жребий — за ${balance.weeks.announceHours} ч до начала. ` +
+      'Доля — сколько недель из ста выпадает за 10 лет жребия (100 миров).',
+  );
+  lines.push('');
+  lines.push('| Неделя | Что даёт | Вес | Не чаще раза в | Доля |');
+  lines.push('| --- | --- | --- | --- | --- |');
+  const drawn = new Map<string, number>();
+  const plagueGaps: number[] = [];
+  let total = 0;
+  for (let world = 1; world <= 100; world++) {
+    const history: PastWeek[] = [];
+    let lastPlague: number | null = null;
+    for (let week = 3000; week < 3000 + 520; week++) {
+      const kind = drawWeek(balance, week, history, hashCoords(world, week, 0, 1), false);
+      history.push({ week, kind });
+      drawn.set(kind, (drawn.get(kind) ?? 0) + 1);
+      total++;
+      if (plagueLossPct(balance, kind) > 0) {
+        if (lastPlague !== null) plagueGaps.push(week - lastPlague);
+        lastPlague = week;
+      }
+    }
+  }
+  for (const [id, def] of Object.entries(balance.weeks.list)) {
+    const gap = def.minGapWeeks > 1 ? `${def.minGapWeeks} нед.` : '—';
+    const first = def.notBeforeWeeks ? `, первая не раньше ${def.notBeforeWeeks}-й` : '';
+    lines.push(`| ${def.name} | ${def.description} | ${def.weight} | ${gap}${first} | ${(((drawn.get(id) ?? 0) / total) * 100).toFixed(1)} % |`);
+  }
+  if (plagueGaps.length > 0) {
+    const mean = plagueGaps.reduce((a, b) => a + b, 0) / plagueGaps.length;
+    lines.push('');
+    lines.push(`Чума в среднем раз в ${mean.toFixed(1)} недели, ${((52 / mean)).toFixed(1)} раза в год.`);
+  }
   lines.push('');
   return lines.join('\n');
 }

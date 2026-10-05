@@ -89,6 +89,8 @@ interface Card {
   icon: IconId;
   /** Resource colour of the icon, when the card is about a resource. */
   tone: ResourceId | null;
+  /** The icon in the colour of alarm: something bad is coming. */
+  alert?: boolean;
   name: string;
   time: string;
   free: boolean;
@@ -197,11 +199,50 @@ export function createHud(options: HudOptions): Hud {
   player.setAttribute('aria-expanded', 'false');
   player.addEventListener('click', () => {
     shop.close();
+    weekSheet.hidden = true;
     sheet.hidden = !sheet.hidden;
     player.setAttribute('aria-expanded', String(!sheet.hidden));
     openConfirm(false);
   });
-  top.append(row, resources, popup, sheet, shop.sheet);
+  // ---- The week of the astrologers: what it gives, how long it lasts, what comes next
+  const weekSheet = el('div', 'hud-plate hud-sheet hud-week');
+  weekSheet.hidden = true;
+  const weekTitle = el('b', 'hud-week-title');
+  const weekText = el('p', 'hud-sheet-text');
+  const weekNext = el('p', 'hud-sheet-text hud-week-next');
+  weekSheet.append(weekTitle, weekText, weekNext);
+  weekSheet.addEventListener('click', () => {
+    weekSheet.hidden = true;
+  });
+  function toggleWeek(): void {
+    weekSheet.hidden = !weekSheet.hidden;
+    if (!weekSheet.hidden) {
+      shop.close();
+      sheet.hidden = true;
+      player.setAttribute('aria-expanded', 'false');
+    }
+    tick();
+  }
+  function renderWeek(now: number): void {
+    if (weekSheet.hidden) return;
+    const week = store.view().week;
+    if (!week) return;
+    const def = balance.weeks.list[week.kind];
+    setText(weekTitle, def?.name ?? t('Тихая неделя'));
+    setText(weekText, `${def?.description ?? ''} ${t`До конца недели: ${formatDuration(Math.max(0, week.endsAt - now))}.`}`);
+    weekNext.hidden = !week.next;
+    if (week.next) {
+      const next = balance.weeks.list[week.next.kind];
+      setText(
+        weekNext,
+        t`Астрологи провозгласили: ${next?.name ?? ''}. ${next?.description ?? ''} Начнётся через ${formatDuration(Math.max(0, week.next.startsAt - now))}.`,
+      );
+      weekNext.classList.toggle('hud-week-danger', isPlague(week.next.kind));
+    }
+  }
+  const isPlague = (kind: string): boolean => (balance.weeks.list[kind]?.effects ?? []).some((effect) => effect.kind === 'plague');
+
+  top.append(row, resources, popup, sheet, weekSheet, shop.sheet);
 
   // ---- The left and right columns: the queues and the quick buttons
   const side = el('div', 'hud-side');
@@ -275,6 +316,20 @@ export function createHud(options: HudOptions): Hud {
   const cardRefs: CardRefs[] = [];
   function cardsOf(view: CityState, now: number): Card[] {
     const cards: Card[] = [];
+    const week = store.view().week;
+    if (week) {
+      const coming = week.next && isPlague(week.next.kind) ? week.next : null;
+      cards.push({
+        key: 'week',
+        icon: 'i-astro',
+        tone: null,
+        alert: coming !== null || isPlague(week.kind),
+        name: coming ? (balance.weeks.list[coming.kind]?.name ?? '') : (balance.weeks.list[week.kind]?.name ?? t('Тихая неделя')),
+        time: coming ? t`через ${formatDuration(Math.max(0, coming.startsAt - now))}` : t`ещё ${formatDuration(Math.max(0, week.endsAt - now))}`,
+        free: false,
+        open: toggleWeek,
+      });
+    }
     const build = view.buildQueue;
     cards.push(
       build
@@ -356,7 +411,7 @@ export function createHud(options: HudOptions): Hud {
       const refs = cardRefs[i]!;
       refs.open = card.open;
       setIcon(refs.svg, card.icon);
-      refs.square.className = card.tone ? `hud-card-icon res-${card.tone}` : 'hud-card-icon';
+      refs.square.className = card.tone ? `hud-card-icon res-${card.tone}` : card.alert ? 'hud-card-icon hud-card-alert' : 'hud-card-icon';
       refs.button.classList.toggle('hud-card-free', card.free);
       setText(refs.name, card.name);
       setText(refs.time, card.time);
@@ -422,6 +477,7 @@ export function createHud(options: HudOptions): Hud {
       ref.button.classList.toggle('hud-lack', (wanted?.[id] ?? 0) > amount);
     }
     renderPopup(view);
+    renderWeek(now);
     shop.tick();
 
     if (screen === 'city' || screen === 'map') renderCards(cardsOf(view, now));
