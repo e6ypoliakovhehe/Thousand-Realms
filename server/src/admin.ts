@@ -5,6 +5,7 @@ import type { CityState } from '../../shared/src/city.ts';
 import { dropShield, shieldLeftMs } from '../../shared/src/siege.ts';
 import { addTroops, armyPower, armySize, troopCount } from '../../shared/src/troops.ts';
 import { allianceNameKey, cleanAllianceName, cleanAllianceTag, cleanText } from '../../shared/src/alliance.ts';
+import { weekAnnounceAt, weekIndex, weekStart } from '../../shared/src/weeks.ts';
 import type { Store, SupportRow } from './store/store.ts';
 
 /**
@@ -248,4 +249,38 @@ export function deleteChatMessage(store: Store, messageId: number, now: number):
   store.deleteChatMessage(messageId);
   store.resolveComplaints(messageId, now);
   return { name: message.name, text: message.text };
+}
+
+/**
+ * Names the next week of the astrologers instead of the lot: to bring the plague, or to call it off.
+ * The week that has begun cannot be changed. If the next week was proclaimed already, the server
+ * proclaims the new one at once (and warns the players if it is the plague).
+ */
+export function setNextWeek(store: Store, balance: Balance, kind: string | undefined, now: number): { week: number; startsAt: number } {
+  if (!kind || !Object.hasOwn(balance.weeks.list, kind)) {
+    throw new AdminError(`Какая неделя: ${Object.keys(balance.weeks.list).join(', ')}. Пример: week plague`);
+  }
+  const week = weekIndex(now) + 1;
+  // The lot keeps its own `late` mark; a week named by the owner ahead of time was never late.
+  if (!store.setWeek(week, kind, now, true, false)) throw new AdminError('Следующая неделя уже началась: попробуйте ещё раз');
+  return { week, startsAt: weekStart(week) };
+}
+
+/** The weeks around now, newest first: what the owner sees with `week`. */
+export function weekLines(store: Store, balance: Balance, now: number): string[] {
+  const current = weekIndex(now);
+  const name = (kind: string): string => `${balance.weeks.list[kind]?.name ?? kind} (${kind})`;
+  const lines: string[] = [];
+  const next = store.getWeek(current + 1);
+  lines.push(
+    next
+      ? `Следующая (с ${new Date(weekStart(current + 1)).toISOString().slice(0, 10)}): ${name(next.kind)}${next.byOwner ? ', назначена владельцем' : ''}${next.announcedAt === null ? ', ещё не объявлена' : ''}`
+      : `Следующая неделя ещё не выбрана: жребий — за ${balance.weeks.announceHours} ч до начала (${new Date(weekAnnounceAt(balance, current + 1)).toISOString().slice(0, 16).replace('T', ' ')} UTC).`,
+  );
+  const history = store.weekHistory().filter((row) => row.week <= current).reverse().slice(0, 8);
+  for (const row of history) {
+    lines.push(`${row.week === current ? 'Сейчас' : 'Была'} (с ${new Date(weekStart(row.week)).toISOString().slice(0, 10)}): ${name(row.kind)}${row.byOwner ? ', владелец' : ''}`);
+  }
+  if (history.length === 0) lines.push('Недель ещё не было: сервер выберет текущую при первом запуске.');
+  return lines;
 }

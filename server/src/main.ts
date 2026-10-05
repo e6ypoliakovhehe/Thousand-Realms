@@ -96,6 +96,9 @@ const game = createGame({
       .update(`battle:${march.id}:${march.toX}:${march.toY}:${march.arriveAt}`)
       .digest()
       .readUInt32BE(0),
+  // Nobody outside the server knows the weeks before the astrologers proclaim them.
+  weekSeed: (week) => createHmac('sha256', config.sessionSecret).update(`week:${week}`).digest().readUInt32BE(0),
+  onWeekError: (week, error) => console.error(`week ${week} could not be drawn or begun and will be tried again:`, error),
   // The bot writes to each player in the language he plays in.
   notify: notifier ? (playerId, event) => notifier.notify(playerId, event, isLang(store.playerLang(playerId)) ? (store.playerLang(playerId) as Lang) : 'ru') : undefined,
 });

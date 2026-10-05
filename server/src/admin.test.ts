@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AdminError, answerSupport, grant, parseGrant, playerCard, setShield, telegramSender } from './admin.ts';
+import { AdminError, answerSupport, grant, parseGrant, playerCard, setNextWeek, setShield, telegramSender, weekLines } from './admin.ts';
+import { weekIndex, weekStart } from '../../shared/src/weeks.ts';
 import { createGame } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
 import { openStore, SUPPORT_PER_HOUR } from './store/store.ts';
@@ -133,4 +134,20 @@ test('the sender never shows the bot token, even when the request fails', async 
   }) as typeof fetch);
   assert.equal(await send(1, 'x'), false);
   await assert.rejects(telegramSender('')(1, 'x'), /BOT_TOKEN/);
+});
+
+test('the owner names the next week: the plague, or calm instead of it', () => {
+  const store = openStore(':memory:');
+  const now = Date.UTC(2026, 9, 7);
+  assert.throws(() => setNextWeek(store, balance, 'чума', now), AdminError);
+  assert.throws(() => setNextWeek(store, balance, undefined, now), AdminError);
+  const set = setNextWeek(store, balance, 'plague', now);
+  assert.equal(set.week, weekIndex(now) + 1);
+  assert.equal(set.startsAt, weekStart(set.week));
+  assert.equal(store.getWeek(set.week)!.kind, 'plague');
+  assert.equal(store.getWeek(set.week)!.byOwner, true);
+  assert.match(weekLines(store, balance, now).join('\n'), /Неделя чумы \(plague\), назначена владельцем/);
+  setNextWeek(store, balance, 'calm', now);
+  assert.equal(store.getWeek(set.week)!.kind, 'calm');
+  store.close();
 });

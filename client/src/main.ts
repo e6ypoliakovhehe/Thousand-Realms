@@ -8,6 +8,7 @@ import { createMapScreen } from './screens/map.ts';
 import { createResearchScreen } from './screens/research.ts';
 import { createGameStore } from './store.ts';
 import { createHud } from './hud.ts';
+import { followWeek } from './week.ts';
 import type { Hud, TabName } from './hud.ts';
 import { installIcons } from './icons.ts';
 import { el } from './dom.ts';
@@ -81,6 +82,7 @@ async function start(): Promise<void> {
   ]);
 
   const store = createGameStore(api, city);
+  followWeek(balance, store);
   let hud: Hud | null = null;
   let select = (_name: TabName): void => {};
   let onChatSeen = (_allianceId: number, _messageId: number): void => {};

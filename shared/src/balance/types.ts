@@ -331,4 +331,46 @@ export interface Balance {
   };
   /** The newcomer's quest chain, in order. */
   quests: QuestDef[];
+  /** Weeks the astrologers proclaim: one for the whole world each week (see weeks.ts). */
+  weeks: {
+    /** The next week is drawn and proclaimed this long before it begins. */
+    announceHours: number;
+    /** Id -> week. Ids are kept in the database: never removed, a week that should not come gets weight 0. */
+    list: Record<string, WeekDef>;
+  };
+}
+
+/**
+ * What a week changes. `pct` is the change in percent: -20 on build time makes building 20 % faster
+ * (the time is 80 % of the table's), +100 on monster loot doubles it.
+ * `plague`: at the moment the week begins, `lossPct` of every soldier in the world dies.
+ */
+export type WeekEffect =
+  | { kind: 'plague'; lossPct: number }
+  | { kind: WeekScale; pct: number };
+
+export const WEEK_SCALES = [
+  'buildTime',
+  'researchTime',
+  'trainTime',
+  'heal',
+  'gatherSpeed',
+  'monsterLoot',
+  'huntCost',
+  'marchSpeed',
+  'protection',
+] as const;
+export type WeekScale = (typeof WEEK_SCALES)[number];
+
+export interface WeekDef {
+  name: string;
+  /** One line for the player: what the week does. */
+  description: string;
+  /** Chance in the draw against the other weeks' weights. 0: the week never comes by lot. */
+  weight: number;
+  /** The same week comes again no sooner than this many weeks later. */
+  minGapWeeks: number;
+  /** The week first comes no sooner than this many weeks after the first week the world drew. */
+  notBeforeWeeks?: number;
+  effects: WeekEffect[];
 }
