@@ -4,7 +4,7 @@ import { advance, castleLevel } from '../../shared/src/city.ts';
 import type { CityState } from '../../shared/src/city.ts';
 import { dropShield, shieldLeftMs } from '../../shared/src/siege.ts';
 import { addTroops, armyPower, armySize, troopCount } from '../../shared/src/troops.ts';
-import type { Store } from './store/store.ts';
+import type { Store, SupportRow } from './store/store.ts';
 
 /**
  * What the owner of the game does by hand: looks at a player, gives or takes resources and
@@ -123,4 +123,39 @@ export function setShield(store: Store, balance: Balance, playerId: number, hour
     store.saveCity(playerId, next, now);
     return next;
   });
+}
+
+/** Sends a text to a Telegram chat through the bot. True when Telegram took it. */
+export type SendText = (chatId: number, text: string) => Promise<boolean>;
+
+/** The owner answers a message written to the bot: the answer goes to the sender's chat and is kept beside the question. */
+export async function answerSupport(store: Store, id: number, text: string, send: SendText, now: number): Promise<SupportRow> {
+  if (!Number.isSafeInteger(id) || id <= 0) throw new AdminError('Номер сообщения: целое число из списка support');
+  const answer = text.trim();
+  if (!answer) throw new AdminError('Текст ответа пустой');
+  const message = store.getSupport(id);
+  if (!message) throw new AdminError(`Сообщения ${id} нет`);
+  if (!(await send(message.telegramId, answer))) {
+    throw new AdminError('Telegram не принял ответ: игрок мог остановить бота. Ответ не сохранён.');
+  }
+  store.answerSupport(id, answer, now);
+  return { ...message, answer, answeredAt: now };
+}
+
+/** A sender for the admin tool: the bot token comes from .env and never leaves the request. */
+export function telegramSender(botToken: string, fetchImpl: typeof fetch = fetch): SendText {
+  return async (chatId, text) => {
+    if (!botToken) throw new AdminError('BOT_TOKEN не задан в .env: ответить через бота нельзя');
+    try {
+      const response = await fetchImpl(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ chat_id: chatId, text, link_preview_options: { is_disabled: true } }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      return response.status === 200;
+    } catch {
+      return false;
+    }
+  };
 }

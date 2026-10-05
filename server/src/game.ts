@@ -151,6 +151,7 @@ export type JoinRallyOutcome = { ok: true; view: CityView } | { ok: false; reaso
 export type HealOutcome = { ok: true; view: CityView } | { ok: false; reason: HealBlock };
 export type GatherOutcome = { ok: true; view: CityView } | { ok: false; reason: GatherError };
 export type ClaimOutcome = { ok: true; view: CityView } | { ok: false; reason: 'no_quest' | 'not_done' };
+export type DeleteAccountOutcome = { ok: true } | { ok: false; reason: 'leader_must_transfer' | 'rally_marching' };
 
 export class GameError extends Error {
   code: 'unknown_player' | 'map_full';
@@ -163,6 +164,12 @@ export class GameError extends Error {
 export interface Game {
   /** Alliances: founding, joining, ranks, help, chat. */
   alliance: AllianceActions;
+  /**
+   * The player leaves the game for good: his castle, army, reports, chat messages and every
+   * trace of his account are erased. A leader of allies must hand the alliance over first, and an
+   * army riding with a rally cannot be called off, so then nothing happens.
+   */
+  deleteAccount(playerId: number): DeleteAccountOutcome;
   /**
    * Makes sure the player exists: a first login creates the city and puts the castle on the map.
    * `langCode` is the language of the account he came with (Telegram's `language_code`): a new
@@ -1415,6 +1422,44 @@ export function createGame(deps: GameDeps): Game {
           ok: true,
           view: { ...view, city, marches: [...view.marches, { ...toMarchView(march), targetName: target.name }] },
         };
+      });
+    },
+
+    deleteAccount(playerId) {
+      processDue();
+      const marches = store.marchesOf(playerId);
+      // A rally on its way to battle carries allies' armies with it: it cannot be unmade halfway.
+      const riding = marches.some(
+        (m) => m.kind === 'rally' && m.state === 'going' && (m.rallyId === undefined || ridesWithRally(m)),
+      );
+      if (riding) return { ok: false, reason: 'rally_marching' };
+      const membership = store.alliances.membership(playerId);
+      if (membership?.rank === 'leader' && store.alliances.countMembers(membership.allianceId) > 1) {
+        return { ok: false, reason: 'leader_must_transfer' };
+      }
+      // Leaving the alliance sends the guards home both ways and calls off rallies that have not set out.
+      if (membership) alliance.leave(playerId);
+      return act(() => {
+        const at = now();
+        for (const march of store.marchesOf(playerId)) {
+          if (march.kind === 'rally' && march.rallyId === undefined && march.state === 'waiting') {
+            disbandRally(march, at, 'cancelled');
+            continue;
+          }
+          // A caravan on a node lets the node go.
+          const step = march.kind === 'gather' ? recall(balance, march, store.getNode(march.toX, march.toY), at) : null;
+          if (step?.node) store.saveNode(march.toX, march.toY, step.node);
+          store.deleteMarch(march.id);
+        }
+        const record = store.getCity(playerId);
+        if (record) {
+          for (const guest of store.reinforcementsAt(record.x, record.y)) sendHome(guest, at);
+        }
+        lastSeen.delete(playerId);
+        activeDay.delete(playerId);
+        alarms.delete(playerId);
+        store.deletePlayer(playerId);
+        return { ok: true } as const;
       });
     },
 

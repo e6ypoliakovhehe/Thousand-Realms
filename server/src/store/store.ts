@@ -10,6 +10,7 @@ import type { March, MarchKind, MarchState, NodeState } from '../../../shared/sr
 import type { Report, StoredReport } from '../../../shared/src/protocol.ts';
 import { cityMilestones, dayOf } from '../analytics.ts';
 import type { AnalyticsRows } from '../analytics.ts';
+import type { SupportMessage } from '../notify/bot.ts';
 import { ALLIANCE_SCHEMA, createAllianceStore } from './allianceStore.ts';
 import type { AllianceStore } from './allianceStore.ts';
 
@@ -18,6 +19,15 @@ import type { AllianceStore } from './allianceStore.ts';
  * Every method is synchronous, so a request handler that reads, changes and saves
  * without awaiting in between cannot interleave with another request.
  */
+
+/** How many messages one person may send the owner in an hour. */
+export const SUPPORT_PER_HOUR = 5;
+
+export interface SupportRow extends SupportMessage {
+  id: number;
+  answer: string | null;
+  answeredAt: number | null;
+}
 
 export interface PlayerRow {
   id: number;
@@ -106,6 +116,14 @@ export interface Store {
   listPlayers(limit: number): PlayerOnList[];
   /** How much of everything the database holds. For the admin tool and the load run. */
   counts(): StoreCounts;
+  /** Keeps a message to the owner; false when the sender wrote `SUPPORT_PER_HOUR` already in the last hour. */
+  addSupport(message: SupportMessage): boolean;
+  /** Messages to the owner, the newest first; only those without an answer unless `all`. */
+  listSupport(limit: number, all: boolean): SupportRow[];
+  getSupport(id: number): SupportRow | null;
+  answerSupport(id: number, answer: string, at: number): void;
+  /** Erases the player and everything that is his. His marches must be dealt with first. */
+  deletePlayer(id: number): void;
   /** The player asked the server something on this day (UTC day number, see analytics.ts). */
   markActive(playerId: number, day: number): void;
   /** Everything the launch report is made of. For the admin tool. */
@@ -288,6 +306,20 @@ const MIGRATIONS: string[] = [
   INSERT OR IGNORE INTO activity SELECT id, created_at / 86400000 FROM players;
   INSERT OR IGNORE INTO activity SELECT id, last_seen_at / 86400000 FROM players;
 `,
+  `
+  -- Messages to the owner written to the bot with /support or /paysupport; the sender need not be a player yet.
+  CREATE TABLE support_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    telegram_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    text TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    answer TEXT,
+    answered_at INTEGER
+  );
+  CREATE INDEX support_from ON support_messages (telegram_id, created_at);
+`,
 ];
 
 /** A player keeps this many reports; older ones are deleted when a new one arrives. */
@@ -315,7 +347,41 @@ export function openStore(path: string): Store {
   const insertPlayer = db.prepare('INSERT INTO players (id, name, created_at, last_seen_at) VALUES (?, ?, ?, ?)');
   const updatePlayer = db.prepare('UPDATE players SET name = ?, last_seen_at = ? WHERE id = ?');
   const selectLang = db.prepare('SELECT lang FROM players WHERE id = ?');
-  const insertActivity = db.prepare('INSERT OR IGNORE INTO activity (player_id, day) VALUES (?, ?)');
+  const insertSupport = db.prepare('INSERT INTO support_messages (telegram_id, name, kind, text, created_at) VALUES (?, ?, ?, ?, ?)');
+  const countSupport = db.prepare('SELECT COUNT(*) AS n FROM support_messages WHERE telegram_id = ? AND created_at > ?');
+  const SUPPORT_COLUMNS = 'id, telegram_id, name, kind, text, created_at, answer, answered_at';
+  const listSupportOpen = db.prepare(`SELECT ${SUPPORT_COLUMNS} FROM support_messages WHERE answered_at IS NULL ORDER BY id DESC LIMIT ?`);
+  const listSupportAll = db.prepare(`SELECT ${SUPPORT_COLUMNS} FROM support_messages ORDER BY id DESC LIMIT ?`);
+  const selectSupport = db.prepare(`SELECT ${SUPPORT_COLUMNS} FROM support_messages WHERE id = ?`);
+  const updateSupport = db.prepare('UPDATE support_messages SET answer = ?, answered_at = ? WHERE id = ?');
+  const toSupport = (row: Row): SupportRow => ({
+    id: Number(row.id),
+    telegramId: Number(row.telegram_id),
+    name: String(row.name),
+    kind: row.kind === 'pay' ? 'pay' : 'support',
+    text: String(row.text),
+    at: Number(row.created_at),
+    answer: row.answer === null ? null : String(row.answer),
+    answeredAt: row.answered_at === null ? null : Number(row.answered_at),
+  });
+  // Everything that names the player, children first: the foreign keys are on.
+  const erasePlayer = [
+    'DELETE FROM alliance_help_given WHERE helper_id = ?',
+    'DELETE FROM alliance_helps WHERE player_id = ?',
+    'DELETE FROM alliance_requests WHERE player_id = ?',
+    'DELETE FROM alliance_bans WHERE player_id = ?',
+    'DELETE FROM alliance_messages WHERE player_id = ?',
+    'DELETE FROM alliance_members WHERE player_id = ?',
+    'DELETE FROM reports WHERE player_id = ?',
+    'DELETE FROM marches WHERE player_id = ?',
+    'DELETE FROM activity WHERE player_id = ?',
+    'DELETE FROM milestones WHERE player_id = ?',
+    'DELETE FROM support_messages WHERE telegram_id = ?',
+    'DELETE FROM cities WHERE player_id = ?',
+    'DELETE FROM players WHERE id = ?',
+  ].map((sql) => db.prepare(sql));
+  // A session of an account that is gone leaves no trace.
+  const insertActivity = db.prepare('INSERT OR IGNORE INTO activity (player_id, day) SELECT id, ? FROM players WHERE id = ?');
   const insertMilestone = db.prepare('INSERT OR IGNORE INTO milestones (player_id, key, at) VALUES (?, ?, ?)');
   /** Writes the milestones the city shows. Each is kept from the first save that showed it. */
   const cityMilestonesOf = (playerId: number, city: CityState, now: number): void => {
@@ -513,7 +579,7 @@ export function openStore(path: string): Store {
     createPlayerWithCity(id, name, city, x, y, now) {
       transaction(() => {
         insertPlayer.run(id, name, now, now);
-        insertActivity.run(id, dayOf(now));
+        insertActivity.run(dayOf(now), id);
         insertCity.run(
           id,
           x,
@@ -602,8 +668,34 @@ export function openStore(path: string): Store {
       return { playerId: Number(row.player_id), name: String(row.name), city: JSON.parse(String(row.state)) as CityState };
     },
 
+    addSupport(message) {
+      const recent = Number((countSupport.get(message.telegramId, message.at - 3_600_000) as Row).n);
+      if (recent >= SUPPORT_PER_HOUR) return false;
+      insertSupport.run(message.telegramId, message.name, message.kind, message.text, message.at);
+      return true;
+    },
+
+    listSupport(limit, all) {
+      return ((all ? listSupportAll : listSupportOpen).all(limit) as Row[]).map(toSupport);
+    },
+
+    getSupport(id) {
+      const row = selectSupport.get(id) as Row | undefined;
+      return row ? toSupport(row) : null;
+    },
+
+    answerSupport(id, answer, at) {
+      updateSupport.run(answer, at, id);
+    },
+
+    deletePlayer(id) {
+      transaction(() => {
+        for (const statement of erasePlayer) statement.run(id);
+      });
+    },
+
     markActive(playerId, day) {
-      insertActivity.run(playerId, day);
+      insertActivity.run(day, playerId);
     },
 
     analyticsRows() {

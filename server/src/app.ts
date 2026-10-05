@@ -236,6 +236,16 @@ export function createApp(deps: AppDeps): Server {
         return sendJson(res, 200, { playerId: session.playerId, sessionExpiresAt: session.exp });
       }
 
+      if (method === 'POST' && path === '/api/account/delete') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        // The word is asked for so that no stray request can erase an account.
+        if (body.confirm !== 'delete') throw new HttpError(400, 'not_confirmed');
+        const outcome = game.deleteAccount(session.playerId);
+        if (!outcome.ok) throw new HttpError(409, outcome.reason);
+        return sendJson(res, 200, { deleted: true });
+      }
+
       if (method === 'POST' && path === '/api/lang') {
         const session = requireSession(req);
         const body = await readJsonBody(req);

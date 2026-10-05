@@ -36,6 +36,8 @@ export interface Api {
   serverLang(): Lang | null;
   /** Tells the server the language the player picked: the bot will write in it. */
   setLang(lang: Lang): Promise<void>;
+  /** Erases the account for good and forgets the session on this device. */
+  deleteAccount(): Promise<void>;
   balance(): Promise<Balance>;
   city(): Promise<CityResponse>;
   /** Builds or upgrades. A production building is sent with the plot of the yard it stands on. */
@@ -122,6 +124,7 @@ function devPlayerId(): number {
 export function createApi(baseUrl = ''): Api {
   let token = readStored(TOKEN_KEY) ?? '';
   let serverLang: Lang | null = null;
+  let deleted = false;
   // Server time is tracked against the monotonic clock, so changing the device clock cannot move game time.
   let syncedServerNow = Date.now();
   let syncedAt = performance.now();
@@ -151,6 +154,8 @@ export function createApi(baseUrl = ''): Api {
   }
 
   async function login(): Promise<PlayerInfo> {
+    // After the account is deleted, nothing on this page may found a new one behind the player's back.
+    if (deleted) throw new ApiError(0, 'account_deleted');
     const initData = telegramInitData();
     const res = initData
       ? await send('/api/auth/telegram', { method: 'POST', body: JSON.stringify({ initData }) }, false)
@@ -165,6 +170,7 @@ export function createApi(baseUrl = ''): Api {
 
   /** Authorized request. An expired or unknown session is renewed once, silently. */
   async function authed<T>(path: string, init: RequestInit): Promise<T> {
+    if (deleted) throw new ApiError(0, 'account_deleted');
     if (!token) await login();
     let res = await send(path, init, true);
     if (res.status === 401) {
@@ -193,6 +199,12 @@ export function createApi(baseUrl = ''): Api {
     async setLang(lang) {
       await authed<unknown>('/api/lang', { method: 'POST', body: JSON.stringify({ lang }) });
       serverLang = lang;
+    },
+    async deleteAccount() {
+      await authed<unknown>('/api/account/delete', { method: 'POST', body: JSON.stringify({ confirm: 'delete' }) });
+      deleted = true;
+      token = '';
+      writeStored(TOKEN_KEY, '');
     },
     async upgrade(building, plot) {
       return track(await authed<CityResponse>('/api/city/upgrade', { method: 'POST', body: JSON.stringify({ building, plot }) }));

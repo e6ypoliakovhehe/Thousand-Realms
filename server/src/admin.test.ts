@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AdminError, grant, parseGrant, playerCard, setShield } from './admin.ts';
+import { AdminError, answerSupport, grant, parseGrant, playerCard, setShield, telegramSender } from './admin.ts';
 import { createGame } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
-import { openStore } from './store/store.ts';
+import { openStore, SUPPORT_PER_HOUR } from './store/store.ts';
 import { buildingLevel } from '../../shared/src/city.ts';
 import { isShielded } from '../../shared/src/siege.ts';
 
@@ -87,4 +87,50 @@ test('the admin puts a shield up and takes it down', () => {
   assert.equal(game.mapState(Math.floor(game.getCity(1).position.x / 25), Math.floor(game.getCity(1).position.y / 25), 2).castles.find((c) => c.name === 'Первый')!.shielded, true);
   for (const bad of [-1, Number.NaN, 1e9]) assert.throws(() => setShield(store, balance, 1, bad, clock.now), AdminError);
   store.close();
+});
+
+test('a message to support is kept, answered through the bot once Telegram takes it, and a flood is cut off', async () => {
+  const store = openStore(':memory:');
+  const base = { telegramId: 555, name: 'Вера @vera', kind: 'support' as const, text: 'Не приходит обоз', at: 1_000_000 };
+  for (let i = 0; i < SUPPORT_PER_HOUR; i++) assert.equal(store.addSupport({ ...base, at: base.at + i }), true);
+  assert.equal(store.addSupport({ ...base, at: base.at + 10 }), false, 'too many in an hour');
+  assert.equal(store.addSupport({ ...base, at: base.at + 3_600_001 }), true, 'an hour later he may write again');
+  assert.equal(store.addSupport({ ...base, telegramId: 556, kind: 'pay' }), true);
+  const open = store.listSupport(10, false);
+  assert.equal(open.length, 7);
+  assert.equal(open[0]!.kind, 'pay');
+
+  const sent: [number, string][] = [];
+  await assert.rejects(
+    answerSupport(store, open[1]!.id, 'Ответ', async () => false, 2_000_000),
+    /не принял/,
+  );
+  assert.equal(store.getSupport(open[1]!.id)!.answer, null, 'an answer that did not leave is not kept');
+  await assert.rejects(answerSupport(store, 999, 'Ответ', async () => true, 2_000_000), /нет/);
+  await assert.rejects(answerSupport(store, open[1]!.id, '   ', async () => true, 2_000_000), /пустой/);
+  const answered = await answerSupport(
+    store,
+    open[1]!.id,
+    ' Обоз уже дома ',
+    async (chat, text) => {
+      sent.push([chat, text]);
+      return true;
+    },
+    2_000_000,
+  );
+  assert.deepEqual(sent, [[555, 'Обоз уже дома']]);
+  assert.equal(answered.answer, 'Обоз уже дома');
+  assert.equal(store.listSupport(10, false).length, 6);
+  assert.equal(store.listSupport(10, true).length, 7);
+  assert.equal(store.getSupport(open[1]!.id)!.answeredAt, 2_000_000);
+  store.close();
+});
+
+test('the sender never shows the bot token, even when the request fails', async () => {
+  const token = '123456:SECRET-TOKEN-for-the-test';
+  const send = telegramSender(token, (async () => {
+    throw new Error(`request to https://api.telegram.org/bot${token}/sendMessage failed`);
+  }) as typeof fetch);
+  assert.equal(await send(1, 'x'), false);
+  await assert.rejects(telegramSender('')(1, 'x'), /BOT_TOKEN/);
 });

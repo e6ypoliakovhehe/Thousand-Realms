@@ -47,6 +47,17 @@
 английском игра выставляет сама при каждом запуске, а на `/start` бот отвечает приветствием и
 кнопкой «Играть». Проверка: напишите боту `/start`.
 
+Там же, в @BotFather: **Bot Settings → Edit Privacy Policy** (или `/setprivacypolicy`) — адрес
+`https://ваш-домен/client/legal/privacy.html`.
+
+Игроки пишут в поддержку боту командой `/support`. Прочитать и ответить:
+
+```
+cd /opt/thousandrealms
+sudo -u thegame node tools/admin.ts support
+sudo -u thegame node tools/admin.ts answer 12 Спасибо, обоз вернули
+```
+
 ## Обновить игру
 
 ```

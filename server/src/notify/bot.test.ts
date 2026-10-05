@@ -158,3 +158,41 @@ test('an update that throws does not stop the bot', async () => {
   assert.equal(polls, 2);
   assert.deepEqual(logs, ['bot: an update could not be answered']);
 });
+
+test('/support and /paysupport pass the message on; an empty one gets told how; a flood is turned away', async () => {
+  const kept: { telegramId: number; name: string; kind: string; text: string }[] = [];
+  let room = 2;
+  const { bot, calls } = harness(undefined, {
+    now: () => 77,
+    support: (m) => {
+      if (room-- <= 0) return false;
+      kept.push({ telegramId: m.telegramId, name: m.name, kind: m.kind, text: m.text });
+      assert.equal(m.at, 77);
+      return true;
+    },
+  });
+  const from = (text: string) => ({ update_id: 1, message: { chat: { id: 42, type: 'private' }, from: { id: 42, language_code: 'ru', first_name: 'Вера', username: 'vera' }, text } });
+  await bot.handle(from('/support'));
+  await bot.handle(from('/support@ThousandRealmsBot   Не приходит обоз\nс утра'));
+  await bot.handle(from('/paysupport Не пришли кристаллы'));
+  await bot.handle(from('/support ещё'));
+  assert.deepEqual(kept, [
+    { telegramId: 42, name: 'Вера @vera', kind: 'support', text: 'Не приходит обоз\nс утра' },
+    { telegramId: 42, name: 'Вера @vera', kind: 'pay', text: 'Не пришли кристаллы' },
+  ]);
+  const answers = calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.body.text));
+  assert.match(answers[0]!, /Напишите вопрос/);
+  assert.match(answers[1]!, /Сообщение передано/);
+  assert.match(answers[2]!, /Сообщение передано/);
+  assert.match(answers[3]!, /Дождитесь ответа/);
+
+  // The commands are listed only when support is on.
+  await bot.setup();
+  const commands = calls.find((c) => c.method === 'setMyCommands')!.body.commands as { command: string }[];
+  assert.deepEqual(commands.map((c) => c.command), ['start', 'help', 'support', 'paysupport']);
+  const plain = harness();
+  await plain.bot.setup();
+  assert.deepEqual((plain.calls.find((c) => c.method === 'setMyCommands')!.body.commands as { command: string }[]).map((c) => c.command), ['start', 'help']);
+  await plain.bot.handle(from('/support помогите'));
+  assert.match(String(plain.calls.at(-1)!.body.text), /кнопкой «Играть»/);
+});
