@@ -53,12 +53,15 @@ test('caravan and node tables are read by level and clamp at the ends', () => {
   assert.equal(caravanSlots(balance, 1), 1);
   assert.equal(caravanSlots(balance, 5), 2);
   assert.equal(caravanSlots(balance, 10), 3);
-  assert.equal(caravanSlots(balance, 25), 3);
+  assert.equal(caravanSlots(balance, 30), 5);
+  assert.equal(caravanSlots(balance, 45), 5);
   assert.equal(caravanCapacity(balance, 1), 600);
   assert.equal(caravanCapacity(balance, 0), 600);
   assert.equal(nodeCapacity(balance, 3), 8000);
-  for (let i = 1; i < 10; i++) {
+  for (let i = 1; i < balance.maxLevel; i++) {
     assert.ok(balance.caravan.capacityByCastleLevel[i]! > balance.caravan.capacityByCastleLevel[i - 1]!);
+  }
+  for (let i = 1; i < balance.nodes.capacityByLevel.length; i++) {
     assert.ok(balance.nodes.capacityByLevel[i]! > balance.nodes.capacityByLevel[i - 1]!);
   }
 });

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadBalance } from '../../server/src/loadBalance.ts';
+import { TRAINING_BUILDINGS } from './balance/types.ts';
 import { validateBalance } from './balance/validate.ts';
 import {
   finishedOrders,
@@ -25,7 +26,7 @@ function cityWith(patch: Partial<CityState>): CityState {
 }
 
 test('the balance file passes validation and broken tables are rejected', () => {
-  assert.equal(balance.maxLevel, 10);
+  assert.equal(balance.maxLevel, 30);
   const broken = structuredClone(balance) as any;
   broken.buildings.farm.levels[2].cost.food = -5;
   assert.throws(() => validateBalance(broken), /buildings\.farm\.levels\[2\]\.cost\.food/);
@@ -49,6 +50,29 @@ test('costs and times never go down with the level', () => {
   }
 });
 
+test('every table goes up to the top castle level, so progress has no early ceiling', () => {
+  const top = balance.maxLevel;
+  for (let level = 2; level <= top; level++) {
+    assert.ok(balance.castleRewards[String(level)], `a reward for castle ${level}`);
+    if (level >= 3) assert.ok(balance.castleRequirements[String(level)], `requirements for castle ${level}`);
+  }
+  assert.equal(balance.heroes.xpByLevel.length, top, 'a hero can grow with the hall of heroes');
+  const academy = Math.max(...Object.values(balance.research).flatMap((def) => def.levels.map((level) => level.academyLevel)));
+  assert.equal(academy, top, 'the last academy level opens research');
+  for (const building of TRAINING_BUILDINGS) {
+    const tiers = Object.values(balance.troops).filter((def) => def.building === building);
+    assert.ok(Math.max(...tiers.map((def) => def.buildingLevel)) > 10, `${building} opens troops past level 10`);
+  }
+
+  // A castle that stopped at the old ceiling goes on to 11 as it is saved: it needs a barracks, not a fix of the base.
+  const rich = { food: 1e9, wood: 1e9, stone: 1e9, gold: 1e9 };
+  const old = cityWith({ buildings: { castle: 10, wall: 10, warehouse: 10 }, resources: rich });
+  assert.deepEqual(checkUpgrade(old, balance, 'castle'), { ok: false, reason: 'requirements', missing: { barracks: 10 } });
+  const ready = cityWith({ buildings: { castle: 10, wall: 10, warehouse: 10, barracks: 10 }, resources: rich });
+  const check = checkUpgrade(ready, balance, 'castle');
+  assert.ok(check.ok && check.toLevel === 11);
+});
+
 test('no building asks for a resource the player cannot have yet', () => {
   for (const [id, def] of Object.entries(balance.buildings)) {
     def.levels.forEach((level, i) => {
@@ -57,7 +81,9 @@ test('no building asks for a resource the player cannot have yet', () => {
       if ((level.cost.stone ?? 0) > 0) {
         assert.ok(castleNeeded >= balance.resources.stone.unlockCastleLevel, `${id} level ${i + 1} costs stone too early`);
       }
-      assert.equal(level.cost.gold ?? 0, 0, `${id} level ${i + 1} costs gold, which is not in levels 1–10`);
+      if ((level.cost.gold ?? 0) > 0) {
+        assert.ok(castleNeeded >= balance.resources.gold.unlockCastleLevel, `${id} level ${i + 1} costs gold too early`);
+      }
     });
   }
 });
@@ -156,7 +182,8 @@ test('upgrade rules: locks, castle level, requirements, resources, max level', (
   const poor = cityWith({ buildings: { castle: 2, wall: 2 }, resources: { food: 1, wood: 1, stone: 0, gold: 0 } });
   assert.deepEqual(checkUpgrade(poor, balance, 'castle'), { ok: false, reason: 'resources' });
 
-  const maxed = cityWith({ buildings: { castle: 10, wall: 10 }, resources: rich });
+  const top = balance.maxLevel;
+  const maxed = cityWith({ buildings: { castle: top, wall: top }, resources: rich });
   assert.deepEqual(checkUpgrade(maxed, balance, 'castle'), { ok: false, reason: 'max_level' });
   assert.deepEqual(checkUpgrade(maxed, balance, 'wall'), { ok: false, reason: 'max_level' });
 });
