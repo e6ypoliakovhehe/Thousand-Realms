@@ -4794,7 +4794,7 @@
     "gatherPerHour": 4000
   },
   "forage": {
-    "gatherPerHour": 1800
+    "gatherPct": 40
   },
   "nodes": {
     "capacityByLevel": [
@@ -4804,11 +4804,12 @@
       12000,
       18000,
       26000,
-      36000,
-      50000,
+      40000,
       70000,
-      100000
+      140000,
+      250000
     ],
+    "gatherPctByLevel": [100, 112, 125, 145, 165, 190, 215, 240, 270, 300],
     "respawnSec": 1800
   },
   "heroes": {

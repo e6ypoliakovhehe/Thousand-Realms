@@ -480,10 +480,10 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
         const carry = Math.min(forageCapacity(balance, army, leader.led), remaining);
         const walk = armyTravelMs(balance, city, army, tileDistance(home.x, home.y, x, y), leader.led);
         lines.push(
-          t`Войском: ${counted(soldiers, SOLDIERS)} унесут ${formatCompact(carry)} · дорога ${formatDuration(walk)} · грузят ${formatCompact(gatherRate(balance, 'forage'))} в час`,
+          t`Войском: ${counted(soldiers, SOLDIERS)} унесут ${formatCompact(carry)} · дорога ${formatDuration(walk)} · грузят ${formatCompact(gatherRate(balance, 'forage', level))} в час`,
         );
         if (heroesHome > 0) lines.push(leader.led ? t`Во главе: ${heroLine(balance, leader.led)}` : t('Войско идёт без героя'));
-        lines.push(t`Обоз грузит ${formatCompact(gatherRate(balance, 'gather'))} в час: он выгоднее, войско — когда обозы заняты`);
+        lines.push(t`Обоз грузит ${formatCompact(gatherRate(balance, 'gather', level))} в час: он выгоднее, войско — когда обозы заняты`);
         forageLabel = t`Собрать войском: +${formatCompact(carry)}`;
         forageEnabled = true;
       }

@@ -6,7 +6,7 @@ import { cityCaravanCapacity, cityTravelMs, gatherMs, tileDistance } from './mar
 import type { March } from './march.ts';
 
 /**
- * Gathering by troops (А-10, decision Р-096): a second way to bring resources from the map, next
+ * Gathering by troops (А-10, decision Р-099): a second way to bring resources from the map, next
  * to caravans. An army walks to a resource node at the speed of its slowest soldier, loads what
  * its soldiers carry and walks home. On the node it follows the caravan's rules (march.ts: one
  * march per node, recall leaves the rest in the node), but it loads slower, so a caravan stays the
@@ -71,9 +71,9 @@ export function perHourOfTrip(load: number, travelOneWayMs: number, loadingMs: n
 }
 
 /** What a caravan of this city brings per hour of a trip to a node this far with this much in it. */
-export function caravanPerHour(balance: Balance, city: CityState, distance: number, remaining = Infinity): number {
+export function caravanPerHour(balance: Balance, city: CityState, distance: number, nodeLevel = 1, remaining = Infinity): number {
   const load = Math.min(cityCaravanCapacity(balance, city), remaining);
-  return perHourOfTrip(load, cityTravelMs(balance, city, distance), gatherMs(balance, load, 'gather'));
+  return perHourOfTrip(load, cityTravelMs(balance, city, distance), gatherMs(balance, load, 'gather', nodeLevel));
 }
 
 /** What this army brings per hour of a trip to a node this far with this much in it. */
@@ -83,8 +83,9 @@ export function foragePerHour(
   troops: TroopBag,
   distance: number,
   hero?: BattleHero | null,
+  nodeLevel = 1,
   remaining = Infinity,
 ): number {
   const load = Math.min(forageCapacity(balance, troops, hero), remaining);
-  return perHourOfTrip(load, armyTravelMs(balance, city, troops, distance, hero), gatherMs(balance, load, 'forage'));
+  return perHourOfTrip(load, armyTravelMs(balance, city, troops, distance, hero), gatherMs(balance, load, 'forage', nodeLevel));
 }

@@ -5,13 +5,13 @@ import { MAP_SIZE } from '../../shared/src/map/constants.ts';
 import { tileAt } from '../../shared/src/map/generator.ts';
 import { OBJECT, tileLevel, tileObject, tileSubtype } from '../../shared/src/map/tiles.ts';
 import { armyLoad, armyTravelMs } from '../../shared/src/hunt.ts';
-import { gatherMs, tileDistance } from '../../shared/src/march.ts';
+import { gatherMs, gatherRate, tileDistance } from '../../shared/src/march.ts';
 import { createGame } from './game.ts';
 import type { NotifyEvent } from './notify/messages.ts';
 import { loadBalance } from './loadBalance.ts';
 import { openStore } from './store/store.ts';
 
-/** Gathering by troops through the game (А-10, Р-096). */
+/** Gathering by troops through the game (А-10, Р-099). */
 
 const balance = loadBalance();
 const SEED = 777;
@@ -68,7 +68,7 @@ test('an army gathers at a node and brings soldiers and load home', () => {
   assert.equal(loading.state, 'gathering');
   const amount = Math.min(march.capacity, balance.nodes.capacityByLevel[node.level - 1]!);
   assert.equal(loading.amount, amount);
-  assert.equal(loading.gatherUntil, march.arriveAt + gatherMs(balance, amount, 'forage'));
+  assert.equal(loading.gatherUntil, march.arriveAt + gatherMs(balance, amount, 'forage', node.level));
   assert.equal(store.getNode(node.x, node.y)?.busyBy, march.id);
   assert.equal(game.getCity(1).city.caravansSent ?? 0, 0, 'an army is not a caravan for the quests');
 
@@ -106,7 +106,7 @@ test('an army sent to gather takes an army slot, and a recall leaves the rest in
   const recalled = game.recallMarch(1, march.id);
   assert.ok(recalled.ok);
   const back = recalled.view.marches.find((m) => m.id === march.id)!;
-  const loaded = Math.floor(balance.forage.gatherPerHour / 2);
+  const loaded = Math.floor(gatherRate(balance, 'forage', node.level) / 2);
   assert.equal(back.state, 'returning');
   assert.equal(back.amount, loaded);
   assert.equal(store.getNode(node.x, node.y)?.remaining, balance.nodes.capacityByLevel[node.level - 1]! - loaded);

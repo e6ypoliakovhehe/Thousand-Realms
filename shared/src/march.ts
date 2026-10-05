@@ -37,9 +37,14 @@ export function isGatherMarch(march: { kind: MarchKind }): boolean {
   return march.kind === 'gather' || march.kind === 'forage';
 }
 
-/** Units per hour a march of this kind loads on a node: an army is slower than a caravan (Р-096). */
-export function gatherRate(balance: Balance, kind: MarchKind): number {
-  return kind === 'forage' ? balance.forage.gatherPerHour : balance.caravan.gatherPerHour;
+/**
+ * Units per hour a march of this kind loads on a node of this level. Richer nodes load faster, so
+ * bigger caravans of a grown castle bring more per hour, not only less often. An army loads a share
+ * of the caravan's speed on the same node: caravans stay the better way.
+ */
+export function gatherRate(balance: Balance, kind: MarchKind, nodeLevel = 1): number {
+  const caravan = (balance.caravan.gatherPerHour * byLevel(balance.nodes.gatherPctByLevel, nodeLevel)) / 100;
+  return kind === 'forage' ? (caravan * balance.forage.gatherPct) / 100 : caravan;
 }
 
 export interface March {
@@ -138,9 +143,9 @@ export function nodeCapacity(balance: Balance, nodeLevel: number): number {
   return byLevel(balance.nodes.capacityByLevel, nodeLevel);
 }
 
-/** How long loading this amount takes; caravans by default, an army that gathers is slower. */
-export function gatherMs(balance: Balance, amount: number, kind: MarchKind = 'gather'): number {
-  return Math.ceil((amount / gatherRate(balance, kind)) * 3_600_000);
+/** How long loading this amount takes on a node of this level; caravans by default, an army that gathers is slower. */
+export function gatherMs(balance: Balance, amount: number, kind: MarchKind = 'gather', nodeLevel = 1): number {
+  return Math.ceil((amount / gatherRate(balance, kind, nodeLevel)) * 3_600_000);
 }
 
 /** The node as it is at `now`: untouched nodes are full, depleted nodes come back after the respawn time. */
@@ -177,7 +182,7 @@ export function arrive(balance: Balance, march: March, node: NodeState): MarchSt
     };
   }
   const amount = Math.min(march.capacity, node.remaining);
-  const gatherUntil = at + gatherMs(balance, amount, march.kind);
+  const gatherUntil = at + gatherMs(balance, amount, march.kind, march.nodeLevel);
   return {
     node: { remaining: node.remaining - amount, busyBy: march.id, depletedAt: null },
     march: { ...march, state: 'gathering', amount, gatherUntil, nextEventAt: gatherUntil },
@@ -197,13 +202,13 @@ export function finishGathering(march: March, node: NodeState): MarchStep {
 /** How much a loading caravan has on board at `now`: it fills at the gathering speed up to its load. */
 export function loadedAt(
   balance: Balance,
-  march: Pick<March, 'state' | 'amount' | 'arriveAt'> & { kind?: MarchKind },
+  march: Pick<March, 'state' | 'amount' | 'arriveAt'> & { kind?: MarchKind; nodeLevel?: number },
   now: number,
 ): number {
   if (march.state === 'going') return 0;
   if (march.state === 'returning') return march.amount;
   const hours = Math.max(now - march.arriveAt, 0) / 3_600_000;
-  return Math.min(march.amount, Math.floor(gatherRate(balance, march.kind ?? 'gather') * hours));
+  return Math.min(march.amount, Math.floor(gatherRate(balance, march.kind ?? 'gather', march.nodeLevel ?? 1) * hours));
 }
 
 /**
