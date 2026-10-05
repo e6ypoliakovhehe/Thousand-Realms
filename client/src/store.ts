@@ -20,7 +20,7 @@ export interface GameStore {
   subscribe(listener: () => void): void;
   /** Call often. Refreshes when a caravan event, a build or a research is due: the server has the outcome. */
   poll(): void;
-  /** The live channel (Р-087): while it is open, screens ask the server only when it says so. */
+  /** The live channel (Р-089): while it is open, screens ask the server only when it says so. */
   live: LiveEvents;
 }
 

@@ -3,7 +3,9 @@ import { STRONGHOLDS, generateChunk } from '../../../shared/src/map/generator.ts
 import { STRONGHOLD_TYPES } from '../../../shared/src/map/tiles.ts';
 import { isArmyMarch, marchPosition } from '../../../shared/src/march.ts';
 import type { MarchKind } from '../../../shared/src/march.ts';
-import type { CastleOnMap, IncomingAttack, MapStateResponse, MarchView, NodeOnMap, PublicMarch } from '../../../shared/src/protocol.ts';
+import type { Balance } from '../../../shared/src/balance/types.ts';
+import type { CastleOnMap, FlagOnMap, IncomingAttack, MapStateResponse, MarchView, NodeOnMap, PublicMarch } from '../../../shared/src/protocol.ts';
+import { flagReady, territoryOf } from '../../../shared/src/territory.ts';
 import { ZONES, squareStart, zoneAt } from '../../../shared/src/map/zones.ts';
 import type { Camera } from '../camera.ts';
 import type { ChunkSource } from '../chunkSource.ts';
@@ -12,6 +14,7 @@ import {
   COLORS,
   STRONGHOLD_COLORS,
   drawCastle,
+  drawFlag,
   drawLabel,
   drawTileDetail,
   drawTileSimple,
@@ -90,6 +93,8 @@ export interface MapRendererOptions {
   home?: { x: number; y: number };
   /** Starts with the placeholder castles of the density test switched on. */
   showDensity?: boolean;
+  /** The rules of the game: with them the map paints the land of alliances around their banners. */
+  balance?: Balance;
 }
 
 export interface MapRenderer {
@@ -107,6 +112,10 @@ export interface MapRenderer {
   nodeAt(x: number, y: number): NodeOnMap | null;
   /** True while the monster camp on the tile is known to be destroyed. */
   isMonsterDead(x: number, y: number): boolean;
+  /** The banner standing on the tile, if one is known. */
+  flagAt(x: number, y: number): FlagOnMap | null;
+  /** The banner whose land the tile is, if one is known (Р-087). */
+  landAt(x: number, y: number): FlagOnMap | null;
   /** Forgets loaded castles and node states, so they are fetched again. */
   refreshState(): void;
   /** The same for the one chunk that holds the tile: a tap on a tile needs no more. */
@@ -174,6 +183,74 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
 
   const bannerOf = (castle: CastleOnMap): string =>
     castle.mine ? COLORS.gold : ALLIANCE_COLORS[castle.banner % ALLIANCE_COLORS.length]!;
+  const flagColor = (flag: FlagOnMap): string => ALLIANCE_COLORS[flag.banner % ALLIANCE_COLORS.length]!;
+  /** Server time: a banner starts to paint the land when it is built. */
+  const clockNow = (): number => options.marches?.().now ?? Date.now();
+
+  /** The banners that reach the tile's chunk, and the land they paint. */
+  function landOfChunk(x: number, y: number): { flags: FlagOnMap[]; owner: FlagOnMap | null } {
+    const flags = stateData.get(chunkKey(Math.floor(x / CHUNK_SIZE), Math.floor(y / CHUNK_SIZE)))?.flags ?? [];
+    if (!options.balance || flags.length === 0) return { flags, owner: null };
+    const land = territoryOf(options.balance, flags, clockNow());
+    const id = land.flagAt(x, y)?.id;
+    return { flags, owner: flags.find((flag) => flag.id === id) ?? null };
+  }
+
+  /**
+   * The land of alliances: a pale wash of the alliance's colour over its tiles and a line where it
+   * ends. Each built banner draws the tiles of its square that are its own, so overlapping squares
+   * are painted once, by the banner that holds them.
+   */
+  function drawLand(
+    flags: Map<number, FlagOnMap>,
+    view: { left: number; top: number; right: number; bottom: number },
+    sx: (wx: number) => number,
+    sy: (wy: number) => number,
+    z: number,
+  ): void {
+    const balance = options.balance;
+    if (!balance || flags.size === 0) return;
+    const list = [...flags.values()];
+    const now = clockNow();
+    const land = territoryOf(balance, list, now);
+    const r = balance.territory.flagRadius;
+    const x0 = Math.max(0, Math.floor(view.left));
+    const y0 = Math.max(0, Math.floor(view.top));
+    const x1 = Math.min(MAP_SIZE - 1, Math.ceil(view.right));
+    const y1 = Math.min(MAP_SIZE - 1, Math.ceil(view.bottom));
+    const line = Math.max(1.5, Math.min(3, z * 0.1));
+    for (const flag of list) {
+      if (!flagReady(flag, now)) continue;
+      const color = flagColor(flag);
+      const edges = new Path2D();
+      ctx.fillStyle = color;
+      ctx.globalAlpha = 0.24;
+      for (let y = Math.max(y0, flag.y - r); y <= Math.min(y1, flag.y + r); y++) {
+        for (let x = Math.max(x0, flag.x - r); x <= Math.min(x1, flag.x + r); x++) {
+          if (land.flagAt(x, y)?.id !== flag.id) continue;
+          const px = sx(x);
+          const py = sy(y);
+          const qx = sx(x + 1);
+          const qy = sy(y + 1);
+          ctx.fillRect(px, py, qx - px, qy - py);
+          const edge = (ax: number, ay: number, bx: number, by: number): void => {
+            edges.moveTo(ax, ay);
+            edges.lineTo(bx, by);
+          };
+          const own = flag.allianceId;
+          if (land.ownerAt(x, y - 1) !== own) edge(px, py, qx, py);
+          if (land.ownerAt(x, y + 1) !== own) edge(px, qy, qx, qy);
+          if (land.ownerAt(x - 1, y) !== own) edge(px, py, px, qy);
+          if (land.ownerAt(x + 1, y) !== own) edge(qx, py, qx, qy);
+        }
+      }
+      ctx.globalAlpha = 0.9;
+      ctx.lineWidth = line;
+      ctx.strokeStyle = color;
+      ctx.stroke(edges);
+      ctx.globalAlpha = 1;
+    }
+  }
 
   // ---- Far level: the whole map as one picture, filled in slices so the page never freezes.
   const overview = document.createElement('canvas');
@@ -192,7 +269,7 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
       // The far view shows terrain only, so the client generates it from the seed itself.
       const tiles = generateChunk(options.seed, cx, cy);
       // The same tiles the server would send for the chunk (the generator is shared and exact):
-      // kept for the near views too, so the map asks the server for no chunk it has made here (Р-087).
+      // kept for the near views too, so the map asks the server for no chunk it has made here (Р-089).
       const key = chunkKey(cx, cy);
       if (!chunkData.has(key)) chunkData.set(key, tiles);
       for (let i = 0; i < tiles.length; i++) {
@@ -289,6 +366,7 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
       const visibleCastles: CastleOnMap[] = [];
       const visibleNodes: NodeOnMap[] = [];
       const visibleDead: { x: number; y: number }[] = [];
+      const visibleFlags = new Map<number, FlagOnMap>();
       const cx0 = Math.max(0, Math.floor(left / CHUNK_SIZE));
       const cy0 = Math.max(0, Math.floor(top / CHUNK_SIZE));
       const cx1 = Math.min(CHUNKS_PER_SIDE - 1, Math.floor(right / CHUNK_SIZE));
@@ -302,6 +380,7 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
             for (const castle of state.castles) visibleCastles.push(castle);
             for (const node of state.nodes) visibleNodes.push(node);
             for (const camp of state.deadMonsters) visibleDead.push(camp);
+            for (const flag of state.flags ?? []) visibleFlags.set(flag.id, flag);
           }
           if (!state || stateStale.has(key)) requestState(cx, cy);
           let picture = cache.get(key);
@@ -330,6 +409,8 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
         }
       }
       if (pending) options.onNeedsRedraw();
+
+      drawLand(visibleFlags, { left, top, right, bottom }, sx, sy, z);
 
       // A destroyed monster camp is faded out until it comes back.
       ctx.fillStyle = 'rgba(120, 150, 110, 0.82)';
@@ -378,6 +459,26 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
           ctx.fillStyle = bannerOf(castle);
           ctx.fillRect(x + size * 0.25, y + size * 0.25, size * 0.5, size * 0.5);
         }
+      }
+
+      // Banners: a pole with the alliance's flag; one still being built is pale.
+      const clock = clockNow();
+      for (const flag of visibleFlags.values()) {
+        if (flag.x < left - 1 || flag.x > right || flag.y < top - 1 || flag.y > bottom) continue;
+        const x = sx(flag.x);
+        const y = sy(flag.y);
+        const size = sx(flag.x + 1) - x;
+        ctx.globalAlpha = flagReady(flag, clock) ? 1 : 0.55;
+        if (detail) {
+          drawFlag(ctx, x, y, size, flagColor(flag));
+          if (z >= 24) drawLabel(ctx, flag.tag, x, y, size);
+        } else {
+          ctx.fillStyle = '#3a2a1a';
+          ctx.fillRect(x, y, size, size);
+          ctx.fillStyle = flagColor(flag);
+          ctx.fillRect(x + size * 0.2, y + size * 0.2, size * 0.6, size * 0.6);
+        }
+        ctx.globalAlpha = 1;
       }
 
       // Names go on top of all castles. Where castles stand side by side, a name that would run
@@ -616,6 +717,12 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
     castleAt(x, y) {
       const state = stateData.get(chunkKey(Math.floor(x / CHUNK_SIZE), Math.floor(y / CHUNK_SIZE)));
       return state?.castles.find((castle) => castle.x === x && castle.y === y) ?? null;
+    },
+    flagAt(x, y) {
+      return landOfChunk(x, y).flags.find((flag) => flag.x === x && flag.y === y) ?? null;
+    },
+    landAt(x, y) {
+      return landOfChunk(x, y).owner;
     },
     isMonsterDead(x, y) {
       const state = stateData.get(chunkKey(Math.floor(x / CHUNK_SIZE), Math.floor(y / CHUNK_SIZE)));

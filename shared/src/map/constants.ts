@@ -11,7 +11,7 @@ export const DEFAULT_WORLD_SEED = 20261004;
 
 /**
  * Version of the map generator. Pages keep generated chunks and browsers keep the server's ones
- * under this number and the seed (Р-087): any change in what the generator makes must raise it.
+ * under this number and the seed (Р-089): any change in what the generator makes must raise it.
  * The fingerprint test in map.test.ts fails until it is raised and the fingerprint renewed.
  */
 export const MAP_VERSION = 1;

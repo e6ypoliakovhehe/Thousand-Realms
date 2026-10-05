@@ -103,6 +103,10 @@ export interface AllianceView {
         /** Those who asked to join. Shown to the leader and the officers only. */
         requests: AllianceApplicantView[];
         helps: HelpView[];
+        /** The alliance's banners on the map, the oldest first. */
+        flags: FlagView[];
+        /** How many banners the alliance may have with its members now. */
+        flagLimit: number;
       })
     | null;
   /** Ids of the alliances the player has asked to join. */
@@ -156,7 +160,41 @@ export type AllianceError =
   | 'no_message'
   | 'own_message'
   | 'already_reported'
-  | AskHelpBlock;
+  | AskHelpBlock
+  /** Banners (Р-087): see FlagBlock in territory.ts. */
+  | 'bad_tile'
+  | 'occupied'
+  | 'foreign_land'
+  | 'too_far'
+  | 'too_many'
+  | 'not_enough_resources'
+  | 'no_such_flag';
+
+/** A banner of the player's alliance, as its members see it in the alliance. */
+export interface FlagView {
+  id: number;
+  x: number;
+  y: number;
+  /** When it is built and paints the land. */
+  readyAt: number;
+}
+
+/** A banner of an alliance as everybody sees it on the map (Р-087). */
+export interface FlagOnMap {
+  id: number;
+  /** Alliance ids are public: the map paints the land of one alliance in one piece. */
+  allianceId: number;
+  x: number;
+  y: number;
+  /** Tag of the alliance. */
+  tag: string;
+  /** Color index of the alliance: the same as on its castles. */
+  banner: number;
+  /** When it is built; until then it paints no land. */
+  readyAt: number;
+  /** The banner of the viewer's own alliance. */
+  ours: boolean;
+}
 
 /** A player's castle as other players see it on the map. Account ids never leave the server. */
 export interface CastleOnMap {
@@ -318,13 +356,15 @@ export interface MapMarchesResponse {
 /** Everything in a map chunk that changes over time. */
 export interface MapStateResponse {
   castles: CastleOnMap[];
+  /** Banners that paint any tile of the chunk: also those standing in the chunks next to it. */
+  flags: FlagOnMap[];
   nodes: NodeOnMap[];
   /** Monster camps that are destroyed right now. */
   deadMonsters: { x: number; y: number }[];
 }
 
 /**
- * What the live channel (`GET /api/live`, decision Р-087) says. It carries no state, only which
+ * What the live channel (`GET /api/live`, decision Р-089) says. It carries no state, only which
  * part of it to ask for again: the city, the alliance, its chat, chunks of the map, other players' marches.
  */
 export type LiveKind = 'city' | 'alliance' | 'chat' | 'map' | 'marches';

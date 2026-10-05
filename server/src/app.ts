@@ -50,7 +50,7 @@ export interface AppDeps {
   onClientError?: (error: ClientErrorReport) => void;
   /** Sales of crystals for Stars. Absent = the shop sells none. */
   payments?: Pick<Payments, 'invoice'>;
-  /** The live channel (Р-087). Absent = `/api/live` answers 404 and pages keep polling. */
+  /** The live channel (Р-089). Absent = `/api/live` answers 404 and pages keep polling. */
   live?: Live;
 }
 
@@ -224,6 +224,8 @@ export function createApp(deps: AppDeps): Server {
     ['help/ask', (id, body) => game.alliance.askHelp(id, body.kind)],
     ['help', (id, body) => game.alliance.help(id, body.id)],
     ['help/all', (id) => game.alliance.helpAll(id)],
+    ['flag', (id, body) => game.alliance.placeFlag(id, body.x, body.y)],
+    ['flag/remove', (id, body) => game.alliance.removeFlag(id, body.id)],
   ]);
 
   /** The address the request came from. Behind a trusted proxy it is the last one the proxy wrote down. */
@@ -300,7 +302,7 @@ export function createApp(deps: AppDeps): Server {
           chunks.set(key, chunk);
         }
         // A chunk asked for under the name of this world and generator never changes: the browser
-        // keeps it for good (Р-087). Without the name it is asked again, and "not modified" is short.
+        // keeps it for good (Р-089). Without the name it is asked again, and "not modified" is short.
         const edition = mapEdition(config.worldSeed);
         const etag = `"${edition}-${key}"`;
         const headers = { 'cache-control': url.searchParams.get('v') === edition ? 'public, max-age=31536000, immutable' : 'no-cache', etag };
@@ -373,7 +375,7 @@ export function createApp(deps: AppDeps): Server {
         return sendJson(res, 200, game.mapState(cx, cy, session.playerId) satisfies MapStateResponse);
       }
 
-      // The live channel: one long answer that says when to look again (Р-087).
+      // The live channel: one long answer that says when to look again (Р-089).
       if (method === 'GET' && path === '/api/live') {
         if (!live) throw new HttpError(404, 'not_found');
         const session = requireSession(req);

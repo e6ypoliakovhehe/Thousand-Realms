@@ -2,7 +2,10 @@ import type { Balance } from '../../../shared/src/balance/types.ts';
 import { advance, castleLevel } from '../../../shared/src/city.ts';
 import { counted, formatCompact, formatCoords, formatDuration } from '../../../shared/src/format.ts';
 import { MAP_SIZE } from '../../../shared/src/map/constants.ts';
-import { OBJECT, RESOURCE_NODE_TYPES, describeTile, tileLevel, tileObject, tileSubtype } from '../../../shared/src/map/tiles.ts';
+import { OBJECT, RESOURCE_NODE_TYPES, describeTile, isBuildable, tileLevel, tileObject, tileSubtype } from '../../../shared/src/map/tiles.ts';
+import { canManage } from '../../../shared/src/alliance.ts';
+import { flagReady } from '../../../shared/src/territory.ts';
+import type { FlagOnMap } from '../../../shared/src/protocol.ts';
 import { ZONES, inBounds, zoneAt } from '../../../shared/src/map/zones.ts';
 import { armyTravelMs, forecastHunt, monsterOf, monsterPower } from '../../../shared/src/hunt.ts';
 import { caravanSlots, cityCaravanCapacity, cityTravelMs, isArmyMarch, nodeCapacity, tileDistance } from '../../../shared/src/march.ts';
@@ -63,7 +66,7 @@ const STATE_REFRESH_MS = 20_000;
 const OTHERS_REFRESH_MS = 5000;
 const OTHERS_RETRY_MS = 20_000;
 /**
- * With the live channel open the server says which chunks and marches changed (Р-087): the map
+ * With the live channel open the server says which chunks and marches changed (Р-089): the map
  * looks again on its own only this rarely, in case a word was lost. Marches are asked for when
  * told, and when the view leaves the area asked for last, each no more often than its gap.
  */
@@ -110,6 +113,21 @@ const GATHER_ERRORS: Record<string, string> = {
   not_in_alliance: 'Сбор объявляют вместе с альянсом: вступите в альянс',
   no_embassy: 'Сбор объявляют из посольства: постройте его',
   bad_wait: 'Такого времени сбора нет',
+};
+
+/** Why a banner was not put up or pulled down (Р-087). */
+const FLAG_ERRORS: Record<string, string> = {
+  not_in_alliance: 'Знамёна ставит альянс: вступите в альянс',
+  no_rights: 'Знамёна ставят и сносят глава и офицеры',
+  bad_tile: 'Здесь знамя не поставить: нужна ровная пустая клетка вне Тронных земель',
+  occupied: 'Клетка уже занята',
+  foreign_land: 'Это земля другого альянса',
+  too_far: 'Новое знамя должно касаться земли вашего альянса',
+  too_many: 'У альянса уже столько знамён, сколько позволяет число участников',
+  not_enough_resources: 'Не хватает ресурсов на знамя',
+  no_such_flag: 'Этого знамени уже нет',
+  network: 'Нет связи с сервером',
+  rate_limited: 'Слишком часто. Подождите секунду и повторите',
 };
 
 interface InfoAction {
@@ -164,6 +182,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     others: game ? () => others : undefined,
     home: home ?? undefined,
     showDensity,
+    balance: game?.balance,
   });
 
   // The live channel: the chunks and marches the server says changed are asked for again; a
@@ -455,6 +474,81 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
           })
           .finally(requestDraw);
       },
+    });
+  }
+
+  /** The cost of a banner as the panel writes it: "дерево 50K, камень 50K". */
+  function flagPrice(balance: Balance): string {
+    return RESOURCE_IDS.filter((id) => (balance.territory.flagCost[id] ?? 0) > 0)
+      .map((id) => `${balance.resources[id].name.toLowerCase()} ${formatCompact(balance.territory.flagCost[id] ?? 0)}`)
+      .join(', ');
+  }
+
+  /** Runs a banner action of the alliance; the land is drawn again from the server's answer. */
+  function flagAction(action: string, body: Record<string, unknown>, done: string, x: number, y: number): void {
+    if (!game) return;
+    infoAction.disabled = true;
+    game.api
+      .allianceAct(action, body)
+      .then(() => {
+        showInfo(done);
+        void game.store.refresh();
+      })
+      .catch((error: unknown) => {
+        const code = error instanceof ApiError ? error.code : 'network';
+        showInfo(t(FLAG_ERRORS[code] ?? 'Не получилось'));
+      })
+      .finally(() => {
+        // A banner paints the chunks around it too.
+        renderer.refreshState();
+        renderer.setSelected({ x, y });
+        requestDraw();
+      });
+  }
+
+  /** The panel for a banner of an alliance: whose it is, whether it is built, and the officer's button to pull it down. */
+  function showFlag(x: number, y: number, flag: FlagOnMap): void {
+    const lines = [t`Знамя альянса [${flag.tag}] · ${formatCoords(x, y)}`];
+    const now = game ? game.store.now() : Date.now();
+    if (!flagReady(flag, now)) lines.push(t`Строится: ещё ${formatDuration(flag.readyAt - now)}. Пока оно не закрашивает землю.`);
+    const mine = game?.store.view().alliance ?? null;
+    if (flag.ours && game) {
+      lines.push(t`Земля вашего альянса: марши по ней на ${game.balance.territory.speedBonusPct} % быстрее.`);
+    }
+    if (!flag.ours || !mine || !canManage(mine.rank)) return showInfo(lines.join('\n'));
+    // Pulling down cannot be undone: the button asks once more.
+    showInfo(lines.join('\n'), {
+      label: t('Снести знамя'),
+      enabled: true,
+      run: () =>
+        showInfo(lines.join('\n'), {
+          label: t('Точно снести?'),
+          enabled: true,
+          run: () => flagAction('flag/remove', { id: flag.id }, t('Знамя снесено'), x, y),
+        }),
+    });
+  }
+
+  /** The panel for an empty tile: whose land it is, and the officer's button to put up a banner. */
+  function showGround(x: number, y: number, tile: number): void {
+    const zone = zoneAt(x, y);
+    const lines = [`${describeTile(tile)} · ${formatCoords(x, y)} · ${t(ZONES[zone].name)}`];
+    const land = renderer.landAt(x, y);
+    if (land) lines.push(land.ours ? t`Земля вашего альянса [${land.tag}]` : t`Земля альянса [${land.tag}]`);
+    const mine = game?.store.view().alliance ?? null;
+    if (!game || !mine || !canManage(mine.rank) || zone === 'throne' || !isBuildable(tile) || (land && !land.ours)) {
+      return showInfo(lines.join('\n'));
+    }
+    const balance = game.balance;
+    lines.push(
+      t`Знамя: ${flagPrice(balance)}, строится ${formatDuration(balance.territory.flagBuildSec * 1000)}. Закрашивает землю ${2 * balance.territory.flagRadius + 1}×${2 * balance.territory.flagRadius + 1} клеток вокруг себя.`,
+    );
+    const city = advance(game.store.view().city, balance, game.store.now());
+    const enough = RESOURCE_IDS.every((id) => city.resources[id] >= (balance.territory.flagCost[id] ?? 0));
+    showInfo(lines.join('\n'), {
+      label: enough ? t('Поставить знамя') : t('Не хватает ресурсов'),
+      enabled: enough,
+      run: () => flagAction('flag', { x, y }, t`Знамя ставится на ${formatCoords(x, y)}`, x, y),
     });
   }
 
@@ -847,7 +941,12 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       if (showDensity && fakeCastleAt(x, y, tile, zone)) {
         return showInfo(t`Условный замок (тест плотности) · ${formatCoords(x, y)}`);
       }
-      showInfo(`${describeTile(tile)} · ${formatCoords(x, y)} · ${t(ZONES[zone].name)}`);
+      const flag = renderer.flagAt(x, y);
+      if (flag) {
+        renderer.refreshStateAt(x, y);
+        return showFlag(x, y, flag);
+      }
+      showGround(x, y, tile);
     },
   });
 
