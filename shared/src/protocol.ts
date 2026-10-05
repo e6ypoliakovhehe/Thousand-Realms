@@ -23,6 +23,56 @@ export interface LoginResponse {
   player: PlayerInfo;
   /** The language the server keeps for the player: the bot writes to him in it. */
   lang: Lang;
+  /** A guest account was just made: the device keeps this secret to come back to it. */
+  guestSecret?: string;
+  /** Something about the login the player should be told (a Telegram link that worked or did not). */
+  notice?: LoginNotice;
+}
+
+/**
+ * A Telegram login that came by somebody's link to tie this Telegram to his account (Р-092): no
+ * session yet. The page names the account, and logs in again with `link: 'yes'` or `'no'`.
+ */
+export interface LinkOfferResponse {
+  linkOffer: { name: string };
+}
+
+/**
+ * What came of a link into the bot that ties Telegram to an account (Р-092). `telegram_taken`:
+ * this Telegram has a castle of its own, and the player came into it. `link_expired`: the link was old.
+ */
+export type LoginNotice = 'telegram_linked' | 'telegram_taken' | 'link_expired';
+
+/** Ways into an account (Р-092). */
+export type LoginKind = 'telegram' | 'email' | 'guest';
+
+/** The ways into the player's account, and what this server can do about them. */
+export interface AccountView {
+  logins: {
+    kind: LoginKind;
+    /** The address for e-mail; empty for the others. */
+    label: string;
+    /** The player came in this way now: it cannot be unlinked from here. */
+    current: boolean;
+  }[];
+  /** The server sends codes by e-mail. */
+  emailLogin: boolean;
+  /** A link into the bot can be made to tie Telegram to this account. */
+  telegramLink: boolean;
+  /** The public key of Web Push (Р-093); null when the server sends no notifications to browsers. */
+  push: string | null;
+}
+
+/** What a page outside Telegram may log in with. */
+export interface AuthMethodsResponse {
+  guest: boolean;
+  email: boolean;
+}
+
+/** An answer that brings a new session: after unlinking a way in, all older sessions end. */
+export interface AccountResponse {
+  account: AccountView;
+  token?: string;
 }
 
 export interface LangResponse {
@@ -268,6 +318,8 @@ export interface NodeOnMap {
 export interface ShopStatusResponse {
   /** Crystals are sold for Telegram Stars. */
   payments: boolean;
+  /** The account has Telegram linked: only then can Stars be paid (Р-092). */
+  telegram: boolean;
 }
 
 /** POST /api/shop/invoice: the link Telegram opens to pay for a pack. */

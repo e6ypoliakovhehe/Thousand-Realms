@@ -13,6 +13,8 @@ import type { Outbox } from '../notify/telegram.ts';
 import { cityMilestones, dayOf } from '../analytics.ts';
 import type { AnalyticsRows } from '../analytics.ts';
 import type { SupportMessage } from '../notify/bot.ts';
+import { ACCOUNT_SCHEMA, ERASE_ACCOUNT, createAccountStore } from './accountStore.ts';
+import type { AccountStore } from './accountStore.ts';
 import { ALLIANCE_SCHEMA, createAllianceStore } from './allianceStore.ts';
 import type { AllianceStore, MessageRow } from './allianceStore.ts';
 
@@ -212,6 +214,8 @@ export interface StoredNode extends NodeState {
 export interface Store {
   /** Alliances: members, requests, help, chat. */
   alliances: AllianceStore;
+  /** Ways into accounts, e-mail codes, browsers that take notifications (Р-092, Р-093). */
+  accounts: AccountStore;
   /** Runs the function as one transaction: everything it writes is saved together or not at all. */
   transaction<T>(fn: () => T): T;
   getPlayer(id: number): PlayerRow | null;
@@ -763,6 +767,7 @@ export const MIGRATIONS: readonly string[] = [
   CREATE UNIQUE INDEX alliance_flags_tile ON alliance_flags (x, y);
   CREATE INDEX alliance_flags_alliance ON alliance_flags (alliance_id);
 `,
+  ACCOUNT_SCHEMA,
 ];
 
 /** An announcement of the owner, in both languages of the game. */
@@ -977,6 +982,7 @@ export function openStore(path: string): Store {
     'DELETE FROM support_messages WHERE telegram_id = ?',
     'DELETE FROM chat_complaints WHERE reporter_id = ? AND resolved_at IS NOT NULL',
     'DELETE FROM asleep WHERE player_id = ?',
+    ...ERASE_ACCOUNT,
     'DELETE FROM cities WHERE player_id = ?',
     'DELETE FROM players WHERE id = ?',
   ].map((sql) => db.prepare(sql));
@@ -1212,6 +1218,7 @@ export function openStore(path: string): Store {
 
   const store: Store = {
     alliances: createAllianceStore(db),
+    accounts: createAccountStore(db),
     transaction,
 
     getPlayer(id) {
@@ -1473,9 +1480,11 @@ export function openStore(path: string): Store {
         if (selectStarPayment.get(chargeId) || selectLedgerRef.get('stars', chargeId)) return { ok: false, reason: 'duplicate' };
         const order = orderId === null ? null : starOrderOf(selectStarOrder.get(orderId) as Row | undefined);
         // Telegram checked the amount against the order before taking it; a payment that does not match is not ours.
-        const why = !order || order.stars !== stars ? 'no_order' : order.playerId !== payerId ? 'not_his' : null;
+        // The payer is a Telegram user; the crystals go to the account his Telegram is linked to (Р-092).
+        const account = store.accounts.playerOfTelegram(payerId);
+        const why = !order || order.stars !== stars ? 'no_order' : account === null || order.playerId !== account ? 'not_his' : null;
         const credited =
-          why === null ? store.changeCrystals({ playerId: payerId, delta: order!.crystals, reason: 'stars', ref: chargeId, note: `заказ ${order!.id}`, at }) : null;
+          why === null ? store.changeCrystals({ playerId: account!, delta: order!.crystals, reason: 'stars', ref: chargeId, note: `заказ ${order!.id}`, at }) : null;
         // Credited or not, the payment is written down: a refund or a dispute starts from it.
         insertStarPayment.run(chargeId, payerId, order?.id ?? null, stars, credited?.ok ? order!.crystals : 0, at, null, null);
         if (why !== null) return { ok: false, reason: why };
@@ -1502,19 +1511,22 @@ export function openStore(path: string): Store {
       return transaction(() => {
         const payment = starPaymentOf(selectStarPayment.get(chargeId) as Row | undefined);
         if (!payment || payment.refundedAt !== null) return null;
-        const player = store.getPlayer(payment.payerId);
+        // The crystals went to the account of the order; a payment with no order, to the payer's account.
+        const order = payment.orderId === null ? null : starOrderOf(selectStarOrder.get(payment.orderId) as Row | undefined);
+        const accountId = order?.playerId ?? store.accounts.playerOfTelegram(payment.payerId) ?? payment.payerId;
+        const player = store.getPlayer(accountId);
         // An account made after the payment is another account: it never had these crystals.
         const same = player !== null && player.createdAt <= payment.paidAt;
-        const taken = same ? Math.min(payment.credited, store.crystals(payment.payerId)) : 0;
-        if (taken > 0) store.changeCrystals({ playerId: payment.payerId, delta: -taken, reason: 'stars_refund', ref: chargeId, note: payment.orderId === null ? null : `заказ ${payment.orderId}`, at });
+        const taken = same ? Math.min(payment.credited, store.crystals(accountId)) : 0;
+        if (taken > 0) store.changeCrystals({ playerId: accountId, delta: -taken, reason: 'stars_refund', ref: chargeId, note: payment.orderId === null ? null : `заказ ${payment.orderId}`, at });
         // The crystals not found on the balance were spent, and spending brought VIP points (Р-090).
         let vipTaken = 0;
-        const record = same ? store.getCity(payment.payerId) : null;
+        const record = same ? store.getCity(accountId) : null;
         if (record) {
           const before = vipPoints(record.city);
           const city = removeVipPoints(record.city, (payment.credited - taken) * pointsPerCrystal);
           vipTaken = before - vipPoints(city);
-          if (vipTaken > 0) store.saveCity(payment.payerId, city, at);
+          if (vipTaken > 0) store.saveCity(accountId, city, at);
         }
         markStarPaymentRefunded.run(at, taken, chargeId);
         return { taken, vipTaken, payment: { ...payment, refundedAt: at, takenBack: taken } };

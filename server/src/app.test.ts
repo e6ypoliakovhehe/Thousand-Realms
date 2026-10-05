@@ -52,6 +52,7 @@ const config: Config = {
   backupDir: 'data/backups',
   initDataMaxAgeSec: 86_400,
   sessionTtlSec: 3600,
+  smtp: null,
 };
 
 let clock = NOW_MS;
@@ -1088,7 +1089,7 @@ test('a page reports its errors without a session; the report is checked and cut
 test('the shop says whether it sells for Stars, and hands out an invoice only when it does', async () => {
   const token = await loginAs(7474, 'Покупатель');
   const status = await fetch(`${base}/api/shop/status`, { headers: authed(token) });
-  assert.deepEqual(await status.json(), { payments: false });
+  assert.deepEqual(await status.json(), { payments: false, telegram: true });
   const off = await fetch(`${base}/api/shop/invoice`, { method: 'POST', headers: authed(token), body: JSON.stringify({ pack: 0, price: 50 }) });
   assert.deepEqual([off.status, await off.json()], [503, { error: 'payments_off' }]);
   assert.equal((await fetch(`${base}/api/shop/status`)).status, 401);
@@ -1118,7 +1119,7 @@ test('the shop says whether it sells for Stars, and hands out an invoice only wh
       const res = await fetch(`${url}/api/shop/invoice`, { method: 'POST', headers: authed(token), body: JSON.stringify(body) });
       return [res.status, await res.json()];
     };
-    assert.deepEqual(await (await fetch(`${url}/api/shop/status`, { headers: authed(token) })).json(), { payments: true });
+    assert.deepEqual(await (await fetch(`${url}/api/shop/status`, { headers: authed(token) })).json(), { payments: true, telegram: true });
     assert.deepEqual(await post({ pack: 0, price: 50 }), [200, { link: 'https://t.me/$abc' }]);
     assert.deepEqual(await post({ pack: 9, price: 50 }), [400, { error: 'bad_pack' }]);
     assert.deepEqual(await post({ pack: 0, price: 1 }), [409, { error: 'price_changed' }]);

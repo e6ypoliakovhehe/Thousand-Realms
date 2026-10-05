@@ -58,6 +58,14 @@ export const ICONS = {
   'i-heal': '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/>',
   /** Telegram Stars, the money crystals are bought for. */
   'i-star': '<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
+  /** Telegram, a way into the account: a paper plane. */
+  'i-telegram': '<path d="M21 4 3 11.5l6.5 2.2L12 20.5l3.2-4.7L21 4z"/><path d="M9.5 13.7 21 4"/>',
+  /** This device: the guest login lives on it. */
+  'i-phone': '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
+  /** Install the game as an app. */
+  'i-install': '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 17v3h14v-3"/>',
+  /** Leave: log out on this device. */
+  'i-exit': '<path d="M14 4H6v16h8"/><path d="M11 12h9M17 8.5l3.5 3.5-3.5 3.5"/>',
 } as const;
 
 export type IconId = keyof typeof ICONS;
