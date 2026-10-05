@@ -1954,6 +1954,14 @@ button.hud-player {
 }
 
 /* The inventory (Р-111): the shop's rows; speedups as small tiles, two in a row. */
+/* The inventory as a tab (Р-114): the same panel, on a screen of its own instead of under the HUD. */
+.shop.items-page {
+  max-height: none;
+  overflow: visible;
+  border-radius: 14px;
+  border: 1px solid var(--hud-line);
+}
+
 .items-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2263,6 +2271,14 @@ body:not(.probe) #info {
 
 #tabs button .icon {
   font-size: 23px;
+}
+
+/* A narrow phone: five long words («Инвентарь», «Настройки») still fit their cells. */
+@media (max-width: 380px) {
+  #tabs button {
+    font-size: 9.5px;
+    letter-spacing: -0.01em;
+  }
 }
 
 #tabs button.active {

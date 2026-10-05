@@ -17,7 +17,6 @@ import type { IconId } from './icons.ts';
 import { createInvites } from './invites.ts';
 import { createPowerPanel } from './powerPanel.ts';
 import { createRankings } from './rankings.ts';
-import { createItems } from './items.ts';
 import { createShop } from './shop.ts';
 import { questsWaiting } from './screens/quests.ts';
 import { createEventSheet } from './eventSheet.ts';
@@ -33,9 +32,10 @@ import type { GameStore } from './store.ts';
  */
 
 /** `research` has no cell of its own: it opens from the academy and from its queue card. */
-export type TabName = 'city' | 'research' | 'army' | 'mail' | 'alliance' | 'quests' | 'settings' | 'map';
+/** `research` and `army` have no cell of their own: they open from the buildings of the city. */
+export type TabName = 'city' | 'research' | 'army' | 'items' | 'mail' | 'alliance' | 'quests' | 'settings' | 'map';
 /** Cells of the tab bar that can carry a mark. `city` is the big button while it leads to the city. */
-export type NewsCell = 'city' | 'army' | 'mail' | 'alliance' | 'quests';
+export type NewsCell = 'city' | 'mail' | 'alliance' | 'quests';
 
 export interface HudOptions {
   balance: Balance;
@@ -65,8 +65,6 @@ export interface Hud {
   setNews(cell: NewsCell, value: number | boolean): void;
   /** Opens the crystal shop: speed-ups and shields. */
   openShop(): void;
-  /** Opens the inventory: the city's "speed up" does. */
-  openItems(): void;
   /** Opens the sheet "Сообщить о баге" (from the settings). */
   openFeedback(): void;
 }
@@ -151,7 +149,6 @@ export function createHud(options: HudOptions): Hud {
     api,
     store,
     onOpen: () => {
-      items.close();
       sheet.hidden = true;
       weekSheet.hidden = true;
       rankings.close();
@@ -165,7 +162,6 @@ export function createHud(options: HudOptions): Hud {
   const rankings = createRankings({
     api,
     onOpen: () => {
-      items.close();
       shop.close();
       invites.close();
       events.close();
@@ -173,26 +169,6 @@ export function createHud(options: HudOptions): Hud {
       weekSheet.hidden = true;
       feedback.close();
       player.setAttribute('aria-expanded', 'false');
-    },
-  });
-  // The inventory: its button stands under the rankings' and the invitations'.
-  const items = createItems({
-    balance,
-    api,
-    store,
-    onOpen: () => {
-      shop.close();
-      rankings.close();
-      invites.close();
-      events.close();
-      feedback.close();
-      sheet.hidden = true;
-      weekSheet.hidden = true;
-      player.setAttribute('aria-expanded', 'false');
-    },
-    onOpenShop: () => {
-      items.close();
-      if (shop.sheet.hidden) shop.plate.click();
     },
   });
   // Invitations: their button stands under the rankings'.
@@ -201,7 +177,6 @@ export function createHud(options: HudOptions): Hud {
     api,
     store,
     onOpen: () => {
-      items.close();
       shop.close();
       rankings.close();
       events.close();
@@ -217,7 +192,6 @@ export function createHud(options: HudOptions): Hud {
     api,
     store,
     onOpen: () => {
-      items.close();
       shop.close();
       rankings.close();
       invites.close();
@@ -234,7 +208,6 @@ export function createHud(options: HudOptions): Hud {
     api,
     place: () => (screen === 'map' && center ? { view: screen, x: center.x, y: center.y } : { view: screen }),
     onOpen: () => {
-      items.close();
       shop.close();
       rankings.close();
       invites.close();
@@ -307,7 +280,6 @@ export function createHud(options: HudOptions): Hud {
   player.setAttribute('aria-expanded', 'false');
   player.addEventListener('click', () => {
     shop.close();
-    items.close();
     rankings.close();
     invites.close();
     events.close();
@@ -333,7 +305,6 @@ export function createHud(options: HudOptions): Hud {
     weekSheet.hidden = !weekSheet.hidden;
     if (!weekSheet.hidden) {
       shop.close();
-      items.close();
       rankings.close();
       invites.close();
       feedback.close();
@@ -375,7 +346,7 @@ export function createHud(options: HudOptions): Hud {
     if (shown) rememberClosed(shown.id);
     notice.hidden = true;
   });
-  top.append(row, resources, popup, sheet, weekSheet, shop.sheet, items.sheet, rankings.sheet, invites.sheet, events.sheet, feedback.sheet);
+  top.append(row, resources, popup, sheet, weekSheet, shop.sheet, rankings.sheet, invites.sheet, events.sheet, feedback.sheet);
 
   // ---- The left and right columns: the queues and the quick buttons
   const side = el('div', 'hud-side');
@@ -403,9 +374,9 @@ export function createHud(options: HudOptions): Hud {
 
   // ---- The tab bar is written in the page; here it gets its marks and its moves.
   const nav = byId('tabs');
-  const cells: Record<NewsCell | 'toggle', HTMLButtonElement> = {
+  const cells: Record<NewsCell | 'items' | 'toggle', HTMLButtonElement> = {
     city: byId('tab-toggle-button'),
-    army: byId('tab-army-button'),
+    items: byId('tab-items-button'),
     mail: byId('tab-mail-button'),
     alliance: byId('tab-alliance-button'),
     quests: byId('tab-quests-button'),
@@ -422,9 +393,9 @@ export function createHud(options: HudOptions): Hud {
   settingsCell.addEventListener('click', () => options.onSelect('settings'));
   const toggleIcon = cells.toggle.querySelector('svg') as SVGSVGElement;
   const toggleLabel = byId('tab-toggle');
-  for (const tab of ['army', 'mail', 'alliance', 'quests'] as const) cells[tab].addEventListener('click', () => options.onSelect(tab));
+  for (const tab of ['items', 'mail', 'alliance', 'quests'] as const) cells[tab].addEventListener('click', () => options.onSelect(tab));
   cells.toggle.addEventListener('click', () => options.onSelect(screen === 'city' ? 'map' : 'city'));
-  const news: Record<NewsCell, number | boolean> = { city: false, army: false, mail: false, alliance: false, quests: false };
+  const news: Record<NewsCell, number | boolean> = { city: false, mail: false, alliance: false, quests: false };
   nav.hidden = false;
 
   // ---- Resource details: what the old strip under the numbers said, on a tap
@@ -507,7 +478,8 @@ export function createHud(options: HudOptions): Hud {
     for (const march of marches.slice(0, MAX_MARCH_CARDS)) cards.push(marchCard(march, now, openMap));
     if (marches.length > MAX_MARCH_CARDS) {
       const more = marches.length - MAX_MARCH_CARDS;
-      cards.push({ key: 'more', icon: 'i-march', tone: null, name: t`Ещё походов: ${more}`, time: '', free: false, open: openMap });
+      // All the marches are listed on the army screen.
+      cards.push({ key: 'more', icon: 'i-march', tone: null, name: t`Ещё походов: ${more}`, time: '', free: false, open: () => options.onSelect('army') });
     }
     return cards;
   }
@@ -627,7 +599,6 @@ export function createHud(options: HudOptions): Hud {
     if (announcement) setText(noticeText, announcement.text);
     events.tick(now);
     shop.tick();
-    items.tick();
 
     if (screen === 'city' || screen === 'map') renderCards(cardsOf(view, now));
 
@@ -640,7 +611,6 @@ export function createHud(options: HudOptions): Hud {
   function renderNews(): void {
     // The big button carries the city's mark only while it leads to the city.
     const marks: [HTMLButtonElement, number | boolean][] = [
-      [cells.army, news.army],
       [cells.mail, news.mail],
       [cells.alliance, news.alliance],
       [cells.quests, news.quests],
@@ -664,15 +634,13 @@ export function createHud(options: HudOptions): Hud {
     setScreen(tab) {
       screen = tab;
       if (tab !== 'city') wanted = null;
-      for (const cell of ['army', 'mail', 'alliance', 'quests'] as const) cells[cell].classList.toggle('active', cell === tab);
+      for (const cell of ['items', 'mail', 'alliance', 'quests'] as const) cells[cell].classList.toggle('active', cell === tab);
       settingsCell.classList.toggle('active', tab === 'settings');
       const toCity = tab !== 'city';
       setIcon(toggleIcon, toCity ? 'i-city' : 'i-map');
       setText(toggleLabel, toCity ? t('Город') : t('Карта'));
       // The columns: over the city and the map, nowhere on the screens of lists.
       quick.textContent = '';
-      if (tab === 'city' || tab === 'map') quick.append(items.button);
-      else items.close();
       if (tab === 'city') quick.append(rankings.button, invites.button);
       else {
         rankings.close();
@@ -707,9 +675,6 @@ export function createHud(options: HudOptions): Hud {
     },
     openShop() {
       if (shop.sheet.hidden) shop.plate.click();
-    },
-    openItems() {
-      items.open();
     },
     openFeedback() {
       feedback.open();

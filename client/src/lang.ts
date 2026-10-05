@@ -106,7 +106,7 @@ const STATIC_TEXTS: Record<string, string> = {
   'btn-all-label': 'Вся карта',
   'btn-density-label': 'Плотность',
   'btn-test-label': 'Тест',
-  'tab-army': 'Войско',
+  'tab-items': 'Инвентарь',
   'tab-mail': 'Почта',
   'tab-alliance': 'Альянс',
   'tab-quests': 'Задания',
