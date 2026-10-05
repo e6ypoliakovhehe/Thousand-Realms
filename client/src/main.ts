@@ -45,7 +45,13 @@ function loadTelegramSdk(): void {
 async function start(): Promise<void> {
   const splash = byId('splash');
   const splashText = byId('splash-text');
-  const api = createApi();
+  // After an update of the server the page reloads itself: an old client never plays against new rules.
+  const api = createApi('', () => {
+    document.body.replaceChildren(splash);
+    splash.hidden = false;
+    splashText.textContent = t('Игра обновилась. Загружаем новую версию…');
+    setTimeout(() => location.reload(), 1200);
+  });
 
   loadTelegramSdk();
   installIcons();

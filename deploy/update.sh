@@ -1,9 +1,20 @@
 #!/usr/bin/env bash
 # Обновление игры на боевом сервере до последней версии из main.
 # Запуск (от root):  bash /opt/thousandrealms/deploy/update.sh
-# Перед обновлением сервер останавливается и база копируется целиком. Если новая версия
+# Сначала новая версия репетирует на копии базы, пока игра работает: открывает каждый замок и
+# исполняет все события мира. Не справилась — обновление отменяется, игра не останавливалась.
+# Потом сервер останавливается на несколько секунд, база копируется целиком. Если новая версия
 # не поднялась за 30 секунд, возвращаются прежний код и прежняя база.
 set -euo pipefail
+
+# git меняет этот файл посреди обновления: bash читает скрипт по ходу, поэтому работает копия.
+if [ "${TR_UPDATE_COPY:-}" != 1 ]; then
+  copy=$(mktemp)
+  cp "$0" "$copy"
+  TR_UPDATE_COPY=1 exec bash "$copy" "$@"
+fi
+CHECK=""
+trap 'rm -f "$0"; [ -n "$CHECK" ] && rm -rf "$CHECK"; true' EXIT
 
 APP_DIR="${APP_DIR:-/opt/thousandrealms}"
 APP_USER=thegame
@@ -25,8 +36,13 @@ if [ "$OLD" = "$NEW" ]; then
 fi
 git log --format='  %h %s' "$OLD..$NEW"
 
-DB=$(grep -E '^DB_PATH=' .env | tail -1 | cut -d= -f2-)
+DB=$(grep -E '^DB_PATH=' .env | tail -1 | cut -d= -f2- || true)
 DB="${DB:-data/thegame.db}"
+
+say "Репетиция на копии базы (игра пока работает)"
+CHECK=$(mktemp -d)
+git archive "$NEW" | tar -x -C "$CHECK"
+node "$CHECK/tools/upgrade-check.ts" "$DB" .env || fail "новая версия не справилась с копией базы. Обновление отменено, игра работает на прежней версии, данные не тронуты"
 SAVE="data/pre-update"
 mkdir -p "$SAVE"
 STAMP="$(date -u +%Y%m%d-%H%M%S)-${OLD:0:7}"

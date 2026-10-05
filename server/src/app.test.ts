@@ -92,7 +92,9 @@ after(async () => {
 });
 
 test('health and map meta respond', async () => {
-  const health = await (await fetch(`${base}/api/health`)).json();
+  const answer = await fetch(`${base}/api/health`);
+  assert.match(answer.headers.get('x-release') ?? '', /^[0-9a-f]{12}$/, 'every answer names the release');
+  const health = await answer.json();
   assert.deepEqual(health, { ok: true, time: NOW_MS });
   const meta = await (await fetch(`${base}/api/map/meta`)).json();
   assert.deepEqual(meta, { size: 1000, chunkSize: 25, chunksPerSide: 40, seed: 777 });
