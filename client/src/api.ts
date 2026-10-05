@@ -12,6 +12,7 @@ import type {
   PublicMarch,
   PlayerInfo,
   RalliesResponse,
+  RankingsResponse,
   ReportsResponse,
   InvoiceResponse,
   ShopStatusResponse,
@@ -81,7 +82,13 @@ export interface Api {
   /** A link to pay for the pack at this index. `price` is the number of Stars the player saw. */
   invoice(pack: number, price: number): Promise<string>;
   reports(): Promise<StoredReport[]>;
+  /** The strongest players and alliances, and the player's own place. */
+  rankings(): Promise<RankingsResponse>;
   claimQuest(): Promise<CityResponse>;
+  /** Opens the day's chest number `chest`. */
+  openChest(chest: number): Promise<CityResponse>;
+  /** Takes the day's reward for coming to the game. */
+  claimLogin(): Promise<CityResponse>;
   mapState(cx: number, cy: number): Promise<MapStateResponse>;
   /** The player's alliance, or what he needs to find one. */
   alliance(): Promise<AllianceView>;
@@ -294,6 +301,9 @@ export function createApi(baseUrl = '', onNewRelease?: () => void): Api {
     async buyShield(offer, price) {
       return track(await authed<CityResponse>('/api/shop/shield', { method: 'POST', body: JSON.stringify({ offer, price }) }));
     },
+    async rankings() {
+      return authed<RankingsResponse>('/api/rankings', { method: 'GET' });
+    },
     async shopStatus() {
       return authed<ShopStatusResponse>('/api/shop/status', { method: 'GET' });
     },
@@ -305,6 +315,12 @@ export function createApi(baseUrl = '', onNewRelease?: () => void): Api {
     },
     async gather(x, y) {
       return track(await authed<CityResponse>('/api/march/gather', { method: 'POST', body: JSON.stringify({ x, y }) }));
+    },
+    async openChest(chest) {
+      return track(await authed<CityResponse>('/api/daily/chest', { method: 'POST', body: JSON.stringify({ chest }) }));
+    },
+    async claimLogin() {
+      return track(await authed<CityResponse>('/api/daily/login', { method: 'POST', body: '{}' }));
     },
     async claimQuest() {
       return track(await authed<CityResponse>('/api/quest/claim', { method: 'POST', body: '{}' }));

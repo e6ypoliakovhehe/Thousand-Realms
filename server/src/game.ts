@@ -1,5 +1,5 @@
 import { BUILDING_IDS, RESEARCH_IDS, RESOURCE_IDS, TROOP_IDS } from '../../shared/src/balance/types.ts';
-import type { Balance, BuildingId, ResearchId, TroopBag, TroopId } from '../../shared/src/balance/types.ts';
+import type { Balance, BuildingId, ResearchId, ResourceBag, TroopBag, TroopId } from '../../shared/src/balance/types.ts';
 import { CALM_WEEK } from '../../shared/src/balance/validate.ts';
 import { applyWeek, drawWeek, plagueCity, plagueLossPct, thinOut, weekAnnounceAt, weekIndex, weekStart } from '../../shared/src/weeks.ts';
 import { advance, castleLevel, createCity, demolishPlot, finishedOrders, nextOrderEnd, startUpgrade } from '../../shared/src/city.ts';
@@ -44,6 +44,7 @@ import type {
   RallyView,
   RecallError,
   ReinforceError,
+  RankingsResponse,
   StoredReport,
   WeekView,
 } from '../../shared/src/protocol.ts';
@@ -63,6 +64,7 @@ import {
 } from '../../shared/src/rally.ts';
 import type { AttackReport, GuestInput, SiegeStep } from '../../shared/src/siege.ts';
 import { claimQuest } from '../../shared/src/quests.ts';
+import { claimLogin, openChest, rollDaily, utcDay } from '../../shared/src/daily.ts';
 import { startResearch } from '../../shared/src/research.ts';
 import {
   arriveAsScout,
@@ -96,6 +98,8 @@ import type { ShieldBlock, SpeedupBlock } from '../../shared/src/crystals.ts';
 import type { Lang } from '../../shared/src/i18n.ts';
 import { createRng, hashCoords } from '../../shared/src/rng.ts';
 import { createAllianceActions } from './alliances.ts';
+import { RANKED_ALLIANCES, RANKED_PLAYERS, buildRankings } from './rankings.ts';
+import type { Rankings } from './rankings.ts';
 import type { AllianceActions } from './alliances.ts';
 import type { Store } from './store/store.ts';
 import { findCastleSpot } from './world/placement.ts';
@@ -164,6 +168,8 @@ export type CallRallyOutcome = { ok: true; view: CityView } | { ok: false; reaso
 export type JoinRallyOutcome = { ok: true; view: CityView } | { ok: false; reason: JoinRallyError };
 export type HealOutcome = { ok: true; view: CityView } | { ok: false; reason: HealBlock };
 export type GatherOutcome = { ok: true; view: CityView } | { ok: false; reason: GatherError };
+export type ChestOutcome = { ok: true; view: CityView; reward: ResourceBag } | { ok: false; reason: 'bad_chest' | 'opened' | 'not_enough_points' };
+export type LoginOutcome = { ok: true; view: CityView; reward: ResourceBag } | { ok: false; reason: 'claimed' };
 export type ClaimOutcome = { ok: true; view: CityView } | { ok: false; reason: 'no_quest' | 'not_done' };
 /** Refusals of the shop: `bad_price` = the request named no price; `price_changed` = it is higher than the one named. */
 type ShopBlock = 'not_enough_crystals' | 'bad_price' | 'price_changed';
@@ -261,10 +267,16 @@ export interface Game {
   sendGather(playerId: number, x: number, y: number): GatherOutcome;
   /** Pays the reward of the finished quest and opens the next one. */
   claimQuest(playerId: number): ClaimOutcome;
+  /** Opens the day's chest number `index`, if the day's tasks have earned it. */
+  openChest(playerId: number, index: unknown): ChestOutcome;
+  /** Takes the day's reward for coming to the game. */
+  claimLogin(playerId: number): LoginOutcome;
   /** Castles and touched resource nodes of a chunk as the given player sees them. */
   mapState(cx: number, cy: number, viewerId: number): MapStateResponse;
   /** Settles every march event whose time has come. Safe to call as often as needed. */
   processDue(): void;
+  /** The strongest players and alliances, and where the player and his alliance stand. */
+  rankings(playerId: number): RankingsResponse;
 }
 
 const MAX_NAME_LENGTH = 32;
@@ -292,8 +304,9 @@ const ALARM_MAX_GAP_MS = 2 * 3600_000;
  * a thousand messages about what ended hours ago, and they must not crowd out a fresh alarm.
  */
 const NEWS_FRESH_MS = 30 * 60_000;
+/** The rankings are counted for the whole world at once and kept this long. */
+const RANKINGS_FRESH_MS = 5 * 60_000;
 /** The coming plague is told to the players who were in the game this recently. */
-const PLAGUE_WARN_SEEN_MS = 7 * 24 * 3600_000;
 
 /** Removes control characters, squeezes spaces and cuts by whole characters, never inside an emoji. */
 function cleanName(name: string, id: number, lang: Lang): string {
@@ -353,6 +366,9 @@ export function createGame(deps: GameDeps): Game {
   const lastSeen = new Map<number, number>();
   /** player → the alarms and beaten-off attacks he was told about since he was last in the game. */
   const alarms = new Map<number, { count: number; lastAt: number }>();
+
+  /** The last count of the rankings: the whole world at once, kept for a few minutes. */
+  let ranked: Rankings | null = null;
 
   /** player → the last day his activity was written down (analytics.ts). Saves a write per request. */
   const activeDay = new Map<number, number>();
@@ -445,9 +461,13 @@ export function createGame(deps: GameDeps): Game {
    * its owner is told. Every save of a city goes through here, so no ending is missed,
    * whoever brought the city up to date: its owner, an army coming home, or the clock.
    */
-  function saveCity(playerId: number, city: CityState, at: number): void {
+  function saveCity(playerId: number, changed: CityState, at: number): void {
+    const day = utcDay(at);
+    const stale = (changed.daily?.day ?? -1) < day;
+    const before = deps.notify || stale ? store.getCity(playerId) : null;
+    // The first save of a day writes down where the day's counters stood before this change.
+    const city = rollDaily(before?.city ?? null, changed, baseBalance, day);
     if (deps.notify) {
-      const before = store.getCity(playerId);
       for (const done of before ? finishedOrders(before.city, city) : []) {
         // A name that has left the balance tables since the order was placed is told by its id.
         if (done.kind === 'build') {
@@ -1068,16 +1088,8 @@ export function createGame(deps: GameDeps): Game {
             store.setWeek(week, kind, at, false, late);
             row = store.getWeek(week)!;
           }
-          if (row.announcedAt === null) {
-            store.markWeekAnnounced(week, at);
-            // Of the weeks only the plague is worth a message: there is still time to send the army into battle.
-            const loss = plagueLossPct(baseBalance, row.kind);
-            if (loss > 0 && at < weekStart(week)) {
-              for (const playerId of store.playersSeenSince(at - PLAGUE_WARN_SEEN_MS)) {
-                tell(playerId, { kind: 'plague_coming', startsIn: weekStart(week) - at, lossPct: loss }, at);
-              }
-            }
-          }
+          // The plague is not proclaimed (Р-078): the astrologers name another week in its place.
+          if (row.announcedAt === null) store.markWeekAnnounced(week, at);
         });
       } catch (error) {
         outbox = [];
@@ -1115,8 +1127,26 @@ export function createGame(deps: GameDeps): Game {
       const { city, lost } = plagueCity(before, lossPct);
       if (city !== before) saveCity(playerId, city, at);
       const total = addTroops(lostBy.get(playerId), lost);
-      if (armySize(total) > 0) store.addReport(playerId, at, { kind: 'plague', lost: total });
+      if (armySize(total) === 0) continue;
+      store.addReport(playerId, at, { kind: 'plague', lost: total });
+      tell(playerId, { kind: 'plague_struck', lost: armySize(total) }, at);
     }
+  }
+
+  const covers = new Map<number, string>();
+
+  /**
+   * The week the astrologers proclaim for `week`. The plague comes unannounced: in its place they
+   * name another week, drawn by lot as if the plague could not come, the same on every request.
+   */
+  function proclaimed(week: number, kind: string): string {
+    if (plagueLossPct(baseBalance, kind) === 0) return kind;
+    let cover = covers.get(week);
+    if (cover === undefined) {
+      cover = drawWeek(baseBalance, week, store.weekHistory(), hashCoords(weekSeedOf(week), week, 0, 306), true);
+      covers.set(week, cover);
+    }
+    return cover;
   }
 
   /** The week now and the next one once it is proclaimed, as the player sees them. */
@@ -1126,7 +1156,7 @@ export function createGame(deps: GameDeps): Game {
     return {
       kind: weekKindAt(at) ?? CALM_WEEK,
       endsAt: weekStart(current + 1),
-      next: next ? { kind: next.kind, startsAt: weekStart(current + 1) } : null,
+      next: next ? { kind: proclaimed(next.week, next.kind), startsAt: weekStart(current + 1) } : null,
     };
   }
 
@@ -1222,7 +1252,8 @@ export function createGame(deps: GameDeps): Game {
     const record = player ? store.getCity(playerId) : null;
     if (!player || !record) throw new GameError('unknown_player');
     const at = now();
-    const city = advance(record.city, balance, at);
+    // The day's counters as they stood before anything of today: what the next save writes down too.
+    const city = rollDaily(record.city, advance(record.city, balance, at), baseBalance, utcDay(at));
     // A build that finished while the player was away is written down, so the map shows the new level.
     if (record.city.buildQueue && !city.buildQueue) {
       store.transaction(() => {
@@ -1829,6 +1860,26 @@ export function createGame(deps: GameDeps): Game {
       return marches;
     },
 
+    rankings(playerId) {
+      seen(playerId);
+      if (!store.getPlayer(playerId)) throw new GameError('unknown_player');
+      const at = now();
+      if (!ranked || at - ranked.at >= RANKINGS_FRESH_MS || at < ranked.at) {
+        processDue();
+        ranked = buildRankings(baseBalance, store.rankingCities(), store.armyMarches(), store.rankingAlliances(), at);
+      }
+      const rank = ranked.playerRank.get(playerId);
+      const allianceRank = ranked.allianceOf.get(playerId);
+      const alliance = allianceRank !== undefined ? ranked.alliances[allianceRank - 1] : undefined;
+      return {
+        at: ranked.at,
+        players: ranked.players.slice(0, RANKED_PLAYERS).map(({ playerId: _id, ...row }) => row),
+        alliances: ranked.alliances.slice(0, RANKED_ALLIANCES),
+        me: rank !== undefined ? { rank, power: ranked.players[rank - 1]!.power } : null,
+        myAlliance: alliance ? { rank: alliance.rank, power: alliance.power } : null,
+      };
+    },
+
     reports(playerId) {
       seen(playerId);
       processDue();
@@ -1878,6 +1929,28 @@ export function createGame(deps: GameDeps): Game {
         if (!result.ok) return { ok: false, reason: result.reason };
         saveCity(playerId, result.city, view.now);
         return { ok: true, view: { ...view, city: result.city } };
+      });
+    },
+
+    openChest(playerId, index) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const result = openChest(view.city, baseBalance, index, utcDay(view.now));
+        if (!result.ok) return { ok: false, reason: result.reason };
+        saveCity(playerId, result.city, view.now);
+        return { ok: true, view: { ...view, city: result.city }, reward: result.reward };
+      });
+    },
+
+    claimLogin(playerId) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const result = claimLogin(view.city, baseBalance, utcDay(view.now));
+        if (!result.ok) return { ok: false, reason: result.reason };
+        saveCity(playerId, result.city, view.now);
+        return { ok: true, view: { ...view, city: result.city }, reward: result.reward };
       });
     },
 

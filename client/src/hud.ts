@@ -6,14 +6,15 @@ import { formatAmount, formatCompact, formatCoords, formatDuration, formatHud } 
 import { NEVER } from '../../shared/src/march.ts';
 import type { MarchKind } from '../../shared/src/march.ts';
 import type { MarchView } from '../../shared/src/protocol.ts';
-import { currentQuest, isQuestDone } from '../../shared/src/quests.ts';
 import { armyPower } from '../../shared/src/troops.ts';
 import { getLang, t } from '../../shared/src/i18n.ts';
 import type { Api } from './api.ts';
 import { el, setText } from './dom.ts';
 import { icon, setIcon } from './icons.ts';
 import type { IconId } from './icons.ts';
+import { createRankings } from './rankings.ts';
 import { createShop } from './shop.ts';
+import { createTasks } from './tasks.ts';
 import type { GameStore } from './store.ts';
 
 /**
@@ -136,8 +137,36 @@ export function createHud(options: HudOptions): Hud {
     store,
     onOpen: () => {
       sheet.hidden = true;
+      weekSheet.hidden = true;
+      rankings.close();
+      tasks.close();
       player.setAttribute('aria-expanded', 'false');
     },
+  });
+  // The rankings: their button stands among the city's quick buttons.
+  const rankings = createRankings({
+    api,
+    onOpen: () => {
+      shop.close();
+      tasks.close();
+      sheet.hidden = true;
+      weekSheet.hidden = true;
+      player.setAttribute('aria-expanded', 'false');
+    },
+  });
+  // The day's tasks, the reward for coming and the newcomer's quest: the quests cell opens them.
+  const tasks = createTasks({
+    balance,
+    api,
+    store,
+    onOpen: () => {
+      shop.close();
+      rankings.close();
+      sheet.hidden = true;
+      weekSheet.hidden = true;
+      player.setAttribute('aria-expanded', 'false');
+    },
+    onQuest: () => options.onQuest(),
   });
   row.append(player, shop.plate);
 
@@ -199,6 +228,8 @@ export function createHud(options: HudOptions): Hud {
   player.setAttribute('aria-expanded', 'false');
   player.addEventListener('click', () => {
     shop.close();
+    rankings.close();
+    tasks.close();
     weekSheet.hidden = true;
     sheet.hidden = !sheet.hidden;
     player.setAttribute('aria-expanded', String(!sheet.hidden));
@@ -218,6 +249,8 @@ export function createHud(options: HudOptions): Hud {
     weekSheet.hidden = !weekSheet.hidden;
     if (!weekSheet.hidden) {
       shop.close();
+      rankings.close();
+      tasks.close();
       sheet.hidden = true;
       player.setAttribute('aria-expanded', 'false');
     }
@@ -242,7 +275,7 @@ export function createHud(options: HudOptions): Hud {
   }
   const isPlague = (kind: string): boolean => (balance.weeks.list[kind]?.effects ?? []).some((effect) => effect.kind === 'plague');
 
-  top.append(row, resources, popup, sheet, weekSheet, shop.sheet);
+  top.append(row, resources, popup, sheet, weekSheet, shop.sheet, rankings.sheet, tasks.sheet);
 
   // ---- The left and right columns: the queues and the quick buttons
   const side = el('div', 'hud-side');
@@ -285,7 +318,7 @@ export function createHud(options: HudOptions): Hud {
   const toggleIcon = cells.toggle.querySelector('svg') as SVGSVGElement;
   const toggleLabel = byId('tab-toggle');
   for (const tab of ['research', 'army', 'alliance'] as const) cells[tab].addEventListener('click', () => options.onSelect(tab));
-  cells.quests.addEventListener('click', options.onQuest);
+  cells.quests.addEventListener('click', () => tasks.toggle());
   cells.toggle.addEventListener('click', () => options.onSelect(screen === 'city' ? 'map' : 'city'));
   const news: Record<NewsCell, number | boolean> = { city: false, research: false, army: false, alliance: false, quests: false };
   nav.hidden = false;
@@ -482,9 +515,8 @@ export function createHud(options: HudOptions): Hud {
 
     if (screen === 'city' || screen === 'map') renderCards(cardsOf(view, now));
 
-    const quest = currentQuest(view, balance);
-    cells.quests.disabled = !quest;
-    news.quests = quest !== null && isQuestDone(view, quest) ? 1 : false;
+    const waiting = tasks.tick(now);
+    news.quests = waiting > 0 ? waiting : false;
     renderNews();
   }
 
@@ -521,6 +553,8 @@ export function createHud(options: HudOptions): Hud {
       setText(toggleLabel, toCity ? t('Город') : t('Карта'));
       // The columns: in the flow of the city, over the map, nowhere on the screens of lists.
       quick.textContent = '';
+      if (tab === 'city') quick.append(rankings.button);
+      else rankings.close();
       const buttons = options.quick[tab];
       if (buttons) quick.append(buttons);
       if (tab === 'city') options.citySlot.append(side);

@@ -457,3 +457,34 @@ export type JoinRallyError =
   | 'no_troops'
   | 'march_size'
   | 'no_free_march';
+
+/** A player in the rankings. Account ids never leave the server: a player is named, not numbered. */
+export interface RankedPlayer {
+  rank: number;
+  name: string;
+  /** Tag of his alliance, or null. */
+  tag: string | null;
+  castle: number;
+  power: number;
+}
+
+/** An alliance in the rankings: its power is the power of its members together. Alliance ids are open. */
+export interface RankedAlliance {
+  rank: number;
+  id: number;
+  name: string;
+  tag: string;
+  members: number;
+  power: number;
+}
+
+/** The lists of the strongest players and alliances, counted at `at`, and where the viewer stands. */
+export interface RankingsResponse {
+  at: number;
+  players: RankedPlayer[];
+  alliances: RankedAlliance[];
+  /** The viewer's place among all players, or null until the next count knows him. */
+  me: { rank: number; power: number } | null;
+  /** The place of the viewer's alliance, or null without one. */
+  myAlliance: { rank: number; power: number } | null;
+}

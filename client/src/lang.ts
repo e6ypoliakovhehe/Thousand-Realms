@@ -150,5 +150,6 @@ export function localizeBalance(balance: Balance): Balance {
     week.name = t(week.name);
     week.description = t(week.description);
   }
+  for (const task of copy.daily.tasks) task.title = t(task.title);
   return copy;
 }

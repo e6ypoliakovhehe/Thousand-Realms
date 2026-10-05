@@ -195,6 +195,9 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
     }
     ctx.saveCity(row.playerId, applied.city, at);
     db.markHelpGiven(row.id, helperId);
+    // The helper's own count, for the day's tasks.
+    const helper = store.getCity(helperId);
+    if (helper) ctx.saveCity(helperId, { ...helper.city, helpsGiven: (helper.city.helpsGiven ?? 0) + 1 }, at);
     if (applied.count >= applied.max || applied.finishAt <= at) db.removeHelp(row.id);
     else db.bumpHelp(row.id, applied.finishAt, applied.count);
     return true;

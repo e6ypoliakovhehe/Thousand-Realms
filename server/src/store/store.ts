@@ -162,6 +162,14 @@ export interface PlayerOnList extends PlayerRow {
   castleLevel: number;
 }
 
+/** A castle as the rankings read it. */
+export interface RankingCity {
+  playerId: number;
+  name: string;
+  castleLevel: number;
+  troops: TroopBag | undefined;
+}
+
 /** A week of the astrologers as the database keeps it. */
 export interface WeekRow {
   week: number;
@@ -169,7 +177,7 @@ export interface WeekRow {
   drawnAt: number;
   /** Set by the owner, not by lot. */
   byOwner: boolean;
-  /** Drawn after it had begun: nobody was warned. */
+  /** Drawn after it had begun (the server was down): never the plague. */
   late: boolean;
   announcedAt: number | null;
   /** When the server carried out its beginning (the plague). Null until then. */
@@ -359,8 +367,10 @@ export interface Store {
   cityPlayerIds(): number[];
   /** Every march that carries soldiers. */
   armyMarches(): March[];
-  /** Players who asked the server for anything at `since` or later. */
-  playersSeenSince(since: number): number[];
+  /** Every castle with what the rankings need of it: the owner, the level, the soldiers at home. */
+  rankingCities(): RankingCity[];
+  /** Every alliance with its members. */
+  rankingAlliances(): { id: number; name: string; tag: string; members: number[] }[];
 
   /** Writes a whole, consistent copy of the database into a new file. The file must not exist. */
   backupTo(path: string): void;
@@ -862,7 +872,13 @@ export function openStore(path: string): Store {
   });
   const selectCityPlayers = db.prepare('SELECT player_id FROM cities ORDER BY player_id');
   const selectArmyMarches = db.prepare(`SELECT ${MARCH_COLUMNS} FROM marches WHERE troops IS NOT NULL ORDER BY id`);
-  const selectSeenSince = db.prepare('SELECT id FROM players WHERE last_seen_at >= ? ORDER BY id');
+  // The level as stored, which an upgrade finished since the last save does not show yet: close enough for a list.
+  const selectRankingCities = db.prepare(
+    'SELECT c.player_id, p.name, c.castle_level, c.state FROM cities c JOIN players p ON p.id = c.player_id ORDER BY c.player_id',
+  );
+  const selectRankingAlliances = db.prepare(
+    'SELECT a.id, a.name, a.tag, m.player_id FROM alliances a JOIN alliance_members m ON m.alliance_id = a.id ORDER BY a.id, m.player_id',
+  );
   const selectNode = db.prepare('SELECT remaining, busy_by, depleted_at FROM nodes WHERE x = ? AND y = ?');
   const upsertNode = db.prepare(
     `INSERT INTO nodes (x, y, remaining, busy_by, depleted_at) VALUES (?, ?, ?, ?, ?)
@@ -1470,8 +1486,27 @@ export function openStore(path: string): Store {
       return (selectArmyMarches.all() as Row[]).map(toMarch);
     },
 
-    playersSeenSince(since) {
-      return (selectSeenSince.all(since) as Row[]).map((row) => Number(row.id));
+    rankingCities() {
+      return (selectRankingCities.all() as Row[]).map((row) => ({
+        playerId: Number(row.player_id),
+        name: String(row.name),
+        castleLevel: Number(row.castle_level),
+        troops: (JSON.parse(String(row.state)) as CityState).troops,
+      }));
+    },
+
+    rankingAlliances() {
+      const out: { id: number; name: string; tag: string; members: number[] }[] = [];
+      for (const row of selectRankingAlliances.all() as Row[]) {
+        const id = Number(row.id);
+        let last = out[out.length - 1];
+        if (!last || last.id !== id) {
+          last = { id, name: String(row.name), tag: String(row.tag), members: [] };
+          out.push(last);
+        }
+        last.members.push(Number(row.player_id));
+      }
+      return out;
     },
 
     backupTo(path) {

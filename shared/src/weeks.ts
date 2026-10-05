@@ -8,7 +8,8 @@ import { addTroops, armySize, troopCount } from './troops.ts';
 /**
  * Weeks of the astrologers, after Heroes of Might and Magic III: every week of the world has a name
  * and an effect that holds for every player at once. A week begins on Monday at 00:00 UTC; the
- * next one is drawn and proclaimed `weeks.announceHours` before it begins.
+ * next one is drawn and proclaimed `weeks.announceHours` before it begins. The plague is the
+ * exception: it comes unannounced, the astrologers name another week in its place (Р-078).
  *
  * A week changes the balance tables for its time (`applyWeek`): a rule asked at a moment of the
  * week reads the week's tables. So every action and every event of a march takes the rules of the
@@ -56,8 +57,10 @@ export interface PastWeek {
  * Draws the week `week` by lot. `seed` must come from a secret of the server: players must not
  * know the weeks ahead of the astrologers. `history` holds the weeks drawn before (any order);
  * the first of them is the week the world started drawing from.
- * `late`: the week is drawn after it has begun (the server was down when it should have been
- * proclaimed). Nobody was warned, so a week that strikes when it begins cannot come.
+ * `late`: a week that strikes when it begins (the plague) cannot come. So is drawn a week drawn
+ * after it has begun, when the server was down at its draw: the plague strikes only at a moment the
+ * world lived through. So is drawn the week the astrologers name in place of the plague, which is
+ * never proclaimed.
  * Nothing may come: then it is the calm week.
  */
 export function drawWeek(balance: Balance, week: number, history: readonly PastWeek[], seed: number, late: boolean): string {
