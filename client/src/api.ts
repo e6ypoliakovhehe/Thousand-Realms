@@ -105,6 +105,8 @@ export interface Api {
   /** Takes the rewards for the friends whose castles have grown. */
   claimInvites(): Promise<InvitesClaimResponse>;
   mapState(cx: number, cy: number): Promise<MapStateResponse>;
+  /** Opens the live channel (Р-091): the stream of Server-Sent Events. Rejects with ApiError. */
+  live(signal: AbortSignal): Promise<ReadableStream<Uint8Array>>;
   /** The player's alliance, or what he needs to find one. */
   alliance(): Promise<AllianceView>;
   /** Alliances whose name or tag holds the query; all of them for an empty one. */
@@ -380,6 +382,18 @@ export function createApi(baseUrl = '', onNewRelease?: () => void): Api {
     },
     mapState(cx, cy) {
       return authed<MapStateResponse>(`/api/map/state/${cx}/${cy}`, { method: 'GET' });
+    },
+    async live(signal) {
+      if (deleted) throw new ApiError(0, 'account_deleted');
+      if (!token) await login();
+      let res = await send('/api/live', { method: 'GET', signal }, true);
+      if (res.status === 401) {
+        await login();
+        res = await send('/api/live', { method: 'GET', signal }, true);
+      }
+      if (!res.ok || !res.body) await parse<never>(res);
+      if (!res.body) throw new ApiError(res.status, 'no_stream');
+      return res.body;
     },
     now() {
       return syncedServerNow + (performance.now() - syncedAt);

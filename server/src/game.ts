@@ -314,6 +314,8 @@ export interface Game {
   mapState(cx: number, cy: number, viewerId: number): MapStateResponse;
   /** Settles every march event whose time has come. Safe to call as often as needed. */
   processDue(): void;
+  /** The player has the game open (the live channel holds his page): he is in the game, not away. */
+  here(playerId: number): void;
   /** The strongest players and alliances, and where the player and his alliance stand. */
   rankings(playerId: number): RankingsResponse;
   /** The last event that has begun: its best players and the player's place. */
@@ -1532,6 +1534,7 @@ export function createGame(deps: GameDeps): Game {
   return {
     alliance,
     processDue,
+    here: seen,
 
     lang(playerId) {
       const stored = store.playerLang(playerId);
