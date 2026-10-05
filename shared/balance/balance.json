@@ -5093,6 +5093,14 @@
       60
     ]
   },
+  "territory": {
+    "flagCost": { "wood": 50000, "stone": 50000 },
+    "flagBuildSec": 1800,
+    "flagRadius": 7,
+    "flagsBase": 1,
+    "membersPerFlag": 3,
+    "speedBonusPct": 50
+  },
   "quests": [
     {
       "id": "farm1",

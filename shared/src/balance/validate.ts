@@ -287,6 +287,14 @@ export function validateBalance(raw: unknown): Balance {
   if (!Array.isArray(waits) || waits.length === 0) throw new Error('alliance.rallyWaitMinutes: expected a list of minutes');
   waits.forEach((item: unknown, i: number) => asInt(item, `alliance.rallyWaitMinutes[${i}]`, 1));
 
+  const territory = asObject(root.territory, 'territory');
+  checkBag(territory.flagCost, 'territory.flagCost');
+  asInt(territory.flagBuildSec, 'territory.flagBuildSec', 0);
+  asInt(territory.flagRadius, 'territory.flagRadius', 0);
+  asInt(territory.flagsBase, 'territory.flagsBase', 1);
+  asInt(territory.membersPerFlag, 'territory.membersPerFlag', 1);
+  asInt(territory.speedBonusPct, 'territory.speedBonusPct', 0);
+
   const stamina = asObject(root.stamina, 'stamina');
   asInt(stamina.max, 'stamina.max', 1);
   asPositive(stamina.regenPerHour, 'stamina.regenPerHour');

@@ -15,8 +15,10 @@ import {
 } from '../../shared/src/alliance.ts';
 import type { AllianceRank } from '../../shared/src/alliance.ts';
 import type { Balance, BuildingId, ResearchId } from '../../shared/src/balance/types.ts';
-import { advance } from '../../shared/src/city.ts';
+import { addBag, advance } from '../../shared/src/city.ts';
 import type { CityState } from '../../shared/src/city.ts';
+import { MAP_SIZE } from '../../shared/src/map/constants.ts';
+import { flagBlock, flagLimit } from '../../shared/src/territory.ts';
 import type { AllianceError, AllianceInfo, AllianceView, ChatMessageView, HelpView, MyAlliance } from '../../shared/src/protocol.ts';
 import type { NotifyEvent } from './notify/messages.ts';
 import type { AllianceListRow, HelpRow } from './store/allianceStore.ts';
@@ -46,6 +48,8 @@ export interface AllianceContext {
   partWays: (playerId: number) => void;
   /** Throws if the player does not exist. */
   requirePlayer: (playerId: number) => { name: string };
+  /** The static tile of the map at (x, y), inside the map. */
+  tileAt: (x: number, y: number) => number;
 }
 
 export type AllianceOutcome = { ok: true; view: AllianceView } | { ok: false; reason: AllianceError };
@@ -84,6 +88,10 @@ export interface AllianceActions {
   /** The player reports a message of his alliance's chat to the owner of the game. */
   report(playerId: number, messageId: unknown): { ok: true } | { ok: false; reason: AllianceError };
   messages(playerId: number, afterId: unknown): ChatMessageView[] | null;
+  /** A leader or an officer puts up a banner of the alliance on (x, y), paying from his own city (Р-087). */
+  placeFlag(playerId: number, x: unknown, y: unknown): AllianceOutcome;
+  /** A leader or an officer pulls down a banner of the alliance: at once, nothing is paid back. */
+  removeFlag(playerId: number, flagId: unknown): AllianceOutcome;
 }
 
 /** Requests to join one player may have open at once, and one alliance may have waiting. */
@@ -153,6 +161,8 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
           ? db.requestsOf(row.id).map((r) => ({ name: r.name, x: r.x, y: r.y, castleLevel: r.castleLevel }))
           : [],
         helps: helps.map((h) => helpView(h, playerId, given)),
+        flags: db.flagsOf(row.id).map((f) => ({ id: f.id, x: f.x, y: f.y, readyAt: f.readyAt })),
+        flagLimit: flagLimit(balance, members.length),
       },
       applied: [],
       canFound: founding,
@@ -521,6 +531,57 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
       if (!membership) return null;
       const after = isTile(afterId) ? afterId : 0;
       return db.messagesOf(membership.allianceId, after, balance.alliance.chatKeep).map((m) => ({ id: m.id, name: m.name, text: m.text, at: m.at, mine: m.playerId === playerId }));
+    },
+
+    placeFlag(playerId, x, y) {
+      ctx.seen(playerId);
+      return ctx.act(() => {
+        ctx.requirePlayer(playerId);
+        const membership = db.membership(playerId);
+        const record = store.getCity(playerId);
+        if (!membership || !record) return refuse('not_in_alliance');
+        if (!isTile(x) || !isTile(y)) return refuse('bad_tile');
+        const at = now();
+        const city = advance(record.city, balance, at);
+        const r = balance.territory.flagRadius;
+        // The banners that could paint the tile, and all of the alliance's own: the new one must touch them.
+        const near = db.flagsIn(x - r, y - r, x + r, y + r);
+        const own = db.flagsOf(membership.allianceId).filter((f) => !near.some((n) => n.id === f.id));
+        const inMap = x < MAP_SIZE && y < MAP_SIZE;
+        const block = flagBlock(balance, {
+          allianceId: membership.allianceId,
+          rank: membership.rank,
+          members: db.countMembers(membership.allianceId),
+          x,
+          y,
+          tile: inMap ? ctx.tileAt(x, y) : 0,
+          occupied: inMap && store.isOccupied(x, y),
+          flags: [...near, ...own],
+          resources: city.resources,
+          now: at,
+        });
+        if (block === 'no_alliance') return refuse('not_in_alliance');
+        if (block === 'not_allowed') return refuse('no_rights');
+        if (block) return refuse(block);
+        const price = Object.fromEntries(Object.entries(balance.territory.flagCost).map(([id, amount]) => [id, -(amount ?? 0)]));
+        ctx.saveCity(playerId, { ...city, resources: addBag(city.resources, price) }, at);
+        db.addFlag({ allianceId: membership.allianceId, x, y, placedBy: playerId, placedAt: at, readyAt: at + balance.territory.flagBuildSec * 1000 });
+        return done(playerId);
+      });
+    },
+
+    removeFlag(playerId, flagId) {
+      ctx.seen(playerId);
+      return ctx.act(() => {
+        ctx.requirePlayer(playerId);
+        const membership = db.membership(playerId);
+        if (!membership) return refuse('not_in_alliance');
+        if (!canManage(membership.rank)) return refuse('no_rights');
+        const flag = isTile(flagId) ? db.flag(flagId) : null;
+        if (!flag || flag.allianceId !== membership.allianceId) return refuse('no_such_flag');
+        db.removeFlag(flag.id);
+        return done(playerId);
+      });
     },
   };
 }

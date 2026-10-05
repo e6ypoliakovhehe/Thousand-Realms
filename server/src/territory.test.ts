@@ -1,0 +1,187 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { CityState } from '../../shared/src/city.ts';
+import { CHUNK_SIZE } from '../../shared/src/map/constants.ts';
+import { tileAt } from '../../shared/src/map/generator.ts';
+import { OBJECT, isBuildable, tileObject } from '../../shared/src/map/tiles.ts';
+import { flagLimit } from '../../shared/src/territory.ts';
+import { createGame } from './game.ts';
+import type { Game } from './game.ts';
+import { loadBalance } from './loadBalance.ts';
+import { openStore } from './store/store.ts';
+import type { Store } from './store/store.ts';
+
+const balance = loadBalance();
+const SEED = 777;
+const R = balance.territory.flagRadius;
+const BUILD_MS = balance.territory.flagBuildSec * 1000;
+const RICH = { food: 500_000, wood: 500_000, stone: 500_000, gold: 500_000 };
+
+interface World {
+  game: Game;
+  store: Store;
+  clock: { now: number };
+  at: (id: number) => { x: number; y: number };
+}
+
+/** Players 1..n with an embassy, rich enough for banners. */
+function world(players = 3): World {
+  const store = openStore(':memory:');
+  const clock = { now: 1_000_000 };
+  const game = createGame({ store, balance, worldSeed: SEED, now: () => clock.now });
+  for (let id = 1; id <= players; id++) {
+    game.ensurePlayer(id, `Игрок ${id}`);
+    equip(store, clock, id, { buildings: { castle: 10, embassy: 1 }, resources: RICH });
+  }
+  return { game, store, clock, at: (id) => game.getCity(id).position };
+}
+
+function equip(store: Store, clock: { now: number }, id: number, patch: Partial<CityState>): void {
+  const record = store.getCity(id)!;
+  store.saveCity(id, { ...record.city, ...patch }, clock.now);
+}
+
+function ok<T extends { ok: boolean }>(outcome: T): Extract<T, { ok: true }> {
+  assert.equal(outcome.ok, true, JSON.stringify(outcome));
+  return outcome as Extract<T, { ok: true }>;
+}
+
+/** A free plain tile near (x, y), at least `min` tiles away on some axis. */
+function freeNear(store: Store, x: number, y: number, min = 2): { x: number; y: number } {
+  for (let d = min; d < 40; d++) {
+    for (const [dx, dy] of [[d, 0], [0, d], [-d, 0], [0, -d], [d, d], [-d, -d]] as const) {
+      const tx = x + dx;
+      const ty = y + dy;
+      if (tx < 0 || ty < 0 || tx >= 1000 || ty >= 1000) continue;
+      if (isBuildable(tileAt(SEED, tx, ty)) && !store.isOccupied(tx, ty)) return { x: tx, y: ty };
+    }
+  }
+  throw new Error('no free tile');
+}
+
+function allianceOf(game: Game, leader: number, members: number[]): number {
+  const id = ok(game.alliance.create(leader, 'Знаменосцы', 'ЗН', true)).view.alliance!.id;
+  for (const member of members) ok(game.alliance.join(member, id));
+  return id;
+}
+
+test('a leader puts up a banner and pays for it; a member may not', () => {
+  const { game, store, at } = world();
+  allianceOf(game, 1, [2]);
+  const spot = freeNear(store, at(1).x, at(1).y);
+  const before = game.getCity(1).city.resources;
+
+  assert.deepEqual(game.alliance.placeFlag(2, spot.x, spot.y), { ok: false, reason: 'no_rights' });
+  assert.deepEqual(game.alliance.placeFlag(3, spot.x, spot.y), { ok: false, reason: 'not_in_alliance' });
+  assert.deepEqual(game.alliance.placeFlag(1, 'x', spot.y), { ok: false, reason: 'bad_tile' });
+  assert.deepEqual(game.alliance.placeFlag(1, 5000, spot.y), { ok: false, reason: 'bad_tile' });
+  assert.deepEqual(game.alliance.placeFlag(1, at(2).x, at(2).y), { ok: false, reason: 'occupied' });
+
+  const view = ok(game.alliance.placeFlag(1, spot.x, spot.y)).view;
+  assert.equal(view.alliance!.flags.length, 1);
+  assert.equal(view.alliance!.flags[0]!.readyAt, game.getCity(1).now + BUILD_MS);
+  assert.equal(view.alliance!.flagLimit, flagLimit(balance, 2));
+  const after = game.getCity(1).city.resources;
+  assert.equal(Math.round(before.wood - after.wood), balance.territory.flagCost.wood);
+  assert.equal(Math.round(before.stone - after.stone), balance.territory.flagCost.stone);
+  assert.equal(store.isOccupied(spot.x, spot.y), true, 'no castle goes onto a banner');
+  assert.deepEqual(game.alliance.placeFlag(1, spot.x, spot.y), { ok: false, reason: 'occupied' });
+
+  ok(game.alliance.removeFlag(1, view.alliance!.flags[0]!.id));
+  equip(store, { now: game.getCity(1).now }, 1, { resources: { food: 0, wood: 0, stone: 0, gold: 0 } });
+  assert.deepEqual(game.alliance.placeFlag(1, spot.x, spot.y), { ok: false, reason: 'not_enough_resources' });
+});
+
+test('everybody sees banners on the map, also in the chunk next to them; the land is foreign to others', () => {
+  const { game, store, clock, at } = world();
+  allianceOf(game, 1, []);
+  ok(game.alliance.create(2, 'Чужие', 'ЧЖ', true));
+  const spot = freeNear(store, at(1).x, at(1).y);
+  ok(game.alliance.placeFlag(1, spot.x, spot.y));
+
+  const cx = Math.floor(spot.x / CHUNK_SIZE);
+  const cy = Math.floor(spot.y / CHUNK_SIZE);
+  const seen = game.mapState(cx, cy, 2).flags;
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0]!.tag, 'ЗН');
+  assert.equal(seen[0]!.ours, false);
+  assert.equal(game.mapState(cx, cy, 1).flags[0]!.ours, true);
+  // A chunk whose border is within the reach of the square gets the banner too.
+  const lx = spot.x % CHUNK_SIZE;
+  if (lx + R >= CHUNK_SIZE) assert.equal(game.mapState(cx + 1, cy, 2).flags.length, 1);
+  if (lx - R < 0) assert.equal(game.mapState(cx - 1, cy, 2).flags.length, 1);
+
+  // While it is being built the land is nobody's; then it is the first alliance's.
+  const near = freeNear(store, spot.x, spot.y, 1);
+  assert.deepEqual(game.alliance.placeFlag(2, near.x, near.y).ok, true, 'a banner being built paints nothing yet');
+  ok(game.alliance.removeFlag(2, game.alliance.view(2).alliance!.flags[0]!.id));
+  clock.now += BUILD_MS;
+  assert.deepEqual(game.alliance.placeFlag(2, near.x, near.y), { ok: false, reason: 'foreign_land' });
+});
+
+test('banners grow the land piece by piece and no more than the limit', () => {
+  const { game, store, at } = world();
+  allianceOf(game, 1, []);
+  const first = freeNear(store, at(1).x, at(1).y);
+  ok(game.alliance.placeFlag(1, first.x, first.y));
+  const far = freeNear(store, first.x, first.y, 2 * R + 2);
+  // One member: one banner.
+  assert.deepEqual(game.alliance.placeFlag(1, far.x, far.y), { ok: false, reason: 'too_many' });
+  for (let id = 2; id <= 1 + balance.territory.membersPerFlag; id++) {
+    game.ensurePlayer(id, `Игрок ${id}`);
+    ok(game.alliance.join(id, game.alliance.view(1).alliance!.id));
+  }
+  assert.deepEqual(game.alliance.placeFlag(1, far.x, far.y), { ok: false, reason: 'too_far' });
+  const close = freeNear(store, first.x, first.y, 2 * R);
+  ok(game.alliance.placeFlag(1, close.x, close.y));
+});
+
+test('an officer pulls a banner down; a disbanded alliance loses its banners', () => {
+  const { game, store, at } = world();
+  const id = allianceOf(game, 1, [2]);
+  const spot = freeNear(store, at(1).x, at(1).y);
+  const flagId = ok(game.alliance.placeFlag(1, spot.x, spot.y)).view.alliance!.flags[0]!.id;
+  assert.deepEqual(game.alliance.removeFlag(2, flagId), { ok: false, reason: 'no_rights' });
+  assert.deepEqual(game.alliance.removeFlag(1, 'one'), { ok: false, reason: 'no_such_flag' });
+  assert.deepEqual(game.alliance.removeFlag(1, flagId + 1), { ok: false, reason: 'no_such_flag' });
+  assert.equal(ok(game.alliance.removeFlag(1, flagId)).view.alliance!.flags.length, 0);
+  assert.equal(store.isOccupied(spot.x, spot.y), false);
+
+  ok(game.alliance.placeFlag(1, spot.x, spot.y));
+  ok(game.alliance.leave(2));
+  ok(game.alliance.leave(1));
+  assert.deepEqual(store.alliances.flagsOf(id), []);
+  assert.equal(store.isOccupied(spot.x, spot.y), false);
+});
+
+test('a caravan over the land of its alliance goes faster, once the banner is built', () => {
+  const { game, store, clock, at } = world(1);
+  allianceOf(game, 1, []);
+  const home = at(1);
+  // The nearest resource node within the square of a banner put up right next to the castle.
+  let node: { x: number; y: number } | null = null;
+  for (let d = 2; d <= R && !node; d++) {
+    for (const [dx, dy] of [[d, 0], [0, d], [-d, 0], [0, -d]] as const) {
+      const tile = tileAt(SEED, home.x + dx, home.y + dy);
+      if (tileObject(tile) === OBJECT.resource) {
+        node = { x: home.x + dx, y: home.y + dy };
+        break;
+      }
+    }
+  }
+  assert.ok(node, 'the world of this seed has a resource node right next to the castle');
+  const spot = freeNear(store, home.x, home.y, 1);
+  ok(game.alliance.placeFlag(1, spot.x, spot.y));
+
+  const trip = (): number => {
+    const march = ok(game.sendGather(1, node!.x, node!.y)).view.marches.at(-1)!;
+    ok(game.recallMarch(1, march.id));
+    clock.now += 3_600_000;
+    game.processDue();
+    return march.arriveAt - march.departAt;
+  };
+  const slow = trip();
+  clock.now += BUILD_MS;
+  const fast = trip();
+  assert.ok(fast < slow, `${fast} < ${slow}`);
+});

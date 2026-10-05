@@ -30,6 +30,7 @@ import type {
   CallRallyError,
   CastleOnMap,
   DismissError,
+  FlagOnMap,
   GatherError,
   GuestView,
   IncomingAttack,
@@ -110,6 +111,7 @@ import type { AllianceActions } from './alliances.ts';
 import { PENDING_INVITE_MS } from './store/store.ts';
 import type { InvitedFriend, Store } from './store/store.ts';
 import { findCastleSpot, findSpotNear } from './world/placement.ts';
+import { landShare, landTravelMs, territoryOf } from '../../shared/src/territory.ts';
 
 /**
  * The game itself, between the HTTP layer and the storage.
@@ -961,8 +963,10 @@ export function createGame(deps: GameDeps): Game {
       }
     }
     const out = setOut(balance, rally, riders, leaderCity);
-    store.updateMarch(out.rally);
-    for (const member of out.members) store.updateMarch(member);
+    // The rally rides at its own pace over its land: the allies ride with it and arrive with it.
+    const fast = overLand(out.rally);
+    store.updateMarch(fast);
+    for (const member of out.members) store.updateMarch({ ...member, arriveAt: fast.arriveAt });
     tell(target.playerId, { kind: 'incoming', attackerName: leaderName, arriveAt: out.rally.arriveAt, at, rally: true }, at);
   }
 
@@ -1006,7 +1010,7 @@ export function createGame(deps: GameDeps): Game {
         rally: { leaderName, ...came },
       });
       tell(member.playerId, { kind: 'attack', defenderName: target?.name ?? '', outcome, loot: {} }, at);
-      store.updateMarch(walkHome(balance, member, home ?? { x: member.fromX, y: member.fromY }, home?.city ?? null, member.troops ?? {}, null, at));
+      store.updateMarch(overLand(walkHome(balance, member, home ?? { x: member.fromX, y: member.fromY }, home?.city ?? null, member.troops ?? {}, null, at)));
     }
     const marches = [rally, ...riders];
     const owners = marches.map((march) => march.playerId);
@@ -1052,7 +1056,7 @@ export function createGame(deps: GameDeps): Game {
       }
       if (!lives) return store.deleteMarch(march.id);
       const loot = step.march?.loot ? share.loot : null;
-      store.updateMarch(walkHome(balance, march, home ?? { x: march.fromX, y: march.fromY }, home?.city ?? null, share.left, loot, at));
+      store.updateMarch(overLand(walkHome(balance, march, home ?? { x: march.fromX, y: march.fromY }, home?.city ?? null, share.left, loot, at)));
     });
   }
 
@@ -1113,6 +1117,34 @@ export function createGame(deps: GameDeps): Game {
   function visibleRallies(playerId: number): March[] {
     const membership = store.alliances.membership(playerId);
     return membership ? store.openRalliesOfAlliance(membership.allianceId) : [];
+  }
+
+  /**
+   * A march about to set out over the land of its owner's alliance (Р-087): the part of the way over
+   * that land goes faster. Counted once, with the land as it is at the departure, so a march never
+   * changes on the way. Marches that do not set out yet (a rally waiting at home) are left as they are.
+   * A march that walks home from a rally's battle is written as if it had come straight from home
+   * (see walkHome): its way back is shortened the same way.
+   */
+  function overLand<T extends Omit<March, 'id'>>(march: T): T {
+    const homeward = march.state === 'returning' && march.returnAt !== null;
+    if (march.state !== 'going' && !homeward) return march;
+    const allianceId = store.alliances.membership(march.playerId)?.allianceId ?? null;
+    if (allianceId === null || store.alliances.flagsOf(allianceId).length === 0) return march;
+    const r = balance.territory.flagRadius;
+    const flags = store.alliances.flagsIn(
+      Math.min(march.fromX, march.toX) - r,
+      Math.min(march.fromY, march.toY) - r,
+      Math.max(march.fromX, march.toX) + r,
+      Math.max(march.fromY, march.toY) + r,
+    );
+    const land = territoryOf(balance, flags, homeward ? march.arriveAt : march.departAt);
+    const share = landShare(land, allianceId, march.fromX, march.fromY, march.toX, march.toY);
+    if (share === 0) return march;
+    const travel = landTravelMs(balance, march.arriveAt - march.departAt, share);
+    if (homeward) return { ...march, departAt: march.arriveAt - travel, returnAt: march.arriveAt + travel, nextEventAt: march.arriveAt + travel };
+    const arriveAt = march.departAt + travel;
+    return { ...march, arriveAt, nextEventAt: march.nextEventAt === march.arriveAt ? arriveAt : march.nextEventAt };
   }
 
   /** One march event: the stage that just ended decides what happens. */
@@ -1488,6 +1520,7 @@ export function createGame(deps: GameDeps): Game {
       if (!player) throw new GameError('unknown_player');
       return player;
     },
+    tileAt: (x, y) => tileAt(worldSeed, x, y),
   });
 
   return {
@@ -1730,7 +1763,7 @@ export function createGame(deps: GameDeps): Game {
         const rested = spendStamina(view.city, balance, balance.stamina.huntCost, view.now);
         if (!rested) return { ok: false, reason: 'no_stamina' };
 
-        const plan = planHunt(balance, {
+        const plan = overLand(planHunt(balance, {
           playerId,
           from: view.position,
           to: { x, y },
@@ -1739,7 +1772,7 @@ export function createGame(deps: GameDeps): Game {
           hero: led.hero,
           city: view.city,
           now: view.now,
-        });
+        }));
         const gone: CityState = { ...rested, troops: left };
         const city = led.hero ? sendHero(gone, led.hero.id) : gone;
         // The soldiers leave the castle and join the march as one step: they are never in both places.
@@ -1774,7 +1807,7 @@ export function createGame(deps: GameDeps): Game {
         const led = leader(view.city, heroId);
         if (!led.ok) return { ok: false, reason: led.reason };
 
-        const plan = planAttack(balance, {
+        const plan = overLand(planAttack(balance, {
           playerId,
           from: view.position,
           to: { x, y },
@@ -1783,7 +1816,7 @@ export function createGame(deps: GameDeps): Game {
           hero: led.hero,
           city: view.city,
           now: view.now,
-        });
+        }));
         // Who attacks is no longer a newcomer under protection.
         const gone: CityState = dropShield({ ...view.city, troops: left });
         const city = led.hero ? sendHero(gone, led.hero.id) : gone;
@@ -1810,14 +1843,14 @@ export function createGame(deps: GameDeps): Game {
         const defender = advance(target.city, balance, view.now);
         if (isShielded(defender, balance, view.now)) return { ok: false, reason: 'shielded' };
         if (store.countMarches(playerId, 'scout') >= balance.pvp.scoutSlots) return { ok: false, reason: 'no_free_scout' };
-        const plan = planScout(balance, {
+        const plan = overLand(planScout(balance, {
           playerId,
           from: view.position,
           to: { x, y },
           targetLevel: castleLevel(defender),
           city: view.city,
           now: view.now,
-        });
+        }));
         const march = store.insertMarch(plan);
         return {
           ok: true,
@@ -1850,7 +1883,7 @@ export function createGame(deps: GameDeps): Game {
         if (coming.some((march) => march.playerId === playerId)) return { ok: false, reason: 'already_there' };
         if (armySize(army) > roomFor(x, y, view.now)) return { ok: false, reason: 'no_room' };
 
-        const plan = planReinforce(balance, {
+        const plan = overLand(planReinforce(balance, {
           playerId,
           from: view.position,
           to: { x, y },
@@ -1858,7 +1891,7 @@ export function createGame(deps: GameDeps): Game {
           troops: army,
           city: view.city,
           now: view.now,
-        });
+        }));
         // Soldiers who fight for somebody are at war: their owner is no longer a newcomer under protection.
         const city: CityState = dropShield({ ...view.city, troops: left });
         const march = store.transaction(() => {
@@ -2004,7 +2037,7 @@ export function createGame(deps: GameDeps): Game {
         const caller = store.getCity(rally.playerId);
         const capacity = caller ? rallyCapacity(balance, advance(caller.city, balance, view.now)) : 0;
         if (armySize(rallyTroops(rally, members)) + armySize(army) > capacity) return { ok: false, reason: 'rally_full' };
-        const plan = planJoin(balance, { playerId, from: view.position, rally, troops: army, city: view.city, now: view.now });
+        const plan = overLand(planJoin(balance, { playerId, from: view.position, rally, troops: army, city: view.city, now: view.now }));
         // An army arriving at the very moment the rally sets out would find it gone.
         if (plan.arriveAt >= rally.departAt) return { ok: false, reason: 'too_late' };
 
@@ -2099,7 +2132,7 @@ export function createGame(deps: GameDeps): Game {
         if (availability === 'busy') return { ok: false, reason: 'node_busy' };
         if (availability === 'depleted') return { ok: false, reason: 'node_depleted' };
 
-        const plan = planGather(balance, {
+        const plan = overLand(planGather(balance, {
           playerId,
           from: view.position,
           to: { x, y },
@@ -2107,7 +2140,7 @@ export function createGame(deps: GameDeps): Game {
           nodeLevel: target.level,
           city: view.city,
           now: view.now,
-        });
+        }));
         const march = store.insertMarch(plan);
         return { ok: true, view: { ...view, marches: [...view.marches, toMarchView(march)] } };
       });
@@ -2205,7 +2238,7 @@ export function createGame(deps: GameDeps): Game {
     mapState(cx, cy, viewerId) {
       seen(viewerId);
       if (!Number.isInteger(cx) || !Number.isInteger(cy) || cx < 0 || cy < 0 || cx >= CHUNKS_PER_SIDE || cy >= CHUNKS_PER_SIDE) {
-        return { castles: [], nodes: [], deadMonsters: [] };
+        return { castles: [], flags: [], nodes: [], deadMonsters: [] };
       }
       processDue();
       const at = now();
@@ -2253,7 +2286,19 @@ export function createGame(deps: GameDeps): Game {
       }
       // A camp is gone from the moment it was destroyed until the respawn time has passed.
       const deadSince = at - balance.monsters.respawnSec * 1000 + 1;
-      return { castles, nodes, deadMonsters: store.killedMonstersIn(x0, y0, x1, y1, deadSince) };
+      // Every banner whose square reaches into the chunk: the map paints the land from them.
+      const r = balance.territory.flagRadius;
+      const flags: FlagOnMap[] = store.alliances.flagsIn(x0 - r, y0 - r, x1 + r, y1 + r).map((flag) => ({
+        id: flag.id,
+        allianceId: flag.allianceId,
+        x: flag.x,
+        y: flag.y,
+        tag: flag.tag,
+        banner: hashCoords(worldSeed, flag.allianceId, 1, 202) % BANNER_COUNT,
+        readyAt: flag.readyAt,
+        ours: viewerAlliance === flag.allianceId,
+      }));
+      return { castles, flags, nodes, deadMonsters: store.killedMonstersIn(x0, y0, x1, y1, deadSince) };
     },
   };
 }
