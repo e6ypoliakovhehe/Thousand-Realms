@@ -1,5 +1,5 @@
 {
-  "version": 21,
+  "version": 22,
   "maxLevel": 30,
   "resources": {
     "food": {
@@ -4793,6 +4793,9 @@
     ],
     "gatherPerHour": 4000
   },
+  "forage": {
+    "gatherPerHour": 1800
+  },
   "nodes": {
     "capacityByLevel": [
       3000,
@@ -7057,7 +7060,7 @@
       },
       "bounty": {
         "name": "Неделя щедрой земли",
-        "description": "Обозы грузят ресурсы на карте на 50 % быстрее.",
+        "description": "Обозы и войска грузят ресурсы на карте на 50 % быстрее.",
         "weight": 4,
         "minGapWeeks": 2,
         "effects": [
@@ -7262,7 +7265,7 @@
       },
       "fair": {
         "name": "Ярмарка",
-        "description": "Очки за ресурсы, привезённые обозами: 1 за каждые 10.",
+        "description": "Очки за ресурсы, привезённые обозами и войсками: 1 за каждые 10.",
         "points": {
           "resourcesGathered": 0.1
         },

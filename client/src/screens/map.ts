@@ -8,7 +8,8 @@ import { flagReady } from '../../../shared/src/territory.ts';
 import type { FlagOnMap } from '../../../shared/src/protocol.ts';
 import { ZONES, inBounds, zoneAt } from '../../../shared/src/map/zones.ts';
 import { armyTravelMs, forecastHunt, monsterOf, monsterPower } from '../../../shared/src/hunt.ts';
-import { caravanSlots, cityCaravanCapacity, cityTravelMs, isArmyMarch, nodeCapacity, tileDistance } from '../../../shared/src/march.ts';
+import { caravanSlots, cityCaravanCapacity, cityTravelMs, gatherRate, isArmyMarch, nodeCapacity, tileDistance } from '../../../shared/src/march.ts';
+import { forageCapacity } from '../../../shared/src/forage.ts';
 import type { LiveMapChange, PublicMarch } from '../../../shared/src/protocol.ts';
 import type { ScoutReport } from '../../../shared/src/siege.ts';
 import { forecastSiege, isShielded, raidCooldownLeftMs, scoutTravelMs, shieldLeftMs } from '../../../shared/src/siege.ts';
@@ -434,14 +435,12 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     let label = t`Отправить обоз: ${resourceName} +${formatCompact(load)}`;
     let enabled = true;
     const unlockAt = balance.resources[resource].unlockCastleLevel;
-    const ownOnTheWay = view.marches.some(
-      (m) => m.kind === 'gather' && m.toX === x && m.toY === y && m.state !== 'returning',
-    );
+    const ownOnTheWay = view.marches.some((m) => m.toX === x && m.toY === y && m.state !== 'returning');
     if (castle < unlockAt) {
       label = t`Нужен замок ${unlockAt} уровня`;
       enabled = false;
     } else if (ownOnTheWay) {
-      label = t('Ваш обоз уже здесь или в пути сюда');
+      label = t('Ваш обоз или войско уже здесь или в пути сюда');
       enabled = false;
     } else if (state?.depleted) {
       label = t('Точка исчерпана');
@@ -452,6 +451,64 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     } else if (freeCaravans <= 0) {
       label = t('Все обозы в пути');
       enabled = false;
+    }
+
+    // The second way (А-10): an army gathers too, slower than a caravan, in an army slot.
+    const open = castle >= unlockAt && !ownOnTheWay && !state?.depleted && !state?.busy;
+    const marchSize = armyMarchSize(balance, castle);
+    const army = pickedArmy ? clampArmy(balance, pickedArmy, city.troops, marchSize) : pickArmy(city, balance);
+    const soldiers = armySize(army);
+    let forage: InfoAction | undefined;
+    let canPick = false;
+    let heroesHome = 0;
+    let leading: HeroId | undefined;
+    if (open) {
+      let forageLabel = '';
+      let forageEnabled = false;
+      if (armySize(city.troops) === 0) {
+        forageLabel = view.marches.some(isArmyMarch) ? t('Войско в походе') : t('Нет войска: обучите воинов');
+      } else if (view.marches.filter(isArmyMarch).length >= armyMarchSlots(balance, castle)) {
+        forageLabel = t('Войско уже в походе');
+      } else if (soldiers === 0) {
+        canPick = true;
+        forageLabel = t('Выберите воинов');
+      } else {
+        canPick = true;
+        const leader = leaderOf(balance, city, army);
+        heroesHome = leader.home.length;
+        leading = leader.led?.id;
+        const carry = Math.min(forageCapacity(balance, army, leader.led), remaining);
+        const walk = armyTravelMs(balance, city, army, tileDistance(home.x, home.y, x, y), leader.led);
+        lines.push(
+          t`Войском: ${counted(soldiers, SOLDIERS)} унесут ${formatCompact(carry)} · дорога ${formatDuration(walk)} · грузят ${formatCompact(gatherRate(balance, 'forage'))} в час`,
+        );
+        if (heroesHome > 0) lines.push(leader.led ? t`Во главе: ${heroLine(balance, leader.led)}` : t('Войско идёт без героя'));
+        lines.push(t`Обоз грузит ${formatCompact(gatherRate(balance, 'gather'))} в час: он выгоднее, войско — когда обозы заняты`);
+        forageLabel = t`Собрать войском: +${formatCompact(carry)}`;
+        forageEnabled = true;
+      }
+      const sending = pickedArmy ? army : undefined;
+      forage = {
+        label: forageLabel,
+        enabled: forageEnabled,
+        run: () => {
+          tappedNode = null;
+          infoSecond.disabled = true;
+          store
+            .run(() => api.forage(x, y, sending, leading))
+            .then(() => {
+              showInfo(t`Войско вышло к точке ${formatCoords(x, y)}. Следите за ним на вкладке «Войско».`);
+              renderer.setSelected(null);
+            })
+            .catch((error: unknown) => {
+              const code = error instanceof ApiError ? error.code : 'network';
+              showInfo(t(GATHER_ERRORS[code] ?? 'Не получилось отправить войско'));
+              void store.refresh();
+              renderer.refreshStateAt(x, y);
+            })
+            .finally(requestDraw);
+        },
+      };
     }
 
     showInfo(lines.join('\n'), {
@@ -474,7 +531,16 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
           })
           .finally(requestDraw);
       },
-    });
+    }, forage);
+    // showInfo hides the picker; the node panel brings it back for the army that would gather.
+    if (canPick) {
+      repaintCamp = () => showNode(x, y, tile);
+      heroToggle.hidden = heroesHome === 0;
+      pickerToggle.hidden = false;
+      pickerToggle.textContent = pickerOpen ? t('Скрыть состав') : t('Состав войска');
+      pickerBox.hidden = !pickerOpen;
+      if (pickerOpen) renderPicker(balance, city.troops ?? {}, army, marchSize);
+    }
   }
 
   /** The cost of a banner as the panel writes it: "дерево 50K, камень 50K". */

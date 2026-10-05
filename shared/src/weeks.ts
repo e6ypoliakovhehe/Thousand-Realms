@@ -124,6 +124,7 @@ function scaled(balance: Balance, def: WeekDef): Balance {
       next.hospital.healTimePct *= factor;
     } else if (kind === 'gatherSpeed') {
       next.caravan.gatherPerHour *= factor;
+      next.forage.gatherPerHour *= factor;
     } else if (kind === 'monsterLoot') {
       for (const monster of next.monsters.levels) {
         for (const res of RESOURCE_IDS) if (monster.reward[res] !== undefined) monster.reward[res] = Math.round(monster.reward[res]! * factor);

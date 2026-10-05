@@ -2,13 +2,16 @@ import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { loadBalance } from '../../server/src/loadBalance.ts';
 import { helpCutMs } from '../../shared/src/alliance.ts';
-import { HERO_IDS, RESOURCE_IDS } from '../../shared/src/balance/types.ts';
+import { HERO_IDS, RESOURCE_IDS, TROOP_IDS } from '../../shared/src/balance/types.ts';
 import type { Balance, BuildingId, ResourceBag } from '../../shared/src/balance/types.ts';
 import { formatAmount, formatDuration } from '../../shared/src/format.ts';
 import { monsterGroups, resolveBattle, troopGroups } from '../../shared/src/battle.ts';
 import { monsterPower } from '../../shared/src/hunt.ts';
 import { fighterPower } from '../../shared/src/troops.ts';
 import { gatherMs } from '../../shared/src/march.ts';
+import { createCity } from '../../shared/src/city.ts';
+import { caravanPerHour, foragePerHour } from '../../shared/src/forage.ts';
+import { armyMarchSize } from '../../shared/src/troops.ts';
 import { hashCoords } from '../../shared/src/rng.ts';
 import { drawWeek, plagueLossPct } from '../../shared/src/weeks.ts';
 import type { PastWeek } from '../../shared/src/weeks.ts';
@@ -170,6 +173,33 @@ function buildReport(balance: Balance): string {
     lines.push(
       `| ${i + 1} | ${balance.caravan.slotsByCastleLevel[i]} | ${fmt(load)} | ${formatDuration(gatherMs(balance, load))} | ${i < balance.nodes.capacityByLevel.length ? fmt(balance.nodes.capacityByLevel[i]!) : '—'} |`,
     );
+  }
+  lines.push('');
+
+  lines.push('## Сбор войсками');
+  lines.push('');
+  lines.push(
+    `Второй способ сбора (Р-096): войско идёт к точке со скоростью самого медленного воина, грузит ` +
+      `${fmt(balance.forage.gatherPerHour)} в час (обоз — ${fmt(balance.caravan.gatherPerHour)}) и уносит столько, сколько ` +
+      'поднимают воины; герой с навыком «груз» добавляет. Занимает поход войска, очков действий не тратит. ' +
+      'Обоз выгоднее: ниже — сколько ресурсов в час всей поездки (туда, погрузка, обратно) приносит обоз и ' +
+      'полный поход лучшего по грузу вида воинов, без исследований и героя.',
+  );
+  lines.push('');
+  const distances = [10, 25, 50];
+  lines.push(`| Уровень замка | Воинов в походе | ${distances.map((d) => `${d} клеток: обоз / войско`).join(' | ')} |`);
+  lines.push(`| --- | --- | ${distances.map(() => '---').join(' | ')} |`);
+  for (const castle of [1, 3, 5, 10, 15, 20, 25, 30]) {
+    if (castle > balance.maxLevel) continue;
+    const start = createCity(balance, 0);
+    const city = { ...start, buildings: { ...start.buildings, castle } };
+    const size = armyMarchSize(balance, castle);
+    const cells = distances.map((d) => {
+      let army = 0;
+      for (const id of TROOP_IDS) army = Math.max(army, foragePerHour(balance, city, { [id]: size }, d));
+      return `${fmt(Math.round(caravanPerHour(balance, city, d)))} / ${fmt(Math.round(army))}`;
+    });
+    lines.push(`| ${castle} | ${fmt(size)} | ${cells.join(' | ')} |`);
   }
   lines.push('');
 

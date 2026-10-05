@@ -78,13 +78,15 @@ const DELETE_REFUSALS: Record<string, string> = {
 
 const MARCH_NAMES: Record<MarchKind, string> = {
   gather: 'Обоз',
+  forage: 'Сборщики',
   hunt: 'Охота',
   attack: 'Атака',
   scout: 'Разведка',
   reinforce: 'Подкрепление',
   rally: 'Сбор',
 };
-const MARCH_ICONS: Record<Exclude<MarchKind, 'gather'>, IconId> = {
+/** Caravans and gathering armies show the resource they go for instead. */
+const MARCH_ICONS: Record<Exclude<MarchKind, 'gather' | 'forage'>, IconId> = {
   hunt: 'i-march',
   attack: 'i-march',
   scout: 'i-eye',
@@ -487,8 +489,8 @@ export function createHud(options: HudOptions): Hud {
           : formatDuration(Math.max(0, march.nextEventAt - now));
     return {
       key: `march:${march.id}`,
-      icon: march.kind === 'gather' ? RESOURCE_ICONS[march.resource] : MARCH_ICONS[march.kind],
-      tone: march.kind === 'gather' ? march.resource : null,
+      icon: march.kind === 'gather' || march.kind === 'forage' ? RESOURCE_ICONS[march.resource] : MARCH_ICONS[march.kind],
+      tone: march.kind === 'gather' || march.kind === 'forage' ? march.resource : null,
       name: t(MARCH_NAMES[march.kind]),
       time,
       free: false,

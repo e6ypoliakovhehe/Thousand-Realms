@@ -243,6 +243,14 @@ export interface Balance {
     /** Units a caravan loads per hour while it stands on a resource node. */
     gatherPerHour: number;
   };
+  /**
+   * Troops gather on the map too, as a second way next to caravans (А-10, Р-096): they carry
+   * what their load allows, but load slower than a caravan, so caravans stay the better way.
+   */
+  forage: {
+    /** Units an army loads per hour while it stands on a resource node. */
+    gatherPerHour: number;
+  };
   nodes: {
     /** Amount a fresh resource node holds. Index = node level - 1. */
     capacityByLevel: number[];

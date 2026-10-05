@@ -84,6 +84,12 @@ export function validateBalance(raw: unknown): Balance {
   asIntArray(caravan.slotsByCastleLevel, 'caravan.slotsByCastleLevel', maxLevel, 1);
   asIntArray(caravan.capacityByCastleLevel, 'caravan.capacityByCastleLevel', maxLevel, 1);
   asPositive(caravan.gatherPerHour, 'caravan.gatherPerHour');
+  const forage = asObject(root.forage, 'forage');
+  asPositive(forage.gatherPerHour, 'forage.gatherPerHour');
+  if ((forage.gatherPerHour as number) >= (caravan.gatherPerHour as number)) {
+    // The owner's decision Р-096: caravans stay the more efficient way to gather.
+    throw new Error('forage.gatherPerHour must be below caravan.gatherPerHour');
+  }
 
   const nodes = asObject(root.nodes, 'nodes');
   asIntArray(nodes.capacityByLevel, 'nodes.capacityByLevel', 10, 1);
