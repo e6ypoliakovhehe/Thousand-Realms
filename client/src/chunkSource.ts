@@ -7,7 +7,7 @@ export interface ChunkSource {
 
 /**
  * Chunks from the game server: the normal mode. Asked for under the name of the world and the
- * generator version (`mapEdition`), a chunk is kept by the browser for good (Р-090).
+ * generator version (`mapEdition`), a chunk is kept by the browser for good (Р-091).
  */
 export function remoteChunkSource(baseUrl = '', edition = ''): ChunkSource {
   const query = edition ? `?v=${encodeURIComponent(edition)}` : '';

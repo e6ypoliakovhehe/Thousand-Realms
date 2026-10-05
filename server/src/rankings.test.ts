@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CityState } from '../../shared/src/city.ts';
+import { cityPower } from '../../shared/src/power.ts';
 import { armyPower } from '../../shared/src/troops.ts';
 import { createGame } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
@@ -71,5 +72,20 @@ test('equal power goes to the higher castle, then to the older account', () => {
   const record = store.getCity(7)!;
   store.saveCity(7, { ...record.city, buildings: { ...record.city.buildings, castle: 3 } }, NOW);
   assert.deepEqual(game.rankings(5).players.map((p) => p.name), ['П7', 'П5', 'П6']);
+  store.close();
+});
+
+test('power in the rankings is everything the player has, as the HUD counts it', () => {
+  const { store, clock, game, setTroops } = world();
+  game.ensurePlayer(8, 'Строитель');
+  game.ensurePlayer(9, 'Воин');
+  setTroops(9, { inf1: 10 });
+  const record = store.getCity(8)!;
+  const built = { ...record.city, buildings: { ...record.city.buildings, castle: 8 }, research: { farming: 1 }, vipPoints: balance.vip.levels[1]!.points };
+  store.saveCity(8, built, clock.now);
+  const view = game.rankings(8);
+  assert.equal(view.me?.power, cityPower(balance, built).total);
+  assert.ok(view.me!.power > armyPower(balance, { inf1: 10 }));
+  assert.equal(view.players[0]!.name, 'Строитель');
   store.close();
 });

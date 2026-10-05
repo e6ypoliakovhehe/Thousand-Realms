@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { createCity } from '../../shared/src/city.ts';
 import type { CityState } from '../../shared/src/city.ts';
 import { fundShare, speedupPrice } from '../../shared/src/crystals.ts';
+import { vipPoints } from '../../shared/src/vip.ts';
 import { AdminError, grantCrystals } from './admin.ts';
 import { createGame } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
@@ -175,4 +176,31 @@ test('the owner gives and takes crystals with a reason; a deleted account keeps 
   assert.deepEqual(store.crystalLedger(2, 10).map((e) => [e.reason, e.ref]), [['stars', 'charge-9']]);
   game.ensurePlayer(2, 'Игрок 2');
   assert.equal(game.getCity(2).crystals, 0);
+});
+
+test('crystals spent bring VIP points; with VIP a build near its end is finished for free', () => {
+  const { store, clock, game } = world();
+  store.changeCrystals({ playerId: 3, delta: 10_000, reason: 'admin', at: clock.now });
+  assert.ok(game.train(3, 'inf1', 20).ok);
+  const trained = game.speedup(3, 'barracks', 10_000);
+  assert.ok(trained.ok);
+  assert.equal(vipPoints(store.getCity(3)!.city), trained.price * balance.vip.pointsPerCrystal);
+  const shield = game.buyShield(3, 0, balance.crystals.shields[0]!.price);
+  assert.ok(shield.ok);
+  assert.equal(vipPoints(store.getCity(3)!.city), (trained.price + shield.price) * balance.vip.pointsPerCrystal);
+
+  // VIP 1: a build with a few minutes left costs nothing and brings no points.
+  const city = store.getCity(3)!.city;
+  store.saveCity(3, { ...city, vipPoints: balance.vip.levels[0]!.points }, clock.now);
+  assert.ok(game.upgrade(3, 'barracks').ok);
+  const order = store.getCity(3)!.city;
+  const free = balance.vip.levels[0]!.freeSpeedupMin * MIN;
+  store.saveCity(3, { ...order, buildQueue: { ...order.buildQueue!, finishAt: clock.now + free } }, clock.now);
+  const left = store.crystals(3);
+  const done = game.speedup(3, 'build', 0);
+  assert.ok(done.ok, JSON.stringify(done));
+  assert.equal(done.price, 0);
+  assert.equal(store.crystals(3), left);
+  assert.equal(done.view.city.buildings.barracks, 4);
+  assert.equal(vipPoints(done.view.city), balance.vip.levels[0]!.points);
 });

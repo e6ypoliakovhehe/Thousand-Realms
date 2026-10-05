@@ -364,7 +364,7 @@ export interface MapStateResponse {
 }
 
 /**
- * What the live channel (`GET /api/live`, decision Р-090) says. It carries no state, only which
+ * What the live channel (`GET /api/live`, decision Р-091) says. It carries no state, only which
  * part of it to ask for again: the city, the alliance, its chat, chunks of the map, other players' marches.
  */
 export type LiveKind = 'city' | 'alliance' | 'chat' | 'map' | 'marches';

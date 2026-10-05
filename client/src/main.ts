@@ -83,7 +83,7 @@ async function start(): Promise<void> {
     }),
   ]);
 
-  // The live channel (Р-090): the server says when to look again; without it the screens poll.
+  // The live channel (Р-091): the server says when to look again; without it the screens poll.
   const live = createLive((signal) => api.live(signal));
   const store = createGameStore(api, city, live);
   followWeek(balance, store);

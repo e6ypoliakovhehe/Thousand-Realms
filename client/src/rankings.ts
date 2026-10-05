@@ -54,14 +54,14 @@ export function createRankings(options: { api: Api; onOpen: () => void }): Ranki
       return;
     }
     note.hidden = false;
-    setText(note, t`Сила — войско дома и в походах. Подсчёт ${formatDuration(Math.max(0, api.now() - data.at))} назад, раз в 5 минут.`);
+    setText(note, t`Могущество — постройки, наука, войско дома и в походах, герои и VIP. Подсчёт ${formatDuration(Math.max(0, api.now() - data.at))} назад, раз в 5 минут.`);
     if (tab === 'players') {
-      setText(mine, data.me ? t`Ваше место: ${data.me.rank}, сила ${formatHud(data.me.power)}` : t('Ваше место появится при следующем подсчёте.'));
+      setText(mine, data.me ? t`Ваше место: ${data.me.rank}, могущество ${formatHud(data.me.power)}` : t('Ваше место появится при следующем подсчёте.'));
       for (const row of data.players) {
         list.append(line(row.rank, `${row.tag ? `[${row.tag}] ` : ''}${row.name}`, t`замок ${row.castle}`, row.power, data.me?.rank === row.rank));
       }
     } else {
-      setText(mine, data.myAlliance ? t`Место вашего альянса: ${data.myAlliance.rank}, сила ${formatHud(data.myAlliance.power)}` : t('Вы не в альянсе.'));
+      setText(mine, data.myAlliance ? t`Место вашего альянса: ${data.myAlliance.rank}, могущество ${formatHud(data.myAlliance.power)}` : t('Вы не в альянсе.'));
       for (const row of data.alliances) {
         list.append(line(row.rank, `[${row.tag}] ${row.name}`, t`игроков: ${row.members}`, row.power, data.myAlliance?.rank === row.rank));
       }

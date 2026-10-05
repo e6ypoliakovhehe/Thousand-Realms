@@ -1,12 +1,12 @@
 import type { Balance, TroopBag } from '../../shared/src/balance/types.ts';
 import type { RankedAlliance, RankedPlayer } from '../../shared/src/protocol.ts';
-import { addTroops, armyPower } from '../../shared/src/troops.ts';
+import { cityPower } from '../../shared/src/power.ts';
 import type { March } from '../../shared/src/march.ts';
 import type { RankingCity } from './store/store.ts';
 
 /**
- * The rankings: the strongest players and alliances of the world. A player's power is the power of
- * his army, at home and on the road, as the HUD shows it; an alliance's is its members' together.
+ * The rankings: the strongest players and alliances of the world. A player's power is everything he
+ * has (power.ts), as the HUD shows it; an alliance's is its members' together.
  * Counted for the whole world at once and kept for a while: the lists are for looking at, not for
  * rules, so a few minutes old is fine.
  */
@@ -38,8 +38,13 @@ export function buildRankings(
   alliances: readonly { id: number; name: string; tag: string; members: number[] }[],
   at: number,
 ): Rankings {
-  const away = new Map<number, TroopBag>();
-  for (const march of marches) if (march.troops) away.set(march.playerId, addTroops(away.get(march.playerId), march.troops));
+  const away = new Map<number, TroopBag[]>();
+  for (const march of marches) {
+    if (!march.troops) continue;
+    const bags = away.get(march.playerId);
+    if (bags) bags.push(march.troops);
+    else away.set(march.playerId, [march.troops]);
+  }
   const tagOf = new Map<number, string>();
   for (const alliance of alliances) for (const member of alliance.members) tagOf.set(member, alliance.tag);
 
@@ -48,7 +53,7 @@ export function buildRankings(
     name: city.name,
     tag: tagOf.get(city.playerId) ?? null,
     castle: city.castleLevel,
-    power: Math.floor(armyPower(balance, city.troops) + armyPower(balance, away.get(city.playerId))),
+    power: Math.floor(cityPower(balance, city.city, away.get(city.playerId)).total),
   }));
   scored.sort((a, b) => b.power - a.power || b.castle - a.castle || a.playerId - b.playerId);
   const players = scored.map((p, i) => ({ ...p, rank: i + 1 }));

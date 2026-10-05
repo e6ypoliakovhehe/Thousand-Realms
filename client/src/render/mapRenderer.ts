@@ -269,7 +269,7 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
       // The far view shows terrain only, so the client generates it from the seed itself.
       const tiles = generateChunk(options.seed, cx, cy);
       // The same tiles the server would send for the chunk (the generator is shared and exact):
-      // kept for the near views too, so the map asks the server for no chunk it has made here (Р-090).
+      // kept for the near views too, so the map asks the server for no chunk it has made here (Р-091).
       const key = chunkKey(cx, cy);
       if (!chunkData.has(key)) chunkData.set(key, tiles);
       for (let i = 0; i < tiles.length; i++) {

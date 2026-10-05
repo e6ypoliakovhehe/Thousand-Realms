@@ -1,5 +1,5 @@
 {
-  "version": 20,
+  "version": 21,
   "maxLevel": 30,
   "resources": {
     "food": {
@@ -6975,6 +6975,26 @@
         "stars": 1000,
         "crystals": 2400
       }
+    ]
+  },
+  "power": {
+    "resourcesPerPoint": 200,
+    "heroPerLevel": 100
+  },
+  "vip": {
+    "pointsPerCrystal": 1,
+    "loginPointsByDay": [10, 15, 20, 25, 30, 40, 60],
+    "levels": [
+      { "points": 100, "productionPct": 2, "buildSpeedPct": 2, "marchSpeedPct": 0, "caravanCapacityPct": 0, "freeSpeedupMin": 5, "power": 500 },
+      { "points": 300, "productionPct": 3, "buildSpeedPct": 3, "marchSpeedPct": 2, "caravanCapacityPct": 0, "freeSpeedupMin": 5, "power": 1000 },
+      { "points": 700, "productionPct": 4, "buildSpeedPct": 4, "marchSpeedPct": 3, "caravanCapacityPct": 5, "freeSpeedupMin": 10, "power": 2000 },
+      { "points": 1500, "productionPct": 5, "buildSpeedPct": 5, "marchSpeedPct": 4, "caravanCapacityPct": 5, "freeSpeedupMin": 10, "power": 4000 },
+      { "points": 3000, "productionPct": 6, "buildSpeedPct": 6, "marchSpeedPct": 5, "caravanCapacityPct": 10, "freeSpeedupMin": 15, "power": 7000 },
+      { "points": 6000, "productionPct": 8, "buildSpeedPct": 8, "marchSpeedPct": 6, "caravanCapacityPct": 10, "freeSpeedupMin": 15, "power": 11000 },
+      { "points": 12000, "productionPct": 10, "buildSpeedPct": 10, "marchSpeedPct": 7, "caravanCapacityPct": 15, "freeSpeedupMin": 20, "power": 16000 },
+      { "points": 25000, "productionPct": 12, "buildSpeedPct": 12, "marchSpeedPct": 8, "caravanCapacityPct": 15, "freeSpeedupMin": 25, "power": 22000 },
+      { "points": 50000, "productionPct": 14, "buildSpeedPct": 14, "marchSpeedPct": 9, "caravanCapacityPct": 20, "freeSpeedupMin": 30, "power": 30000 },
+      { "points": 100000, "productionPct": 16, "buildSpeedPct": 16, "marchSpeedPct": 10, "caravanCapacityPct": 20, "freeSpeedupMin": 30, "power": 40000 }
     ]
   },
   "weeks": {

@@ -66,7 +66,7 @@ const STATE_REFRESH_MS = 20_000;
 const OTHERS_REFRESH_MS = 5000;
 const OTHERS_RETRY_MS = 20_000;
 /**
- * With the live channel open the server says which chunks and marches changed (Р-090): the map
+ * With the live channel open the server says which chunks and marches changed (Р-091): the map
  * looks again on its own only this rarely, in case a word was lost. Marches are asked for when
  * told, and when the view leaves the area asked for last, each no more often than its gap.
  */

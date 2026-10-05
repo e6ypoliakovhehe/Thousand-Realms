@@ -12,7 +12,7 @@ import { NEVER } from '../../shared/src/march.ts';
 import type { CityResponse, LiveMapChange, LoginResponse } from '../../shared/src/protocol.ts';
 
 /**
- * The network load run of the live channel (Р-090): a real server in its own process, bot players
+ * The network load run of the live channel (Р-091): a real server in its own process, bot players
  * that talk to it over HTTP like the page does. Twice on the same world: first as the page polled
  * before the channel, then with the channel. The run measures requests, their time, how soon a
  * march event reaches the page, and what the server spends.
@@ -430,7 +430,7 @@ function renderReport(players: number, seconds: number, polled: Phase, lived: Ph
   lines.push(
     `Бот-игроков онлайн: ${players}, все сразу, с открытой картой. Сервер — отдельный процесс, боты говорят с ним по HTTP, ` +
       `как страница. Каждый способ шёл ${seconds} с на своём новом мире (сервер запускался заново): сначала опрос, как страница ` +
-      `спрашивала до Р-090, потом с постоянным соединением; страницы открывались вразброс за первые 5 с. Бот раз в ~${ACT_EVERY_MS / 1000} с отправляет обоз или строит ферму.`,
+      `спрашивала до Р-091, потом с постоянным соединением; страницы открывались вразброс за первые 5 с. Бот раз в ~${ACT_EVERY_MS / 1000} с отправляет обоз или строит ферму.`,
   );
   lines.push('');
   lines.push(`Компьютер: ${cpus()[0]?.model ?? 'неизвестный процессор'}, Node.js ${process.version}.`);

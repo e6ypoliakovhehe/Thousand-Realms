@@ -132,7 +132,7 @@ test('strongholds stand in their zones with clear ground around', () => {
 });
 
 test('the generator makes the map of its version: a change of the map raises MAP_VERSION', () => {
-  // Pages and browsers keep chunks under the version (Р-090). If this fails, the generator now
+  // Pages and browsers keep chunks under the version (Р-091). If this fails, the generator now
   // makes another map: raise MAP_VERSION in constants.ts and write the new pair here.
   const pinned: Record<number, string> = { 1: '23458f52' };
   let hash = 0x811c9dc5;

@@ -3,7 +3,10 @@ import type { Balance, ResourceId, TroopId } from '../../shared/src/balance/type
 import { advance, castleLevel } from '../../shared/src/city.ts';
 import type { CityState } from '../../shared/src/city.ts';
 import { dropShield, shieldLeftMs } from '../../shared/src/siege.ts';
-import { addTroops, armyPower, armySize, troopCount } from '../../shared/src/troops.ts';
+import { addTroops, armySize, troopCount } from '../../shared/src/troops.ts';
+import { cityPower } from '../../shared/src/power.ts';
+import type { PowerParts } from '../../shared/src/power.ts';
+import { vipLevel, vipPoints } from '../../shared/src/vip.ts';
 import { allianceNameKey, cleanAllianceName, cleanAllianceTag, cleanText } from '../../shared/src/alliance.ts';
 import { weekAnnounceAt, weekIndex, weekStart } from '../../shared/src/weeks.ts';
 import { t, withLang } from '../../shared/src/i18n.ts';
@@ -31,7 +34,10 @@ export interface PlayerCard {
   /** The city brought to `now`. */
   city: CityState;
   castleLevel: number;
-  power: number;
+  /** Everything the player has, his soldiers on the march included. */
+  power: PowerParts;
+  vipLevel: number;
+  vipPoints: number;
   shieldLeftMs: number;
   marches: { kind: string; state: string; toX: number; toY: number; nextEventAt: number }[];
   reports: number;
@@ -61,7 +67,9 @@ export function playerCard(store: Store, balance: Balance, playerId: number, now
     y,
     city,
     castleLevel: castleLevel(city),
-    power: armyPower(balance, city.troops),
+    power: cityPower(balance, city, store.marchesOf(playerId).map((m) => m.troops ?? undefined)),
+    vipLevel: vipLevel(city, balance),
+    vipPoints: vipPoints(city),
     shieldLeftMs: shieldLeftMs(city, balance, now),
     marches: store.marchesOf(playerId).map((m) => ({ kind: m.kind, state: m.state, toX: m.toX, toY: m.toY, nextEventAt: m.nextEventAt })),
     reports: store.allReportsOf(playerId).length,
