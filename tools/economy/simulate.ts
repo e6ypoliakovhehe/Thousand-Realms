@@ -37,8 +37,8 @@ export const DEFAULT_SIM_OPTIONS: SimOptions = {
   sessionHours: [8, 12, 16, 20, 23],
   firstSessionMin: 15,
   sessionMin: 5,
-  maxDays: 60,
-  targetCastleLevel: 10,
+  maxDays: 300,
+  targetCastleLevel: 30,
   caravans: true,
   research: true,
   nodeDistance: 12,
@@ -74,12 +74,15 @@ interface Pick {
 }
 
 /**
- * What the player would put on an empty plot: the kind he has fewest of among those the castle
- * has opened, so the yard grows evenly. Null when no plot is empty.
+ * What the player would put on an empty plot: the kind that falls furthest behind what the next
+ * castle level asks for. Each resource of the price wants plots in proportion to the amount, per
+ * hour of a first-level building; so stone gets fewer plots than food, and gold comes last.
+ * Null when no plot is empty.
  */
 function nextOnEmptyPlot(city: CityState, balance: Balance): { building: ProductionBuilding; plot: number } | null {
   const plots = plotsOf(city);
-  const open = plotCount(balance, castleLevel(city));
+  const castle = castleLevel(city);
+  const open = plotCount(balance, castle);
   let plot = -1;
   for (let i = 0; i < open; i++) {
     if (!plots[i]) {
@@ -88,10 +91,19 @@ function nextOnEmptyPlot(city: CityState, balance: Balance): { building: Product
     }
   }
   if (plot < 0) return null;
+  const price = balance.buildings.castle.levels[Math.min(castle, balance.maxLevel - 1)]!.cost;
   let building: ProductionBuilding | null = null;
+  let behind = Infinity;
   for (const id of PRODUCTION_BUILDINGS) {
-    if (balance.buildings[id].unlockCastleLevel > castleLevel(city)) continue;
-    if (!building || countPlots(city, id) < countPlots(city, building)) building = id;
+    const def = balance.buildings[id];
+    if (def.unlockCastleLevel > castle || !def.produces) continue;
+    const want = (price[def.produces] ?? 0) / (def.levels[0]!.productionPerHour ?? 1);
+    if (want <= 0) continue;
+    const share = countPlots(city, id) / want;
+    if (share < behind) {
+      building = id;
+      behind = share;
+    }
   }
   return building ? { building, plot } : null;
 }
@@ -196,10 +208,18 @@ export function simulateEconomy(balance: Balance, options: Partial<SimOptions> =
     }
   };
 
-  /** Keeps the academy busy, but never spends what the build queue could use right now. */
+  /** True when the research leaves at least half of every resource the next castle level costs. */
+  const leavesCastlePrice = (id: ResearchId): boolean => {
+    const level = balance.research[id].levels[city.research?.[id] ?? 0];
+    const castle = balance.buildings.castle.levels[castleLevel(city)];
+    if (!level || !castle) return true;
+    return RESOURCE_IDS.every((r) => city.resources[r] - (level.cost[r] ?? 0) >= (castle.cost[r] ?? 0) / 2);
+  };
+
+  /** Keeps the academy busy, but never eats into the price of the next castle level. */
   const startResearchIfFree = (t: number): void => {
     if (!opts.research || city.researchQueue) return;
-    const pick = RESEARCH_PRIORITY.find((id) => checkResearch(city, balance, id).ok);
+    const pick = RESEARCH_PRIORITY.find((id) => checkResearch(city, balance, id).ok && leavesCastlePrice(id));
     if (!pick) return;
     const result = startResearch(city, balance, pick, t);
     if (!result.ok) return;

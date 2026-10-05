@@ -148,7 +148,11 @@ test('architecture shortens new builds and leaves running ones alone', () => {
 });
 
 test('every research of the tables can be taken to its last level by a rich city', () => {
-  let city = scholar(10);
+  const top = balance.maxLevel;
+  let city = scholar(top, {
+    resources: { food: 1e9, wood: 1e9, stone: 1e9, gold: 1e9 },
+    buildings: { castle: top, farm: 3, sawmill: 3, academy: top },
+  });
   let now = 0;
   for (const id of RESEARCH_IDS) {
     for (let level = 1; level <= balance.research[id].levels.length; level++) {

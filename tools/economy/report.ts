@@ -38,17 +38,19 @@ function timeText(sec: number): string {
 
 function buildReport(balance: Balance): string {
   const lines: string[] = [];
-  lines.push('# Баланс: уровни 1–10');
+  lines.push(`# Баланс: уровни 1–${balance.maxLevel}`);
   lines.push('');
   lines.push('> Файл создаётся командой `npm run sim:economy:write`. Руками не править:');
   lines.push('> источник правды — `shared/balance/balance.json`.');
   lines.push('');
-  lines.push('## Дорога к замку 10 уровня');
+  lines.push(`## Дорога к замку ${balance.maxLevel} уровня`);
   lines.push('');
   lines.push('Симуляция бесплатного игрока, который за каждый заход ставит самое полезное из доступного.');
-  lines.push('Игрок в каждый заход отправляет свободные обозы за провиантом и деревом и держит академию занятой.');
-  lines.push('Двор он застраивает поровну: на свободном участке ставит то, чего у него меньше, затем поднимает самую низкую постройку.');
-  lines.push('Войска ещё не входят в модель, поэтому к 10 уровню копится излишек ресурсов.');
+  lines.push('Игрок в каждый заход отправляет свободные обозы за провиантом и деревом и держит академию занятой,');
+  lines.push('но не тратит на науку половину того, что нужно на следующий уровень замка.');
+  lines.push('На свободном участке двора он ставит ту постройку, которой меньше всего против цены следующего уровня замка');
+  lines.push('(камня нужно вдвое меньше провианта, золота — ещё меньше), затем поднимает самую низкую постройку.');
+  lines.push('Войска ещё не входят в модель, поэтому копится излишек провианта и дерева.');
   lines.push('');
   const results = PROFILES.map((profile) => simulateEconomy(balance, { sessionHours: profile.sessionHours }));
   lines.push(`| Уровень замка | ${PROFILES.map((p) => p.name).join(' | ')} |`);
@@ -61,18 +63,22 @@ function buildReport(balance: Balance): string {
     lines.push(`| ${level} | ${cells.join(' | ')} |`);
   }
   lines.push('');
-  lines.push('Цель этапа: обычный игрок получает замок 4 уровня за первые 15 минут и замок 10 уровня за 5–8 дней.');
+  lines.push(
+    'Цель: обычный игрок получает замок 4 уровня за первые 15 минут, 10 уровня — за 5–8 дней, 15 — за 2–4 недели, ' +
+      '20 — за 1–2 месяца, 30 — за 4–7 месяцев. Ни один уровень не ждёт дольше трёх недель, а каждые пять уровней даются дольше предыдущих пяти.',
+  );
   lines.push('');
   const regular = results[1]!;
   const bare = simulateEconomy(balance, { caravans: false, research: false });
-  const at10 = (r: typeof regular): string => {
-    const hit = r.milestones.find((m) => m.castleLevel === balance.maxLevel);
+  const reached = (r: typeof regular, level: number): string => {
+    const hit = r.milestones.find((m) => m.castleLevel === level);
     return hit ? formatDuration(hit.atMs) : 'не достигнут';
   };
   lines.push(
     `Обычный игрок за это время отправляет ${regular.caravansSent} обозов (привозят провианта ${fmt(regular.gathered.food)}, ` +
       `дерева ${fmt(regular.gathered.wood)}) и заканчивает ${regular.researchOrders.length} исследований. ` +
-      `Без обозов и науки тот же игрок доходит до замка ${balance.maxLevel} за ${at10(bare)} вместо ${at10(regular)}.`,
+      `Без обозов и науки тот же игрок доходит до замка 10 за ${reached(bare, 10)} вместо ${reached(regular, 10)}, ` +
+      `до замка ${balance.maxLevel} — за ${reached(bare, balance.maxLevel)} вместо ${reached(regular, balance.maxLevel)}.`,
   );
   lines.push('');
 
@@ -99,9 +105,13 @@ function buildReport(balance: Balance): string {
       'участок освобождается сразу, потраченное не возвращается.',
   );
   lines.push('');
-  lines.push(`| Уровень замка | ${balance.plots.countByCastleLevel.map((_, i) => i + 1).join(' | ')} |`);
-  lines.push(`| --- | ${balance.plots.countByCastleLevel.map(() => '---').join(' | ')} |`);
-  lines.push(`| Участков | ${balance.plots.countByCastleLevel.join(' | ')} |`);
+  // Only the castle levels that open a plot: thirty columns would not fit a page.
+  const plotSteps = balance.plots.countByCastleLevel
+    .map((count, i) => ({ level: i + 1, count }))
+    .filter((step, i, all) => i === 0 || step.count !== all[i - 1]!.count);
+  lines.push(`| Уровень замка | ${plotSteps.map((step) => step.level).join(' | ')} |`);
+  lines.push(`| --- | ${plotSteps.map(() => '---').join(' | ')} |`);
+  lines.push(`| Участков | ${plotSteps.map((step) => step.count).join(' | ')} |`);
   lines.push('');
 
   lines.push('## Добыча и склад');
@@ -125,13 +135,16 @@ function buildReport(balance: Balance): string {
 
   lines.push('## Здания');
   lines.push('');
-  lines.push('| Здание | Открывается на уровне замка | Цена 1 уровня | Цена 5 уровня | Цена 10 уровня | Время 10 уровня |');
-  lines.push('| --- | --- | --- | --- | --- | --- |');
+  const shown = [1, 10, 20, balance.maxLevel].filter((level, i, all) => level <= balance.maxLevel && all.indexOf(level) === i);
+  lines.push(`| Здание | Открывается на уровне замка | ${shown.map((level) => `Цена и время ${level} уровня`).join(' | ')} |`);
+  lines.push(`| --- | --- | ${shown.map(() => '---').join(' | ')} |`);
   for (const [id, def] of Object.entries(balance.buildings)) {
     if (id === 'castle') continue;
-    lines.push(
-      `| ${def.name} | ${def.unlockCastleLevel} | ${bagText(balance, def.levels[0]!.cost)} | ${bagText(balance, def.levels[4]!.cost)} | ${bagText(balance, def.levels[9]!.cost)} | ${timeText(def.levels[9]!.timeSec)} |`,
-    );
+    const cells = shown.map((level) => {
+      const row = def.levels[level - 1]!;
+      return `${bagText(balance, row.cost)}; ${timeText(row.timeSec)}`;
+    });
+    lines.push(`| ${def.name} | ${def.unlockCastleLevel} | ${cells.join(' | ')} |`);
   }
   lines.push('');
   lines.push(`Стартовые ресурсы: ${bagText(balance, balance.start.resources)}.`);
@@ -151,7 +164,7 @@ function buildReport(balance: Balance): string {
   for (let i = 0; i < balance.maxLevel; i++) {
     const load = balance.caravan.capacityByCastleLevel[i]!;
     lines.push(
-      `| ${i + 1} | ${balance.caravan.slotsByCastleLevel[i]} | ${fmt(load)} | ${formatDuration(gatherMs(balance, load))} | ${fmt(balance.nodes.capacityByLevel[i]!)} |`,
+      `| ${i + 1} | ${balance.caravan.slotsByCastleLevel[i]} | ${fmt(load)} | ${formatDuration(gatherMs(balance, load))} | ${i < balance.nodes.capacityByLevel.length ? fmt(balance.nodes.capacityByLevel[i]!) : '—'} |`,
     );
   }
   lines.push('');
@@ -272,7 +285,7 @@ function buildReport(balance: Balance): string {
       'хозяина; один союзник помогает одному заказу один раз.',
   );
   lines.push('');
-  lines.push('| Заказ длиной | Одно нажатие | Посольство 1 ур., все нажатия | Посольство 5 ур. | Посольство 10 ур. |');
+  lines.push(`| Заказ длиной | Одно нажатие | Посольство 1 ур., все нажатия | Посольство 10 ур. | Посольство ${balance.maxLevel} ур. |`);
   lines.push('| --- | --- | --- | --- | --- |');
   for (const sec of [300, 3600, 6 * 3600, 24 * 3600, 3 * 24 * 3600]) {
     const cut = helpCutMs(balance, { startedAt: 0, finishAt: sec * 1000 });
@@ -285,7 +298,7 @@ function buildReport(balance: Balance): string {
       const total = sec * 1000 - finishAt;
       return `${formatDuration(total)} (${Math.round((total / (sec * 1000)) * 100)} %)`;
     };
-    lines.push(`| ${formatDuration(sec * 1000)} | ${formatDuration(cut)} | ${all(1)} | ${all(5)} | ${all(10)} |`);
+    lines.push(`| ${formatDuration(sec * 1000)} | ${formatDuration(cut)} | ${all(1)} | ${all(10)} | ${all(balance.maxLevel)} |`);
   }
   lines.push('');
 
@@ -294,14 +307,15 @@ function buildReport(balance: Balance): string {
       'одно войско от игрока на замок, оно занимает поход владельца.',
   );
   lines.push('');
-  lines.push(`| Уровень посольства | ${ally.reinforceCapacityByEmbassyLevel.map((_, i) => i + 1).join(' | ')} |`);
-  lines.push(`| --- | ${ally.reinforceCapacityByEmbassyLevel.map(() => '---').join(' | ')} |`);
-  lines.push(`| Воинов союзников в замке | ${ally.reinforceCapacityByEmbassyLevel.map((n) => fmt(n)).join(' | ')} |`);
-  lines.push(`| Воинов в сборе | ${ally.rallyCapacityByEmbassyLevel.map((n) => fmt(n)).join(' | ')} |`);
+  lines.push('| Уровень посольства | Воинов союзников в замке | Воинов в сборе |');
+  lines.push('| --- | --- | --- |');
+  ally.reinforceCapacityByEmbassyLevel.forEach((n, i) => {
+    lines.push(`| ${i + 1} | ${fmt(n)} | ${fmt(ally.rallyCapacityByEmbassyLevel[i]!)} |`);
+  });
   lines.push('');
   lines.push(
     `Сборы: вождь ждёт союзников ${ally.rallyWaitMinutes.map((m) => `${m}`).join(', ')} мин на выбор, затем все выступают вместе. ` +
-      'Сколько воинов вместит сбор, вместе с войском вождя, решает посольство вождя (строка выше).',
+      'Сколько воинов вместит сбор, вместе с войском вождя, решает посольство вождя (таблица выше).',
   );
   lines.push('');
 

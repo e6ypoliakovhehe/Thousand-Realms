@@ -355,6 +355,6 @@ test('the forecast of a siege plays the real battle against what the scout saw',
     if (open === 'win' && walled !== 'win') turned = true;
   }
   assert.ok(turned);
-  assert.deepEqual(forecastSiege(balance, { inf1: 30 }, { inf1: 20 }, 99), forecastSiege(balance, { inf1: 30 }, { inf1: 20 }, 10));
+  assert.deepEqual(forecastSiege(balance, { inf1: 30 }, { inf1: 20 }, 99), forecastSiege(balance, { inf1: 30 }, { inf1: 20 }, balance.maxLevel));
   assert.deepEqual(forecastSiege(balance, { inf1: 30 }, { inf1: 20 }, Number.NaN), forecastSiege(balance, { inf1: 30 }, { inf1: 20 }, 0));
 });
