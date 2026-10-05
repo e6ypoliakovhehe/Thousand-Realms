@@ -1,0 +1,29 @@
+# Служба игры. install.sh кладёт её в /etc/systemd/system/.
+# Сервер поднимается сам после сбоя и после перезагрузки машины.
+[Unit]
+Description=Thousand Realms game server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=thegame
+Group=thegame
+WorkingDirectory=/opt/thousandrealms
+ExecStart=/usr/bin/node server/src/main.ts
+Restart=always
+RestartSec=3
+# The server closes the database and lets queued bot messages leave within 3 seconds.
+KillSignal=SIGTERM
+TimeoutStopSec=15
+Environment=NODE_ENV=production
+
+# The game writes only its data folder; the code and the rest of the system are read-only to it.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/thousandrealms/data
+
+[Install]
+WantedBy=multi-user.target

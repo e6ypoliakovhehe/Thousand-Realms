@@ -85,6 +85,15 @@ function sendBody(res: ServerResponse, status: number, headers: Record<string, s
   res.end(out);
 }
 
+/** `If-None-Match` may list several tags, or `*`; a weak tag (`W/"…"`) names the same content. */
+export function etagMatches(header: string | undefined, etag: string): boolean {
+  if (!header) return false;
+  return header.split(',').some((part) => {
+    const tag = part.trim().replace(/^W\//, '');
+    return tag === '*' || tag === etag;
+  });
+}
+
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
   sendBody(res, status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, JSON.stringify(body));
 }
@@ -445,8 +454,15 @@ export function createApp(deps: AppDeps): Server {
     if (method !== 'GET' && method !== 'HEAD') throw new HttpError(405, 'method_not_allowed');
     const file = await statics.resolve(path === '/' ? '/client/index.html' : path);
     if (!file) throw new HttpError(404, 'not_found');
+    // "no-cache" means "ask first": a browser that holds this very file gets a short "not modified".
+    const cacheHeaders = { 'cache-control': 'no-cache', etag: file.etag };
     if (method === 'HEAD') {
-      res.writeHead(200, { 'content-type': file.contentType, 'cache-control': 'no-cache' });
+      res.writeHead(200, { 'content-type': file.contentType, ...cacheHeaders });
+      res.end();
+      return;
+    }
+    if (etagMatches(req.headers['if-none-match'], file.etag)) {
+      res.writeHead(304, cacheHeaders);
       res.end();
       return;
     }
@@ -454,7 +470,7 @@ export function createApp(deps: AppDeps): Server {
     const text = /^(text\/|application\/json|image\/svg)/.test(file.contentType);
     const raw = typeof file.body === 'string' ? Buffer.from(file.body, 'utf8') : file.body;
     if (text && gzipAccepted.has(res) && raw.length >= GZIP_MIN_BYTES) file.gzip ??= gzipSync(raw);
-    sendBody(res, 200, { 'content-type': file.contentType, 'cache-control': 'no-cache' }, raw, text ? file.gzip : false);
+    sendBody(res, 200, { 'content-type': file.contentType, ...cacheHeaders }, raw, text ? file.gzip : false);
   }
 
   return createServer((req, res) => {
