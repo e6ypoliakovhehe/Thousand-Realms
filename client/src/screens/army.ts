@@ -1,9 +1,9 @@
-import { HERO_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS } from '../../../shared/src/balance/types.ts';
+import { GEAR_SLOTS, HERO_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS } from '../../../shared/src/balance/types.ts';
 import type { Balance, ResourceId, TrainingBuilding, TroopBag, TroopId, TroopType } from '../../../shared/src/balance/types.ts';
 import { advance, buildingLevel } from '../../../shared/src/city.ts';
 import type { CityState } from '../../../shared/src/city.ts';
 import { counted, formatAmount, formatCompact, formatCoords, formatDuration } from '../../../shared/src/format.ts';
-import { heroCard } from '../../../shared/src/heroes.ts';
+import { heroCard, heroUnlocked, nextGear } from '../../../shared/src/heroes.ts';
 import { checkHeal, hospitalCapacity, hospitalOccupied } from '../../../shared/src/hospital.ts';
 import { monsterOf } from '../../../shared/src/hunt.ts';
 import { staminaAt, staminaWaitMs } from '../../../shared/src/stamina.ts';
@@ -14,7 +14,7 @@ import { ApiError } from '../api.ts';
 import type { Api } from '../api.ts';
 import { el, setText } from '../dom.ts';
 import type { GameStore } from '../store.ts';
-import { TYPE_DATIVE, bonusPct, heroLine, heroNames } from '../heroText.ts';
+import { SKILL_NAMES, TYPE_DATIVE, heroLine, heroNames, skillText } from '../heroText.ts';
 import { t } from '../../../shared/src/i18n.ts';
 
 /**
@@ -55,7 +55,14 @@ const ERROR_TEXT: Record<string, string> = {
   no_such_guest: 'Этого подкрепления в замке уже нет',
   network: 'Нет связи с сервером',
   rate_limited: 'Слишком часто. Подождите секунду и повторите',
+  hero_hired: 'Этот герой уже нанят',
+  hall_level: 'Нужен зал героев выше',
+  gear_max: 'Это снаряжение уже высшего уровня',
+  hero_locked: 'Этого героя ещё нет в замке',
 };
+
+/** What a piece of gear raises. */
+const GEAR_STAT: Record<string, string> = { weapon: 'атаки', armor: 'защиты' };
 
 const KNOWN_REPORTS: readonly string[] = ['hunt', 'attack', 'defense', 'scout', 'scouted', 'reinforce', 'plague', 'boss'];
 const SOLDIERS = ['воин', 'воина', 'воинов'] as const;
@@ -142,8 +149,35 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
     const track = el('div', 'queue-track');
     const fill = el('div', 'queue-fill');
     track.append(fill);
-    row.append(text, track);
-    return { id, row, text, track, fill };
+    // Skill and gear; the forge opens on demand, the list would be long with every hero unfolded.
+    const info = el('div', 'caravans-line');
+    const gearToggle = el('button', 'link-button', t('Снаряжение'));
+    gearToggle.type = 'button';
+    const forge = el('div', 'hero-forge');
+    forge.hidden = true;
+    gearToggle.addEventListener('click', () => {
+      forge.hidden = !forge.hidden;
+      tick();
+    });
+    const slots = GEAR_SLOTS.map((slot) => {
+      const line = el('div', 'b-action');
+      const button = el('button', 'b-button');
+      button.type = 'button';
+      const note = el('div', 'b-note');
+      line.append(button, note);
+      forge.append(line);
+      button.addEventListener('click', () => void act(() => store.run(() => api.forgeGear(id, slot))));
+      return { slot, button, note };
+    });
+    // A hero for hire: the hall is big enough, he waits for his price.
+    const hire = el('div', 'b-action');
+    const hireButton = el('button', 'b-button', t('Нанять'));
+    hireButton.type = 'button';
+    const hireNote = el('div', 'b-note');
+    hire.append(hireButton, hireNote);
+    hireButton.addEventListener('click', () => void act(() => store.run(() => api.hireHero(id))));
+    row.append(text, track, info, hire, gearToggle, forge);
+    return { id, row, text, track, fill, info, gearToggle, forge, slots, hire, hireButton, hireNote };
   });
   heroesBox.append(heroesHead, heroesHint, ...heroRows.map((r) => r.row));
 
@@ -441,11 +475,53 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
       const hero = balance.heroes.list[row.id];
       const card = heroCard(view, balance, row.id);
       row.row.hidden = hall === 0;
-      row.row.classList.toggle('hero-locked', !card.unlocked);
+      const forHire = card.hireCost !== null && hall >= hero.hallLevel;
+      // Dimmed while out of reach; a hero waiting to be hired is not.
+      row.row.classList.toggle('hero-locked', !card.unlocked && !forHire);
       row.track.hidden = !card.unlocked || card.nextLevelXp === null;
+      row.info.hidden = !card.unlocked;
+      row.gearToggle.hidden = !card.unlocked;
+      if (!card.unlocked) row.forge.hidden = true;
+      row.hire.hidden = !forHire;
       if (!card.unlocked) {
-        setText(row.text, t`${hero.name} — придёт на ${hero.hallLevel} уровне зала героев`);
+        if (card.hireCost === null) setText(row.text, t`${hero.name} — придёт на ${hero.hallLevel} уровне зала героев`);
+        else if (!forHire) setText(row.text, t`${hero.name} — можно нанять на ${hero.hallLevel} уровне зала героев`);
+        else setText(row.text, t`${hero.name} готов служить в вашем замке. Навык: ${t(SKILL_NAMES[hero.skill])}`);
+        if (forHire && card.hireCost) {
+          const short = RESOURCE_IDS.some((res) => view.resources[res] < (card.hireCost![res] ?? 0));
+          row.hireButton.disabled = busy || short;
+          setText(row.hireNote, short ? t`Не хватает ресурсов: ${bagText(balance, card.hireCost)}` : t`Цена: ${bagText(balance, card.hireCost)}`);
+        }
         continue;
+      }
+      const skill =
+        card.skillBonus > 0
+          ? skillText(card.skill, Math.round(card.skillBonus * 100))
+          : t`Навык «${t(SKILL_NAMES[card.skill])}» откроется на ${balance.heroes.skillFromLevel} ур. героя`;
+      const worn = GEAR_SLOTS.map((slot) => {
+        const level = card.gear[slot];
+        const pct = level > 0 ? balance.heroes.gear.levels[level - 1]!.pct : 0;
+        return level > 0 ? t`${balance.heroes.gear.slots[slot].name} ${level} ур. (+${pct} % ${t(GEAR_STAT[slot]!)})` : t`${balance.heroes.gear.slots[slot].name}: нет`;
+      });
+      setText(row.info, `${skill} · ${worn.join(' · ')}`);
+      for (const line of row.slots) {
+        const next = nextGear(balance, view.heroes?.[row.id]?.gear, line.slot);
+        const name = balance.heroes.gear.slots[line.slot].name;
+        if (!next) {
+          line.button.disabled = true;
+          setText(line.button, name);
+          setText(line.note, t('Высший уровень'));
+          continue;
+        }
+        setText(line.button, t`${name} → ${next.level}`);
+        const short = RESOURCE_IDS.some((res) => view.resources[res] < (next.cost[res] ?? 0));
+        line.button.disabled = busy || hall < next.hallLevel || short || !heroUnlocked(view, balance, row.id);
+        setText(
+          line.note,
+          hall < next.hallLevel
+            ? t`Нужен зал героев ${next.hallLevel} ур.`
+            : t`+${next.pct} % ${t(GEAR_STAT[line.slot]!)} · ${short ? t`не хватает: ${bagText(balance, next.cost)}` : bagText(balance, next.cost)}`,
+        );
       }
       const where = card.away ? t('в походе') : t('дома');
       const next =
@@ -454,7 +530,7 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
           : card.heldBack
             ? t`опыта хватает на большее: улучшите зал героев до ${card.level + 1} ур.`
             : t`опыт ${formatCompact(card.xp)} из ${formatCompact(card.nextLevelXp)}`;
-      setText(row.text, t`${hero.name}, ур. ${card.level} · +${bonusPct(balance, card)} % ${t(TYPE_DATIVE[hero.type])} · ${next} · ${where}`);
+      setText(row.text, t`${hero.name}, ур. ${card.level} · +${Math.round(card.bonus * 100)} % ${t(TYPE_DATIVE[hero.type])} · ${next} · ${where}`);
       if (card.nextLevelXp !== null) {
         const from = balance.heroes.xpByLevel[card.level - 1] ?? 0;
         row.fill.style.width = `${Math.min(100, Math.max(0, ((card.xp - from) / Math.max(1, card.nextLevelXp - from)) * 100))}%`;
@@ -549,6 +625,9 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
     const lines: string[] = [];
     if ((report.kind === 'hunt' || report.kind === 'attack') && report.hero) {
       lines.push(t`Во главе войска: ${heroLine(balance, report.hero)}. Опыт +${formatCompact(report.hero.xp)}.`);
+    }
+    if ((report.kind === 'hunt' || report.kind === 'attack') && report.spared && armySize(report.spared) > 0) {
+      lines.push(t`Герой вернул домой павших: ${troopsText(balance, report.spared)}.`);
     }
     if (report.kind === 'attack' && report.defenderHeroes && report.defenderHeroes.length > 0) {
       lines.push(t`Во главе обороны: ${heroNames(balance, report.defenderHeroes)}.`);

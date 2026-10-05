@@ -1,6 +1,8 @@
 import { existsSync, rmSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { HERO_IDS } from '../../shared/src/balance/types.ts';
 import type { Balance } from '../../shared/src/balance/types.ts';
+import { heroCard } from '../../shared/src/heroes.ts';
 import { weekIndex, weekStart } from '../../shared/src/weeks.ts';
 import { createGame } from './game.ts';
 import { openStore } from './store/store.ts';
@@ -79,7 +81,10 @@ export function checkUpgrade(livePath: string, copyPath: string, balance: Balanc
       for (const player of store.listPlayers(Number.MAX_SAFE_INTEGER)) {
         players++;
         try {
-          marches += game.getCity(player.id).marches.length;
+          const view = game.getCity(player.id);
+          marches += view.marches.length;
+          // Heroes saved by the old code read with the new rules: levels, gear, hiring.
+          for (const id of HERO_IDS) heroCard(view.city, balance, id);
           game.alliance.view(player.id);
           // The rallies of his alliance as he sees them, on castles and on bosses.
           game.rallies(player.id);

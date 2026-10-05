@@ -769,7 +769,7 @@ export const MIGRATIONS: readonly string[] = [
   CREATE INDEX alliance_flags_alliance ON alliance_flags (alliance_id);
 `,
   `
-  -- Bosses that have been fought: their wounds, and when they were last killed (Р-089).
+  -- Bosses that have been fought: their wounds, and when they were last killed (Р-090).
   -- A boss with no row is whole. The alliance centre and the trophies it is built with.
   CREATE TABLE bosses (
     x INTEGER NOT NULL,

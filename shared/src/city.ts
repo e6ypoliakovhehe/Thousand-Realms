@@ -2,6 +2,7 @@ import { RESOURCE_IDS, isProductionBuilding } from './balance/types.ts';
 import type {
   Balance,
   BuildingId,
+  GearSlot,
   HeroId,
   ResearchId,
   ResourceBag,
@@ -105,8 +106,11 @@ export interface CityState {
   questsDone?: string[];
   /** Old saves only: the number of quests claimed, from the time the chain was counted by position. */
   questIndex?: number;
-  /** Heroes of the player: their experience and whether they lead a march right now (see heroes.ts). */
-  heroes?: Partial<Record<HeroId, { xp: number; away?: boolean }>>;
+  /**
+   * Heroes of the player: their experience, whether they lead a march right now, whether a hero
+   * for hire has been hired, and the levels of their gear (see heroes.ts).
+   */
+  heroes?: Partial<Record<HeroId, { xp: number; away?: boolean; hired?: boolean; gear?: Partial<Record<GearSlot, number>> }>>;
   /** Soldiers trained since the city was founded. */
   troopsTrained?: number;
   /** Monster camps destroyed since the city was founded. */

@@ -142,18 +142,43 @@ export interface TroopDef {
   trainSec: number;
 }
 
-/** Heroes lead marches and defend the castle. One hero per troop type for now. */
-export const HERO_IDS = ['warlord', 'huntress', 'rider'] as const;
+/**
+ * Heroes lead marches and defend the castle. The first three join with the hall of heroes;
+ * the next three are hired there. Ids are never removed (the live world keeps them).
+ */
+export const HERO_IDS = ['warlord', 'huntress', 'rider', 'guardian', 'ranger', 'lady'] as const;
 export type HeroId = (typeof HERO_IDS)[number];
+
+/** The second skill of a hero: it works on the march he leads, not at home. */
+export const HERO_SKILLS = ['speed', 'load', 'losses'] as const;
+export type HeroSkill = (typeof HERO_SKILLS)[number];
+
+/** What a hero wears: the weapon raises the attack of his troops, the armour their defence. */
+export const GEAR_SLOTS = ['weapon', 'armor'] as const;
+export type GearSlot = (typeof GEAR_SLOTS)[number];
 
 export interface HeroDef {
   name: string;
   /** The troops the hero makes stronger. */
   type: TroopType;
-  /** The hero joins the player when the hall of heroes reaches this level. */
+  /** The hero joins the player (or may be hired) when the hall of heroes reaches this level. */
   hallLevel: number;
   /** Attack and defence of his troops grow by this much per hero level, percent. */
   bonusPctPerLevel: number;
+  /** The march skill and how much it gives per hero level, percent, once the hero reaches `skillFromLevel`. */
+  skill: HeroSkill;
+  skillPctPerLevel: number;
+  /** A hero with a price is hired in the hall of heroes; one without it joins by himself. */
+  hireCost?: ResourceBag;
+}
+
+/** A level of a piece of gear. Index in the table = level - 1. */
+export interface GearLevel {
+  cost: ResourceBag;
+  /** The hall of heroes must be at least this level to forge it. */
+  hallLevel: number;
+  /** Total bonus at this level, percent: to attack for a weapon, to defence for armour. */
+  pct: number;
 }
 
 /**
@@ -281,6 +306,10 @@ export interface Balance {
     /** Experience needed to be at a level. Index = level - 1; the first entry is 0. */
     xpByLevel: number[];
     list: Record<HeroId, HeroDef>;
+    /** The hero level at which the march skill starts to work. */
+    skillFromLevel: number;
+    /** Names of the gear slots and the levels of gear, the same for every hero. */
+    gear: { slots: Record<GearSlot, { name: string }>; levels: GearLevel[] };
   };
   alliance: {
     maxMembers: number;

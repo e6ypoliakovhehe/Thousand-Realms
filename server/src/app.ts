@@ -495,6 +495,22 @@ export function createApp(deps: AppDeps): Server {
         return sendJson(res, 200, outcome.view satisfies CityResponse);
       }
 
+      if (method === 'POST' && path === '/api/heroes/hire') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.hireHero(session.playerId, body.hero);
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'unknown_hero' ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/heroes/forge') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.forgeGear(session.playerId, body.hero, body.slot);
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'unknown_hero' || outcome.reason === 'bad_slot' ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
       if (method === 'POST' && path === '/api/shop/speedup') {
         const session = requireSession(req);
         const body = await readJsonBody(req);

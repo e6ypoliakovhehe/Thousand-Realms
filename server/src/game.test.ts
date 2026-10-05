@@ -2331,6 +2331,43 @@ test('a hero leads a hunt: he leaves with the army, learns from the battle and c
   store.close();
 });
 
+test('a hero is hired and his gear forged through the game; the march carries the gear, and it is kept', () => {
+  const w = world();
+  const { game, store, clock } = w;
+  game.ensurePlayer(1, 'А');
+  const hall = balance.heroes.list.guardian.hallLevel;
+  equip(w, 1, { buildings: { castle: 10, barracks: 1, heroHall: hall - 1 }, troops: { inf1: 40 }, resources: { food: 1e7, wood: 1e7, stone: 1e7, gold: 1e7 } });
+  assert.deepEqual(game.hireHero(1, 'dragon'), { ok: false, reason: 'unknown_hero' });
+  assert.deepEqual(game.hireHero(1, 'guardian'), { ok: false, reason: 'hall_level' });
+  equip(w, 1, { buildings: { castle: 10, barracks: 1, heroHall: hall } });
+  const food = game.getCity(1).city.resources.food;
+  const hired = game.hireHero(1, 'guardian');
+  assert.ok(hired.ok);
+  assert.equal(hired.view.city.resources.food, food - (balance.heroes.list.guardian.hireCost!.food ?? 0));
+  assert.deepEqual(store.getCity(1)!.city.heroes!.guardian, { xp: 0, hired: true }, 'the hiring is saved');
+  assert.deepEqual(game.hireHero(1, 'guardian'), { ok: false, reason: 'hero_hired' });
+
+  assert.deepEqual(game.forgeGear(1, 'guardian', 'helmet'), { ok: false, reason: 'bad_slot' });
+  const forged = game.forgeGear(1, 'guardian', 'armor');
+  assert.ok(forged.ok);
+  assert.deepEqual(store.getCity(1)!.city.heroes!.guardian!.gear, { armor: 1 });
+
+  const camp = nearestCamp(game.getCity(1).position, 1, 2);
+  const sent = game.sendHunt(1, camp.x, camp.y, { inf1: 20 }, 'guardian');
+  assert.ok(sent.ok);
+  assert.deepEqual(store.marchesOf(1)[0]!.hero, { id: 'guardian', level: 1, gear: { armor: 1 } }, 'the march is saved with the gear he wore');
+  // Gear forged while he is away waits for him: the march goes on with what he wore.
+  assert.ok(game.forgeGear(1, 'guardian', 'armor').ok);
+  assert.deepEqual(store.marchesOf(1)[0]!.hero!.gear, { armor: 1 });
+  clock.now = sent.view.marches[0]!.arriveAt;
+  clock.now = game.getCity(1).marches[0]!.returnAt!;
+  const home = game.getCity(1).city.heroes!.guardian!;
+  assert.equal(home.away, undefined);
+  assert.equal(home.hired, true);
+  assert.deepEqual(home.gear, { armor: 2 });
+  store.close();
+});
+
 test('a hero whose army is wiped out or called back is home again', () => {
   const w = world();
   const { game, store, clock } = w;
