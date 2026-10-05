@@ -29,6 +29,8 @@ export class ApiError extends Error {
 }
 
 export interface Api {
+  /** Tells the server about an error of this page. Never fails, never waits: a report that is lost is lost. */
+  reportError(message: string, source: string): void;
   /** Logs in. A new player starts in the language given here; an old one keeps his own. */
   login(): Promise<PlayerInfo>;
   /** This device holds a session from an earlier login. */
@@ -211,6 +213,11 @@ export function createApi(baseUrl = '', onNewRelease?: () => void): Api {
 
   return {
     login,
+    reportError(message, source) {
+      // Not through `send`: a report must not reload the page or report a failure of its own.
+      const body = JSON.stringify({ message, source, release: release ?? '' });
+      fetch(`${baseUrl}/api/client-error`, { method: 'POST', headers: { 'content-type': 'application/json' }, body, keepalive: true }).catch(() => undefined);
+    },
     async balance() {
       return parse<Balance>(await send('/api/balance', { method: 'GET' }, false));
     },

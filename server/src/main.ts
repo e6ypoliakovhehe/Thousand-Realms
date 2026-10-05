@@ -2,13 +2,14 @@ import { createHmac } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.ts';
-import { backupTime, listBackups, makeBackup } from './backup.ts';
+import { backupTime, listBackups, makeBackup, sendBackupToOwner } from './backup.ts';
 import { resolve } from 'node:path';
 import { configFromEnv } from './config.ts';
 import { createGame } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
 import { createBot } from './notify/bot.ts';
 import { createTelegramNotifier } from './notify/telegram.ts';
+import { createOwnerAlerts } from './ownerAlerts.ts';
 import { openStore } from './store/store.ts';
 import { isLang } from '../../shared/src/i18n.ts';
 import type { Lang } from '../../shared/src/i18n.ts';
@@ -43,6 +44,19 @@ const notifier =
         onError: (playerId, reason) => console.error(`notification to player ${playerId} was not sent: ${reason}`),
       })
     : null;
+// The bot tells the owner about trouble and keeps the backup copies in his chat. Same condition, and his id.
+const owner =
+  config.botToken && !config.devAuth && config.ownerTelegramId > 0
+    ? createOwnerAlerts({
+        botToken: config.botToken,
+        ownerId: config.ownerTelegramId,
+        fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(120_000) }),
+        now,
+        log: (message) => console.error(message),
+      })
+    : null;
+/** First line of an error, for a message to the owner: the full one is in the log. */
+const firstLine = (error: unknown): string => (error instanceof Error ? error.message : String(error)).split('\n')[0]!.slice(0, 300);
 // The bot answers /start with the button that opens the game. Same condition as the notifier.
 const bot =
   config.botToken && !config.devAuth
@@ -71,7 +85,10 @@ const game = createGame({
   balance,
   worldSeed: config.worldSeed,
   now,
-  onEventError: (march, error) => console.error(`march ${march.id} (${march.state}) failed and will be retried:`, error),
+  onEventError: (march, error) => {
+    console.error(`march ${march.id} (${march.state}) failed and will be retried:`, error);
+    owner?.alert('march_event', `Событие марша ${march.id} (${march.state}) не исполнилось, сервер будет пробовать снова: ${firstLine(error)}. Подробности — в журнале сервера.`);
+  },
   onNoticeError: (playerId, error) => console.error(`city of player ${playerId} could not be brought up to date:`, error),
   // Nobody outside the server can compute a battle before it happens: the seed is keyed by the server secret.
   battleSeed: (march) =>
@@ -86,13 +103,28 @@ const game = createGame({
   notify: notifier ? (playerId, event) => notifier.notify(playerId, event, isLang(store.playerLang(playerId)) ? (store.playerLang(playerId) as Lang) : 'ru') : undefined,
 });
 
-const app = createApp({ config, game, balance, now, rootDir });
+const app = createApp({
+  config,
+  game,
+  balance,
+  now,
+  rootDir,
+  // Counted in the database; the owner hears of a new kind at once (npm run admin -- errors lists them).
+  onClientError: (error) => {
+    const seen = store.recordClientError({ ...error, at: now() });
+    if (seen === 'new') owner?.alert(`client:${error.message}`, `Новая ошибка на странице игрока: ${error.message}\n${error.source}\nВсе ошибки: npm run admin -- errors`);
+    if (seen === 'full') owner?.alert('client_full', 'Список ошибок страниц полон: новые не сохраняются. Посмотрите npm run admin -- errors и очистите errors clear.');
+  },
+});
 app.listen(config.port, config.host, () => {
   console.log(`TheGame: http://localhost:${config.port}`);
   console.log(`Зерно мира: ${config.worldSeed}. Баланс: версия ${balance.version}, уровни 1–${balance.maxLevel}.`);
   if (config.devAuth) console.log('Режим разработки: вход без Telegram разрешён (DEV_AUTH=1).');
   if (!config.botToken) console.log('BOT_TOKEN не задан: вход через Telegram выключен.');
   console.log(notifier ? 'Уведомления бота включены.' : 'Уведомления бота выключены (нужен BOT_TOKEN и DEV_AUTH=0).');
+  console.log(owner ? 'Владелец получает от бота копии базы и сообщения о сбоях.' : 'OWNER_TELEGRAM_ID не задан: копии базы лежат только на этом сервере.');
+  // A restart nobody asked for (a crash, a reboot) is worth knowing about.
+  owner?.alert('started', `Игра запущена. Замков на карте: ${store.totalCastles()}.`);
   if (bot) console.log(config.appUrl ? 'Бот отвечает на /start кнопкой «Играть».' : 'Бот отвечает на /start, но без кнопки: задайте APP_URL.');
   console.log(`База данных: ${config.dbPath}. Замков на карте: ${store.totalCastles()}.`);
   console.log(
@@ -116,6 +148,7 @@ const ticker = setInterval(() => {
     game.processDue();
   } catch (error) {
     console.error('Event processing failed', error);
+    owner?.alert('process_due', `События мира не исполняются: ${firstLine(error)}. Подробности — в журнале сервера.`);
   }
 }, 1000);
 
@@ -125,8 +158,10 @@ function backup(): void {
   try {
     const result = makeBackup(store, backupDir, Date.now(), config.backupKeep);
     console.log(`Резервная копия: ${result.path} (${Math.round(result.bytes / 1024)} КБ)`);
+    if (owner) void sendBackupToOwner(owner, result.path, Date.now());
   } catch (error) {
     console.error('Резервная копия не сделана:', error);
+    owner?.alert('backup_failed', `Резервная копия не сделана: ${firstLine(error)}. Проверьте место на диске сервера.`);
   }
 }
 const backupTimer = config.backupEveryHours > 0 ? setInterval(backup, config.backupEveryHours * 3_600_000) : null;
@@ -147,7 +182,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     app.close();
     store.close();
     // Messages already queued for the bot get a moment to leave.
-    const sent = notifier ? notifier.idle() : Promise.resolve();
+    const sent = Promise.all([notifier?.idle(), owner?.idle()]);
     const patience = new Promise<void>((done) => setTimeout(done, 3000));
     void Promise.race([sent, patience]).finally(() => process.exit(0));
   });

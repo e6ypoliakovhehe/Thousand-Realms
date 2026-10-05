@@ -15,6 +15,8 @@ export interface Config {
   worldSeed: number;
   /** Bot token from @BotFather. Empty = Telegram login is off. */
   botToken: string;
+  /** The owner's Telegram id: the bot sends him backup copies and tells him about trouble. 0 = nobody. */
+  ownerTelegramId: number;
   /** Public https address of the game: the bot puts it on the button under its messages. Empty = no button. */
   appUrl: string;
   /** Secret for signing sessions. */
@@ -58,6 +60,13 @@ function numberFromEnv(value: string | undefined, fallback: number, name: string
   return n;
 }
 
+function ownerTelegramId(value: string | undefined): number {
+  if (value === undefined || value.trim() === '') return 0;
+  const id = Number(value.trim());
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error(`OWNER_TELEGRAM_ID must be a Telegram user id (a positive number), got "${value}"`);
+  return id;
+}
+
 /** Reads settings from environment variables. Secrets never have defaults in production. */
 export function configFromEnv(env: Record<string, string | undefined> = process.env): Config {
   const devAuth = env.DEV_AUTH === '1';
@@ -78,6 +87,7 @@ export function configFromEnv(env: Record<string, string | undefined> = process.
     port: intFromEnv(env.PORT, 3000, 'PORT'),
     worldSeed: intFromEnv(env.WORLD_SEED, DEFAULT_WORLD_SEED, 'WORLD_SEED'),
     botToken: env.BOT_TOKEN ?? '',
+    ownerTelegramId: ownerTelegramId(env.OWNER_TELEGRAM_ID),
     appUrl,
     sessionSecret: sessionSecret || 'dev-only-session-secret',
     devAuth,

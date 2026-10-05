@@ -11,7 +11,7 @@ import { createRng } from '../../../shared/src/rng.ts';
 import { GameError, createGame } from '../game.ts';
 import { loadBalance } from '../loadBalance.ts';
 import { OUTSKIRTS_CHUNK_COUNT, findCastleSpot } from '../world/placement.ts';
-import { openStore } from './store.ts';
+import { CLIENT_ERROR_KINDS, openStore } from './store.ts';
 
 const balance = loadBalance();
 const SEED = 777;
@@ -138,5 +138,28 @@ test('names are trimmed, shortened and never empty', () => {
   const before = game.getCity(1).position;
   assert.equal(game.ensurePlayer(1, 'Лев').name, 'Лев');
   assert.deepEqual(game.getCity(1).position, before);
+  store.close();
+});
+
+test('page errors are counted by kind, the latest first, and the list stops growing when full', () => {
+  const store = openStore(':memory:');
+  assert.equal(store.recordClientError({ message: 'TypeError: a', source: 'hud.ts:1', release: 'r1', at: 10 }), 'new');
+  assert.equal(store.recordClientError({ message: 'TypeError: b', source: 'map.ts:2', release: 'r1', at: 20 }), 'new');
+  assert.equal(store.recordClientError({ message: 'TypeError: a', source: 'hud.ts:1', release: 'r2', at: 30 }), 'seen');
+  // The same words in another place are another kind.
+  assert.equal(store.recordClientError({ message: 'TypeError: a', source: 'city.ts:9', release: 'r2', at: 5 }), 'new');
+  assert.deepEqual(
+    store.clientErrors(10).map((e) => [e.message, e.source, e.release, e.count, e.firstAt, e.lastAt]),
+    [
+      ['TypeError: a', 'hud.ts:1', 'r2', 2, 10, 30],
+      ['TypeError: b', 'map.ts:2', 'r1', 1, 20, 20],
+      ['TypeError: a', 'city.ts:9', 'r2', 1, 5, 5],
+    ],
+  );
+  for (let i = 3; i < CLIENT_ERROR_KINDS; i++) store.recordClientError({ message: `e${i}`, source: '', release: '', at: 40 });
+  assert.equal(store.recordClientError({ message: 'one too many', source: '', release: '', at: 50 }), 'full');
+  assert.equal(store.recordClientError({ message: 'TypeError: b', source: 'map.ts:2', release: 'r1', at: 60 }), 'seen', 'known kinds are still counted');
+  assert.equal(store.clearClientErrors(), CLIENT_ERROR_KINDS);
+  assert.deepEqual(store.clientErrors(10), []);
   store.close();
 });

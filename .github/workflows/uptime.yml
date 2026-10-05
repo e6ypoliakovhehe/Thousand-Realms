@@ -1,0 +1,35 @@
+name: uptime
+
+# Is the live game answering? GitHub asks every 15 minutes (a scheduled run may start a few
+# minutes late). A failed run is mailed to the owner of the repository by GitHub itself.
+# The address is the repository variable HEALTH_URL, e.g. https://example.com/api/health
+# (Settings → Secrets and variables → Actions → Variables). Until it is set, the check is skipped.
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  health:
+    if: vars.HEALTH_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The game answers
+        env:
+          HEALTH_URL: ${{ vars.HEALTH_URL }}
+        run: |
+          # Three tries a minute apart: a restart during an update takes seconds and is not an outage.
+          for attempt in 1 2 3; do
+            if curl -fsS --max-time 15 "$HEALTH_URL" | grep -q '"ok":true'; then
+              echo "The game answers."
+              exit 0
+            fi
+            echo "No answer (try $attempt)."
+            [ "$attempt" -lt 3 ] && sleep 60
+          done
+          echo "::error::The game at $HEALTH_URL does not answer."
+          exit 1

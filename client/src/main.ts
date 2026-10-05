@@ -12,6 +12,7 @@ import { followWeek } from './week.ts';
 import type { Hud, TabName } from './hud.ts';
 import { installIcons } from './icons.ts';
 import { el } from './dom.ts';
+import { installErrorReporting } from './errorReport.ts';
 import { t } from '../../shared/src/i18n.ts';
 
 /** Game entry point: log in, load the city, wire the screens to the HUD and its tab bar. */
@@ -54,6 +55,7 @@ async function start(): Promise<void> {
     setTimeout(() => location.reload(), 1200);
   });
 
+  installErrorReporting((report) => api.reportError(report.message, report.source));
   loadTelegramSdk();
   installIcons();
 
