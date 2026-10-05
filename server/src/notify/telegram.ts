@@ -1,11 +1,11 @@
 import { t, withLang } from '../../../shared/src/i18n.ts';
 import type { Lang } from '../../../shared/src/i18n.ts';
-import { messageFor } from './messages.ts';
+import { messageFor, notifyKey } from './messages.ts';
 import type { NotifyEvent } from './messages.ts';
 
 /**
  * Sends notifications to players through the bot.
- * A player id is his Telegram id, so the chat with the bot has the same number.
+ * The chat with the bot is the player's Telegram user (`chatOf`); a player with no Telegram is not written to.
  * Messages leave one at a time; the game never waits for them and never fails because of them.
  */
 
@@ -29,6 +29,11 @@ export interface TelegramNotifierDeps {
   outbox?: Outbox;
   /** Told about a message that could not be sent. Never gets the bot token. */
   onError?: (playerId: number, reason: string) => void;
+  /**
+   * The Telegram chat of a player, null when his account has no Telegram (Р-092). Asked when the
+   * message leaves. Without it a player id is taken for his Telegram id, as it was before accounts.
+   */
+  chatOf?: (playerId: number) => number | null;
 }
 
 export interface Notifier {
@@ -119,8 +124,11 @@ export function createTelegramNotifier(deps: TelegramNotifierDeps): Notifier {
 
   /** Sends one message. 'again': Telegram asked to wait, and the wait is over. */
   async function send(item: OutboxItem): Promise<'done' | 'again'> {
+    const chat = deps.chatOf ? deps.chatOf(item.playerId) : item.playerId;
+    // The player unlinked Telegram, or never had it: the browser hears of it instead.
+    if (chat === null) return 'done';
     const body: Record<string, unknown> = {
-      chat_id: item.playerId,
+      chat_id: chat,
       text: item.text,
       link_preview_options: { is_disabled: true },
     };
@@ -188,26 +196,7 @@ export function createTelegramNotifier(deps: TelegramNotifierDeps): Notifier {
     notify(playerId, event, lang = 'ru') {
       const at = deps.now();
       if ((muted.get(playerId) ?? 0) > at) return;
-      // A looted castle is never hidden behind an attack that was beaten off a minute earlier.
-      // Nor is the end of one order hidden behind the end of another: the key names the subject.
-      const subject =
-        event.kind === 'defense' || event.kind === 'attack' || event.kind === 'boss'
-          ? event.outcome
-          : event.kind === 'built'
-            ? event.building
-            : event.kind === 'researched'
-              ? event.research
-              : event.kind === 'trained'
-                ? event.troop
-                : event.kind === 'reinforced'
-                  ? event.allyName
-                  : event.kind === 'guard_fought'
-                    ? // A guard that fell is never hidden behind one that held a minute earlier.
-                      `${event.hostName}:${event.outcome}`
-                    : event.kind === 'guard_sent_home'
-                      ? event.hostName
-                      : '';
-      const key = `${playerId}:${event.kind}:${subject}`;
+      const key = `${playerId}:${notifyKey(event)}`;
       const last = lastSent.get(key);
       if (last !== undefined && at - last < minGap) return;
       if (queue.size() >= maxQueue) return;

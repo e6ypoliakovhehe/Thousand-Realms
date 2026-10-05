@@ -127,6 +127,9 @@ async function main(args: string[]): Promise<void> {
       console.log(`Пришёл ${when(card.createdAt, now)}, входил ${when(card.lastSeenAt, now)}`);
       console.log(card.alliance ? `Альянс: [${card.alliance.tag}] ${card.alliance.name}, ${RANKS[card.alliance.rank] ?? card.alliance.rank}` : 'Не в альянсе');
       console.log(`Кристаллов: ${fmt(store.crystals(card.id))}`);
+      // Ways in (Р-092): what the player can log in with, for when he says he cannot.
+      const logins = store.accounts.loginsOf(card.id).map((login) => (login.kind === 'telegram' ? `Telegram ${login.key}` : login.kind === 'email' ? `почта ${login.key}` : 'гость на устройстве'));
+      console.log(`Входы: ${logins.length > 0 ? logins.join(', ') : store.accounts.telegramOf(card.id) !== null ? `Telegram ${card.id} (с времён до аккаунтов)` : 'нет'}`);
       console.log(card.shieldLeftMs > 0 ? `Под щитом ещё ${formatDuration(card.shieldLeftMs)}` : 'Щита нет');
       for (const line of cityLines(balance, card.city)) console.log(line);
       if (card.guests > 0) console.log(`В замке стоят подкрепления союзников: ${fmt(card.guests)} воинов`);

@@ -89,6 +89,24 @@ test('a city the new code cannot read calls the update off', () => {
   });
 });
 
+test('a player nobody can log into calls the update off; players of the days before accounts are fine', () => {
+  withDir((dir) => {
+    const live = join(dir, 'live.db');
+    liveWorld(live);
+    // An account made in the browser whose only way in is gone: nobody could ever come back to it.
+    const store = openStore(live);
+    const game = createGame({ store, balance, worldSeed: SEED, now: () => NOW });
+    const guest = game.accounts.guest(undefined, 'ru')!;
+    store.close();
+    const db = new DatabaseSync(live);
+    db.exec(`DELETE FROM logins WHERE player_id = ${guest.player.id}`);
+    db.close();
+    const result = checkUpgrade(live, join(dir, 'copy.db'), balance, SEED, NOW);
+    assert.equal(result.ok, false);
+    assert.deepEqual(result.problems, [`игрок ${guest.player.id}: у аккаунта нет ни одного способа входа`]);
+  });
+});
+
 test('a database newer than the code calls the update off', () => {
   withDir((dir) => {
     const live = join(dir, 'live.db');

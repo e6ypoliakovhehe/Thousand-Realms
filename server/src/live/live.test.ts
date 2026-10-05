@@ -23,6 +23,7 @@ const config: Config = {
   ownerTelegramId: 0,
   payments: false,
   appUrl: '',
+  channelUrl: '',
   sessionSecret: 'live-secret',
   devAuth: false,
   dbPath: ':memory:',
@@ -34,6 +35,7 @@ const config: Config = {
   backupDir: 'data/backups',
   initDataMaxAgeSec: 86_400,
   sessionTtlSec: 3600,
+  smtp: null,
 };
 
 let clock = 1_800_000_000_000;

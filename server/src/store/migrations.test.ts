@@ -31,7 +31,8 @@ const SHIPPED = [
   'e1291173a7fde51d',
   '0f510759cb53fef4',
   '7d6b72096ef3b8e1',
-  'ea598347b0eb024c',
+  'da3a346b56f2889e',
+  'b58bc2d4733e2f79',
 ];
 
 const fingerprint = (sql: string): string => createHash('sha256').update(sql).digest('hex').slice(0, 16);

@@ -86,6 +86,10 @@ export function checkUpgrade(livePath: string, copyPath: string, balance: Balanc
           // Heroes saved by the old code read with the new rules: levels, gear, hiring.
           for (const id of HERO_IDS) heroCard(view.city, balance, id);
           game.alliance.view(player.id);
+          // Every account has a way in (Р-092): a player nobody can log into is a lost player.
+          if (store.accounts.loginsOf(player.id).length === 0 && store.accounts.telegramOf(player.id) === null) {
+            throw new Error('у аккаунта нет ни одного способа входа');
+          }
           // The rallies of his alliance as he sees them, on castles and on bosses.
           game.rallies(player.id);
         } catch (error) {

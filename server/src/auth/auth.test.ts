@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import * as crypto from 'node:crypto';
 import { test } from 'node:test';
 import { issueSession, verifySession } from './session.ts';
 import { signInitData, verifyInitData } from './telegram.ts';
@@ -72,7 +73,7 @@ test('init data without a usable user is rejected', () => {
 test('sessions verify until they expire and reject any change', () => {
   const secret = 'test-secret';
   const token = issueSession(42, secret, NOW, 3600);
-  assert.deepEqual(verifySession(token, secret, NOW + 10), { playerId: 42, exp: NOW + 3600 });
+  assert.deepEqual(verifySession(token, secret, NOW + 10), { playerId: 42, exp: NOW + 3600, iat: NOW });
   assert.equal(verifySession(token, secret, NOW + 3600), null);
   assert.equal(verifySession(token, 'other-secret', NOW), null);
   assert.equal(verifySession(`${token}x`, secret, NOW), null);
@@ -82,4 +83,18 @@ test('sessions verify until they expire and reject any change', () => {
   // A forged payload with the old signature must not pass.
   const forged = Buffer.from(JSON.stringify({ playerId: 1, exp: NOW + 9999 })).toString('base64url');
   assert.equal(verifySession(`${forged}.${token.split('.')[1]}`, secret, NOW), null);
+});
+
+test('a session tells when it began and how the player came in; an old token began at 0', () => {
+  const secret = 'test-secret';
+  assert.deepEqual(verifySession(issueSession(7, secret, NOW, 60, 'email'), secret, NOW), { playerId: 7, exp: NOW + 60, iat: NOW, via: 'email' });
+  // A token made before sessions carried these fields is still good, and counts as begun long ago.
+  const body = Buffer.from(JSON.stringify({ playerId: 7, exp: NOW + 60 })).toString('base64url');
+  const { createHmac } = crypto;
+  const old = `${body}.${createHmac('sha256', secret).update(body).digest().toString('base64url')}`;
+  assert.deepEqual(verifySession(old, secret, NOW), { playerId: 7, exp: NOW + 60, iat: 0 });
+  // An unknown way in is not trusted as one.
+  const odd = Buffer.from(JSON.stringify({ playerId: 7, exp: NOW + 60, iat: NOW, via: 'magic' })).toString('base64url');
+  const signed = `${odd}.${createHmac('sha256', secret).update(odd).digest().toString('base64url')}`;
+  assert.deepEqual(verifySession(signed, secret, NOW), { playerId: 7, exp: NOW + 60, iat: NOW });
 });
