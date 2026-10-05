@@ -229,16 +229,24 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
   let fogAgain = false;
   /** The fog as the server last told it; the player's own scouts on the road open more of it meanwhile. */
   let serverFog: Fog | null = null;
+  /**
+   * What the page has shown open. A scout who arrived turns home before the server's new fog comes
+   * in: without this the road he opened would close for that moment. Forgotten when the alliance
+   * changes, the one time the fog may really close.
+   */
+  let shownFog: Fog | null = null;
   let fogShownAt = -Infinity;
   /** Shows the server's fog with the road the player's scouts have ridden since: it clears as they go. */
   function showFogNow(): void {
     if (!game || !serverFog) return;
     const fog = serverFog.slice();
+    if (shownFog) for (let i = 0; i < fog.length; i++) fog[i]! |= shownFog[i]!;
     const now = game.store.now();
     for (const march of game.store.view().marches) {
       if (march.kind === 'scout') revealRidden(fog, game.balance, march, now, scoutRoute(options.seed, march.fromX, march.fromY, march.toX, march.toY));
     }
     renderer.setFog(fog);
+    shownFog = fog;
     fogShownAt = performance.now();
   }
   function loadFog(): void {
@@ -268,7 +276,10 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
   loadFog();
   // A scout opened the fog, or allies came or went: they share what they see.
   game?.store.live.on('fog', loadFog);
-  game?.store.live.on('alliance', loadFog);
+  game?.store.live.on('alliance', () => {
+    shownFog = null;
+    loadFog();
+  });
 
   // A caravan that arrived or came home changes nodes on the map: load them again. With the live
   // channel open the server names the chunks itself.

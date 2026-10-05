@@ -6,7 +6,7 @@ import { decodeFog, sees } from '../../shared/src/fog.ts';
 import { CHUNK_SIZE } from '../../shared/src/map/constants.ts';
 import { tileAt } from '../../shared/src/map/generator.ts';
 import { isOpenGround, routePoint, scoutRoute } from '../../shared/src/map/route.ts';
-import { scoutTravelMs } from '../../shared/src/siege.ts';
+import { revealRidden, scoutSight, scoutTravelMs } from '../../shared/src/siege.ts';
 import { marchPosition } from '../../shared/src/march.ts';
 import { OBJECT, TERRAIN, tileObject, tileTerrain } from '../../shared/src/map/tiles.ts';
 import { createGame } from './game.ts';
@@ -269,4 +269,21 @@ test('a castle in a ring of mountains cannot be scouted: no road leads to it', (
   // Sent to look, he rides as near as he can and looks from there.
   const scout = ok(w.game.sendExplore(4, 598, 773)).view.marches[0]!;
   assert.ok(scout.arriveAt > scout.departAt);
+});
+
+test('what cleared behind a riding scout never closes again as he rides on', () => {
+  const routes = [scoutRoute(SEED, 50, 50, 45, 90), scoutRoute(SEED, 50, 50, 300, 200)];
+  for (const route of routes) {
+    const march = { kind: 'scout' as const, state: 'going' as const, fromX: 50, fromY: 50, toX: route.points.at(-2)!, toY: route.points.at(-1)!, departAt: 0, arriveAt: 100_000, returnAt: null };
+    let before = new Uint8Array(0);
+    for (let t = 0; t <= 100_000; t += 250) {
+      const fog = new Uint8Array(decodeFog('').length);
+      revealRidden(fog, balance, march, t, route);
+      for (let i = 0; i < before.length; i++) assert.equal(before[i]! & ~fog[i]!, 0, `cells closed again at ${t}`);
+      before = fog;
+    }
+    // When he arrives, all he saw on the way stays open, and the land around the end opens too.
+    const arrived = scoutSight(balance, { ...march, id: 1, playerId: 1, resource: 'food', nodeLevel: 0, capacity: 0, amount: 0, troops: null, loot: null, gatherUntil: null, nextEventAt: 0 }, route);
+    for (let i = 0; i < before.length; i++) assert.equal(before[i]! & ~arrived[i]!, 0);
+  }
 });
