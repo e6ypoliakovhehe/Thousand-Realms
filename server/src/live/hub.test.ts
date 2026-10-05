@@ -160,6 +160,7 @@ function recorder(): Live & { calls: string[] } {
     player: note('player'),
     alliance: note('alliance'),
     chat: note('chat'),
+    fog: note('fog'),
     tile: note('tile'),
     tileAt: note('tileAt'),
     march: note('march'),
@@ -169,7 +170,7 @@ function recorder(): Live & { calls: string[] } {
     tick: () => undefined,
     flush: () => undefined,
     closeAll: () => undefined,
-    stats: () => ({ streams: 0, players: 0, sent: { city: 0, alliance: 0, chat: 0, map: 0, marches: 0 } }),
+    stats: () => ({ streams: 0, players: 0, sent: { city: 0, alliance: 0, chat: 0, map: 0, marches: 0, fog: 0 } }),
   };
 }
 

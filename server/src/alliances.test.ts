@@ -8,6 +8,7 @@ import type { Game } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
 import type { NotifyEvent } from './notify/messages.ts';
 import { openStore } from './store/store.ts';
+import { clearSky } from './clearSky.ts';
 import type { Store } from './store/store.ts';
 
 const balance = loadBalance();
@@ -23,7 +24,7 @@ interface World {
 
 /** Players 1..n, each with an embassy and no newcomer's shield. */
 function world(players = 4): World {
-  const store = openStore(':memory:');
+  const store = clearSky(openStore(':memory:'));
   const clock = { now: 1_000_000 };
   const sent: { to: number; event: NotifyEvent }[] = [];
   const game = createGame({ store, balance, worldSeed: 777, now: () => clock.now, notify: (to, event) => sent.push({ to, event }) });
@@ -139,7 +140,7 @@ test('joining: an open alliance at once, a closed one through a request an offic
 
 test('an alliance holds no more than its limit, however the players come', () => {
   const small = { ...balance, alliance: { ...balance.alliance, maxMembers: 2 } };
-  const store = openStore(':memory:');
+  const store = clearSky(openStore(':memory:'));
   const game = createGame({ store, balance: small, worldSeed: 777, now: () => 1_000_000 });
   for (let id = 1; id <= 4; id++) {
     game.ensurePlayer(id, NAMES[id - 1]!);
@@ -375,7 +376,7 @@ test('help runs out at its limit, and leaves with the player who asked', () => {
 });
 
 test('the chat of an alliance: members only, in order, not too fast, only the latest are kept', () => {
-  const store = openStore(':memory:');
+  const store = clearSky(openStore(':memory:'));
   const clock = { now: 1_000_000 };
   const small = { ...balance, alliance: { ...balance.alliance, chatKeep: 5 } };
   const game = createGame({ store, balance: small, worldSeed: 777, now: () => clock.now });
@@ -609,7 +610,7 @@ test('names nobody can read or tell apart are refused; a text of blanks is empty
 });
 
 test('the whole kept chat can be read: a newcomer gets everything that is stored', () => {
-  const store = openStore(':memory:');
+  const store = clearSky(openStore(':memory:'));
   const clock = { now: 1_000_000 };
   const small = { ...balance, alliance: { ...balance.alliance, chatKeep: 70 } };
   const game = createGame({ store, balance: small, worldSeed: 777, now: () => clock.now });

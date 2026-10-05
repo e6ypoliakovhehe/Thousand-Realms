@@ -346,6 +346,12 @@ export const EN: Record<string, string> = {
   'Вы недавно разграбили этот замок: дайте ему передышку': 'You looted this castle recently: give it a rest',
   'Это ваш союзник: на своих не нападают': 'This is your ally: one does not attack one\'s own',
   'Разведчик уже в пути': 'The scout is already on the way',
+  'Разведчик → туман у {0}, ещё {1}': 'Scout → the fog at {0}, {1} left',
+  'Там туман войны: сначала пошлите разведчика': 'The fog of war covers it: send a scout first',
+  'Туман войны · {0} · {1}': 'Fog of war · {0} · {1}',
+  'Что здесь, неизвестно. Разведчик откроет землю по дороге и вокруг места, куда приедет.':
+    'Nobody knows what is here. A scout uncovers the land along his road and around the place he rides to.',
+  'Разведчик выехал к {0}. Туман рассеется, когда он доберётся до места.': 'The scout rode out to {0}. The fog lifts when he gets there.',
   'Этот герой уже в походе. Выберите другого или отправьте войско без героя': 'This hero is already on a march. Choose another one or send the army without a hero',
   'Этот герой ещё не пришёл в зал героев': 'This hero has not come to the Hall of Heroes yet',
   'Такого героя нет': 'There is no such hero',

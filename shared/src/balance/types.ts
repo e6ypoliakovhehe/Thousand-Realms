@@ -412,6 +412,15 @@ export interface Balance {
     /** Scouts a city may have out at the same time. */
     scoutSlots: number;
   };
+  /** The fog of war (Р-106): how far, in tiles, the map opens around a castle and a scout. */
+  fog: {
+    /** Around the castle of the player and of each of his allies. */
+    homeRadius: number;
+    /** Around the tile a scout rides to. */
+    scoutRadius: number;
+    /** On each side of the scout's road there. */
+    pathRadius: number;
+  };
   /** The premium currency: what it buys and where a spent crystal goes. */
   crystals: {
     /** Share of every crystal spent in the shop that goes to the reward fund; the rest is gone for good. */

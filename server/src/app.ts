@@ -18,6 +18,7 @@ import type {
   LangResponse,
   LoginResponse,
   MapMarchesResponse,
+  FogResponse,
   MapStateResponse,
   RalliesResponse,
   RankingsResponse,
@@ -666,6 +667,19 @@ export function createApp(deps: AppDeps): Server {
         const outcome = game.sendScout(session.playerId, numberOf(body.x), numberOf(body.y));
         if (!outcome.ok) throw new HttpError(409, outcome.reason);
         return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/march/explore') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.sendExplore(session.playerId, numberOf(body.x), numberOf(body.y));
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'bad_tile' ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'GET' && path === '/api/map/fog') {
+        const session = requireSession(req);
+        return sendJson(res, 200, game.fog(session.playerId) satisfies FogResponse);
       }
 
       if (method === 'POST' && path === '/api/march/reinforce') {
