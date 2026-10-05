@@ -1433,7 +1433,7 @@ test('a database from the previous version is upgraded in place', async () => {
       DROP TABLE logins;
       ALTER TABLE players DROP COLUMN sessions_from;
       DROP TABLE alliance_flags;
-      DROP TABLE fog; DROP TABLE forts; DROP TABLE bosses;
+      DROP TABLE feedback; DROP TABLE fog; DROP TABLE forts; DROP TABLE bosses;
       DROP TABLE asleep;
       DROP TABLE announcements;
       DROP TABLE bot_outbox;
@@ -1514,7 +1514,7 @@ test('a database from the previous version is upgraded in place', async () => {
       DROP TABLE logins;
       ALTER TABLE players DROP COLUMN sessions_from;
       DROP TABLE alliance_flags;
-      DROP TABLE fog; DROP TABLE forts; DROP TABLE bosses;
+      DROP TABLE feedback; DROP TABLE fog; DROP TABLE forts; DROP TABLE bosses;
       DROP TABLE asleep;
       DROP TABLE announcements;
       DROP TABLE bot_outbox;
@@ -1598,7 +1598,7 @@ test('a database from the previous version is upgraded in place', async () => {
       DROP TABLE logins;
       ALTER TABLE players DROP COLUMN sessions_from;
       DROP TABLE alliance_flags;
-      DROP TABLE fog; DROP TABLE forts; DROP TABLE bosses;
+      DROP TABLE feedback; DROP TABLE fog; DROP TABLE forts; DROP TABLE bosses;
       DROP TABLE asleep;
       DROP TABLE announcements;
       DROP TABLE bot_outbox;
@@ -1669,7 +1669,7 @@ test('a database from the previous version is upgraded in place', async () => {
       DROP TABLE logins;
       ALTER TABLE players DROP COLUMN sessions_from;
       DROP TABLE alliance_flags;
-      DROP TABLE fog; DROP TABLE forts; DROP TABLE bosses;
+      DROP TABLE feedback; DROP TABLE fog; DROP TABLE forts; DROP TABLE bosses;
       DROP TABLE asleep;
       DROP TABLE announcements;
       DROP TABLE bot_outbox;

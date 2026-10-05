@@ -28,6 +28,8 @@ import type {
   InvoiceResponse,
   ShopStatusResponse,
   ShareKind,
+  FeedbackListResponse,
+  FeedbackRequest,
   StoredReport,
 } from '../../shared/src/protocol.ts';
 
@@ -170,6 +172,10 @@ export interface Api {
   say(text: string): Promise<void>;
   /** Reports a message of the alliance chat to the owner of the game. */
   reportMessage(id: number): Promise<void>;
+  /** Sends a bug report or an idea to the owner (Р-108); the release of the page is added here. */
+  sendFeedback(report: FeedbackRequest): Promise<void>;
+  /** The player's latest reports and the owner's answers. */
+  feedback(): Promise<FeedbackListResponse>;
   /** Server time in milliseconds, estimated from the last city response. */
   now(): number;
 }
@@ -391,6 +397,13 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     },
     async pushUnsubscribe(endpoint) {
       await authed<unknown>('/api/push/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint }) });
+    },
+    async sendFeedback(report) {
+      const context = release ? { ...report.context, release } : report.context;
+      await authed<unknown>('/api/feedback', { method: 'POST', body: JSON.stringify({ ...report, context }) });
+    },
+    async feedback() {
+      return authed<FeedbackListResponse>('/api/feedback', { method: 'GET' });
     },
     reportError(message, source) {
       // Not through `send`: a report must not reload the page or report a failure of its own.

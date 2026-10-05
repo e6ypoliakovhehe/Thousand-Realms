@@ -2748,6 +2748,152 @@ body:not(.probe) #info {
   overscroll-behavior: contain;
 }
 
+/* "Report a bug" (Р-108): what it is, the words, a screenshot, and the player's latest reports with answers. */
+.feedback {
+  max-height: 72vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.feedback-kinds {
+  display: flex;
+  gap: 6px;
+}
+
+.feedback-kind {
+  flex: 1;
+  min-height: 36px;
+  border: 1px solid var(--hud-line);
+  border-radius: 13px;
+  background: transparent;
+  color: var(--hud-dim);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.feedback-kind[aria-pressed='true'] {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: var(--hud-fg);
+}
+
+.feedback .text-input {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--hud-line);
+  border-radius: 13px;
+  color: var(--hud-fg);
+}
+
+.feedback-text {
+  min-height: 108px;
+}
+
+.feedback-note,
+.feedback-head {
+  color: var(--hud-dim);
+}
+
+.feedback-wide {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.feedback-wide .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.feedback-wide:disabled {
+  opacity: 0.6;
+}
+
+.feedback-shot {
+  display: flex;
+  flex-direction: column;
+}
+
+.feedback-preview-box {
+  position: relative;
+  align-self: flex-start;
+}
+
+.feedback-preview-box[hidden] {
+  display: none;
+}
+
+.feedback-preview {
+  display: block;
+  max-width: 160px;
+  max-height: 160px;
+  border: 1px solid var(--hud-line);
+  border-radius: 12px;
+}
+
+.feedback-drop {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--hud-line);
+  border-radius: 50%;
+  background: var(--hud-solid);
+  color: var(--hud-fg);
+}
+
+.feedback-drop .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.feedback-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.feedback-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border: 1px solid var(--hud-line);
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--hud-fg);
+}
+
+.feedback-head {
+  font-size: 12px;
+}
+
+.feedback-words {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.feedback-answer {
+  margin-top: 2px;
+  padding-left: 8px;
+  border-left: 2px solid rgba(255, 255, 255, 0.28);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* ---- A wide screen: a browser on a computer or a tablet (Р-105).
    The map and the castle scene stay as wide as the screen and the HUD keeps to its corners, as in strategy games
    on a computer; everything that is read (screens, sheets, lists, the panel of a tile, the chat line) keeps the

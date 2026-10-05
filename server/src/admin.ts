@@ -9,8 +9,10 @@ import type { PowerParts } from '../../shared/src/power.ts';
 import { vipLevel, vipPoints } from '../../shared/src/vip.ts';
 import { allianceNameKey, cleanAllianceName, cleanAllianceTag, cleanText } from '../../shared/src/alliance.ts';
 import { weekAnnounceAt, weekIndex, weekStart } from '../../shared/src/weeks.ts';
-import { t, withLang } from '../../shared/src/i18n.ts';
+import { isLang, t, withLang } from '../../shared/src/i18n.ts';
 import type { Store, SupportRow } from './store/store.ts';
+import type { FeedbackRow } from './store/feedbackStore.ts';
+import { feedbackAnswerText } from './notify/messages.ts';
 
 /**
  * What the owner of the game does by hand: looks at a player, gives or takes resources and
@@ -172,6 +174,26 @@ export async function answerSupport(store: Store, id: number, text: string, send
   }
   store.answerSupport(id, answer, now);
   return { ...message, answer, answeredAt: now };
+}
+
+/**
+ * The owner answers a report sent from the game (Р-108). The answer is kept and shown in the game;
+ * when the player has Telegram and the bot can write, the bot sends it too. `send` is null without a bot.
+ */
+export async function answerFeedback(store: Store, id: number, text: string, send: SendText | null, now: number): Promise<{ row: FeedbackRow; delivered: boolean }> {
+  if (!Number.isSafeInteger(id) || id <= 0) throw new AdminError('Номер сообщения: целое число из списка bugs');
+  const answer = text.trim();
+  if (!answer) throw new AdminError('Текст ответа пустой');
+  const row = store.feedback.get(id);
+  if (!row) throw new AdminError(`Сообщения ${id} нет`);
+  store.feedback.answer(id, answer, now);
+  const chat = store.accounts.telegramOf(row.playerId);
+  let delivered = false;
+  if (send && chat !== null) {
+    const lang = store.playerLang(row.playerId);
+    delivered = await send(chat, feedbackAnswerText(row.text, answer, isLang(lang) ? lang : 'ru')).catch(() => false);
+  }
+  return { row: { ...row, answer, answeredAt: now }, delivered };
 }
 
 /** A sender for the admin tool: the bot token comes from .env and never leaves the request. */

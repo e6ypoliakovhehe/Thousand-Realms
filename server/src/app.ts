@@ -18,6 +18,7 @@ import type {
   LangResponse,
   LoginResponse,
   MapMarchesResponse,
+  FeedbackListResponse,
   FogResponse,
   MapStateResponse,
   RalliesResponse,
@@ -48,6 +49,8 @@ import { createStaticServer } from './http/static.ts';
 import type { StaticFile } from './http/static.ts';
 import { netKey } from './anticheat.ts';
 import type { ActionRow } from './store/anticheatStore.ts';
+import { FEEDBACK_BODY_BYTES } from './feedback.ts';
+import type { Feedback } from './feedback.ts';
 
 export interface AppDeps {
   config: Config;
@@ -75,6 +78,8 @@ export interface AppDeps {
    * Absent = nothing is written.
    */
   journal?: (row: ActionRow) => void;
+  /** Reports players send from the game (Р-108). Absent = `/api/feedback` answers 404. */
+  feedback?: Feedback;
 }
 
 export interface ClientErrorReport {
@@ -183,12 +188,12 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
   sendBody(res, status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, JSON.stringify(body));
 }
 
-async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function readJsonBody(req: IncomingMessage, maxBytes = MAX_BODY_BYTES): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
     size += (chunk as Buffer).length;
-    if (size > MAX_BODY_BYTES) throw new HttpError(413, 'body_too_large');
+    if (size > maxBytes) throw new HttpError(413, 'body_too_large');
     chunks.push(chunk as Buffer);
   }
   try {
@@ -315,7 +320,8 @@ export function createApp(deps: AppDeps): Server {
       const last = (Array.isArray(forwarded) ? forwarded.join(',') : (forwarded ?? '')).split(',').pop()?.trim();
       if (last) return last;
     }
-    return req.socket.remoteAddress ?? 'unknown';
+    // A request whose connection was cut (a body too large) may have lost its socket by the time it is journaled.
+    return (req.socket as typeof req.socket | null)?.remoteAddress ?? 'unknown';
   }
 
   function requireSession(req: IncomingMessage): Session {
@@ -543,6 +549,16 @@ export function createApp(deps: AppDeps): Server {
         const outcome = game.deleteAccount(session.playerId);
         if (!outcome.ok) throw new HttpError(409, outcome.reason);
         return sendJson(res, 200, { deleted: true });
+      }
+
+      if (path === '/api/feedback' && deps.feedback && (method === 'GET' || method === 'POST')) {
+        const session = requireSession(req);
+        if (method === 'GET') return sendJson(res, 200, deps.feedback.own(session.playerId) satisfies FeedbackListResponse);
+        // A report may carry a screenshot: its body is allowed to be larger than any other.
+        const body = await readJsonBody(req, FEEDBACK_BODY_BYTES);
+        const sent = deps.feedback.send(session.playerId, body);
+        if (!sent.ok) throw new HttpError(sent.reason === 'too_many' ? 429 : 400, sent.reason);
+        return sendJson(res, 200, { id: sent.id });
       }
 
       if (method === 'POST' && path === '/api/lang') {

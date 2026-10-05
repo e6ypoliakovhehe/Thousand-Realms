@@ -772,3 +772,33 @@ export interface InvitesClaimResponse extends CityResponse {
   reward: ResourceBag;
   friends: number;
 }
+
+/** Kinds of a report sent from the game (Р-108). */
+export type FeedbackKindView = 'bug' | 'idea' | 'other';
+
+/** What the page knew when the player wrote: the server checks and cuts every field. */
+export interface FeedbackContextView {
+  release?: string;
+  platform?: 'telegram' | 'app' | 'browser';
+  client?: string;
+  screen?: { w: number; h: number; dpr: number };
+  view?: string;
+  x?: number;
+  y?: number;
+  lang?: string;
+  agent?: string;
+  errors?: string[];
+}
+
+/** POST /api/feedback. `image` is a data URL of a JPEG or PNG. */
+export interface FeedbackRequest {
+  kind: FeedbackKindView;
+  text: string;
+  context: FeedbackContextView;
+  image?: string;
+}
+
+/** GET /api/feedback: the player's latest reports, the newest first, with the owner's answers. */
+export interface FeedbackListResponse {
+  reports: { id: number; kind: FeedbackKindView; text: string; at: number; answer: string | null; answeredAt: number | null }[];
+}

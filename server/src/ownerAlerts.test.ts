@@ -77,6 +77,19 @@ test('a failure is logged without the token and stops nothing', async () => {
   assert.ok(logs.every((line) => !line.includes(TOKEN)));
 });
 
+test('a player report reaches the owner every time, its picture after the words', async () => {
+  const { alerts, sent } = fakeTelegram();
+  alerts.say('Ошибка №1');
+  alerts.say('Ошибка №1');
+  alerts.sendPhoto(new Uint8Array([0xff, 0xd8, 0xff, 1]), 'image/jpeg', 'report-1.jpg', 'К сообщению №1');
+  await alerts.idle();
+  assert.deepEqual(sent.map((s) => s.method), ['sendMessage', 'sendMessage', 'sendPhoto']);
+  const photo = sent[2]!.form!;
+  assert.deepEqual([photo.get('chat_id'), photo.get('caption')], ['42', 'К сообщению №1']);
+  const file = photo.get('photo') as File;
+  assert.deepEqual([file.name, file.type, [...new Uint8Array(await file.arrayBuffer())]], ['report-1.jpg', 'image/jpeg', [0xff, 0xd8, 0xff, 1]]);
+});
+
 test('a backup copy goes to the owner packed, and the packed file does not stay behind', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'thegame-owner-'));
   try {
