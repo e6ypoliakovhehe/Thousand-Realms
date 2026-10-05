@@ -220,6 +220,11 @@ export function validateBalance(raw: unknown): Balance {
     if (i > 0 && stars <= (crystals.packs as { stars: number }[])[i - 1]!.stars) throw new Error(`crystals.packs[${i}].stars: must grow`);
   });
 
+  const power = asObject(root.power, 'power');
+  asPositive(power.resourcesPerPoint, 'power.resourcesPerPoint');
+  asInt(power.heroPerLevel, 'power.heroPerLevel', 0);
+  checkVip(root.vip, root.login);
+
   const heroes = asObject(root.heroes, 'heroes');
   asPositive(heroes.xpPerKill, 'heroes.xpPerKill');
   if (!Array.isArray(heroes.xpByLevel) || heroes.xpByLevel.length < 1) throw new Error('heroes.xpByLevel: expected at least one level');
@@ -525,5 +530,34 @@ function checkEvents(raw: unknown): void {
     if (next <= upTo) throw new Error(`events.places[${i}].upTo: must grow`);
     upTo = next;
     asPositive(place.hours, `events.places[${i}].hours`);
+  });
+}
+
+function checkVip(raw: unknown, rawLogin: unknown): void {
+  const vip = asObject(raw, 'vip');
+  asPositive(vip.pointsPerCrystal, 'vip.pointsPerCrystal');
+  const days = asObject(rawLogin, 'login').hoursByDay;
+  const points = vip.loginPointsByDay;
+  if (!Array.isArray(points) || !Array.isArray(days) || points.length !== days.length) {
+    throw new Error('vip.loginPointsByDay: expected one entry for each day of login.hoursByDay');
+  }
+  points.forEach((value: unknown, i: number) => asInt(value, `vip.loginPointsByDay[${i}]`, 0));
+  if (!Array.isArray(vip.levels) || vip.levels.length === 0) throw new Error('vip.levels: expected at least one level');
+  const keys = ['productionPct', 'buildSpeedPct', 'marchSpeedPct', 'caravanCapacityPct', 'freeSpeedupMin', 'power'] as const;
+  let before: Record<string, number> | null = null;
+  (vip.levels as unknown[]).forEach((item, i) => {
+    const path = `vip.levels[${i}]`;
+    const level = asObject(item, path);
+    const row: Record<string, number> = { points: asInt(level.points, `${path}.points`, 1) };
+    for (const key of keys) row[key] = asInt(level[key], `${path}.${key}`, 0);
+    if (row.productionPct! > 100 || row.buildSpeedPct! > 100 || row.marchSpeedPct! > 100 || row.caravanCapacityPct! > 100) {
+      throw new Error(`${path}: a VIP bonus above 100 % is a mistake`);
+    }
+    // A higher level never takes away what a lower one gave.
+    if (before) {
+      if (row.points! <= before.points!) throw new Error(`${path}.points: must grow`);
+      for (const key of keys) if (row[key]! < before[key]!) throw new Error(`${path}.${key}: must not go down`);
+    }
+    before = row;
   });
 }

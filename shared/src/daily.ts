@@ -2,6 +2,7 @@ import { RESOURCE_IDS } from './balance/types.ts';
 import type { Balance, DailyCounter, DailyTaskDef, ResourceBag } from './balance/types.ts';
 import { addBag, castleLevel, productionPerHour } from './city.ts';
 import type { CityState } from './city.ts';
+import { addVipPoints } from './vip.ts';
 
 /**
  * A reason to come every day: the day's tasks with their chests, and the reward for coming.
@@ -117,15 +118,14 @@ export function canClaimLogin(city: CityState, day: number): boolean {
   return city.login?.lastDay !== day;
 }
 
-export type LoginResult = { ok: true; city: CityState; reward: ResourceBag } | { ok: false; reason: 'claimed' };
+export type LoginResult = { ok: true; city: CityState; reward: ResourceBag; vipPoints: number } | { ok: false; reason: 'claimed' };
 
-/** Takes the day's reward for coming. One a UTC day; days need not follow each other. */
+/** Takes the day's reward for coming: resources and VIP points. One a UTC day; days need not follow each other. */
 export function claimLogin(city: CityState, balance: Balance, day: number): LoginResult {
   if (!canClaimLogin(city, day)) return { ok: false, reason: 'claimed' };
-  const reward = productionReward(city, balance, balance.login.hoursByDay[loginStep(city, balance)]!);
-  return {
-    ok: true,
-    reward,
-    city: { ...city, resources: addBag(city.resources, reward), login: { count: (city.login?.count ?? 0) + 1, lastDay: day } },
-  };
+  const step = loginStep(city, balance);
+  const reward = productionReward(city, balance, balance.login.hoursByDay[step]!);
+  const vipPoints = balance.vip.loginPointsByDay[step] ?? 0;
+  const next = { ...city, resources: addBag(city.resources, reward), login: { count: (city.login?.count ?? 0) + 1, lastDay: day } };
+  return { ok: true, reward, vipPoints, city: addVipPoints(next, vipPoints) };
 }

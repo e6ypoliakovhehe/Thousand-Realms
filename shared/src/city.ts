@@ -131,6 +131,8 @@ export interface CityState {
   powerTrained?: number;
   /** The event: where its counters stood when it began, and the goals taken (see events.ts). */
   event?: EventState;
+  /** VIP points: they only grow, the level follows from them (see vip.ts). */
+  vipPoints?: number;
 }
 
 export type UpgradeBlock =

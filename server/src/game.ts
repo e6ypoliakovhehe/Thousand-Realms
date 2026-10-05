@@ -100,6 +100,7 @@ import type { TrainBlock } from '../../shared/src/troops.ts';
 import { isLang, langFromCode } from '../../shared/src/i18n.ts';
 import { DAY_MS, dayOf } from './analytics.ts';
 import { buyShield, fundShare, isSpeedupTarget, speedUp } from '../../shared/src/crystals.ts';
+import { addVipPoints, vipPointsForCrystals } from '../../shared/src/vip.ts';
 import type { ShieldBlock, SpeedupBlock } from '../../shared/src/crystals.ts';
 import type { Lang } from '../../shared/src/i18n.ts';
 import { createRng, hashCoords } from '../../shared/src/rng.ts';
@@ -1462,6 +1463,11 @@ export function createGame(deps: GameDeps): Game {
     return store.changeCrystals({ playerId, delta: -price, reason, at, toFund: fundShare(balance, price) }).ok;
   }
 
+  /** The city with the VIP points for crystals just spent. Saved together with the purchase. */
+  function withVipPoints(city: CityState, spent: number): CityState {
+    return addVipPoints(city, vipPointsForCrystals(balance, spent));
+  }
+
   /** The price the player agreed to: a whole number of crystals, or nothing at all. */
   function agreedPrice(value: unknown): number | null {
     return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
@@ -1653,7 +1659,7 @@ export function createGame(deps: GameDeps): Game {
         if (!spendCrystals(playerId, result.price, 'speedup', view.now)) return { ok: false, reason: 'not_enough_crystals' };
         // Allies are no longer asked to help with an order that is over.
         if (target === 'build' || target === 'research') store.alliances.removeHelpOfOrder(playerId, target, result.startedAt);
-        saveCity(playerId, result.city, view.now);
+        saveCity(playerId, withVipPoints(result.city, result.price), view.now);
         return { ok: true, view: loadView(playerId), price: result.price };
       });
     },
@@ -1675,7 +1681,7 @@ export function createGame(deps: GameDeps): Game {
         if (!result.ok) return { ok: false, reason: result.reason };
         if (result.price > agreed) return { ok: false, reason: 'price_changed' };
         if (!spendCrystals(playerId, result.price, 'shield', view.now)) return { ok: false, reason: 'not_enough_crystals' };
-        saveCity(playerId, result.city, view.now);
+        saveCity(playerId, withVipPoints(result.city, result.price), view.now);
         return { ok: true, view: loadView(playerId), price: result.price };
       });
     },

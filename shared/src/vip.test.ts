@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { loadBalance } from '../../server/src/loadBalance.ts';
+import { buildSpeedBonus, caravanCapacityBonus, marchSpeedBonus, productionBonus } from './bonus.ts';
+import { createCity } from './city.ts';
+import { orderSpeedupPrice, speedUp, speedupPrice } from './crystals.ts';
+import { claimLogin } from './daily.ts';
+import { addVipPoints, vipFreeSpeedupMs, vipLevel, vipPoints, vipPointsForCrystals, vipPointsToNext } from './vip.ts';
+
+const balance = loadBalance();
+const MIN = 60_000;
+const levels = balance.vip.levels;
+
+test('ten VIP levels, each asking more points and never giving less than the one below', () => {
+  assert.equal(levels.length, 10);
+  for (let i = 1; i < levels.length; i++) {
+    assert.ok(levels[i]!.points > levels[i - 1]!.points);
+    for (const key of ['productionPct', 'buildSpeedPct', 'marchSpeedPct', 'caravanCapacityPct', 'freeSpeedupMin', 'power'] as const) {
+      assert.ok(levels[i]![key] >= levels[i - 1]![key], `VIP ${i + 1} ${key}`);
+    }
+  }
+});
+
+test('the level follows the points; a city saved before VIP has none', () => {
+  const city = createCity(balance, 0);
+  assert.equal(vipPoints(city), 0);
+  assert.equal(vipLevel(city, balance), 0);
+  assert.equal(vipPointsToNext(city, balance), levels[0]!.points);
+  assert.equal(vipLevel(addVipPoints(city, levels[0]!.points - 1), balance), 0);
+  assert.equal(vipLevel(addVipPoints(city, levels[0]!.points), balance), 1);
+  const fifth = addVipPoints(city, levels[4]!.points + 1);
+  assert.equal(vipLevel(fifth, balance), 5);
+  assert.equal(vipPointsToNext(fifth, balance), levels[5]!.points - levels[4]!.points - 1);
+  const top = addVipPoints(city, levels[9]!.points * 3);
+  assert.equal(vipLevel(top, balance), 10);
+  assert.equal(vipPointsToNext(top, balance), null);
+  // Nothing takes points away, and nonsense adds nothing.
+  for (const bad of [-50, 0, NaN, Infinity, 0.5]) assert.equal(addVipPoints(fifth, bad), fifth);
+  assert.equal(vipPoints({ ...city, vipPoints: -3 }), 0);
+  assert.equal(vipPoints({ ...city, vipPoints: 'x' as unknown as number }), 0);
+});
+
+test('VIP bonuses are bonuses of the city: they add to research and replace each other by level', () => {
+  const city = { ...createCity(balance, 0), research: { farming: 1 } };
+  const vip3 = addVipPoints(city, levels[2]!.points);
+  const row = levels[2]!;
+  const farming = balance.research.farming.levels[0]!.bonusPct;
+  assert.equal(productionBonus(city, balance, 'food'), farming / 100);
+  assert.equal(productionBonus(vip3, balance, 'food'), (farming + row.productionPct) / 100);
+  assert.equal(productionBonus(vip3, balance, 'gold'), row.productionPct / 100);
+  assert.equal(buildSpeedBonus(vip3, balance), row.buildSpeedPct / 100);
+  assert.equal(marchSpeedBonus(vip3, balance), row.marchSpeedPct / 100);
+  assert.equal(caravanCapacityBonus(vip3, balance), row.caravanCapacityPct / 100);
+});
+
+test('VIP finishes a build or research near its end for free, never training or healing', () => {
+  const NOW = 10_000_000;
+  const free = levels[0]!.freeSpeedupMin * MIN;
+  const base = {
+    ...createCity(balance, 0),
+    buildings: { castle: 3, barracks: 1, hospital: 1 },
+    buildQueue: { building: 'castle' as const, toLevel: 4, startedAt: NOW - MIN, finishAt: NOW + free },
+    training: { barracks: { troop: 'inf1' as const, count: 10, startedAt: NOW - MIN, finishAt: NOW + free } },
+  };
+  assert.equal(vipFreeSpeedupMs(base, balance), 0);
+  assert.equal(orderSpeedupPrice(base, balance, 'build', free), speedupPrice(balance, free));
+  const vip = addVipPoints(base, levels[0]!.points);
+  assert.equal(vipFreeSpeedupMs(vip, balance), free);
+  assert.equal(orderSpeedupPrice(vip, balance, 'build', free), 0);
+  assert.equal(orderSpeedupPrice(vip, balance, 'research', free), 0);
+  assert.equal(orderSpeedupPrice(vip, balance, 'build', free + 1), speedupPrice(balance, free + 1));
+  assert.equal(orderSpeedupPrice(vip, balance, 'barracks', free), speedupPrice(balance, free), 'crystals never buy soldiers');
+  assert.equal(orderSpeedupPrice(vip, balance, 'heal', free), speedupPrice(balance, free));
+  const built = speedUp(vip, balance, 'build', NOW);
+  assert.ok(built.ok);
+  assert.equal(built.price, 0);
+  assert.equal(built.city.buildings.castle, 4);
+});
+
+test('VIP points come from crystals spent and from the login reward', () => {
+  assert.equal(vipPointsForCrystals(balance, 250), 250 * balance.vip.pointsPerCrystal);
+  assert.equal(vipPointsForCrystals(balance, 0), 0);
+  let city = createCity(balance, 0);
+  for (let day = 0; day < balance.login.hoursByDay.length; day++) {
+    const result = claimLogin(city, balance, 100 + day);
+    assert.ok(result.ok);
+    assert.equal(result.vipPoints, balance.vip.loginPointsByDay[day]);
+    city = result.city;
+  }
+  assert.equal(vipPoints(city), balance.vip.loginPointsByDay.reduce((a, b) => a + b, 0));
+  assert.equal(claimLogin(city, balance, 100 + balance.login.hoursByDay.length - 1).ok, false);
+});
