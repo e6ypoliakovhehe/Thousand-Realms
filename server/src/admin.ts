@@ -4,6 +4,7 @@ import { advance, castleLevel } from '../../shared/src/city.ts';
 import type { CityState } from '../../shared/src/city.ts';
 import { dropShield, shieldLeftMs } from '../../shared/src/siege.ts';
 import { addTroops, armyPower, armySize, troopCount } from '../../shared/src/troops.ts';
+import { allianceNameKey, cleanAllianceName, cleanAllianceTag, cleanText } from '../../shared/src/alliance.ts';
 import type { Store, SupportRow } from './store/store.ts';
 
 /**
@@ -158,4 +159,72 @@ export function telegramSender(botToken: string, fetchImpl: typeof fetch = fetch
       return false;
     }
   };
+}
+
+/**
+ * Until when a sanction lasts: "off" lifts it (null), "forever" is a hundred years, a number is
+ * hours from now.
+ */
+export function sanctionUntil(arg: string | undefined, now: number): number | null {
+  if (arg === 'off') return null;
+  if (arg === 'forever') return now + 100 * 365 * 24 * 3_600_000;
+  const hours = Number(arg);
+  if (!Number.isFinite(hours) || hours <= 0 || hours > 24 * 365 * 10) {
+    throw new AdminError('Срок: число часов (например 24), forever — навсегда, off — снять');
+  }
+  return now + Math.round(hours * 3_600_000);
+}
+
+function requirePlayer(store: Store, playerId: number): string {
+  const player = Number.isSafeInteger(playerId) ? store.getPlayer(playerId) : null;
+  if (!player) throw new AdminError(`Игрока ${playerId} нет`);
+  return player.name;
+}
+
+/** Closes the game to the player for a while, for good, or opens it again. */
+export function banPlayer(store: Store, playerId: number, arg: string | undefined, now: number): number | null {
+  requirePlayer(store, playerId);
+  const until = sanctionUntil(arg, now);
+  store.setBan(playerId, until);
+  return until;
+}
+
+/** Closes the alliance chat to the player for a while, for good, or opens it again. */
+export function mutePlayer(store: Store, playerId: number, arg: string | undefined, now: number): number | null {
+  requirePlayer(store, playerId);
+  const until = sanctionUntil(arg, now);
+  store.setMute(playerId, until);
+  return until;
+}
+
+/** Gives the player another name, which his Telegram name no longer replaces. */
+export function renamePlayer(store: Store, playerId: number, rawName: string): string {
+  requirePlayer(store, playerId);
+  const name = cleanText(rawName, 32);
+  if (!name) throw new AdminError('Имя: от 1 до 32 знаков');
+  store.lockName(playerId, name);
+  return name;
+}
+
+/** Renames an alliance whose name or tag breaks the rules. */
+export function renameAlliance(store: Store, allianceId: number, rawName: string, rawTag: string): { name: string; tag: string } {
+  if (!Number.isSafeInteger(allianceId) || !store.alliances.byId(allianceId)) throw new AdminError(`Альянса ${allianceId} нет`);
+  const name = cleanAllianceName(rawName);
+  if (!name) throw new AdminError('Название не подходит по правилам альянсов');
+  const tag = cleanAllianceTag(rawTag);
+  if (!tag) throw new AdminError('Тег не подходит по правилам альянсов');
+  const nameKey = allianceNameKey(name);
+  const tagKey = allianceNameKey(tag);
+  if (store.alliances.byKey(nameKey, tagKey).some((id) => id !== allianceId)) throw new AdminError('Такое название или тег уже заняты');
+  store.alliances.rename(allianceId, name, nameKey, tag, tagKey);
+  return { name, tag };
+}
+
+/** Removes a chat message; the complaints about it count as dealt with. */
+export function deleteChatMessage(store: Store, messageId: number, now: number): { name: string; text: string } {
+  const message = Number.isSafeInteger(messageId) ? store.chatMessage(messageId) : null;
+  if (!message) throw new AdminError(`Сообщения ${messageId} нет`);
+  store.deleteChatMessage(messageId);
+  store.resolveComplaints(messageId, now);
+  return { name: message.name, text: message.text };
 }

@@ -222,6 +222,25 @@ test('an account is deleted only on the word, and its session is dead after that
   await city.text();
 });
 
+test('a banned player is turned away at login and with a session he already has, until the ban is lifted', async () => {
+  const token = await loginAs(7171, 'Нарушитель');
+  store.setBan(7171, clock + 3_600_000);
+  const city = await fetch(`${base}/api/city`, { headers: authed(token) });
+  assert.deepEqual([city.status, await city.json()], [403, { error: 'banned' }]);
+  const initData = signInitData({ auth_date: String(Math.floor(clock / 1000) - 5), user: JSON.stringify({ id: 7171, first_name: 'Нарушитель' }) }, BOT_TOKEN);
+  const login = await fetch(`${base}/api/auth/telegram`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ initData }) });
+  assert.deepEqual([login.status, await login.json()], [403, { error: 'banned' }]);
+  store.setBan(7171, null);
+  const again = await fetch(`${base}/api/city`, { headers: authed(token) });
+  assert.equal(again.status, 200);
+  await again.text();
+});
+
+test('a chat message is reported over HTTP', async () => {
+  const reported = await fetch(`${base}/api/alliance/chat/report`, { method: 'POST', headers: authed(await loginAs(7272, 'Одиночка')), body: JSON.stringify({ id: 1 }) });
+  assert.deepEqual([reported.status, await reported.json()], [409, { error: 'not_in_alliance' }]);
+});
+
 test('an oversized body gets 413 and the server keeps answering', async () => {
   for (let i = 0; i < 5; i++) {
     const res = await fetch(`${base}/api/auth/telegram`, {

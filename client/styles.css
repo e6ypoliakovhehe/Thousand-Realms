@@ -706,6 +706,17 @@ textarea.text-input {
   color: var(--ink-dim);
 }
 
+.chat-report {
+  display: block;
+  margin: 4px 0 2px;
+  padding: 4px 10px;
+  border: 1px solid var(--hud-line);
+  border-radius: 13px;
+  background: transparent;
+  color: var(--alert);
+  font-size: 12.5px;
+}
+
 .chat-empty {
   font-size: 13px;
   color: var(--ink-dim);

@@ -81,6 +81,8 @@ export interface AllianceActions {
   help(playerId: number, helpId: unknown): AllianceOutcome;
   helpAll(playerId: number): HelpAllOutcome;
   say(playerId: number, text: unknown): ChatOutcome;
+  /** The player reports a message of his alliance's chat to the owner of the game. */
+  report(playerId: number, messageId: unknown): { ok: true } | { ok: false; reason: AllianceError };
   messages(playerId: number, afterId: unknown): ChatMessageView[] | null;
 }
 
@@ -477,11 +479,36 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
         if (!membership) return refuse('not_in_alliance');
         const text = cleanText(rawText, CHAT_MAX);
         if (!text) return refuse('bad_text');
+        // The owner closed the chat to him for a while.
+        const muted = store.sanctions(playerId).mutedUntil;
+        if (muted !== null && muted > now()) return refuse('muted');
         const last = db.lastMessageAt(membership.allianceId, playerId);
         // A clock that stepped back must not silence a player for ever.
         if (last !== null && now() >= last && now() - last < CHAT_GAP_MS) return refuse('too_fast');
         const id = db.addMessage(membership.allianceId, playerId, player.name, text, now(), balance.alliance.chatKeep);
         return { ok: true, id };
+      });
+    },
+
+    report(playerId, messageId) {
+      ctx.seen(playerId);
+      return ctx.act(() => {
+        const membership = db.membership(playerId);
+        if (!membership) return refuse('not_in_alliance');
+        const message = isTile(messageId) ? store.chatMessage(messageId) : null;
+        // Only a message of his own alliance's chat: the others he has never seen.
+        if (!message || message.allianceId !== membership.allianceId) return refuse('no_message');
+        if (message.playerId === playerId) return refuse('own_message');
+        const kept = store.addComplaint({
+          messageId: message.id,
+          allianceId: message.allianceId,
+          reporterId: playerId,
+          authorId: message.playerId,
+          authorName: message.name,
+          text: message.text,
+          at: now(),
+        });
+        return kept ? { ok: true as const } : refuse('already_reported');
       });
     },
 
