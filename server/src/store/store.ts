@@ -168,7 +168,7 @@ export interface RankingCity {
   playerId: number;
   name: string;
   castleLevel: number;
-  troops: TroopBag | undefined;
+  city: CityState;
 }
 
 /** A week of the astrologers as the database keeps it. */
@@ -1757,7 +1757,7 @@ export function openStore(path: string): Store {
         playerId: Number(row.player_id),
         name: String(row.name),
         castleLevel: Number(row.castle_level),
-        troops: (JSON.parse(String(row.state)) as CityState).troops,
+        city: JSON.parse(String(row.state)) as CityState,
       }));
     },
 

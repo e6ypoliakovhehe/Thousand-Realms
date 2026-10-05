@@ -3,6 +3,7 @@ import type { Balance, TrainingBuilding } from './balance/types.ts';
 import { advance } from './city.ts';
 import type { CityState } from './city.ts';
 import { shieldLeftMs } from './siege.ts';
+import { vipFreeSpeedupMs } from './vip.ts';
 
 /**
  * What crystals buy: time and safety, never soldiers or resources (design: crystals).
@@ -33,6 +34,15 @@ export function speedupPrice(balance: Balance, leftMs: number): number {
   return Math.max(speedupMin, Math.ceil(Math.ceil(leftMs / 60_000) * speedupPerMinute));
 }
 
+/**
+ * What this city pays to finish this order now. VIP finishes a build or a research with little
+ * time left for nothing; training and healing always cost: crystals never buy soldiers.
+ */
+export function orderSpeedupPrice(city: CityState, balance: Balance, target: SpeedupTarget, leftMs: number): number {
+  if ((target === 'build' || target === 'research') && leftMs <= vipFreeSpeedupMs(city, balance)) return 0;
+  return speedupPrice(balance, leftMs);
+}
+
 export type SpeedupBlock = 'no_order';
 
 /**
@@ -47,7 +57,7 @@ export function speedUp(
 ): { ok: true; city: CityState; price: number; startedAt: number } | { ok: false; reason: SpeedupBlock } {
   const order = speedupOrder(city, target);
   if (!order || order.finishAt <= now) return { ok: false, reason: 'no_order' };
-  const price = speedupPrice(balance, order.finishAt - now);
+  const price = orderSpeedupPrice(city, balance, target, order.finishAt - now);
   const done = { ...order, finishAt: now };
   let next: CityState;
   if (target === 'build') next = { ...city, buildQueue: done as CityState['buildQueue'] };

@@ -90,6 +90,18 @@ export function checkUpgrade(livePath: string, copyPath: string, balance: Balanc
           note(`игрок ${player.id}`, error);
         }
       }
+      // Power counts every city as the new code reads it: a city saved long ago must give a number, not NaN.
+      const first = store.listPlayers(1)[0];
+      if (first) {
+        try {
+          const ranked = game.rankings(first.id);
+          for (const row of [...ranked.players, ...ranked.alliances]) {
+            if (!Number.isSafeInteger(row.power) || row.power < 0) note('рейтинг', new Error(`могущество «${row.name}»: ${row.power}`));
+          }
+        } catch (error) {
+          note('рейтинг', error);
+        }
+      }
       // The beginning of the next week, the plague included, as the new code would carry it out on this world.
       clock.now = weekStart(weekIndex(now) + 1);
       game.processDue();
