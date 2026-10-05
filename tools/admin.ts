@@ -237,7 +237,7 @@ async function main(args: string[]): Promise<void> {
               : `Telegram не вернул Stars: ${back.reason}`,
         );
       }
-      console.log(back.payment ? `Stars вернулись игроку ${back.payment.payerId}${back.payment.stars ? `: ${back.payment.stars}` : ''}. Забрано кристаллов: ${fmt(back.taken)}.` : 'Stars вернулись.');
+      console.log(back.payment ? `Stars вернулись игроку ${back.payment.payerId}${back.payment.stars ? `: ${back.payment.stars}` : ''}. Забрано кристаллов: ${fmt(back.taken)}, очков VIP: ${fmt(back.vipTaken)}.` : 'Stars вернулись.');
     } else if (command === 'errors') {
       if (rest[0] === 'clear') {
         console.log(`Забыто видов ошибок: ${store.clearClientErrors()}.`);

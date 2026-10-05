@@ -195,3 +195,24 @@ test('a refund takes nothing from an account made after the payment', async () =
   assert.equal(back.taken, 0);
   assert.equal(store.crystals(501), 500);
 });
+
+test('a refund takes back the VIP points its spent crystals brought, and no more (Р-090)', async () => {
+  const { payments, store, game, clock } = shop((method) => ({ ok: true, result: method === 'createInvoiceLink' ? 'link' : true }));
+  await payments.invoice(501, 1, PACK.stars);
+  payments.paid(paidMessage());
+  // A two-hour build finished with the payment's crystals.
+  const city = store.getCity(501)!.city;
+  store.saveCity(501, { ...city, buildQueue: { building: 'castle', toLevel: 2, startedAt: clock.now, finishAt: clock.now + 120 * 60_000 } }, clock.now);
+  const sped = game.speedup(501, 'build', PACK.crystals);
+  assert.ok(sped.ok, JSON.stringify(sped));
+  const earned = sped.price * balance.vip.pointsPerCrystal;
+  assert.equal(store.getCity(501)!.city.vipPoints, earned);
+  // Points from coming to the game are his whatever happens to the payment.
+  const after = store.getCity(501)!.city;
+  store.saveCity(501, { ...after, vipPoints: earned + 30 }, clock.now);
+  const back = await payments.refund('ch-1');
+  assert.ok(back.ok);
+  assert.equal(back.taken, PACK.crystals - sped.price);
+  assert.equal(back.vipTaken, earned);
+  assert.equal(store.getCity(501)!.city.vipPoints, 30);
+});

@@ -82,11 +82,15 @@ export interface Payments {
   /** Telegram tells that the Stars were taken. Null = not a payment. */
   paid(message: unknown): PaidAnswer | null;
   /**
-   * Gives the Stars of a payment back and takes back what is left of its crystals. For the owner.
+   * Gives the Stars of a payment back and takes back what is left of its crystals, and the VIP points
+   * its spent crystals brought. For the owner.
    * A payment the server never wrote down (it broke on it) is given back to the Telegram user
    * named by `payerId`, and written down as refunded.
    */
-  refund(chargeId: string, payerId?: number): Promise<{ ok: true; payment: StarPayment | null; taken: number } | { ok: false; reason: string }>;
+  refund(
+    chargeId: string,
+    payerId?: number,
+  ): Promise<{ ok: true; payment: StarPayment | null; taken: number; vipTaken: number } | { ok: false; reason: string }>;
 }
 
 /** Texts in Russian: they are translated when read, in the player's language. */
@@ -189,11 +193,11 @@ export function createPayments(deps: PaymentsDeps): Payments {
       if (!done.ok && !/CHARGE_ALREADY_REFUNDED/i.test(done.description)) return { ok: false, reason: done.description };
       if (!payment) {
         store.recordLostStarRefund({ payerId: to, chargeId, at: now() });
-        return { ok: true, payment: store.starPayment(chargeId), taken: 0 };
+        return { ok: true, payment: store.starPayment(chargeId), taken: 0, vipTaken: 0 };
       }
-      const back = store.refundStarPayment(chargeId, now());
+      const back = store.refundStarPayment(chargeId, now(), balance.vip.pointsPerCrystal);
       if (!back) return { ok: false, reason: 'already_refunded' };
-      return { ok: true, payment: back.payment, taken: back.taken };
+      return { ok: true, payment: back.payment, taken: back.taken, vipTaken: back.vipTaken };
     },
   };
 }
