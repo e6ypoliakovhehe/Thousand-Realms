@@ -131,9 +131,9 @@ export function grantCrystals(store: Store, playerId: number, amountArg: string 
   }
   const words = note.trim();
   if (!words) throw new AdminError('Напишите причину: она останется в журнале. Пример: crystals 42 +500 компенсация');
-  const balance = store.changeCrystals({ playerId, delta: amount, reason: 'admin', note: words.slice(0, 200), at: now });
-  if (balance === null) throw new AdminError(`У игрока только ${store.crystals(playerId)} кристаллов: столько забрать нельзя`);
-  return balance;
+  const changed = store.changeCrystals({ playerId, delta: amount, reason: 'admin', note: words.slice(0, 200), at: now });
+  if (!changed.ok) throw new AdminError(`У игрока только ${store.crystals(playerId)} кристаллов: столько забрать нельзя`);
+  return changed.balance;
 }
 
 /** Puts a plain shield on the castle for `hours`, or takes any shield down when `hours` is 0. */

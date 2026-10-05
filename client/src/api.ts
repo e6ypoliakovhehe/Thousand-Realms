@@ -69,9 +69,9 @@ export interface Api {
   mapMarches(x0: number, y0: number, x1: number, y1: number): Promise<PublicMarch[]>;
   heal(): Promise<CityResponse>;
   /** Finishes a running order at once for crystals: 'build', 'research', 'heal' or a training building. */
-  speedup(target: SpeedupTarget): Promise<CityResponse>;
-  /** Puts up the shield the shop offers at this index, for crystals. */
-  buyShield(offer: number): Promise<CityResponse>;
+  speedup(target: SpeedupTarget, price: number): Promise<CityResponse>;
+  /** Puts up the shield the shop offers at this index, for crystals. `price` is the most the player agreed to pay. */
+  buyShield(offer: number, price: number): Promise<CityResponse>;
   reports(): Promise<StoredReport[]>;
   claimQuest(): Promise<CityResponse>;
   mapState(cx: number, cy: number): Promise<MapStateResponse>;
@@ -275,11 +275,11 @@ export function createApi(baseUrl = '', onNewRelease?: () => void): Api {
     async heal() {
       return track(await authed<CityResponse>('/api/hospital/heal', { method: 'POST', body: '{}' }));
     },
-    async speedup(target) {
-      return track(await authed<CityResponse>('/api/shop/speedup', { method: 'POST', body: JSON.stringify({ target }) }));
+    async speedup(target, price) {
+      return track(await authed<CityResponse>('/api/shop/speedup', { method: 'POST', body: JSON.stringify({ target, price }) }));
     },
-    async buyShield(offer) {
-      return track(await authed<CityResponse>('/api/shop/shield', { method: 'POST', body: JSON.stringify({ offer }) }));
+    async buyShield(offer, price) {
+      return track(await authed<CityResponse>('/api/shop/shield', { method: 'POST', body: JSON.stringify({ offer, price }) }));
     },
     async reports() {
       return (await authed<ReportsResponse>('/api/reports', { method: 'GET' })).reports;

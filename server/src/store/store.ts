@@ -84,6 +84,11 @@ export interface CrystalChange {
   toFund?: number;
 }
 
+export type CrystalOutcome = { ok: true; balance: number } | { ok: false; reason: 'no_player' | 'not_enough' | 'duplicate' };
+
+/** Ledger reasons that are money: their rows outlive the account, for refunds and disputes. */
+export const PAYMENT_REASONS: readonly string[] = ['stars', 'stars_refund'];
+
 export interface CrystalEntry {
   id: number;
   delta: number;
@@ -179,11 +184,12 @@ export interface Store {
   /** The player's crystals; 0 for a player who is not there. */
   crystals(id: number): number;
   /**
-   * Changes the player's crystals and writes the change in the ledger, in one step. The new balance,
-   * or null when nothing changed: no such player, not enough crystals, or `ref` already used for
-   * this reason. `toFund` crystals of a spending go to the reward fund.
+   * Changes the player's crystals and writes the change in the ledger, in one step. When nothing
+   * changed, says why: no such player, not enough crystals, or `ref` already used for this reason
+   * (a payment told twice: already credited, so nothing more to do). `toFund` crystals of a
+   * spending go to the reward fund.
    */
-  changeCrystals(change: CrystalChange): number | null;
+  changeCrystals(change: CrystalChange): CrystalOutcome;
   /** The player's latest ledger entries, the newest first. For the admin tool. */
   crystalLedger(playerId: number, limit: number): CrystalEntry[];
   /** Crystals in the reward fund. */
@@ -495,7 +501,8 @@ export function openStore(path: string): Store {
   const updateFund = db.prepare('UPDATE crystal_fund SET amount = amount + ? WHERE id = 1');
   // Everything that names the player, children first: the foreign keys are on.
   const erasePlayer = [
-    'DELETE FROM crystal_ledger WHERE player_id = ?',
+    // Payments stay on record: a refund or a dispute needs them, and a payment told again must still be known.
+    `DELETE FROM crystal_ledger WHERE player_id = ? AND reason NOT IN (${PAYMENT_REASONS.map((r) => `'${r}'`).join(', ')})`,
     'DELETE FROM alliance_help_given WHERE helper_id = ?',
     'DELETE FROM alliance_helps WHERE player_id = ?',
     'DELETE FROM alliance_requests WHERE player_id = ?',
@@ -884,15 +891,15 @@ export function openStore(path: string): Store {
       if (!Number.isSafeInteger(delta) || delta === 0) throw new Error('changeCrystals: delta must be a whole number, not zero');
       if (!Number.isSafeInteger(toFund) || toFund < 0 || (toFund > 0 && toFund > -delta)) throw new Error('changeCrystals: bad fund share');
       return transaction(() => {
+        if (ref !== null && selectLedgerRef.get(reason, ref)) return { ok: false, reason: 'duplicate' };
         const row = selectCrystals.get(playerId) as Row | undefined;
-        if (!row) return null;
-        if (ref !== null && selectLedgerRef.get(reason, ref)) return null;
+        if (!row) return { ok: false, reason: 'no_player' };
         const balance = Number(row.crystals) + delta;
-        if (balance < 0) return null;
+        if (balance < 0) return { ok: false, reason: 'not_enough' };
         updateCrystals.run(balance, playerId);
         insertLedger.run(playerId, delta, balance, reason, ref, note, at);
         if (toFund > 0) updateFund.run(toFund);
-        return balance;
+        return { ok: true, balance };
       });
     },
 

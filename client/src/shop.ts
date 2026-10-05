@@ -44,8 +44,9 @@ const REFUSALS: Record<string, string> = {
   not_enough_crystals: 'Не хватает кристаллов.',
   no_order: 'Этот заказ уже закончился.',
   under_attack: 'На замок идёт войско: щит сейчас поставить нельзя.',
-  army_out: 'Ваше войско идёт в нападение или разведку: щит можно, когда оно повернёт домой.',
+  army_out: 'Ваше войско в походе или стоит у союзника: щит можно, когда оно повернёт домой.',
   shield_longer: 'Уже стоит щит не короче этого.',
+  price_changed: 'Цена изменилась. Посмотрите новую и нажмите ещё раз.',
 };
 
 interface Offer {
@@ -91,10 +92,11 @@ export function createShop(options: ShopOptions): Shop {
   const speedEmpty = el('p', 'hud-sheet-text shop-empty');
   const shieldTitle = el('h3', 'shop-title');
   const shieldState = el('p', 'hud-sheet-text shop-shield-state');
+  const shieldNote = el('p', 'hud-sheet-text shop-note');
   const shieldList = el('div', 'shop-list');
   const message = el('p', 'hud-sheet-text shop-message');
   message.hidden = true;
-  sheet.append(head, buyNote, speedTitle, speedList, speedEmpty, shieldTitle, shieldState, shieldList, message);
+  sheet.append(head, buyNote, speedTitle, speedList, speedEmpty, shieldTitle, shieldState, shieldNote, shieldList, message);
 
   let pending: { key: string; until: number } | null = null;
   let busy = false;
@@ -126,7 +128,7 @@ export function createShop(options: ShopOptions): Shop {
         detail: formatDuration(left),
         price,
         blocked: crystals < price ? t('Не хватает') : null,
-        buy: () => store.run(() => api.speedup(target)),
+        buy: () => store.run(() => api.speedup(target, price)),
       });
     };
     if (city.buildQueue) {
@@ -156,7 +158,7 @@ export function createShop(options: ShopOptions): Shop {
         detail: '',
         price: shield.price,
         blocked,
-        buy: () => store.run(() => api.buyShield(index)),
+        buy: () => store.run(() => api.buyShield(index, shield.price)),
       };
     });
   }
@@ -240,6 +242,7 @@ export function createShop(options: ShopOptions): Shop {
     setText(shieldTitle, t('Щит'));
     const left = shieldLeftMs(city, balance, now);
     setText(shieldState, left > 0 ? t`Замок под щитом ещё ${formatDuration(left)}.` : t('Щита нет: на замок могут напасть.'));
+    setText(shieldNote, t('Новый щит заменяет нынешний, и щит новичка тоже, и действует с этой минуты. Войско, отправленное в нападение, сбор или к союзнику, снимает его.'));
     const speed = orderOffers(city, now, crystals);
     renderList(speedList, speed, now);
     speedEmpty.hidden = speed.length > 0;
