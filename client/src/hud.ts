@@ -30,9 +30,10 @@ import type { GameStore } from './store.ts';
  * changes nothing in the game by itself.
  */
 
-export type TabName = 'city' | 'research' | 'army' | 'alliance' | 'map';
+/** `research` has no cell of its own: it opens from the academy and from its queue card. */
+export type TabName = 'city' | 'research' | 'army' | 'mail' | 'alliance' | 'map';
 /** Cells of the tab bar that can carry a mark. `city` is the big button while it leads to the city. */
-export type NewsCell = 'city' | 'research' | 'army' | 'alliance' | 'quests';
+export type NewsCell = 'city' | 'army' | 'mail' | 'alliance' | 'quests';
 
 export interface HudOptions {
   balance: Balance;
@@ -374,8 +375,8 @@ export function createHud(options: HudOptions): Hud {
   const nav = byId('tabs');
   const cells: Record<NewsCell | 'toggle', HTMLButtonElement> = {
     city: byId('tab-toggle-button'),
-    research: byId('tab-research-button'),
     army: byId('tab-army-button'),
+    mail: byId('tab-mail-button'),
     alliance: byId('tab-alliance-button'),
     quests: byId('tab-quests-button'),
     toggle: byId('tab-toggle-button'),
@@ -389,10 +390,10 @@ export function createHud(options: HudOptions): Hud {
   }
   const toggleIcon = cells.toggle.querySelector('svg') as SVGSVGElement;
   const toggleLabel = byId('tab-toggle');
-  for (const tab of ['research', 'army', 'alliance'] as const) cells[tab].addEventListener('click', () => options.onSelect(tab));
+  for (const tab of ['army', 'mail', 'alliance'] as const) cells[tab].addEventListener('click', () => options.onSelect(tab));
   cells.quests.addEventListener('click', () => tasks.toggle());
   cells.toggle.addEventListener('click', () => options.onSelect(screen === 'city' ? 'map' : 'city'));
-  const news: Record<NewsCell, number | boolean> = { city: false, research: false, army: false, alliance: false, quests: false };
+  const news: Record<NewsCell, number | boolean> = { city: false, army: false, mail: false, alliance: false, quests: false };
   nav.hidden = false;
 
   // ---- Resource details: what the old strip under the numbers said, on a tap
@@ -606,8 +607,8 @@ export function createHud(options: HudOptions): Hud {
   function renderNews(): void {
     // The big button carries the city's mark only while it leads to the city.
     const marks: [HTMLButtonElement, number | boolean][] = [
-      [cells.research, news.research],
       [cells.army, news.army],
+      [cells.mail, news.mail],
       [cells.alliance, news.alliance],
       [cells.quests, news.quests],
       [cells.toggle, screen === 'city' ? false : news.city],
@@ -630,7 +631,7 @@ export function createHud(options: HudOptions): Hud {
     setScreen(tab) {
       screen = tab;
       if (tab !== 'city') wanted = null;
-      for (const cell of ['research', 'army', 'alliance'] as const) cells[cell].classList.toggle('active', cell === tab);
+      for (const cell of ['army', 'mail', 'alliance'] as const) cells[cell].classList.toggle('active', cell === tab);
       const toCity = tab !== 'city';
       setIcon(toggleIcon, toCity ? 'i-city' : 'i-map');
       setText(toggleLabel, toCity ? t('Город') : t('Карта'));

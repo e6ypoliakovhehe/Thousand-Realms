@@ -6,6 +6,7 @@ import { mapEdition } from '../../shared/src/map/constants.ts';
 import { createAllianceScreen } from './screens/alliance.ts';
 import { createArmyScreen } from './screens/army.ts';
 import { createCityScreen } from './screens/city.ts';
+import { createMailScreen } from './screens/mail.ts';
 import { createMapScreen } from './screens/map.ts';
 import { createResearchScreen } from './screens/research.ts';
 import { createGameStore } from './store.ts';
@@ -133,6 +134,7 @@ async function start(): Promise<void> {
   let hud: Hud | null = null;
   let select = (_name: TabName): void => {};
   let onChatSeen = (_allianceId: number, _messageId: number): void => {};
+  let onMailUnread = (): void => {};
   const cityScreen = createCityScreen({
     root: byId('screen-city'),
     balance,
@@ -162,6 +164,13 @@ async function start(): Promise<void> {
     store,
     onOpenCity: () => select('city'),
     onOpenMap: () => select('map'),
+  });
+  const mailScreen = createMailScreen({
+    root: byId('screen-mail'),
+    balance,
+    api,
+    store,
+    onUnread: () => onMailUnread(),
   });
   const allianceScreen = createAllianceScreen({
     root: byId('screen-alliance'),
@@ -225,10 +234,8 @@ async function start(): Promise<void> {
     },
     onLoggedOut: () => location.reload(),
   });
-  const screens = { city: cityScreen, research: researchScreen, army: armyScreen, alliance: allianceScreen, map: mapScreen };
-  // A new battle report puts a mark on the army tab until the player opens it.
+  const screens = { city: cityScreen, research: researchScreen, army: armyScreen, mail: mailScreen, alliance: allianceScreen, map: mapScreen };
   let current: TabName = 'city';
-  let seenReportId = store.view().lastReportId;
   // What the player has read in the chat is remembered on this device: a message that came while
   // the game was closed still puts the mark on the tab.
   const CHAT_SEEN_KEY = 'thegame.chatSeen';
@@ -251,8 +258,8 @@ async function start(): Promise<void> {
   };
   const markNews = (): void => {
     if (!hud) return;
-    if (current === 'army') seenReportId = store.view().lastReportId;
-    hud.setNews('army', store.view().lastReportId > seenReportId);
+    // Unread reports and letters: counted on the mail tab until the player opens it.
+    hud.setNews('mail', current === 'mail' ? false : mailScreen.unread());
     // An army marching on the castle is shown in the city: the mark stays until it arrives.
     hud.setNews('city', current !== 'city' && store.view().incoming.length);
     // The alliance: somebody to help, somebody at the door, a rally to join — counted; words in
@@ -263,6 +270,7 @@ async function start(): Promise<void> {
     hud.setNews('alliance', alliance === null || current === 'alliance' ? false : count > 0 ? count : unread);
   };
   store.subscribe(markNews);
+  onMailUnread = markNews;
   select = (name) => {
     current = name;
     markNews();
