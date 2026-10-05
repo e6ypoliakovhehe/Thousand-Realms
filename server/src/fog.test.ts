@@ -5,6 +5,9 @@ import type { CityState } from '../../shared/src/city.ts';
 import { decodeFog, sees } from '../../shared/src/fog.ts';
 import { CHUNK_SIZE } from '../../shared/src/map/constants.ts';
 import { tileAt } from '../../shared/src/map/generator.ts';
+import { isOpenGround, routePoint, scoutRoute } from '../../shared/src/map/route.ts';
+import { scoutTravelMs } from '../../shared/src/siege.ts';
+import { marchPosition } from '../../shared/src/march.ts';
 import { OBJECT, TERRAIN, tileObject, tileTerrain } from '../../shared/src/map/tiles.ts';
 import { createGame } from './game.ts';
 import type { Game } from './game.ts';
@@ -101,17 +104,22 @@ test('nothing is sent into the fog but a scout; what he saw stays open', () => {
   assert.equal(scout.state, 'going');
   assert.deepEqual(w.game.sendExplore(1, 10, 10), { ok: false, reason: 'no_free_scout' }, 'one scout at a time, as for castles');
   // On the way he has seen his road, not yet the land around the place.
+  const route = scoutRoute(SEED, HOMES[1]!.x, HOMES[1]!.y, HOMES[2]!.x, HOMES[2]!.y);
+  const on = (k: number) => {
+    const at = routePoint(route, k);
+    return [Math.round(at.x), Math.round(at.y)] as const;
+  };
   w.clock.now = scout.arriveAt - 1;
   w.game.processDue();
-  assert.ok(sees(fogOf(w, 1), 200, 56), 'on the road');
+  assert.ok(sees(fogOf(w, 1), ...on(0.6)), 'on the road');
   assert.ok(!sees(fogOf(w, 1), HOMES[2]!.x + 10, HOMES[2]!.y));
 
   w.clock.now = scout.arriveAt;
   w.game.processDue();
   const fog = fogOf(w, 1);
   assert.ok(sees(fog, HOMES[2]!.x, HOMES[2]!.y), 'the tile he rode to');
-  assert.ok(sees(fog, 175, 55), 'his road');
-  assert.ok(!sees(fog, 175, 120), 'not far off his road');
+  assert.ok(sees(fog, ...on(0.5)), 'his road');
+  assert.ok(!sees(fog, on(0.5)[0], on(0.5)[1] + 60), 'not far off his road');
   assert.equal(castlesSeen(w, 1, HOMES[2]!).length, 1, 'the castle shows on the map now');
   // He looked at no castle: no report, and he turns home.
   assert.equal(w.game.reports(1).length, 0);
@@ -178,14 +186,18 @@ test('the fog clears behind the scout as he rides, not only where he arrives', (
   const w = world();
   const to = { x: 450, y: 50 };
   const scout = ok(w.game.sendExplore(1, to.x, to.y)).view.marches[0]!;
-  const along = (k: number) => Math.round(50 + (to.x - 50) * k);
+  const route = scoutRoute(SEED, 50, 50, to.x, to.y);
+  const along = (k: number) => {
+    const at = routePoint(route, k);
+    return [Math.round(at.x), Math.round(at.y)] as const;
+  };
   w.clock.now = scout.departAt + (scout.arriveAt - scout.departAt) / 2;
   const half = fogOf(w, 1);
-  assert.ok(sees(half, along(0.3), 50) && sees(half, along(0.45), 50), 'the road behind him');
-  assert.ok(!sees(half, along(0.6), 50) && !sees(half, along(0.9), 50), 'not the road ahead');
+  assert.ok(sees(half, ...along(0.3)) && sees(half, ...along(0.45)), 'the road behind him');
+  assert.ok(!sees(half, ...along(0.6)) && !sees(half, ...along(0.9)), 'not the road ahead');
   // What he has passed is open to the server's rules too: a march may go there already.
-  assert.notDeepEqual(w.game.sendAttack(1, along(0.4), 50), { ok: false, reason: 'fogged' });
-  assert.deepEqual(w.game.sendAttack(1, along(0.8), 50), { ok: false, reason: 'fogged' });
+  assert.notDeepEqual(w.game.sendAttack(1, ...along(0.4)), { ok: false, reason: 'fogged' });
+  assert.deepEqual(w.game.sendAttack(1, ...along(0.8)), { ok: false, reason: 'fogged' });
   // Nothing has been written down yet: the ride is counted from the clock.
   assert.deepEqual(w.store.fogRows([1]), []);
 });
@@ -196,7 +208,7 @@ function terrainNear(terrain: number, x0: number, y0: number): { x: number; y: n
   throw new Error('no such terrain');
 }
 
-test('a scout rides to a mountain or to water like to any tile: he only looks', () => {
+test('a scout sent to a mountain or to water stops beside it and looks', () => {
   for (const terrain of [TERRAIN.mountain, TERRAIN.water]) {
     const w = world();
     const to = terrainNear(terrain, 120, 120);
@@ -208,4 +220,53 @@ test('a scout rides to a mountain or to water like to any tile: he only looks', 
     assert.ok(sees(fogOf(w, 1), Math.min(999, to.x + balance.fog.scoutRadius - 3), to.y));
     assert.equal(w.game.getCity(1).marches[0]!.state, 'returning');
   }
+});
+
+test('a scout goes round mountains and water: his ride takes the road, and only open ground clears on the way', () => {
+  const w = world();
+  // From X:50 Y:50 a mountain range stands between him and X:45 Y:90: the road is far longer than the line.
+  const to = { x: 45, y: 90 };
+  const route = scoutRoute(SEED, 50, 50, to.x, to.y);
+  assert.ok(route.reached && route.length > 2 * Math.hypot(5, 40), `road ${route.length}`);
+  const scout = ok(w.game.sendExplore(1, to.x, to.y)).view.marches[0]!;
+  assert.equal(scout.arriveAt - scout.departAt, scoutTravelMs(balance, w.game.getCity(1).city, route.length));
+  for (let k = 0; k <= 1; k += 0.05) {
+    const at = routePoint(route, k);
+    assert.ok(isOpenGround(SEED, Math.round(at.x), Math.round(at.y)), `on open ground at ${k}`);
+  }
+  w.clock.now = scout.arriveAt;
+  w.game.processDue();
+  assert.ok(sees(fogOf(w, 1), to.x, to.y));
+});
+
+test('a target no road leads to: the scout looks around from the nearest place he reached', () => {
+  const w = world();
+  // X:13 Y:0 is water at the top edge of the map, closed off by more water.
+  const to = { x: 13, y: 0 };
+  const route = scoutRoute(SEED, 50, 50, to.x, to.y);
+  assert.equal(route.reached, false);
+  const end = route.points.slice(-2) as [number, number];
+  assert.ok(isOpenGround(SEED, ...end));
+  const scout = ok(w.game.sendExplore(1, to.x, to.y)).view.marches[0]!;
+  w.clock.now = scout.arriveAt;
+  w.game.processDue();
+  const fog = fogOf(w, 1);
+  assert.ok(sees(fog, ...end) && sees(fog, Math.min(999, end[0] + balance.fog.scoutRadius - 3), end[1]), 'around the end of his road');
+  assert.equal(w.game.getCity(1).marches[0]!.state, 'returning');
+  // Home along the same road.
+  const back = w.game.getCity(1).marches[0]!;
+  assert.deepEqual(marchPosition(back, back.returnAt!, route), { x: 50, y: 50 });
+});
+
+test('a castle in a ring of mountains cannot be scouted: no road leads to it', () => {
+  const w = world();
+  // On this map X:598 Y:773 lies in a crater; X:593 Y:768 is just outside it.
+  for (const [id, x, y] of [[4, 593, 768], [5, 598, 773]] as const) {
+    w.store.createPlayerWithCity(id, `P${id}`, { ...createCity(balance, T0), buildings: { castle: 6 } }, x, y, T0);
+  }
+  assert.ok(sees(fogOf(w, 4), 598, 773), 'the crater is in sight of the castle beside it');
+  assert.deepEqual(w.game.sendScout(4, 598, 773), { ok: false, reason: 'unreachable' });
+  // Sent to look, he rides as near as he can and looks from there.
+  const scout = ok(w.game.sendExplore(4, 598, 773)).view.marches[0]!;
+  assert.ok(scout.arriveAt > scout.departAt);
 });

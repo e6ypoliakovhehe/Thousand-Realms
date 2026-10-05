@@ -7,6 +7,8 @@ import { addBag, advance, castleLevel, createCity, demolishPlot, finishedOrders,
 import type { CityState, DemolishBlock, UpgradeBlock } from '../../shared/src/city.ts';
 import { CHUNKS_PER_SIDE, CHUNK_SIZE } from '../../shared/src/map/constants.ts';
 import { tileAt } from '../../shared/src/map/generator.ts';
+import { scoutRoute } from '../../shared/src/map/route.ts';
+import type { Route } from '../../shared/src/map/route.ts';
 import { OBJECT, RESOURCE_NODE_TYPES, STRONGHOLD_NAMES, tileLevel, tileObject, tileSubtype } from '../../shared/src/map/tiles.ts';
 import { checkHero, forgeGear, grantHeroXp, heroComesHome, hireHero, sendHero } from '../../shared/src/heroes.ts';
 import type { BattleHero, ForgeBlock, HeroBlock, HireBlock } from '../../shared/src/heroes.ts';
@@ -494,6 +496,11 @@ export function createGame(deps: GameDeps): Game {
    * What the player sees of the map (Р-106): the land around his castle and his allies' castles,
    * and whatever his scouts and theirs have seen. Counted on every look: allies come and go.
    */
+  /** The road of a scout round mountains and water (Р-106): the map and the march's ends decide it. */
+  function roadOf(march: Pick<March, 'fromX' | 'fromY' | 'toX' | 'toY'>): Route {
+    return scoutRoute(worldSeed, march.fromX, march.fromY, march.toX, march.toY);
+  }
+
   function fogOf(playerId: number): Fog {
     const fog = emptyFog();
     const membership = store.alliances.membership(playerId);
@@ -503,7 +510,7 @@ export function createGame(deps: GameDeps): Game {
     for (const row of store.fogRows(ids)) addChunkMask(fog, row.chunk, row.mask);
     // Scouts on their way have opened the road behind them already.
     const at = now();
-    for (const id of ids) for (const march of store.marchesOf(id)) revealRidden(fog, baseBalance, march, at);
+    for (const id of ids) for (const march of store.marchesOf(id)) if (march.kind === 'scout') revealRidden(fog, baseBalance, march, at, roadOf(march));
     // A castle asleep off the map opens nothing.
     for (const home of homes) if (inBounds(home.x, home.y)) revealCircle(fog, home.x, home.y, baseBalance.fog.homeRadius);
     // The alliance sees its own land: around its banners and the forts it holds.
@@ -945,7 +952,7 @@ export function createGame(deps: GameDeps): Game {
       return;
     }
     // Whatever he was sent for, the scout has seen his road and the land around the tile (Р-106).
-    store.exploreFog(march.playerId, chunkMasks(scoutSight(baseBalance, march)));
+    store.exploreFog(march.playerId, chunkMasks(scoutSight(baseBalance, march, roadOf(march))));
     if (isExplorer(march)) {
       store.updateMarch(arriveExploring(march));
       return;
@@ -2335,6 +2342,9 @@ export function createGame(deps: GameDeps): Game {
         const defender = advance(target.city, balance, view.now);
         if (isShielded(defender, balance, view.now)) return { ok: false, reason: 'shielded' };
         if (store.countMarches(playerId, 'scout') >= balance.pvp.scoutSlots) return { ok: false, reason: 'no_free_scout' };
+        // A scout keeps to open ground: a castle mountains and water close off cannot be looked at.
+        const route = scoutRoute(worldSeed, view.position.x, view.position.y, x, y);
+        if (!route.reached) return { ok: false, reason: 'unreachable' };
         const plan = overLand(planScout(balance, {
           playerId,
           from: view.position,
@@ -2342,6 +2352,7 @@ export function createGame(deps: GameDeps): Game {
           targetLevel: castleLevel(defender),
           city: view.city,
           now: view.now,
+          route,
         }));
         const march = store.insertMarch(plan);
         return {
@@ -2358,7 +2369,9 @@ export function createGame(deps: GameDeps): Game {
         const view = loadView(playerId);
         // Scouts sent into the fog and at castles ride from the same camp.
         if (store.countMarches(playerId, 'scout') >= balance.pvp.scoutSlots) return { ok: false, reason: 'no_free_scout' };
-        const plan = overLand(planExplore(balance, { playerId, from: view.position, to: { x, y }, city: view.city, now: view.now }));
+        // He rides round mountains and water; where no way leads, as near as he can get (Р-106).
+        const route = scoutRoute(worldSeed, view.position.x, view.position.y, x, y);
+        const plan = overLand(planExplore(balance, { playerId, from: view.position, to: { x, y }, city: view.city, now: view.now, route }));
         const march = store.insertMarch(plan);
         return { ok: true, view: { ...view, marches: [...view.marches, toMarchView(march)] } };
       });

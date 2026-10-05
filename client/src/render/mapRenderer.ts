@@ -2,6 +2,8 @@ import { CHUNKS_PER_SIDE, CHUNK_SIZE, MAP_SIZE } from '../../../shared/src/map/c
 import { STRONGHOLDS, generateChunk } from '../../../shared/src/map/generator.ts';
 import { STRONGHOLD_TYPES } from '../../../shared/src/map/tiles.ts';
 import { isArmyMarch, marchPosition } from '../../../shared/src/march.ts';
+import { routeBehind, scoutRoute } from '../../../shared/src/map/route.ts';
+import type { Route } from '../../../shared/src/map/route.ts';
 import type { MarchKind } from '../../../shared/src/march.ts';
 import type { Balance } from '../../../shared/src/balance/types.ts';
 import type { BossOnMap, CastleOnMap, FlagOnMap, FortOnMap, IncomingAttack, MapStateResponse, MarchView, NodeOnMap, PublicMarch } from '../../../shared/src/protocol.ts';
@@ -607,26 +609,45 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
       }
     }
 
+    // A scout's road bends round mountains and water (Р-106); every other march rides straight.
+    const routeOf = (march: { kind: MarchKind; fromX: number; fromY: number; toX: number; toY: number }): Route | undefined =>
+      march.kind === 'scout' ? scoutRoute(options.seed, march.fromX, march.fromY, march.toX, march.toY) : undefined;
+    /**
+     * The line of a march. A scout on his way does not know his road ahead (Р-106): behind him the
+     * road he rode, ahead a straight line to where he is going. Riding home, he knows it all.
+     */
+    const road = (
+      march: { kind: MarchKind; state?: string; fromX: number; fromY: number; toX: number; toY: number; departAt: number; arriveAt: number },
+      clock: number,
+    ): void => {
+      const route = routeOf(march);
+      let points = route?.points ?? [march.fromX, march.fromY, march.toX, march.toY];
+      if (route && (march.state ?? 'going') === 'going') {
+        points = [...routeBehind(route, (clock - march.departAt) / Math.max(1, march.arriveAt - march.departAt)), march.toX, march.toY];
+      }
+      ctx.moveTo(sx(points[0]! + 0.5), sy(points[1]! + 0.5));
+      for (let j = 2; j < points.length; j += 2) ctx.lineTo(sx(points[j]! + 0.5), sy(points[j + 1]! + 0.5));
+    };
+
     // Enemies on their way to the viewer's castle: a dark red path and a marker.
     const threats = options.incoming?.() ?? [];
     if (threats.length > 0 && options.home) {
       const clock = options.marches?.().now ?? 0;
-      const hx = sx(options.home.x + 0.5);
-      const hy = sy(options.home.y + 0.5);
       ctx.lineWidth = 2.5;
       ctx.setLineDash([3, 4]);
       ctx.strokeStyle = 'rgba(190, 30, 30, 0.95)';
       ctx.beginPath();
-      for (const threat of threats) {
-        ctx.moveTo(sx(threat.fromX + 0.5), sy(threat.fromY + 0.5));
-        ctx.lineTo(hx, hy);
-      }
+      for (const threat of threats) road({ ...threat, toX: options.home.x, toY: options.home.y }, clock);
       ctx.stroke();
       ctx.setLineDash([]);
       for (const threat of threats) {
-        const t = Math.min(1, Math.max(0, (clock - threat.departAt) / Math.max(1, threat.arriveAt - threat.departAt)));
-        const wx = sx(threat.fromX + 0.5 + (options.home.x - threat.fromX) * t);
-        const wy = sy(threat.fromY + 0.5 + (options.home.y - threat.fromY) * t);
+        const at = marchPosition(
+          { ...threat, state: 'going', toX: options.home.x, toY: options.home.y, returnAt: null },
+          clock,
+          routeOf({ ...threat, toX: options.home.x, toY: options.home.y }),
+        );
+        const wx = sx(at.x + 0.5);
+        const wy = sy(at.y + 0.5);
         const scout = threat.kind === 'scout';
         ctx.beginPath();
         ctx.arc(wx, wy, Math.max(4, Math.min(9, z * 0.28)) * (scout ? 0.7 : 1), 0, Math.PI * 2);
@@ -647,15 +668,12 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
       ctx.setLineDash([2, 5]);
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
       ctx.beginPath();
-      for (const march of live) {
-        ctx.moveTo(sx(march.fromX + 0.5), sy(march.fromY + 0.5));
-        ctx.lineTo(sx(march.toX + 0.5), sy(march.toY + 0.5));
-      }
+      for (const march of live) road(march, clock);
       ctx.stroke();
       ctx.setLineDash([]);
       const r = Math.max(3, Math.min(6, z * 0.2));
       for (const march of live) {
-        const at = marchPosition(march, clock);
+        const at = marchPosition(march, clock, routeOf(march));
         ctx.beginPath();
         ctx.arc(sx(at.x + 0.5), sy(at.y + 0.5), r, 0, Math.PI * 2);
         ctx.fillStyle = march.kind === 'attack' || march.kind === 'rally' ? '#b33a3a' : march.kind === 'hunt' ? '#d98a5a' : march.kind === 'reinforce' ? GUARD_COLOR : '#e9dcb8';
@@ -687,14 +705,13 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
         ctx.beginPath();
         for (const march of marching.list) {
           if (groupOf(march) !== group) continue;
-          ctx.moveTo(sx(march.fromX + 0.5), sy(march.fromY + 0.5));
-          ctx.lineTo(sx(march.toX + 0.5), sy(march.toY + 0.5));
+          road(march, marching.now);
         }
         ctx.stroke();
       }
       ctx.setLineDash([]);
       for (const march of marching.list) {
-        const at = marchPosition(march, marching.now);
+        const at = marchPosition(march, marching.now, routeOf(march));
         // A guard that stands in a castle is a small mark at its corner: the castle itself stays in view.
         const standing = march.state === 'stationed';
         const wx = sx(at.x + (standing ? 0.84 : 0.5));

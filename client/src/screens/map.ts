@@ -38,6 +38,7 @@ import type { GameStore } from '../store.ts';
 import { STRESS_DURATION_MS, stressCameraAt, summarize } from '../stressTest.ts';
 import { t } from '../../../shared/src/i18n.ts';
 import { decodeFog } from '../../../shared/src/fog.ts';
+import { scoutRoute } from '../../../shared/src/map/route.ts';
 import type { Fog } from '../../../shared/src/fog.ts';
 
 /** The world map screen: pan, zoom, tap a tile, send a caravan, find your castle. */
@@ -113,6 +114,7 @@ const GATHER_ERRORS: Record<string, string> = {
   no_room: 'В замке союзника нет места для вашего войска: сколько воинов он примет, решает его посольство',
   already_there: 'Ваше войско уже стоит в этом замке или идёт к нему',
   no_free_scout: 'Разведчик уже в пути',
+  unreachable: 'Горы и вода закрывают дорогу к этому замку',
   hero_away: 'Этот герой уже в походе. Выберите другого или отправьте войско без героя',
   hero_locked: 'Этот герой ещё не пришёл в зал героев',
   unknown_hero: 'Такого героя нет',
@@ -233,7 +235,9 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     if (!game || !serverFog) return;
     const fog = serverFog.slice();
     const now = game.store.now();
-    for (const march of game.store.view().marches) revealRidden(fog, game.balance, march, now);
+    for (const march of game.store.view().marches) {
+      if (march.kind === 'scout') revealRidden(fog, game.balance, march, now, scoutRoute(options.seed, march.fromX, march.fromY, march.toX, march.toY));
+    }
     renderer.setFog(fog);
     fogShownAt = performance.now();
   }
@@ -1131,11 +1135,17 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     const city = advance(view.city, balance, store.now());
     const lines = [t`Туман войны · ${formatCoords(x, y)} · ${t(ZONES[zoneAt(x, y)].name)}`];
     lines.push(t('Что здесь, неизвестно. Разведчик откроет землю по дороге и вокруг места, куда приедет.'));
+    // He rides round mountains and water; where no way leads, only as near as he can (Р-106).
+    const route = scoutRoute(options.seed, home.x, home.y, x, y);
+    if (!route.reached) {
+      const end = route.points.slice(-2) as [number, number];
+      lines.push(t`Дороги туда нет: горы и вода. Разведчик доедет до ${formatCoords(end[0], end[1])} и осмотрится оттуда.`);
+    }
     const busy = view.marches.filter((m) => m.kind === 'scout').length >= balance.pvp.scoutSlots;
     showInfo(lines.join('\n'), {
       label: busy
         ? t('Разведчик уже в пути')
-        : t`Разведать · дорога ${formatDuration(scoutTravelMs(balance, city, tileDistance(home.x, home.y, x, y)))}`,
+        : t`Разведать · дорога ${formatDuration(scoutTravelMs(balance, city, route.length))}`,
       enabled: !busy,
       run: () => {
         infoAction.disabled = true;
@@ -1187,11 +1197,14 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     }
     // A scout rides alone and fast; he may go even when the army may not.
     const scoutBusy = view.marches.filter((m) => m.kind === 'scout').length >= balance.pvp.scoutSlots;
+    const road = scoutRoute(options.seed, home.x, home.y, x, y);
     const scout: InfoAction = {
       label: scoutBusy
         ? t('Разведчик уже в пути')
-        : t`Разведать · дорога ${formatDuration(scoutTravelMs(balance, city, tileDistance(home.x, home.y, x, y)))}`,
-      enabled: !scoutBusy,
+        : !road.reached
+          ? t('Разведчику не проехать: горы и вода')
+          : t`Разведать · дорога ${formatDuration(scoutTravelMs(balance, city, road.length))}`,
+      enabled: !scoutBusy && road.reached,
       run: () => {
         tappedNode = null;
         infoSecond.disabled = true;
