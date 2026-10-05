@@ -49,8 +49,10 @@ export interface CityScreenOptions {
   onOpenArmy: (part: ArmyPart) => void;
   /** Switches to the alliance tab. */
   onOpenAlliance: () => void;
-  /** Opens the crystal shop: speed-ups and shields are bought there. */
+  /** Opens the crystal shop: shields are bought there. */
   onOpenShop: () => void;
+  /** Opens the inventory: the build is sped up there, with items or crystals. */
+  onOpenItems: () => void;
   /** What the open sheet offers costs this much (null: no single action): the HUD marks what falls short. */
   onWanted: (cost: ResourceBag | null) => void;
 }
@@ -262,7 +264,7 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
     let note = '';
     if (order) {
       note = t`Строится ур. ${order.toLevel} · ${formatDuration(Math.max(0, order.finishAt - now))}`;
-      actions.push({ id: 'speedup', icon: 'i-boost', label: t('Ускорить'), tone: 'free', run: options.onOpenShop });
+      actions.push({ id: 'speedup', icon: 'i-boost', label: t('Ускорить'), tone: 'free', run: options.onOpenItems });
       if (!order.help && store.view().alliance !== null) {
         actions.push({ id: 'help', icon: 'i-alliance', label: t('Помощь'), disabled: busy, run: askHelp });
       }

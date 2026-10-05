@@ -58,6 +58,14 @@ test('a grant adds and takes away, never below zero, and the game sees it at onc
   assert.equal(taken.resources.wood, 0);
   assert.equal(game.getCity(2).city.resources.food, before.resources.food, 'nobody else is touched');
 
+  // Items by their ids in the table.
+  const items = Object.keys(balance.items);
+  grant(store, balance, 1, parseGrant(['speed_any_1h=3', 'pack_food_1000=2'], items), clock.now);
+  assert.deepEqual(game.getCity(1).city.items, { speed_any_1h: 3, pack_food_1000: 2 });
+  grant(store, balance, 1, parseGrant(['speed_any_1h=-1', 'pack_food_1000=-5'], items), clock.now);
+  assert.deepEqual(game.getCity(1).city.items, { speed_any_1h: 2 });
+  assert.throws(() => parseGrant(['speed_any_1h=1']), AdminError, 'items are known only by the table');
+
   for (const bad of [[], ['food'], ['food=abc'], ['dragon=5'], ['food=1.5'], ['food=1e9'], ['__proto__=1'], ['food=9999999999999']]) {
     assert.throws(() => parseGrant(bad), AdminError, JSON.stringify(bad));
   }

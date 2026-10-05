@@ -1,5 +1,5 @@
 import { RESOURCE_IDS, TROOP_IDS } from './balance/types.ts';
-import type { Balance, MonsterDef, ResourceBag, TroopBag } from './balance/types.ts';
+import type { Balance, ItemBag, MonsterDef, ResourceBag, TroopBag } from './balance/types.ts';
 import { monsterGroups, resolveBattle, survivors } from './battle.ts';
 import type { BattleGroup, BattleResult } from './battle.ts';
 import { NO_BOOST, marchSpeedBonus } from './bonus.ts';
@@ -144,6 +144,8 @@ export interface HuntReport {
   spared?: TroopBag;
   /** The hero who led the army. Absent when it went without one. */
   hero?: ReportHero;
+  /** Items the destroyed camp gave: they are in the inventory at once, not carried (Р-113). */
+  items?: ItemBag;
 }
 
 export interface HuntStep {

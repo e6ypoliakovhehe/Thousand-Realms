@@ -1,5 +1,6 @@
 import type { Balance, GearSlot, HeroId, TroopBag } from '../../shared/src/balance/types.ts';
 import type { SpeedupTarget } from '../../shared/src/crystals.ts';
+import type { ItemUse } from '../../shared/src/items.ts';
 import { getLang } from '../../shared/src/i18n.ts';
 import type { Lang } from '../../shared/src/i18n.ts';
 import type {
@@ -133,6 +134,10 @@ export interface Api {
   forgeGear(hero: HeroId, slot: GearSlot): Promise<CityResponse>;
   /** Finishes a running order at once for crystals: 'build', 'research', 'heal' or a training building. */
   speedup(target: SpeedupTarget, price: number): Promise<CityResponse>;
+  /** Uses speedups of the inventory on a running order. */
+  useSpeedups(target: SpeedupTarget, uses: ItemUse[]): Promise<CityResponse>;
+  /** Opens resource packs of one kind from the inventory. */
+  openPacks(item: string, count: number): Promise<CityResponse>;
   /** Puts up the shield the shop offers at this index, for crystals. `price` is the most the player agreed to pay. */
   buyShield(offer: number, price: number): Promise<CityResponse>;
   /** Whether this server sells crystals for Stars. */
@@ -491,6 +496,12 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     },
     async speedup(target, price) {
       return track(await authed<CityResponse>('/api/shop/speedup', { method: 'POST', body: JSON.stringify({ target, price }) }));
+    },
+    async useSpeedups(target, uses) {
+      return track(await authed<CityResponse>('/api/items/speedup', { method: 'POST', body: JSON.stringify({ target, uses }) }));
+    },
+    async openPacks(item, count) {
+      return track(await authed<CityResponse>('/api/items/open', { method: 'POST', body: JSON.stringify({ item, count }) }));
     },
     async buyShield(offer, price) {
       return track(await authed<CityResponse>('/api/shop/shield', { method: 'POST', body: JSON.stringify({ offer, price }) }));

@@ -1,5 +1,4 @@
-import { RESOURCE_IDS } from '../../shared/src/balance/types.ts';
-import type { Balance, ResourceBag } from '../../shared/src/balance/types.ts';
+import type { Balance } from '../../shared/src/balance/types.ts';
 import { advance } from '../../shared/src/city.ts';
 import type { CityState } from '../../shared/src/city.ts';
 import { productionReward } from '../../shared/src/daily.ts';
@@ -7,10 +6,12 @@ import { eventPoints, lastEvent, nextEvent, takeableGoals } from '../../shared/s
 import type { EventTime } from '../../shared/src/events.ts';
 import { formatAmount, formatCompact, formatDuration, formatHud } from '../../shared/src/format.ts';
 import { t } from '../../shared/src/i18n.ts';
+import { mergeItems, packsFor } from '../../shared/src/items.ts';
 import type { EventResponse } from '../../shared/src/protocol.ts';
 import type { Api } from './api.ts';
 import { el, setText } from './dom.ts';
 import { icon } from './icons.ts';
+import { gainText, itemsText } from './itemText.ts';
 import type { GameStore } from './store.ts';
 
 /**
@@ -63,11 +64,6 @@ export function createEventSheet(options: EventOptions): EventSheet {
     return advance(store.view().city, balance, now);
   }
 
-  function rewardText(bag: ResourceBag): string {
-    return RESOURCE_IDS.filter((id) => (bag[id] ?? 0) > 0)
-      .map((id) => `${balance.resources[id].name.toLowerCase()} ${formatCompact(bag[id] ?? 0)}`)
-      .join(', ');
-  }
 
   function goalButtonsFor(event: EventTime): void {
     if (shownId === event.id) return;
@@ -88,15 +84,10 @@ export function createEventSheet(options: EventOptions): EventSheet {
     if (busy) return;
     busy = true;
     message.hidden = true;
-    const before = store.view().city.resources;
+    const before = store.view().city;
     store
       .run(() => api.takeEventGoal(index))
-      .then(() => {
-        const after = store.view().city.resources;
-        const got: ResourceBag = {};
-        for (const id of RESOURCE_IDS) if (after[id] - before[id] >= 1) got[id] = Math.floor(after[id] - before[id]);
-        say(t`Получено: ${rewardText(got) || t('ничего')}.`);
-      })
+      .then(() => say(t`Получено: ${gainText(balance, before, store.view().city) || t('ничего')}. Всё лежит в предметах.`))
       .catch(() => say(t('Не получилось. Попробуйте ещё раз.')))
       .finally(() => {
         busy = false;
@@ -131,9 +122,10 @@ export function createEventSheet(options: EventOptions): EventSheet {
     const parts = balance.events.places.map((row) => {
       const range = row.upTo === from ? String(from) : `${from}–${row.upTo}`;
       from = row.upTo + 1;
-      return t`${range}: ${formatCompact(row.hours)} ч`;
+      const items = itemsText(balance, row.items);
+      return t`${range}: ${formatCompact(row.hours)} ч` + (items ? ` + ${items}` : '');
     });
-    return t`Награда за место — часы добычи вашего замка. ${parts.join(', ')}.`;
+    return t`Награда за место — часы добычи вашего замка паками ресурсов и ускорения. ${parts.join(', ')}.`;
   }
 
   function tick(now: number): void {
@@ -162,7 +154,7 @@ export function createEventSheet(options: EventOptions): EventSheet {
       button.classList.toggle('tasks-chest-ready', ready.includes(i));
       button.classList.toggle('tasks-chest-open', taken.includes(i));
       button.disabled = busy || !ready.includes(i);
-      button.title = rewardText(productionReward(here, balance, goal.hours));
+      button.title = itemsText(balance, mergeItems(packsFor(balance, productionReward(here, balance, goal.hours)), goal.items));
     });
 
     setText(places, placesText());

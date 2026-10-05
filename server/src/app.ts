@@ -781,6 +781,22 @@ export function createApp(deps: AppDeps): Server {
         return sendJson(res, 200, outcome.view satisfies CityResponse);
       }
 
+      if (method === 'POST' && path === '/api/items/speedup') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.useSpeedups(session.playerId, body.target, body.uses);
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'unknown_order' || outcome.reason === 'bad_item' ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/items/open') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.openPacks(session.playerId, body.item, body.count);
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'bad_item' ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
       if (method === 'POST' && path === '/api/shop/shield') {
         const session = requireSession(req);
         const body = await readJsonBody(req);

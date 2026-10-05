@@ -1,4 +1,4 @@
-import { BUILDING_IDS, GEAR_SLOTS, HERO_IDS, HERO_SKILLS, RESEARCH_BRANCHES, RESEARCH_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS, TROOP_STATS, TROOP_TYPES, WEEK_SCALES, DAILY_COUNTERS, EVENT_COUNTERS, isProductionBuilding } from './types.ts';
+import { BUILDING_IDS, GEAR_SLOTS, HERO_IDS, HERO_SKILLS, RESEARCH_BRANCHES, RESEARCH_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS, TROOP_STATS, TROOP_TYPES, WEEK_SCALES, DAILY_COUNTERS, EVENT_COUNTERS, SPEEDUP_KINDS, isProductionBuilding } from './types.ts';
 import type { Balance, BuildingId, ResearchId, ResourceBag, ResourceId, TroopType } from './types.ts';
 import { BOSS_LEVELS, MONSTER_KINDS } from '../map/tiles.ts';
 
@@ -453,7 +453,56 @@ export function validateBalance(raw: unknown): Balance {
       throw new Error(`${path}.goal: unknown kind of goal`);
     }
   });
+  checkItems(root);
   return raw as Balance;
+}
+
+/** The items table, and every bag of items a reward gives names items of it. */
+function checkItems(root: Record<string, any>): void {
+  const items = asObject(root.items, 'items');
+  if (Object.keys(items).length === 0) throw new Error('items: expected at least one item');
+  for (const [id, raw] of Object.entries(items)) {
+    const path = `items.${id}`;
+    const def = asObject(raw, path);
+    if ('speedup' in def) {
+      if (!(SPEEDUP_KINDS as readonly string[]).includes(def.speedup)) throw new Error(`${path}.speedup: unknown kind`);
+      asInt(def.minutes, `${path}.minutes`, 1);
+    } else if ('resource' in def) {
+      if (!(RESOURCE_IDS as readonly string[]).includes(def.resource)) throw new Error(`${path}.resource: unknown resource`);
+      asInt(def.amount, `${path}.amount`, 1);
+    } else {
+      throw new Error(`${path}: neither a speedup nor a resource pack`);
+    }
+  }
+  const bag = (value: unknown, path: string): void => {
+    if (value === undefined) return;
+    for (const [id, count] of Object.entries(asObject(value, path))) {
+      if (!(id in items)) throw new Error(`${path}.${id}: unknown item`);
+      asInt(count, `${path}.${id}`, 1);
+    }
+  };
+  const login = root.login as { hoursByDay: unknown[]; itemsByDay?: unknown };
+  if (!Array.isArray(login.itemsByDay) || login.itemsByDay.length !== login.hoursByDay.length) {
+    throw new Error('login.itemsByDay: expected one bag for each day of login.hoursByDay');
+  }
+  login.itemsByDay.forEach((value: unknown, i: number) => bag(value, `login.itemsByDay[${i}]`));
+  (root.daily.chests as { items?: unknown }[]).forEach((chest, i) => bag(chest.items, `daily.chests[${i}].items`));
+  for (const [id, def] of Object.entries(root.events.list as Record<string, { goals: { items?: unknown }[] }>)) {
+    def.goals.forEach((goal, i) => bag(goal.items, `events.list.${id}.goals[${i}].items`));
+  }
+  (root.events.places as { items?: unknown }[]).forEach((place, i) => bag(place.items, `events.places[${i}].items`));
+  (root.bosses.levels as { items?: unknown }[]).forEach((boss, i) => bag(boss.items, `bosses.levels[${i}].items`));
+  (root.quests as { items?: unknown }[]).forEach((quest, i) => bag(quest.items, `quests[${i}].items`));
+  const drops = root.monsters.drops;
+  if (!Array.isArray(drops) || drops.length === 0) throw new Error('monsters.drops: expected a list');
+  let from = 0;
+  drops.forEach((raw: unknown, i: number) => {
+    const row = asObject(raw, `monsters.drops[${i}]`);
+    const level = asInt(row.fromLevel, `monsters.drops[${i}].fromLevel`, 1);
+    if (level <= from) throw new Error(`monsters.drops[${i}].fromLevel: must grow`);
+    from = level;
+    bag(row.items, `monsters.drops[${i}].items`);
+  });
 }
 
 function asPositive(value: unknown, path: string): number {

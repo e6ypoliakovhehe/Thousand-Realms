@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import type { CityState } from '../../shared/src/city.ts';
 import { DAY_MS } from '../../shared/src/daily.ts';
 import { eventOf } from '../../shared/src/events.ts';
+import { packsWorth } from '../../shared/src/items.ts';
 import { weekIndex } from '../../shared/src/weeks.ts';
 import { createGame } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
@@ -74,15 +75,18 @@ test('the table of the event, the goals, and the places given out once when it e
   assert.ok(goal.ok);
   assert.deepEqual(game.takeEventGoal(1, 0), { ok: false, reason: 'taken' });
 
-  // The end: the places are given out at the moment it ended, however late the server looks.
-  const food = (id: number) => store.getCity(id)!.city.resources.food;
+  // The end: the places are given out at the moment it ended, however late the server looks,
+  // as resource packs and items in the inventory.
+  const food = (id: number) => packsWorth(balance, store.getCity(id)!.city.items ?? {}).food ?? 0;
   clock.now = HUNT.endsAt + 10 * 60_000;
   const [before1, before2] = [food(1), food(2)];
   game.processDue();
   const report = game.reports(2).find((r) => r.report.kind === 'event')!;
   assert.equal(report.at, HUNT.endsAt);
   assert.equal(report.report.kind === 'event' && report.report.place, 1);
+  assert.ok(report.report.kind === 'event' && (packsWorth(balance, report.report.items ?? {}).food ?? 0) >= balance.daily.minPerHour * 24);
   assert.ok(food(2) - before2 >= balance.daily.minPerHour * 24);
+  assert.equal(store.getCity(2)!.city.items?.speed_any_8h, balance.events.places[0]!.items?.speed_any_8h);
   assert.ok(food(1) > before1);
   assert.equal(game.reports(3).length, 0);
   assert.deepEqual(

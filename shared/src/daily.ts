@@ -1,7 +1,8 @@
 import { RESOURCE_IDS } from './balance/types.ts';
-import type { Balance, DailyCounter, DailyTaskDef, ResourceBag } from './balance/types.ts';
+import type { Balance, DailyCounter, DailyTaskDef, ItemBag, ResourceBag } from './balance/types.ts';
 import { addBag, castleLevel, productionPerHour } from './city.ts';
 import type { CityState } from './city.ts';
+import { addItems } from './items.ts';
 import { addVipPoints } from './vip.ts';
 
 /**
@@ -92,7 +93,7 @@ export function openableChests(city: CityState, balance: Balance, day: number): 
   return balance.daily.chests.map((chest, i) => (points >= chest.points && !opened.includes(i) ? i : -1)).filter((i) => i >= 0);
 }
 
-export type ChestResult = { ok: true; city: CityState; reward: ResourceBag } | { ok: false; reason: 'bad_chest' | 'opened' | 'not_enough_points' };
+export type ChestResult = { ok: true; city: CityState; reward: ResourceBag; items: ItemBag } | { ok: false; reason: 'bad_chest' | 'opened' | 'not_enough_points' };
 
 /** Opens the day's chest `index`. Call on a city advanced to now. */
 export function openChest(city: CityState, balance: Balance, index: unknown, day: number): ChestResult {
@@ -102,11 +103,8 @@ export function openChest(city: CityState, balance: Balance, index: unknown, day
   const chest = balance.daily.chests[index]!;
   if (dailyPoints(city, balance, day) < chest.points) return { ok: false, reason: 'not_enough_points' };
   const reward = productionReward(city, balance, chest.hours);
-  return {
-    ok: true,
-    reward,
-    city: { ...city, resources: addBag(city.resources, reward), daily: { ...state, chests: [...(state.chests ?? []), index] } },
-  };
+  const next = { ...city, resources: addBag(city.resources, reward), daily: { ...state, chests: [...(state.chests ?? []), index] } };
+  return { ok: true, reward, items: chest.items ?? {}, city: addItems(next, chest.items) };
 }
 
 /** Which day of the login calendar the next reward is, from 0. The calendar goes round. */
@@ -118,14 +116,15 @@ export function canClaimLogin(city: CityState, day: number): boolean {
   return city.login?.lastDay !== day;
 }
 
-export type LoginResult = { ok: true; city: CityState; reward: ResourceBag; vipPoints: number } | { ok: false; reason: 'claimed' };
+export type LoginResult = { ok: true; city: CityState; reward: ResourceBag; items: ItemBag; vipPoints: number } | { ok: false; reason: 'claimed' };
 
-/** Takes the day's reward for coming: resources and VIP points. One a UTC day; days need not follow each other. */
+/** Takes the day's reward for coming: resources, items and VIP points. One a UTC day; days need not follow each other. */
 export function claimLogin(city: CityState, balance: Balance, day: number): LoginResult {
   if (!canClaimLogin(city, day)) return { ok: false, reason: 'claimed' };
   const step = loginStep(city, balance);
   const reward = productionReward(city, balance, balance.login.hoursByDay[step]!);
   const vipPoints = balance.vip.loginPointsByDay[step] ?? 0;
+  const items = balance.login.itemsByDay[step] ?? {};
   const next = { ...city, resources: addBag(city.resources, reward), login: { count: (city.login?.count ?? 0) + 1, lastDay: day } };
-  return { ok: true, reward, vipPoints, city: addVipPoints(next, vipPoints) };
+  return { ok: true, reward, items, vipPoints, city: addVipPoints(addItems(next, items), vipPoints) };
 }

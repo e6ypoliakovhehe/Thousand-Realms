@@ -1,4 +1,4 @@
-import type { Balance, BossDef, ResourceBag, TroopBag } from './balance/types.ts';
+import type { Balance, BossDef, ItemBag, ResourceBag, TroopBag } from './balance/types.ts';
 import { monsterGroups, resolveBattle, survivors } from './battle.ts';
 import type { BattleResult } from './battle.ts';
 import { armyGroups, battleXp } from './heroes.ts';
@@ -124,4 +124,6 @@ export interface BossReport {
   rally: { leaderName: string; members: number; soldiers: number };
   /** The hero who led the rally. */
   hero?: ReportHero;
+  /** Items each member got for the kill, into the inventory at once (Р-113). */
+  items?: ItemBag;
 }

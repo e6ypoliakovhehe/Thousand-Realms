@@ -7,6 +7,7 @@ import { advance, buildingLevel, createCity } from '../../shared/src/city.ts';
 import type { CityState } from '../../shared/src/city.ts';
 import { monsterGroups, resolveBattle, troopGroups } from '../../shared/src/battle.ts';
 import { armyTravelMs, monsterOf, planHunt } from '../../shared/src/hunt.ts';
+import { monsterDrop } from '../../shared/src/items.ts';
 import { caravanCapacity, gatherMs, planGather, tileDistance, travelMs } from '../../shared/src/march.ts';
 import type { HuntReport } from '../../shared/src/hunt.ts';
 import type { Report } from '../../shared/src/protocol.ts';
@@ -626,6 +627,9 @@ test('a hunt: the army leaves the castle, fights on arrival, and the survivors b
   assert.equal(report.lost.inf1 ?? 0, lost);
   assert.deepEqual(returning.loot, report.loot);
   assert.equal(fought.city.monstersKilled, 1);
+  // The camp's items are in the inventory at once and in the report.
+  assert.deepEqual(report.kind === 'hunt' && report.items, monsterDrop(balance, camp.level));
+  for (const [item, count] of Object.entries(monsterDrop(balance, camp.level))) assert.equal(fought.city.items?.[item], count);
   assert.deepEqual(fought.city.troops, {}, 'nobody is home before the march is back');
 
   // The camp is gone from the map until it comes back.

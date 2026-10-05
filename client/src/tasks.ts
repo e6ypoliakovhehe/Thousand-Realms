@@ -1,5 +1,5 @@
 import { RESOURCE_IDS } from '../../shared/src/balance/types.ts';
-import type { Balance, ResourceBag } from '../../shared/src/balance/types.ts';
+import type { Balance, ItemBag, ResourceBag } from '../../shared/src/balance/types.ts';
 import { advance } from '../../shared/src/city.ts';
 import type { CityState } from '../../shared/src/city.ts';
 import {
@@ -20,6 +20,7 @@ import type { CityResponse } from '../../shared/src/protocol.ts';
 import type { Api } from './api.ts';
 import { el, setText } from './dom.ts';
 import { icon } from './icons.ts';
+import { gainText, itemsText } from './itemText.ts';
 import type { GameStore } from './store.ts';
 
 /**
@@ -110,15 +111,10 @@ export function createTasks(options: TasksOptions): TasksSheet {
     if (busy) return;
     busy = true;
     message.hidden = true;
-    const before = store.view().city.resources;
+    const before = store.view().city;
     store
       .run(action)
-      .then(() => {
-        const after = store.view().city.resources;
-        const got: ResourceBag = {};
-        for (const id of RESOURCE_IDS) if (after[id] - before[id] >= 1) got[id] = Math.floor(after[id] - before[id]);
-        say(t`Получено: ${rewardText(got) || t('ничего')}.`);
-      })
+      .then(() => say(t`Получено: ${gainText(balance, before, store.view().city) || t('ничего')}.`))
       .catch(() => say(t('Не получилось. Попробуйте ещё раз.')))
       .finally(() => {
         busy = false;
@@ -131,10 +127,11 @@ export function createTasks(options: TasksOptions): TasksSheet {
     message.hidden = false;
   }
 
-  function rewardText(bag: ResourceBag): string {
-    return RESOURCE_IDS.filter((id) => (bag[id] ?? 0) > 0)
+  function rewardText(bag: ResourceBag, items?: ItemBag): string {
+    const resources = RESOURCE_IDS.filter((id) => (bag[id] ?? 0) > 0)
       .map((id) => `${balance.resources[id].name.toLowerCase()} ${formatCompact(bag[id] ?? 0)}`)
       .join(', ');
+    return [resources, itemsText(balance, items)].filter(Boolean).join('; ');
   }
 
   function tick(now: number): number {
@@ -158,7 +155,7 @@ export function createTasks(options: TasksOptions): TasksSheet {
     setText(
       loginText,
       loginReady
-        ? t`День ${step + 1} из ${days}: ${rewardText(productionReward(city, balance, hours))}` + vipText(balance.vip.loginPointsByDay[step] ?? 0)
+        ? t`День ${step + 1} из ${days}: ${rewardText(productionReward(city, balance, hours), balance.login.itemsByDay[step])}` + vipText(balance.vip.loginPointsByDay[step] ?? 0)
         : t`Взято сегодня. Завтра — день ${step + 1} из ${days}.`,
     );
     loginButton.hidden = !loginReady;
@@ -174,7 +171,7 @@ export function createTasks(options: TasksOptions): TasksSheet {
       button.classList.toggle('tasks-chest-ready', ready);
       button.classList.toggle('tasks-chest-open', opened.includes(i));
       button.disabled = busy || !ready;
-      button.title = rewardText(productionReward(city, balance, balance.daily.chests[i]!.hours));
+      button.title = rewardText(productionReward(city, balance, balance.daily.chests[i]!.hours), balance.daily.chests[i]!.items);
     });
     dailyTasks(city, balance, day).forEach((progress, i) => {
       const row = rows[i]!;

@@ -1,8 +1,8 @@
 import { EVENT_COUNTERS } from './balance/types.ts';
-import type { Balance, EventCounter, EventDef, ResourceBag } from './balance/types.ts';
-import { addBag } from './city.ts';
+import type { Balance, EventCounter, EventDef, ItemBag } from './balance/types.ts';
 import type { CityState } from './city.ts';
 import { DAY_MS, productionReward } from './daily.ts';
+import { addItems, mergeItems, packsFor } from './items.ts';
 import { weekIndex, weekStart } from './weeks.ts';
 
 /**
@@ -102,7 +102,7 @@ export function takeableGoals(city: CityState, balance: Balance, at: number): nu
   return event.def.goals.map((goal, i) => (points >= goal.points && !taken.includes(i) ? i : -1)).filter((i) => i >= 0);
 }
 
-export type GoalResult = { ok: true; city: CityState; reward: ResourceBag } | { ok: false; reason: 'bad_goal' | 'taken' | 'not_enough_points' };
+export type GoalResult = { ok: true; city: CityState; items: ItemBag } | { ok: false; reason: 'bad_goal' | 'taken' | 'not_enough_points' };
 
 /**
  * Takes goal `index` of the last event: while it goes on and after it, until the next one begins.
@@ -115,18 +115,25 @@ export function takeGoal(city: CityState, balance: Balance, index: unknown, at: 
   if (!state || state.id !== event.id) return { ok: false, reason: 'not_enough_points' };
   if ((state.goals ?? []).includes(index)) return { ok: false, reason: 'taken' };
   if (eventPoints(city, balance, event.id) < event.def.goals[index]!.points) return { ok: false, reason: 'not_enough_points' };
-  const reward = productionReward(city, balance, event.def.goals[index]!.hours);
-  return {
-    ok: true,
-    reward,
-    city: { ...city, resources: addBag(city.resources, reward), event: { ...state, goals: [...(state.goals ?? []), index] } },
-  };
+  const goal = event.def.goals[index]!;
+  const items = mergeItems(packsFor(balance, productionReward(city, balance, goal.hours)), goal.items);
+  return { ok: true, items, city: addItems({ ...city, event: { ...state, goals: [...(state.goals ?? []), index] } }, items) };
 }
 
 /** Hours of production the place earns when the event ends; 0 beyond the last rewarded place. */
 export function placeHours(balance: Balance, place: number): number {
   for (const row of balance.events.places) if (place <= row.upTo) return row.hours;
   return 0;
+}
+
+/**
+ * What the place earns when the event ends: its hours of the city's production as resource packs,
+ * and its items. Nothing beyond the last rewarded place.
+ */
+export function placeReward(city: CityState, balance: Balance, place: number): ItemBag {
+  const row = balance.events.places.find((r) => place <= r.upTo);
+  if (!row) return {};
+  return mergeItems(packsFor(balance, productionReward(city, balance, row.hours)), row.items);
 }
 
 /** How many places are rewarded. */

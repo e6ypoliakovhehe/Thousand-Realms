@@ -256,7 +256,22 @@ export interface MonsterKindDef {
 export interface BossDef extends MonsterDef {
   /** Trophies the alliance of the rally that kills it gets: they build its centre. */
   trophies: number;
+  /** Items each player of the rally that kills it gets (see items.ts). */
+  items?: ItemBag;
 }
+
+/** What a speedup item can shorten: any order, or only a build, a research or a training. */
+export const SPEEDUP_KINDS = ['any', 'build', 'research', 'train'] as const;
+export type SpeedupKind = (typeof SPEEDUP_KINDS)[number];
+
+/**
+ * One kind of item the inventory holds (see items.ts): a speedup takes minutes off a running order,
+ * a pack gives resources when opened.
+ */
+export type ItemDef = { speedup: SpeedupKind; minutes: number } | { resource: ResourceId; amount: number };
+
+/** Item id -> how many. */
+export type ItemBag = Record<string, number>;
 
 /** What a quest asks for: a building at a level, a research at a level, or caravans sent in total. */
 export type QuestGoal =
@@ -272,6 +287,8 @@ export interface QuestDef {
   title: string;
   goal: QuestGoal;
   reward: ResourceBag;
+  /** Items besides the resources (see items.ts). */
+  items?: ItemBag;
 }
 
 /** One kind of stronghold an alliance can hold. */
@@ -466,6 +483,11 @@ export interface Balance {
     /** On each side of his lanes while he combs the square. */
     areaSightRadius: number;
   };
+  /**
+   * Items of the inventory. Id -> item; ids are kept in cities: never removed. The order of the
+   * list is the order of the inventory.
+   */
+  items: Record<string, ItemDef>;
   /** The premium currency: what it buys and where a spent crystal goes. */
   crystals: {
     /** Share of every crystal spent in the shop that goes to the reward fund; the rest is gone for good. */
@@ -513,6 +535,8 @@ export interface Balance {
     /** Index = the kind of the camp on the map (the subtype of its tile). */
     kinds: MonsterKindDef[];
     levels: MonsterLevelDef[];
+    /** Items a destroyed camp gives: a row holds from its level up to the next row's. */
+    drops: { fromLevel: number; items: ItemBag }[];
   };
   /** Bosses: lairs on the map that only rallies of alliances attack. */
   bosses: {
@@ -530,11 +554,11 @@ export interface Balance {
     /** A reward of hours of production is never less than this per hour, for each open resource. */
     minPerHour: number;
     tasks: DailyTaskDef[];
-    /** Opened by points of done tasks, the cheapest first. */
-    chests: { points: number; hours: number }[];
+    /** Opened by points of done tasks, the cheapest first; besides the hours of production, items. */
+    chests: { points: number; hours: number; items?: ItemBag }[];
   };
-  /** The reward for coming to the game: hours of production, by day of the calendar; it goes round. */
-  login: { hoursByDay: number[] };
+  /** The reward for coming to the game: hours of production and items, by day of the calendar; it goes round. */
+  login: { hoursByDay: number[]; itemsByDay: ItemBag[] };
   /** Friends brought by an invitation link (see invites.ts). Rewards are hours of production. */
   invites: {
     /** The inviter's reward for a friend is his once the friend's castle reaches this level. */
@@ -563,8 +587,11 @@ export interface Balance {
     order: string[];
     /** Id -> event. Ids are kept in the database: never removed. */
     list: Record<string, EventDef>;
-    /** Rewards for places when the event ends: the first `upTo` places not yet rewarded get `hours`. */
-    places: { upTo: number; hours: number }[];
+    /**
+     * Rewards for places when the event ends: the first `upTo` places not yet rewarded get `hours`
+     * of production as resource packs, and items.
+     */
+    places: { upTo: number; hours: number; items?: ItemBag }[];
   };
   /** Weeks the astrologers proclaim: one for the whole world each week (see weeks.ts). */
   weeks: {
@@ -589,8 +616,8 @@ export interface EventDef {
   description: string;
   /** Points for one unit of each counter; the sum is rounded down. */
   points: Partial<Record<EventCounter, number>>;
-  /** Rewards of the player's own points: hours of production, the cheapest first. */
-  goals: { points: number; hours: number }[];
+  /** Rewards of the player's own points: hours of production as resource packs, and items; the cheapest first. */
+  goals: { points: number; hours: number; items?: ItemBag }[];
 }
 
 /** One VIP level: the points it takes and what it gives. Bonuses are in percent and do not add up across levels. */

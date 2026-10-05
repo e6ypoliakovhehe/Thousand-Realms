@@ -1,10 +1,11 @@
 import { RESOURCE_IDS, TROOP_IDS } from '../../shared/src/balance/types.ts';
-import type { Balance, ResourceId, TroopBag } from '../../shared/src/balance/types.ts';
+import type { Balance, ItemBag, ResourceId, TroopBag } from '../../shared/src/balance/types.ts';
 import { counted, formatAmount, formatCompact, formatCoords, formatDuration } from '../../shared/src/format.ts';
 import { STRONGHOLD_NAMES } from '../../shared/src/map/tiles.ts';
 import type { Report } from '../../shared/src/protocol.ts';
 import { armyPower, armySize, troopCount } from '../../shared/src/troops.ts';
 import { heroLine, heroNames } from './heroText.ts';
+import { itemsText } from './itemText.ts';
 import { t } from '../../shared/src/i18n.ts';
 
 /** Reports in words: what the mail shows for every report the server keeps. */
@@ -94,6 +95,12 @@ export function describeReport(balance: Balance, report: Report): { title: strin
     return { ...told, lines };
   }
 
+  /** The line about the items a battle gave, if it gave any: they are in the inventory already. */
+  function itemsLine(items: ItemBag | undefined): string[] {
+    const text = itemsText(balance, items);
+    return text ? [t`В предметы: ${text}.`] : [];
+  }
+
   function describeBattle(report: Report): { title: string; tone: 'good' | 'bad' | 'plain'; lines: string[] } {
     // A report of a kind this version of the game does not know yet: the server is newer than the page.
     if (!KNOWN_REPORTS.includes(report.kind)) {
@@ -108,11 +115,12 @@ export function describeReport(balance: Balance, report: Report): { title: strin
       }
       const rounds = t`Бой шёл ${counted(report.battle.rounds.length, ROUNDS)}.`;
       const fight = t`В бою: ${counted(sideSize(report.battle.attacker), SOLDIERS)}. ${lossesText(report.lost, report.wounded)}.`;
+      const items = itemsLine(report.items);
       if (report.outcome === 'won') {
-        return { title: t`Победа: ${target}`, tone: 'good', lines: [fight, t`Добыча: ${bagText(balance, report.loot) || t('унести было нечего')}. ${rounds}`, place] };
+        return { title: t`Победа: ${target}`, tone: 'good', lines: [fight, t`Добыча: ${bagText(balance, report.loot) || t('унести было нечего')}. ${rounds}`, ...items, place] };
       }
       if (report.outcome === 'draw') {
-        return { title: t`Пали все: ${target}`, tone: 'bad', lines: [fight, t`Лагерь разбит, но нести добычу некому. ${rounds}`, place] };
+        return { title: t`Пали все: ${target}`, tone: 'bad', lines: [fight, t`Лагерь разбит, но нести добычу некому. ${rounds}`, ...items, place] };
       }
       return { title: t`Поражение: ${target}`, tone: 'bad', lines: [fight, t`Лагерь устоял. ${rounds}`, place] };
     }
@@ -246,7 +254,7 @@ export function describeReport(balance: Balance, report: Report): { title: strin
         return {
           title: t`Босс повержен: ${target}`,
           tone: report.outcome === 'won' ? 'good' : 'bad',
-          lines: [...lines, `${loot} ${t`Трофеев альянсу: ${report.trophies}.`} ${rounds}`, place],
+          lines: [...lines, `${loot} ${t`Трофеев альянсу: ${report.trophies}.`} ${rounds}`, ...itemsLine(report.items), place],
         };
       }
       return { title: t`Босс устоял: ${target}`, tone: 'bad', lines: [...lines, t`Раны босса заживут, если его не добить. ${rounds}`, place] };
@@ -287,7 +295,10 @@ export function describeReport(balance: Balance, report: Report): { title: strin
       return {
         title: t`${name}: ${report.place} место`,
         tone: 'good',
-        lines: [t`Очков: ${formatAmount(report.points)}.`, t`Награда за место: ${bagText(balance, report.reward) || t('ничего')}.`],
+        lines: [
+          t`Очков: ${formatAmount(report.points)}.`,
+          t`Награда за место: ${[bagText(balance, report.reward), itemsText(balance, report.items)].filter(Boolean).join('; ') || t('ничего')}.`,
+        ],
       };
     }
 

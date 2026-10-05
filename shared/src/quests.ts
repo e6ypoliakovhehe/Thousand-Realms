@@ -2,6 +2,7 @@ import type { Balance, QuestDef } from './balance/types.ts';
 import { researchLevel } from './bonus.ts';
 import { addBag, buildingLevel } from './city.ts';
 import type { CityState } from './city.ts';
+import { addItems } from './items.ts';
 
 /**
  * The newcomer's quest chain: one quest at a time, in the order of the balance table.
@@ -70,10 +71,13 @@ export function claimQuest(city: CityState, balance: Balance): ClaimResult {
   return {
     ok: true,
     quest,
-    city: {
-      ...rest,
-      resources: addBag(city.resources, quest.reward),
-      questsDone: [...claimedQuests(city), quest.id],
-    },
+    city: addItems(
+      {
+        ...rest,
+        resources: addBag(city.resources, quest.reward),
+        questsDone: [...claimedQuests(city), quest.id],
+      },
+      quest.items,
+    ),
   };
 }

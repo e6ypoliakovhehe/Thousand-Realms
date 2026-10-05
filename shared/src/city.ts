@@ -4,6 +4,7 @@ import type {
   BuildingId,
   GearSlot,
   HeroId,
+  ItemBag,
   ResearchId,
   ResourceBag,
   Resources,
@@ -138,6 +139,8 @@ export interface CityState {
   resourcesGathered?: number;
   /** Power of the soldiers trained, since this counter appeared. */
   powerTrained?: number;
+  /** The inventory: item id -> how many (see items.ts). Absent in cities that never got an item. */
+  items?: ItemBag;
   /** The event: where its counters stood when it began, and the goals taken (see events.ts). */
   event?: EventState;
   /** VIP points: they only grow, the level follows from them (see vip.ts). */
