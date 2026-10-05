@@ -1,6 +1,6 @@
 import { hashUnit } from '../rng.ts';
 import { CHUNK_SIZE, MAP_SIZE, TILES_PER_CHUNK } from './constants.ts';
-import { OBJECT, STRONGHOLD_TYPES, TERRAIN, packTile } from './tiles.ts';
+import { MONSTER_KINDS, OBJECT, STRONGHOLD_TYPES, TERRAIN, packTile } from './tiles.ts';
 import type { StrongholdType } from './tiles.ts';
 import { zoneAt } from './zones.ts';
 import type { ZoneId } from './zones.ts';
@@ -10,7 +10,7 @@ import type { ZoneId } from './zones.ts';
  * the server and the client compute the same tile without storing the map.
  *
  * Tile budget (share of all 1 000 000 tiles):
- *   mountains and water ~10 %, resource nodes ~6 %, monsters ~3 %.
+ *   mountains and water ~10 %, resource nodes ~6 %, monsters ~3 % (bosses among them, about 1 in 40).
  * Castles (up to 15 %) and alliance buildings are dynamic and are not generated here.
  */
 
@@ -21,6 +21,8 @@ const SALT = {
   resourceType: 41,
   level: 53,
   crystal: 67,
+  monsterKind: 71,
+  boss: 79,
 } as const;
 
 /** Noise thresholds calibrated so that mountains ≈ 6 % and water ≈ 4 % of the map. */
@@ -50,6 +52,18 @@ const MONSTER_LEVELS: Record<Exclude<ZoneId, 'throne'>, readonly [number, number
   outskirts: [1, 10],
   midlands: [8, 20],
   heart: [18, 30],
+};
+
+/**
+ * Share of the monster tiles that are boss lairs instead: about 750 bosses on the map. A boss takes
+ * a tile that was a monster camp, never free ground, so no castle ever stood where a lair appears.
+ */
+const BOSS_SHARE = 0.025;
+
+const BOSS_LEVELS_BY_ZONE: Record<Exclude<ZoneId, 'throne'>, readonly [number, number]> = {
+  outskirts: [1, 2],
+  midlands: [2, 4],
+  heart: [4, 5],
 };
 
 export interface Stronghold {
@@ -125,6 +139,11 @@ function pickLevel(seed: number, x: number, y: number, min: number, max: number)
   return min + Math.floor(hashUnit(seed, x, y, SALT.level) * (max - min + 1));
 }
 
+/** The kind of the monster camp on the tile: it does not change the level the camp had before kinds existed. */
+function pickKind(seed: number, x: number, y: number): number {
+  return Math.floor(hashUnit(seed, x, y, SALT.monsterKind) * MONSTER_KINDS);
+}
+
 /** The static tile at (x, y). Coordinates must be inside the map. */
 export function tileAt(seed: number, x: number, y: number): number {
   const key = tileKey(x, y);
@@ -154,8 +173,12 @@ export function tileAt(seed: number, x: number, y: number): number {
     return packTile(TERRAIN.plain, OBJECT.resource, type, pickLevel(seed, x, y, mix.minLevel, mix.maxLevel));
   }
   if (roll < RESOURCE_CHANCE + MONSTER_CHANCE) {
+    if (hashUnit(seed, x, y, SALT.boss) < BOSS_SHARE) {
+      const [min, max] = BOSS_LEVELS_BY_ZONE[zone];
+      return packTile(TERRAIN.plain, OBJECT.boss, 0, pickLevel(seed, x, y, min, max));
+    }
     const [min, max] = MONSTER_LEVELS[zone];
-    return packTile(TERRAIN.plain, OBJECT.monster, 0, pickLevel(seed, x, y, min, max));
+    return packTile(TERRAIN.plain, OBJECT.monster, pickKind(seed, x, y), pickLevel(seed, x, y, min, max));
   }
   return packTile(TERRAIN.plain);
 }

@@ -69,7 +69,7 @@ test('founding an alliance: an embassy, a free name and tag, and the founder is 
   assert.equal(founded.alliance!.leaderName, 'Анна');
   assert.deepEqual(roster(founded), ['Анна:leader']);
   assert.equal(founded.alliance!.roster[0]!.me, true);
-  assert.deepEqual(game.getCity(1).alliance, { id: founded.alliance!.id, name: 'Северные волки', tag: 'ВК', rank: 'leader', toHelp: 0, waiting: 0, lastMessageId: 0 });
+  assert.deepEqual(game.getCity(1).alliance, { id: founded.alliance!.id, name: 'Северные волки', tag: 'ВК', rank: 'leader', toHelp: 0, waiting: 0, lastMessageId: 0, centerLevel: 0 });
   assert.equal(game.getCity(2).alliance, null);
 
   assert.deepEqual(a.create(1, 'Вторые', 'ВТ', true), { ok: false, reason: 'in_alliance' });
@@ -437,7 +437,7 @@ test('everything about alliances lives in the database: a restart changes nothin
   const reborn = createGame({ store, balance, worldSeed: 777, now: () => clock.now });
   assert.deepEqual(reborn.alliance.view(1), before);
   assert.deepEqual(reborn.alliance.messages(2, 0)!.map((m) => m.text), ['записано']);
-  assert.deepEqual(reborn.getCity(2).alliance, { id, name: 'Вечные', tag: 'ВЧ', rank: 'member', toHelp: 0, waiting: 0, lastMessageId: 1 });
+  assert.deepEqual(reborn.getCity(2).alliance, { id, name: 'Вечные', tag: 'ВЧ', rank: 'member', toHelp: 0, waiting: 0, lastMessageId: 1, centerLevel: 0 });
   assert.throws(() => reborn.alliance.view(99), /unknown_player/);
   store.close();
 });
@@ -472,7 +472,7 @@ test('the city answer carries the news of the alliance: whom to help, who waits 
   assert.equal(game.getCity(1).alliance, null);
   ok(a.create(1, 'Вестники', 'ВЕ', true));
   ok(a.join(2, a.list(2, '')[0]!.id));
-  assert.deepEqual(game.getCity(2).alliance, { id: a.view(1).alliance!.id, name: 'Вестники', tag: 'ВЕ', rank: 'member', toHelp: 0, waiting: 0, lastMessageId: 0 });
+  assert.deepEqual(game.getCity(2).alliance, { id: a.view(1).alliance!.id, name: 'Вестники', tag: 'ВЕ', rank: 'member', toHelp: 0, waiting: 0, lastMessageId: 0, centerLevel: 0 });
 
   // A running order asks for help: the ally has one to answer, its owner has none.
   ok(game.upgrade(1, 'farm'));

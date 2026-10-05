@@ -3,7 +3,7 @@ import { STRONGHOLDS, generateChunk } from '../../../shared/src/map/generator.ts
 import { STRONGHOLD_TYPES } from '../../../shared/src/map/tiles.ts';
 import { isArmyMarch, marchPosition } from '../../../shared/src/march.ts';
 import type { MarchKind } from '../../../shared/src/march.ts';
-import type { CastleOnMap, IncomingAttack, MapStateResponse, MarchView, NodeOnMap, PublicMarch } from '../../../shared/src/protocol.ts';
+import type { BossOnMap, CastleOnMap, IncomingAttack, MapStateResponse, MarchView, NodeOnMap, PublicMarch } from '../../../shared/src/protocol.ts';
 import { ZONES, squareStart, zoneAt } from '../../../shared/src/map/zones.ts';
 import type { Camera } from '../camera.ts';
 import type { ChunkSource } from '../chunkSource.ts';
@@ -107,6 +107,8 @@ export interface MapRenderer {
   nodeAt(x: number, y: number): NodeOnMap | null;
   /** True while the monster camp on the tile is known to be destroyed. */
   isMonsterDead(x: number, y: number): boolean;
+  /** The boss on the tile while it is known to be dead or wounded; null when it is whole. */
+  bossAt(x: number, y: number): BossOnMap | null;
   /** Forgets loaded castles and node states, so they are fetched again. */
   refreshState(): void;
   /** The same for the one chunk that holds the tile: a tap on a tile needs no more. */
@@ -280,6 +282,7 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
       const visibleCastles: CastleOnMap[] = [];
       const visibleNodes: NodeOnMap[] = [];
       const visibleDead: { x: number; y: number }[] = [];
+      const visibleBosses: BossOnMap[] = [];
       const cx0 = Math.max(0, Math.floor(left / CHUNK_SIZE));
       const cy0 = Math.max(0, Math.floor(top / CHUNK_SIZE));
       const cx1 = Math.min(CHUNKS_PER_SIDE - 1, Math.floor(right / CHUNK_SIZE));
@@ -293,6 +296,7 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
             for (const castle of state.castles) visibleCastles.push(castle);
             for (const node of state.nodes) visibleNodes.push(node);
             for (const camp of state.deadMonsters) visibleDead.push(camp);
+            for (const boss of state.bosses ?? []) visibleBosses.push(boss);
           }
           if (!state || stateStale.has(key)) requestState(cx, cy);
           let picture = cache.get(key);
@@ -327,6 +331,23 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
       for (const camp of visibleDead) {
         const x = sx(camp.x);
         ctx.fillRect(x, sy(camp.y), sx(camp.x + 1) - x, sy(camp.y + 1) - sy(camp.y));
+      }
+
+      // A dead boss is faded out like a camp; a wounded one shows how much of it is left.
+      for (const boss of visibleBosses) {
+        const x = sx(boss.x);
+        const y = sy(boss.y);
+        const size = sx(boss.x + 1) - x;
+        if (boss.left <= 0) {
+          ctx.fillStyle = 'rgba(120, 150, 110, 0.82)';
+          ctx.fillRect(x, y, size, size);
+        } else if (size >= 8) {
+          const h = Math.max(2, size * 0.08);
+          ctx.fillStyle = 'rgba(20, 16, 10, 0.75)';
+          ctx.fillRect(x + size * 0.1, y + size * 0.02, size * 0.8, h);
+          ctx.fillStyle = '#d64545';
+          ctx.fillRect(x + size * 0.1, y + size * 0.02, size * 0.8 * Math.min(1, boss.left / boss.count), h);
+        }
       }
 
       // A dry node is faded out; a node with a caravan on it gets a white ring.
@@ -611,6 +632,10 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
     isMonsterDead(x, y) {
       const state = stateData.get(chunkKey(Math.floor(x / CHUNK_SIZE), Math.floor(y / CHUNK_SIZE)));
       return state?.deadMonsters.some((camp) => camp.x === x && camp.y === y) ?? false;
+    },
+    bossAt(x, y) {
+      const state = stateData.get(chunkKey(Math.floor(x / CHUNK_SIZE), Math.floor(y / CHUNK_SIZE)));
+      return state?.bosses?.find((boss) => boss.x === x && boss.y === y) ?? null;
     },
     nodeAt(x, y) {
       const state = stateData.get(chunkKey(Math.floor(x / CHUNK_SIZE), Math.floor(y / CHUNK_SIZE)));

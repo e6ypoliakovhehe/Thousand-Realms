@@ -16,10 +16,17 @@ import { armySize, fighterPower, troopCount } from './troops.ts';
  * Pure rules; the server decides whether the camp is still there and stores the report.
  */
 
-/** The camp of a given level. Levels above the table use its last row. */
-export function monsterOf(balance: Balance, level: number): MonsterDef {
-  const levels = balance.monsters.levels;
-  return levels[Math.min(Math.max(level, 1), levels.length) - 1]!;
+/**
+ * The camp of a given level and kind (the subtype of its tile). Levels above the table use its
+ * last row; an unknown kind is the first one. The level decides how strong the camp is and what it
+ * gives; the kind decides which troops its fighters are and what they are called.
+ */
+export function monsterOf(balance: Balance, level: number, kind = 0): MonsterDef {
+  const { levels, kinds, bandLevels } = balance.monsters;
+  const at = Math.min(Math.max(level, 1), levels.length);
+  const family = kinds[kind] ?? kinds[0]!;
+  const name = family.names[Math.min(Math.floor((at - 1) / bandLevels), family.names.length - 1)]!;
+  return { ...levels[at - 1]!, name, type: family.type };
 }
 
 export function monsterPower(monster: MonsterDef): number {
@@ -146,7 +153,7 @@ function turnHome(march: March, troops: TroopBag, loot: ResourceBag | null): Mar
 /**
  * The army arrives. With the camp alive it fights; a camp that is gone sends it home with nothing.
  * `freeBeds` is the room in the player's hospital at this moment: it decides how many of the
- * lost soldiers are wounded rather than dead.
+ * lost soldiers are wounded rather than dead. `kind` is the kind of the camp, the subtype of its tile.
  */
 export function arriveAtMonster(
   balance: Balance,
@@ -154,8 +161,9 @@ export function arriveAtMonster(
   campAlive: boolean,
   seed: number,
   freeBeds = 0,
+  kind = 0,
 ): HuntStep {
-  const monster = monsterOf(balance, march.nodeLevel);
+  const monster = monsterOf(balance, march.nodeLevel, kind);
   const troops = march.troops ?? {};
   const base = { kind: 'hunt' as const, x: march.toX, y: march.toY, monsterLevel: march.nodeLevel, monsterName: monster.name };
   if (!campAlive) {

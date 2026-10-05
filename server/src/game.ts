@@ -12,7 +12,9 @@ import { checkHero, grantHeroXp, heroComesHome, sendHero } from '../../shared/sr
 import type { BattleHero, HeroBlock } from '../../shared/src/heroes.ts';
 import { admitWounded, hospitalFree, splitLosses, startHealing } from '../../shared/src/hospital.ts';
 import type { HealBlock } from '../../shared/src/hospital.ts';
-import { arriveAtMonster, planHunt } from '../../shared/src/hunt.ts';
+import { arriveAtMonster, monsterOf, planHunt } from '../../shared/src/hunt.ts';
+import { bossNow, bossOf, fightBoss } from '../../shared/src/boss.ts';
+import type { BossReport } from '../../shared/src/boss.ts';
 import { inBounds } from '../../shared/src/map/zones.ts';
 import {
   arrive,
@@ -27,6 +29,7 @@ import {
 import type { March } from '../../shared/src/march.ts';
 import type {
   AttackError,
+  BossOnMap,
   CallRallyError,
   CastleOnMap,
   DismissError,
@@ -575,11 +578,18 @@ export function createGame(deps: GameDeps): Game {
     return { friends, rewarded, ready: grown.slice(0, rewardableFriends(baseBalance, grown.length, rewarded)).map((friend) => friend.playerId) };
   }
 
-  /** Level of the monster camp on a tile, or null if the tile holds something else. */
-  function monsterAt(x: number, y: number): number | null {
+  /** Level and kind of the monster camp on a tile, or null if the tile holds something else. */
+  function monsterAt(x: number, y: number): { level: number; kind: number } | null {
     if (!Number.isInteger(x) || !Number.isInteger(y) || !inBounds(x, y)) return null;
     const tile = tileAt(worldSeed, x, y);
-    return tileObject(tile) === OBJECT.monster ? tileLevel(tile) : null;
+    return tileObject(tile) === OBJECT.monster ? { level: tileLevel(tile), kind: tileSubtype(tile) } : null;
+  }
+
+  /** Level of the boss whose lair is on a tile, or null if the tile holds something else. */
+  function bossAt(x: number, y: number): number | null {
+    if (!Number.isInteger(x) || !Number.isInteger(y) || !inBounds(x, y)) return null;
+    const tile = tileAt(worldSeed, x, y);
+    return tileObject(tile) === OBJECT.boss ? tileLevel(tile) : null;
   }
 
   /** Is the camp standing at `at`? A destroyed camp comes back after the respawn time. */
@@ -606,7 +616,9 @@ export function createGame(deps: GameDeps): Game {
       const record = store.getCity(march.playerId);
       const home = record ? advance(record.city, balance, march.arriveAt) : null;
       const beds = home ? hospitalFree(home, balance) : 0;
-      const step = arriveAtMonster(balance, march, campAlive(march.toX, march.toY, march.arriveAt), seed, beds);
+      // The camp's kind is the map's; a march sent before kinds existed meets the kind its tile has now.
+      const kind = monsterAt(march.toX, march.toY)?.kind ?? 0;
+      const step = arriveAtMonster(balance, march, campAlive(march.toX, march.toY, march.arriveAt), seed, beds, kind);
       store.addReport(march.playerId, march.arriveAt, step.report);
       // The camp is gone when its last fighter fell, even if nobody of the army lived to see it.
       const destroyed = step.report.outcome === 'won' || step.report.outcome === 'draw';
@@ -925,6 +937,8 @@ export function createGame(deps: GameDeps): Game {
    */
   function setRallyOut(rally: March): void {
     const at = rally.departAt;
+    const bossLevel = bossAt(rally.toX, rally.toY);
+    if (bossLevel !== null) return setOutForBoss(rally, bossLevel);
     const target = store.cityAt(rally.toX, rally.toY);
     const record = store.getCity(rally.playerId);
     const leaderCity = record ? advance(record.city, balance, at) : null;
@@ -961,10 +975,108 @@ export function createGame(deps: GameDeps): Game {
   }
 
   /**
+   * The time of a rally on a boss has come. A boss killed meanwhile calls it off; otherwise the armies
+   * that wait in the caller's castle set out, and those still on the road or no longer allies go home.
+   */
+  function setOutForBoss(rally: March, bossLevel: number): void {
+    const at = rally.departAt;
+    const record = store.getCity(rally.playerId);
+    const leaderCity = record ? advance(record.city, balance, at) : null;
+    if (!leaderCity) return disbandRally(rally, at, 'gone');
+    if (!bossNow(balance, bossLevel, store.bossRecord(rally.toX, rally.toY), at).alive) return disbandRally(rally, at, 'boss_dead');
+    const leaderName = store.getPlayer(rally.playerId)?.name ?? '';
+    const riders: March[] = [];
+    for (const member of store.rallyMembers(rally.id)) {
+      if (member.state === 'returning') continue;
+      const why: RallyOffReason | null =
+        member.state !== 'stationed' ? 'late' : !alliance.allied(member.playerId, rally.playerId) ? 'left' : null;
+      if (why) {
+        leaveRallyAt(member, at);
+        tell(member.playerId, { kind: 'rally_off', leaderName, mine: false, reason: why }, at);
+      } else {
+        riders.push(member);
+      }
+    }
+    const out = setOut(balance, rally, riders, leaderCity);
+    store.updateMarch(out.rally);
+    for (const member of out.members) store.updateMarch(member);
+  }
+
+  /**
+   * The rally reaches the boss: one battle of all its armies, led by the caller's hero, against what
+   * is left of it. The boss keeps its wounds; a killed one gives its loot to the survivors, shared by
+   * what each can carry, and its trophies to the caller's alliance. Then every army walks home.
+   */
+  function bossBattle(rally: March, bossLevel: number): void {
+    const at = rally.arriveAt;
+    const boss = bossOf(balance, bossLevel);
+    const leaderName = store.getPlayer(rally.playerId)?.name ?? '';
+    const marches = [rally, ...store.rallyMembers(rally.id).filter(ridesWithRally)];
+    const homes = marches.map((march) => {
+      const stored = store.getCity(march.playerId);
+      return stored ? { x: stored.x, y: stored.y, city: advance(stored.city, balance, at) } : null;
+    });
+    const everybody = rallyTroops(rally, marches.slice(1));
+    const before = bossNow(balance, bossLevel, store.bossRecord(rally.toX, rally.toY), at);
+    const fight = before.alive ? fightBoss(balance, bossLevel, before.left, everybody, rally.hero, battleSeedOf(rally)) : null;
+    if (fight) {
+      store.saveBoss(rally.toX, rally.toY, { left: fight.bossLeft, hitAt: at, killedAt: fight.killed ? at : null });
+    }
+    // The trophies go to the alliance the caller is in at the moment of the kill.
+    const allianceId = fight?.trophies ? store.alliances.membership(rally.playerId)?.allianceId ?? null : null;
+    if (fight && allianceId !== null) alliance.addTrophies(allianceId, fight.trophies);
+
+    const outcome: BossReport['outcome'] = !fight ? 'gone' : !fight.killed ? 'lost' : armySize(fight.left) > 0 ? 'won' : 'draw';
+    const shares = shareRally(
+      balance,
+      marches.map((march, i) => ({ troops: march.troops ?? {}, beds: homes[i] ? hospitalFree(homes[i].city, balance) : 0 })),
+      fight ? fight.left : everybody,
+      fight?.loot ?? {},
+    );
+    const rallyInfo = { leaderName, members: marches.length, soldiers: armySize(everybody) };
+    marches.forEach((march, i) => {
+      const share = shares[i]!;
+      const home = homes[i];
+      const report: BossReport = {
+        kind: 'boss',
+        x: rally.toX,
+        y: rally.toY,
+        bossLevel,
+        bossName: boss.name,
+        outcome,
+        battle: fight?.battle ?? null,
+        bossBefore: before.left,
+        bossAfter: fight ? fight.bossLeft : before.left,
+        bossCount: before.count,
+        loot: share.loot,
+        trophies: allianceId !== null ? (fight?.trophies ?? 0) : 0,
+        lost: share.lost,
+        wounded: share.wounded,
+        rally: rallyInfo,
+        // Only the caller's march has a hero: he led them all.
+        ...(march.hero && fight ? { hero: { ...march.hero, xp: fight.xp } } : {}),
+      };
+      store.addReport(march.playerId, at, report);
+      tell(march.playerId, { kind: 'boss', boss: boss.name, outcome, loot: share.loot, trophies: report.trophies }, at);
+      const lives = armySize(share.left) > 0;
+      if (home) {
+        let city = admitWounded(home.city, share.wounded);
+        city = heroAfterBattle(city, march, fight?.xp ?? 0, lives);
+        if (city !== home.city) saveCity(march.playerId, city, at);
+      }
+      if (!lives) return store.deleteMarch(march.id);
+      const loot = fight?.killed ? share.loot : null;
+      store.updateMarch(walkHome(balance, march, home ?? { x: march.fromX, y: march.fromY }, home?.city ?? null, share.left, loot, at));
+    });
+  }
+
+  /**
    * The rally reaches the castle: one battle of all its armies, led by the caller's hero, against
    * the garrison and the allies who stand there. Then every army walks home with its share.
    */
   function rallyBattle(rally: March): void {
+    const bossLevel = bossAt(rally.toX, rally.toY);
+    if (bossLevel !== null) return bossBattle(rally, bossLevel);
     const at = rally.arriveAt;
     const target = store.cityAt(rally.toX, rally.toY);
     const leaderName = store.getPlayer(rally.playerId)?.name ?? '';
@@ -1061,7 +1173,8 @@ export function createGame(deps: GameDeps): Game {
   /** The rally of the caller's march as the allies see it. */
   function rallyView(rally: March, viewerId: number, at: number): RallyView {
     const members = store.rallyMembers(rally.id).filter((member) => member.state !== 'returning');
-    const target = store.cityAt(rally.toX, rally.toY);
+    const bossLevel = bossAt(rally.toX, rally.toY);
+    const target = bossLevel === null ? store.cityAt(rally.toX, rally.toY) : null;
     const caller = store.getCity(rally.playerId);
     const name = (playerId: number): string => store.getPlayer(playerId)?.name ?? '';
     return {
@@ -1071,8 +1184,10 @@ export function createGame(deps: GameDeps): Game {
       fromY: rally.fromY,
       x: rally.toX,
       y: rally.toY,
-      targetName: target?.name ?? '',
+      // A boss is named by the table, in Russian like every name from it: the client translates it.
+      targetName: bossLevel !== null ? bossOf(balance, bossLevel).name : (target?.name ?? ''),
       targetLevel: rally.nodeLevel,
+      ...(bossLevel !== null ? { boss: true as const } : {}),
       state: rally.state === 'waiting' ? 'waiting' : 'marching',
       departAt: rally.departAt,
       arriveAt: rally.arriveAt,
@@ -1366,11 +1481,19 @@ export function createGame(deps: GameDeps): Game {
       const rally = march.rallyId !== undefined ? store.getMarch(march.rallyId) : null;
       const x = rally ? rally.toX : march.toX;
       const y = rally ? rally.toY : march.toY;
+      const bossLevel = bossAt(x, y);
       return {
         ...view,
-        targetName: store.cityAt(x, y)?.name ?? '',
+        // A boss is named by the table, in Russian: the client translates it.
+        targetName: bossLevel !== null ? bossOf(balance, bossLevel).name : (store.cityAt(x, y)?.name ?? ''),
+        ...(bossLevel !== null ? { targetBoss: true as const } : {}),
         ...(rally ? { rallyLeader: store.getPlayer(rally.playerId)?.name ?? '', rallyX: x, rallyY: y } : {}),
       };
+    }
+    if (march.kind === 'hunt') {
+      // The camp's kind is the map's: its name comes in Russian, as the table has it.
+      const camp = monsterAt(march.toX, march.toY);
+      return camp ? { ...view, targetName: monsterOf(balance, camp.level, camp.kind).name } : view;
     }
     if (march.kind !== 'attack' && march.kind !== 'scout' && march.kind !== 'reinforce') return view;
     return { ...view, targetName: store.cityAt(march.toX, march.toY)?.name ?? '' };
@@ -1684,12 +1807,13 @@ export function createGame(deps: GameDeps): Game {
       seen(playerId);
       return act(() => {
         const view = loadView(playerId);
-        const level = monsterAt(x, y);
-        if (level === null) return { ok: false, reason: 'not_a_monster' };
-        const army = troops === undefined ? pickArmy(view.city, balance) : parseArmy(troops);
+        const camp = monsterAt(x, y);
+        if (!camp) return { ok: false, reason: bossAt(x, y) === null ? 'not_a_monster' : 'boss_rally_only' };
+        const level = camp.level;
+        const army = troops === undefined ? pickArmy(view.city, balance, view.alliance?.centerLevel ?? 0) : parseArmy(troops);
         if (!army) return { ok: false, reason: 'bad_army' };
         if (armySize(army) === 0) return { ok: false, reason: 'no_troops' };
-        if (armySize(army) > armyMarchSize(balance, castleLevel(view.city))) return { ok: false, reason: 'march_size' };
+        if (armySize(army) > armyMarchSize(balance, castleLevel(view.city), view.alliance?.centerLevel ?? 0)) return { ok: false, reason: 'march_size' };
         const left = takeTroops(view.city.troops, army);
         if (!left) return { ok: false, reason: 'no_troops' };
         if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, castleLevel(view.city))) {
@@ -1734,10 +1858,10 @@ export function createGame(deps: GameDeps): Game {
         const defender = advance(target.city, balance, view.now);
         if (isShielded(defender, balance, view.now)) return { ok: false, reason: 'shielded' };
         if (raidCooldownLeftMs(view.city, x, y, view.now) > 0) return { ok: false, reason: 'cooldown' };
-        const army = troops === undefined ? pickArmy(view.city, balance) : parseArmy(troops);
+        const army = troops === undefined ? pickArmy(view.city, balance, view.alliance?.centerLevel ?? 0) : parseArmy(troops);
         if (!army) return { ok: false, reason: 'bad_army' };
         if (armySize(army) === 0) return { ok: false, reason: 'no_troops' };
-        if (armySize(army) > armyMarchSize(balance, castleLevel(view.city))) return { ok: false, reason: 'march_size' };
+        if (armySize(army) > armyMarchSize(balance, castleLevel(view.city), view.alliance?.centerLevel ?? 0)) return { ok: false, reason: 'march_size' };
         const left = takeTroops(view.city.troops, army);
         if (!left) return { ok: false, reason: 'no_troops' };
         if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, castleLevel(view.city))) {
@@ -1806,10 +1930,10 @@ export function createGame(deps: GameDeps): Game {
         if (!target) return { ok: false, reason: 'not_a_castle' };
         if (target.playerId === playerId) return { ok: false, reason: 'own_castle' };
         if (!alliance.allied(playerId, target.playerId)) return { ok: false, reason: 'not_ally' };
-        const army = troops === undefined ? pickArmy(view.city, balance) : parseArmy(troops);
+        const army = troops === undefined ? pickArmy(view.city, balance, view.alliance?.centerLevel ?? 0) : parseArmy(troops);
         if (!army) return { ok: false, reason: 'bad_army' };
         if (armySize(army) === 0) return { ok: false, reason: 'no_troops' };
-        if (armySize(army) > armyMarchSize(balance, castleLevel(view.city))) return { ok: false, reason: 'march_size' };
+        if (armySize(army) > armyMarchSize(balance, castleLevel(view.city), view.alliance?.centerLevel ?? 0)) return { ok: false, reason: 'march_size' };
         const left = takeTroops(view.city.troops, army);
         if (!left) return { ok: false, reason: 'no_troops' };
         if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, castleLevel(view.city))) {
@@ -1904,20 +2028,23 @@ export function createGame(deps: GameDeps): Game {
       if (!isRallyWait(balance, wait)) return { ok: false, reason: 'bad_wait' };
       return act(() => {
         const view = loadView(playerId);
-        const target = Number.isInteger(x) && Number.isInteger(y) && inBounds(x, y) ? store.cityAt(x, y) : null;
-        if (!target) return { ok: false, reason: 'not_a_castle' };
-        if (target.playerId === playerId) return { ok: false, reason: 'own_castle' };
+        // A rally goes against a castle of another player or against a boss in its lair.
+        const bossLevel = bossAt(x, y);
+        const target = bossLevel === null && Number.isInteger(x) && Number.isInteger(y) && inBounds(x, y) ? store.cityAt(x, y) : null;
+        if (bossLevel === null && !target) return { ok: false, reason: 'not_a_castle' };
+        if (target && target.playerId === playerId) return { ok: false, reason: 'own_castle' };
         if (!view.alliance) return { ok: false, reason: 'not_in_alliance' };
-        if (alliance.allied(playerId, target.playerId)) return { ok: false, reason: 'ally' };
+        if (target && alliance.allied(playerId, target.playerId)) return { ok: false, reason: 'ally' };
         const capacity = rallyCapacity(balance, view.city);
         if (capacity <= 0) return { ok: false, reason: 'no_embassy' };
-        const defender = advance(target.city, balance, view.now);
-        if (isShielded(defender, balance, view.now)) return { ok: false, reason: 'shielded' };
-        if (raidCooldownLeftMs(view.city, x, y, view.now) > 0) return { ok: false, reason: 'cooldown' };
-        const army = troops === undefined ? pickArmy(view.city, balance) : parseArmy(troops);
+        const defender = target ? advance(target.city, balance, view.now) : null;
+        if (defender && isShielded(defender, balance, view.now)) return { ok: false, reason: 'shielded' };
+        if (target && raidCooldownLeftMs(view.city, x, y, view.now) > 0) return { ok: false, reason: 'cooldown' };
+        if (bossLevel !== null && !bossNow(balance, bossLevel, store.bossRecord(x, y), view.now).alive) return { ok: false, reason: 'boss_dead' };
+        const army = troops === undefined ? pickArmy(view.city, balance, view.alliance?.centerLevel ?? 0) : parseArmy(troops);
         if (!army) return { ok: false, reason: 'bad_army' };
         if (armySize(army) === 0) return { ok: false, reason: 'no_troops' };
-        if (armySize(army) > Math.min(armyMarchSize(balance, castleLevel(view.city)), capacity)) return { ok: false, reason: 'march_size' };
+        if (armySize(army) > Math.min(armyMarchSize(balance, castleLevel(view.city), view.alliance?.centerLevel ?? 0), capacity)) return { ok: false, reason: 'march_size' };
         const left = takeTroops(view.city.troops, army);
         if (!left) return { ok: false, reason: 'no_troops' };
         if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, castleLevel(view.city))) {
@@ -1930,15 +2057,15 @@ export function createGame(deps: GameDeps): Game {
           playerId,
           from: view.position,
           to: { x, y },
-          targetLevel: castleLevel(defender),
+          targetLevel: defender ? castleLevel(defender) : bossLevel!,
           troops: army,
           hero: led.hero,
           city: view.city,
           now: view.now,
           waitMs: wait * 60_000,
         });
-        // Who calls a war is no longer a newcomer under protection.
-        const gone: CityState = dropShield({ ...view.city, troops: left });
+        // Who calls a war is no longer a newcomer under protection. A boss is no war on players.
+        const gone: CityState = defender ? dropShield({ ...view.city, troops: left }) : { ...view.city, troops: left };
         const city = led.hero ? sendHero(gone, led.hero.id) : gone;
         const march = store.transaction(() => {
           saveCity(playerId, city, view.now);
@@ -1963,10 +2090,10 @@ export function createGame(deps: GameDeps): Game {
         const target = store.cityAt(rally.toX, rally.toY);
         if (target && alliance.allied(playerId, target.playerId)) return { ok: false, reason: 'ally' };
         if (raidCooldownLeftMs(view.city, rally.toX, rally.toY, view.now) > 0) return { ok: false, reason: 'cooldown' };
-        const army = troops === undefined ? pickArmy(view.city, balance) : parseArmy(troops);
+        const army = troops === undefined ? pickArmy(view.city, balance, view.alliance?.centerLevel ?? 0) : parseArmy(troops);
         if (!army) return { ok: false, reason: 'bad_army' };
         if (armySize(army) === 0) return { ok: false, reason: 'no_troops' };
-        if (armySize(army) > armyMarchSize(balance, castleLevel(view.city))) return { ok: false, reason: 'march_size' };
+        if (armySize(army) > armyMarchSize(balance, castleLevel(view.city), view.alliance?.centerLevel ?? 0)) return { ok: false, reason: 'march_size' };
         const left = takeTroops(view.city.troops, army);
         if (!left) return { ok: false, reason: 'no_troops' };
         if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, castleLevel(view.city))) {
@@ -1980,7 +2107,9 @@ export function createGame(deps: GameDeps): Game {
         // An army arriving at the very moment the rally sets out would find it gone.
         if (plan.arriveAt >= rally.departAt) return { ok: false, reason: 'too_late' };
 
-        const city: CityState = dropShield({ ...view.city, troops: left });
+        // Joining a war on a player drops the shield; joining a hunt for a boss does not.
+        const gone: CityState = { ...view.city, troops: left };
+        const city: CityState = bossAt(rally.toX, rally.toY) === null ? dropShield(gone) : gone;
         const march = store.transaction(() => {
           saveCity(playerId, city, view.now);
           return store.insertMarch(plan);
@@ -2225,7 +2354,17 @@ export function createGame(deps: GameDeps): Game {
       }
       // A camp is gone from the moment it was destroyed until the respawn time has passed.
       const deadSince = at - balance.monsters.respawnSec * 1000 + 1;
-      return { castles, nodes, deadMonsters: store.killedMonstersIn(x0, y0, x1, y1, deadSince) };
+      // A boss that is dead or still wounded: killed within its respawn time, or fought within its healing time.
+      const bossSince = at - Math.max(balance.bosses.respawnSec, balance.bosses.healSec) * 1000 + 1;
+      const bosses: BossOnMap[] = [];
+      for (const stored of store.bossesIn(x0, y0, x1, y1, bossSince)) {
+        const level = bossAt(stored.x, stored.y);
+        if (level === null) continue;
+        const state = bossNow(balance, level, stored, at);
+        if (state.alive && state.left >= state.count) continue;
+        bosses.push({ x: stored.x, y: stored.y, left: state.left, count: state.count, backAt: state.backAt });
+      }
+      return { castles, nodes, deadMonsters: store.killedMonstersIn(x0, y0, x1, y1, deadSince), bosses };
     },
   };
 }

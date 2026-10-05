@@ -26,7 +26,7 @@ const SEED = 777;
 
 /** A report of a battle or of an attack, never one of a scout. */
 function fight(report: Report | undefined): HuntReport | AttackReport | DefenseReport {
-  assert.ok(report && report.kind !== 'scout' && report.kind !== 'scouted' && report.kind !== 'reinforce' && report.kind !== 'plague' && report.kind !== 'event');
+  assert.ok(report && report.kind !== 'scout' && report.kind !== 'scouted' && report.kind !== 'reinforce' && report.kind !== 'plague' && report.kind !== 'event' && report.kind !== 'boss');
   return report;
 }
 
@@ -534,13 +534,14 @@ test('a caravan called back from the node brings what it loaded; the rest stays 
 });
 
 /** Nearest monster camp to a tile with a level in the given range. */
-function nearestCamp(from: { x: number; y: number }, minLevel: number, maxLevel: number, skip = 0): { x: number; y: number; level: number } {
+/** The nearest camp of these levels and of one kind: infantry unless told otherwise, as every camp was before kinds. */
+function nearestCamp(from: { x: number; y: number }, minLevel: number, maxLevel: number, skip = 0, kind = 0): { x: number; y: number; level: number } {
   const found: { x: number; y: number; level: number; d: number }[] = [];
   for (let y = Math.max(0, from.y - 60); y < Math.min(MAP_SIZE, from.y + 60); y++) {
     for (let x = Math.max(0, from.x - 60); x < Math.min(MAP_SIZE, from.x + 60); x++) {
       const tile = tileAt(SEED, x, y);
       const level = tileLevel(tile);
-      if (tileObject(tile) === OBJECT.monster && level >= minLevel && level <= maxLevel) {
+      if (tileObject(tile) === OBJECT.monster && tileSubtype(tile) === kind && level >= minLevel && level <= maxLevel) {
         found.push({ x, y, level, d: tileDistance(from.x, from.y, x, y) });
       }
     }
@@ -1420,6 +1421,7 @@ test('a database from the previous version is upgraded in place', async () => {
     fresh.close();
     const v2 = new DatabaseSync(v2path);
     v2.exec(`
+      DROP TABLE bosses;
       DROP TABLE asleep;
       DROP TABLE announcements;
       DROP TABLE bot_outbox;
@@ -1490,6 +1492,7 @@ test('a database from the previous version is upgraded in place', async () => {
     openStore(v3path).close();
     const v3 = new DatabaseSync(v3path);
     v3.exec(`
+      DROP TABLE bosses;
       DROP TABLE asleep;
       DROP TABLE announcements;
       DROP TABLE bot_outbox;
@@ -1564,6 +1567,7 @@ test('a database from the previous version is upgraded in place', async () => {
     };
     const idle = { resources: { food: 0, wood: 0, stone: 0, gold: 0 }, resourcesAt: 5000, buildings: { castle: 1 }, buildQueue: null };
     v4.exec(`
+      DROP TABLE bosses;
       DROP TABLE asleep;
       DROP TABLE announcements;
       DROP TABLE bot_outbox;
@@ -1625,6 +1629,7 @@ test('a database from the previous version is upgraded in place', async () => {
     openStore(v5path).close();
     const v5 = new DatabaseSync(v5path);
     v5.exec(`
+      DROP TABLE bosses;
       DROP TABLE asleep;
       DROP TABLE announcements;
       DROP TABLE bot_outbox;
@@ -2387,5 +2392,26 @@ test('a siege with heroes on both sides: reports name them, both learn, the scou
 
   clock.now = attackerView.marches.find((m) => m.kind === 'attack')!.returnAt!;
   assert.equal(game.getCity(1).city.heroes!.rider!.away, undefined);
+  store.close();
+});
+
+test('a camp fights as the kind the map gives it: its name and troops in the report are that kind\'s', () => {
+  const w = world();
+  const { game, store, clock } = w;
+  game.ensurePlayer(1, 'А');
+  equip(w, 1, { buildings: { castle: 6 }, troops: { inf2: 200 } });
+  const home = game.getCity(1).position;
+  for (const kind of [1, 2]) {
+    const camp = nearestCamp(home, 1, 3, 0, kind);
+    const sent = game.sendHunt(1, camp.x, camp.y, { inf2: 100 });
+    assert.ok(sent.ok);
+    clock.now = sent.view.marches.find((m) => m.toX === camp.x && m.toY === camp.y)!.arriveAt;
+    const report = fight(game.reports(1)[0]!.report) as HuntReport;
+    const expected = monsterOf(balance, camp.level, kind);
+    assert.equal(report.monsterName, expected.name);
+    assert.equal(report.battle!.defender[0]!.name, expected.name);
+    clock.now += 3_600_000;
+    game.getCity(1);
+  }
   store.close();
 });

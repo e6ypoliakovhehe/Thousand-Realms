@@ -106,7 +106,29 @@ test('the monster table fits the armies of each castle level', () => {
     assert.ok(upper.count * upper.health * upper.attack > lower.count * lower.health * lower.attack, `level ${level}`);
     assert.ok((upper.reward.food ?? 0) > (lower.reward.food ?? 0), `level ${level}`);
   }
-  assert.equal(monsterOf(balance, 99), monsterOf(balance, 30));
+  assert.deepEqual(monsterOf(balance, 99), monsterOf(balance, 30));
+});
+
+test('camps of the three kinds are equally strong and fight as their own troops', () => {
+  for (let level = 1; level <= 30; level++) {
+    const kinds = [0, 1, 2].map((kind) => monsterOf(balance, level, kind));
+    assert.deepEqual(kinds.map((camp) => camp.type), ['infantry', 'archers', 'cavalry']);
+    for (const camp of kinds) {
+      assert.equal(camp.count, kinds[0]!.count);
+      assert.equal(camp.attack, kinds[0]!.attack);
+      assert.deepEqual(camp.reward, kinds[0]!.reward);
+    }
+    // Names change every few levels and differ between kinds.
+    assert.equal(new Set(kinds.map((camp) => camp.name)).size, 3, `level ${level}`);
+  }
+  assert.equal(monsterOf(balance, 1, 2).name, 'Волки');
+  assert.equal(monsterOf(balance, 30, 0).name, 'Драконьи стражи');
+  // An unknown kind is the first one: the map never names one, but a table may lose a kind.
+  assert.deepEqual(monsterOf(balance, 5, 7), monsterOf(balance, 5, 0));
+  // The triangle makes the kind matter: spearmen beat the wolves that the same number of archers lose to.
+  const spears = resolveBattle(rules, troopGroups(balance, { inf2: 60 }), monsterGroups(monsterOf(balance, 9, 2)), 1);
+  const bows = resolveBattle(rules, troopGroups(balance, { arc2: 60 }), monsterGroups(monsterOf(balance, 9, 2)), 1);
+  assert.ok(left(spears.attacker) > left(bows.attacker), `${left(spears.attacker)} vs ${left(bows.attacker)}`);
 });
 
 function hunt(troops: TroopBag, level: number): March {

@@ -156,7 +156,10 @@ export interface HeroDef {
   bonusPctPerLevel: number;
 }
 
-/** A camp of monsters on the map: one group of identical fighters. Index in the table = level - 1. */
+/**
+ * Monsters as they fight: one group of identical fighters. A camp's is made of its level's row and
+ * its kind (see `monsterOf` in hunt.ts); a boss's is its row of the bosses' table.
+ */
 export interface MonsterDef {
   name: string;
   type: TroopType;
@@ -166,6 +169,22 @@ export interface MonsterDef {
   health: number;
   /** Loot for the winner, limited by what the surviving soldiers can carry. */
   reward: ResourceBag;
+}
+
+/** The strength of a monster camp of one level, whatever its kind. Index in the table = level - 1. */
+export type MonsterLevelDef = Omit<MonsterDef, 'name' | 'type'>;
+
+/** A kind of monster camps: the troops they fight as and their names, level by level. */
+export interface MonsterKindDef {
+  type: TroopType;
+  /** One name per `bandLevels` levels, the weakest first; levels past the list keep its last name. */
+  names: string[];
+}
+
+/** A boss of one level: a big group of fighters only a rally of an alliance can beat. */
+export interface BossDef extends MonsterDef {
+  /** Trophies the alliance of the rally that kills it gets: they build its centre. */
+  trophies: number;
 }
 
 /** What a quest asks for: a building at a level, a research at a level, or caravans sent in total. */
@@ -283,6 +302,10 @@ export interface Balance {
     rallyCapacityByEmbassyLevel: number[];
     /** How long a rally may wait for the allies before it sets out: the caller picks one of these. */
     rallyWaitMinutes: number[];
+    /** Trophies the next level of the alliance centre costs. Index = level - 1; its length is the top level. */
+    centerTrophies: number[];
+    /** The bonus to the march size of every member, percent, by the level of the centre. Index = level - 1. */
+    centerMarchPct: number[];
   };
   /** Attacks on other players' castles. */
   pvp: {
@@ -329,7 +352,20 @@ export interface Balance {
   monsters: {
     /** A killed camp comes back after this time. */
     respawnSec: number;
-    levels: MonsterDef[];
+    /** A kind's name changes every this many levels. */
+    bandLevels: number;
+    /** Index = the kind of the camp on the map (the subtype of its tile). */
+    kinds: MonsterKindDef[];
+    levels: MonsterLevelDef[];
+  };
+  /** Bosses: lairs on the map that only rallies of alliances attack. */
+  bosses: {
+    /** A killed boss comes back after this time. */
+    respawnSec: number;
+    /** A wounded boss left alone for this long is whole again. */
+    healSec: number;
+    /** Index in the table = level - 1. */
+    levels: BossDef[];
   };
   /** The newcomer's quest chain, in order. */
   quests: QuestDef[];

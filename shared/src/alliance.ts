@@ -179,3 +179,34 @@ export function closeHelp(city: CityState): CityState {
   if (buildQueue === city.buildQueue && researchQueue === city.researchQueue) return city;
   return { ...city, buildQueue: buildQueue ?? null, researchQueue: researchQueue ?? null };
 }
+
+// ---- The alliance centre
+
+export type CenterBlock = 'no_rights' | 'center_max' | 'not_enough_trophies';
+
+/** The top level of the centre: as many as the table has prices. */
+export function centerMaxLevel(balance: Balance): number {
+  return balance.alliance.centerTrophies.length;
+}
+
+/** Trophies the next level of a centre at `level` costs; null when it is at the top. */
+export function centerPrice(balance: Balance, level: number): number | null {
+  return level >= centerMaxLevel(balance) ? null : (balance.alliance.centerTrophies[Math.max(0, level)] ?? null);
+}
+
+/**
+ * Raises the centre by one level, paid with trophies from the alliance's treasury. The leader and the
+ * officers decide what the treasury goes to.
+ */
+export function upgradeCenter(
+  balance: Balance,
+  rank: AllianceRank,
+  level: number,
+  trophies: number,
+): { ok: true; level: number; trophies: number; price: number } | { ok: false; reason: CenterBlock } {
+  if (!canManage(rank)) return { ok: false, reason: 'no_rights' };
+  const price = centerPrice(balance, level);
+  if (price === null) return { ok: false, reason: 'center_max' };
+  if (trophies < price) return { ok: false, reason: 'not_enough_trophies' };
+  return { ok: true, level: level + 1, trophies: trophies - price, price };
+}

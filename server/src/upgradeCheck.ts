@@ -81,6 +81,8 @@ export function checkUpgrade(livePath: string, copyPath: string, balance: Balanc
         try {
           marches += game.getCity(player.id).marches.length;
           game.alliance.view(player.id);
+          // The rallies of his alliance as he sees them, on castles and on bosses.
+          game.rallies(player.id);
         } catch (error) {
           note(`игрок ${player.id}`, error);
         }

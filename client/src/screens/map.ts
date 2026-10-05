@@ -4,7 +4,9 @@ import { counted, formatCompact, formatCoords, formatDuration } from '../../../s
 import { MAP_SIZE } from '../../../shared/src/map/constants.ts';
 import { OBJECT, RESOURCE_NODE_TYPES, describeTile, tileLevel, tileObject, tileSubtype } from '../../../shared/src/map/tiles.ts';
 import { ZONES, inBounds, zoneAt } from '../../../shared/src/map/zones.ts';
-import { armyTravelMs, forecastHunt, monsterOf, monsterPower } from '../../../shared/src/hunt.ts';
+import { armyTravelMs, forecastBattle, forecastHunt, monsterOf, monsterPower } from '../../../shared/src/hunt.ts';
+import { bossOf } from '../../../shared/src/boss.ts';
+import { monsterGroups } from '../../../shared/src/battle.ts';
 import { caravanSlots, cityCaravanCapacity, cityTravelMs, isArmyMarch, nodeCapacity, tileDistance } from '../../../shared/src/march.ts';
 import type { PublicMarch } from '../../../shared/src/protocol.ts';
 import type { ScoutReport } from '../../../shared/src/siege.ts';
@@ -13,7 +15,7 @@ import { rallyCapacity } from '../../../shared/src/rally.ts';
 import { staminaAt, staminaWaitMs } from '../../../shared/src/stamina.ts';
 import { armyMarchSize, armyMarchSlots, armyPower, armySize, clampArmy, pickArmy, troopCount } from '../../../shared/src/troops.ts';
 import { RESOURCE_IDS, TROOP_IDS } from '../../../shared/src/balance/types.ts';
-import type { HeroId, TroopBag, TroopId } from '../../../shared/src/balance/types.ts';
+import type { HeroId, TroopBag, TroopId, TroopType } from '../../../shared/src/balance/types.ts';
 import type { CityState } from '../../../shared/src/city.ts';
 import { heroesAtHome, suggestHero } from '../../../shared/src/heroes.ts';
 import type { BattleHero } from '../../../shared/src/heroes.ts';
@@ -93,11 +95,20 @@ const GATHER_ERRORS: Record<string, string> = {
   hero_locked: 'Этот герой ещё не пришёл в зал героев',
   unknown_hero: 'Такого героя нет',
   monster_dead: 'Лагерь уже разбит. Он вернётся позже',
+  boss_rally_only: 'На босса идут только сбором альянса',
+  boss_dead: 'Босс уже повержен. Он вернётся позже',
   network: 'Нет связи с сервером',
   rate_limited: 'Слишком часто. Подождите секунду и повторите',
   not_in_alliance: 'Сбор объявляют вместе с альянсом: вступите в альянс',
   no_embassy: 'Сбор объявляют из посольства: постройте его',
   bad_wait: 'Такого времени сбора нет',
+};
+
+/** Who the monsters fight as, and who beats them by the triangle of types. */
+const COUNTER_HINT: Record<TroopType, string> = {
+  infantry: 'Бойцы: пехота. Её сильнее всего бьют лучники',
+  archers: 'Бойцы: лучники. Их сильнее всего бьёт кавалерия',
+  cavalry: 'Бойцы: кавалерия. Её сильнее всего бьёт пехота',
 };
 
 interface InfoAction {
@@ -330,6 +341,8 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
         ])
       : '';
     const dead = renderer.isMonsterDead(x, y);
+    const boss = renderer.bossAt(x, y);
+    const bossState = boss ? `${boss.left}:${boss.backAt === null ? '' : Math.ceil((boss.backAt - (game?.store.now() ?? 0)) / 60_000)}` : 'whole';
     // Whole action points and whole minutes of waiting: the camp panel shows both.
     let rested = '';
     if (view) {
@@ -355,7 +368,8 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
           scouted.has(`${x}:${y}`) ? Math.floor((game!.store.now() - scouted.get(`${x}:${y}`)!.at) / 60_000) : 'unseen',
         ].join(':')
       : '';
-    return `${state ? `${state.remaining}:${state.busy}:${state.depleted}` : 'full'}|${dead}|${marches}|${city}|${rested}|${siege}`;
+    const alliance = view?.alliance ? `${view.alliance.centerLevel}` : 'none';
+    return `${state ? `${state.remaining}:${state.busy}:${state.depleted}` : 'full'}|${dead}|${bossState}|${alliance}|${marches}|${city}|${rested}|${siege}`;
   }
 
   /** The panel for a resource node: what a caravan would bring and how long the trip takes. */
@@ -435,9 +449,10 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     const view = store.view();
     const city = advance(view.city, balance, store.now());
     const level = tileLevel(tile);
-    const monster = monsterOf(balance, level);
-    const marchSize = armyMarchSize(balance, castleLevel(city));
-    const army = pickedArmy ? clampArmy(balance, pickedArmy, city.troops, marchSize) : pickArmy(city, balance);
+    const monster = monsterOf(balance, level, tileSubtype(tile));
+    const center = view.alliance?.centerLevel ?? 0;
+    const marchSize = armyMarchSize(balance, castleLevel(city), center);
+    const army = pickedArmy ? clampArmy(balance, pickedArmy, city.troops, marchSize) : pickArmy(city, balance, center);
     const soldiers = armySize(army);
     const inCastle = armySize(city.troops);
     const cost = balance.stamina.huntCost;
@@ -455,6 +470,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       return showInfo(lines.join('\n'));
     }
     lines.push(t`Сила лагеря ${formatCompact(monsterPower(monster))} · награда: ${reward}`);
+    lines.push(t(COUNTER_HINT[monster.type]));
     let label = '';
     let enabled = false;
     let canPick = false;
@@ -529,6 +545,116 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     }
   }
 
+  /**
+   * The panel for a boss: how much of it is left, what it gives, and a rally of the alliance on it.
+   * Nobody goes against a boss alone.
+   */
+  function showBoss(x: number, y: number, tile: number): void {
+    if (!game || !home) return;
+    const { balance, store, api } = game;
+    const view = store.view();
+    const now = store.now();
+    const city = advance(view.city, balance, now);
+    const level = tileLevel(tile);
+    const boss = bossOf(balance, level);
+    const state = renderer.bossAt(x, y);
+    const left = state ? state.left : boss.count;
+    tappedSignature = nodeSignature(x, y);
+
+    const lines = [t`Босс «${boss.name}», ур. ${level} · ${formatCoords(x, y)}`];
+    if (state && state.left <= 0) {
+      lines.push(state.backAt ? t`Босс повержен и вернётся через ${formatDuration(Math.max(0, state.backAt - now))}` : t('Босс повержен и вернётся позже'));
+      return showInfo(lines.join('\n'));
+    }
+    const reward = RESOURCE_IDS.filter((id) => (boss.reward[id] ?? 0) > 0)
+      .map((id) => `${balance.resources[id].name.toLowerCase()} ${formatCompact(boss.reward[id] ?? 0)}`)
+      .join(', ');
+    const wounded = { ...boss, count: left };
+    lines.push(
+      left < boss.count
+        ? t`Ранен: осталось ${formatCompact(left)} из ${formatCompact(boss.count)} бойцов, сила ${formatCompact(monsterPower(wounded))}. Без новых ударов исцелится`
+        : t`Сила босса ${formatCompact(monsterPower(boss))} · бойцов ${formatCompact(boss.count)}`,
+    );
+    lines.push(t(COUNTER_HINT[boss.type]));
+    lines.push(t`Добыча: ${reward}. Трофеи альянсу: ${boss.trophies}`);
+    lines.push(t('На босса идут только сбором альянса. Урон остаётся: следующий сбор бьёт то, что осталось'));
+
+    const gathers = view.alliance ? rallyCapacity(balance, city) : 0;
+    const center = view.alliance?.centerLevel ?? 0;
+    const waits = balance.alliance.rallyWaitMinutes;
+    const wait = waits[rallyWaitIndex % waits.length]!;
+    const marchSize = Math.min(gathers, armyMarchSize(balance, castleLevel(city), center));
+    const army = clampArmy(balance, pickedArmy ?? pickArmy(city, balance, center), city.troops, marchSize);
+    const soldiers = armySize(army);
+    const onTheWay = view.marches.filter(isArmyMarch);
+    let label = '';
+    let enabled = false;
+    let canPick = false;
+    let led: BattleHero | null = null;
+    let heroesHome = 0;
+    if (!view.alliance) {
+      label = t('Сбор объявляют вместе с альянсом');
+    } else if (gathers <= 0) {
+      label = t('Сбор объявляют из посольства: постройте его');
+    } else if (armySize(city.troops) === 0) {
+      label = onTheWay.length > 0 ? t('Войско в походе') : t('Нет войска: обучите воинов');
+    } else if (onTheWay.length >= armyMarchSlots(balance, castleLevel(city))) {
+      label = t('Войско уже в походе');
+    } else if (soldiers === 0) {
+      canPick = true;
+      lines.push(t('В поход никто не выбран'));
+      label = t('Выберите воинов');
+    } else {
+      canPick = true;
+      const travel = armyTravelMs(balance, city, army, tileDistance(home.x, home.y, x, y));
+      lines.push(t`Ваше войско: ${counted(soldiers, SOLDIERS)}, сила ${formatCompact(armyPower(balance, army))} · дорога ${formatDuration(travel)}`);
+      const leader = leaderOf(balance, city, army);
+      led = leader.led;
+      heroesHome = leader.home.length;
+      if (heroesHome > 0) lines.push(led ? t`Во главе сбора: ${heroLine(balance, led)}` : t('Сбор идёт без героя'));
+      // The forecast is for the caller's own army: every ally who joins makes the rally stronger.
+      const forecast = forecastBattle(balance, army, monsterGroups(wounded), led);
+      if (forecast.verdict === 'win') lines.push(t('Прогноз: ваше войско справится и одно'));
+      else if (forecast.verdict === 'risky') lines.push(t('Прогноз: одному войску исход неясен, позовите союзников'));
+      else lines.push(t('Прогноз: одному войску не одолеть. Союзники присоединятся на вкладке «Альянс»'));
+      lines.push(t`Сбор: союзники присоединятся за ${wait} мин. Сбор вместит до ${counted(gathers, SOLDIERS)}`);
+      label = t`Объявить сбор: ${counted(soldiers, SOLDIERS)}`;
+      enabled = true;
+    }
+    const leading = led?.id;
+    showInfo(lines.join('\n'), {
+      label,
+      enabled,
+      run: () => {
+        tappedNode = null;
+        infoAction.disabled = true;
+        store
+          .run(() => api.callRally(x, y, wait, army, leading))
+          .then(() => {
+            showInfo(t`Сбор на босса «${boss.name}» объявлен: союзники увидят его на вкладке «Альянс». Выступление через ${wait} мин.`);
+            renderer.setSelected(null);
+          })
+          .catch((error: unknown) => {
+            const code = error instanceof ApiError ? error.code : 'network';
+            showInfo(t(GATHER_ERRORS[code] ?? 'Не получилось объявить сбор'));
+            void store.refresh();
+            renderer.refreshStateAt(x, y);
+          })
+          .finally(requestDraw);
+      },
+    });
+    if (canPick) {
+      repaintCamp = () => showBoss(x, y, tile);
+      heroToggle.hidden = heroesHome === 0;
+      waitToggle.hidden = false;
+      waitToggle.textContent = t`Ждать: ${wait} мин`;
+      pickerToggle.hidden = false;
+      pickerToggle.textContent = pickerOpen ? t('Скрыть состав') : t('Состав войска');
+      pickerBox.hidden = !pickerOpen;
+      if (pickerOpen) renderPicker(balance, city.troops ?? {}, army, marchSize);
+    }
+  }
+
   /** The panel for the castle of an ally: an army may go there to stand guard. */
   function showAlly(x: number, y: number, tile: number, name: string, room: number, lines: string[]): void {
     if (!game || !home) return;
@@ -547,8 +673,9 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       return showInfo(lines.join('\n'));
     }
     // No more soldiers go than the march holds and than the castle of the ally takes in.
-    const marchSize = Math.min(armyMarchSize(balance, castleLevel(city)), room);
-    const army = clampArmy(balance, pickedArmy ?? pickArmy(city, balance), city.troops, marchSize);
+    const center = view.alliance?.centerLevel ?? 0;
+    const marchSize = Math.min(armyMarchSize(balance, castleLevel(city), center), room);
+    const army = clampArmy(balance, pickedArmy ?? pickArmy(city, balance, center), city.troops, marchSize);
     const soldiers = armySize(army);
     const onTheWay = view.marches.filter(isArmyMarch);
     let label = '';
@@ -673,8 +800,10 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     const rally = rallyMode && gathers > 0;
     const waits = balance.alliance.rallyWaitMinutes;
     const wait = waits[rallyWaitIndex % waits.length]!;
-    const marchSize = rally ? Math.min(gathers, armyMarchSize(balance, castleLevel(city))) : armyMarchSize(balance, castleLevel(city));
-    const army = clampArmy(balance, pickedArmy ?? pickArmy(city, balance), city.troops, marchSize);
+    const center = view.alliance?.centerLevel ?? 0;
+    const ownSize = armyMarchSize(balance, castleLevel(city), center);
+    const marchSize = rally ? Math.min(gathers, ownSize) : ownSize;
+    const army = clampArmy(balance, pickedArmy ?? pickArmy(city, balance, center), city.troops, marchSize);
     const soldiers = armySize(army);
     const onTheWay = view.marches.filter(isArmyMarch);
     let label = '';
@@ -813,6 +942,11 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
         tappedNode = { x, y, tile };
         renderer.refreshStateAt(x, y);
         return showMonster(x, y, tile);
+      }
+      if (game && tileObject(tile) === OBJECT.boss) {
+        tappedNode = { x, y, tile };
+        renderer.refreshStateAt(x, y);
+        return showBoss(x, y, tile);
       }
       if (showDensity && fakeCastleAt(x, y, tile, zone)) {
         return showInfo(t`Условный замок (тест плотности) · ${formatCoords(x, y)}`);
@@ -972,6 +1106,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
         if (nodeSignature(tappedNode.x, tappedNode.y) !== tappedSignature) {
           if (tappedNode.castle) showCastle(tappedNode.x, tappedNode.y, tappedNode.tile);
           else if (tileObject(tappedNode.tile) === OBJECT.monster) showMonster(tappedNode.x, tappedNode.y, tappedNode.tile);
+          else if (tileObject(tappedNode.tile) === OBJECT.boss) showBoss(tappedNode.x, tappedNode.y, tappedNode.tile);
           else showNode(tappedNode.x, tappedNode.y, tappedNode.tile);
         }
       }

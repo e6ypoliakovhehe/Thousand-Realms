@@ -65,7 +65,7 @@ function balanceTexts(): Set<string> {
   const names = new Set<string>();
   const visit = (node: unknown, key: string): void => {
     if (typeof node === 'string') {
-      if (['name', 'title', 'description'].includes(key) && CYRILLIC.test(node)) names.add(node);
+      if (['name', 'names', 'title', 'description'].includes(key) && CYRILLIC.test(node)) names.add(node);
     } else if (Array.isArray(node)) {
       for (const item of node) visit(item, key);
     } else if (node && typeof node === 'object') {

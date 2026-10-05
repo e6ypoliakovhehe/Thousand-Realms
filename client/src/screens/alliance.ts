@@ -1,4 +1,6 @@
+import { centerMaxLevel, centerPrice } from '../../../shared/src/alliance.ts';
 import type { AllianceRank } from '../../../shared/src/alliance.ts';
+import { allianceMarchBonus } from '../../../shared/src/bonus.ts';
 import type { Balance } from '../../../shared/src/balance/types.ts';
 import { advance, castleLevel } from '../../../shared/src/city.ts';
 import { counted, formatCoords, formatDuration } from '../../../shared/src/format.ts';
@@ -82,6 +84,8 @@ const ERROR_TEXT: Record<string, string> = {
   rally_marching: 'Сбор уже выступил: с дороги не возвращаются',
   already_returning: 'Войско уже возвращается',
   no_such_march: 'Этого войска уже нет в сборе',
+  center_max: 'Центр уже на высшем уровне',
+  not_enough_trophies: 'В казне не хватает трофеев',
   network: 'Нет связи с сервером',
 };
 
@@ -175,6 +179,17 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
   noticeSave.hidden = true;
   headCard.append(headName, headMeta, notice, manage, noticeEdit, noticeSave);
 
+  // The alliance centre: its level, what it gives, the trophies in the treasury, the button to raise it.
+  const centerCard = el('section', 'caravans rally-card');
+  const centerHead = el('div', 'caravans-head rally-head');
+  centerHead.append(icon('i-trophy', 'rally-icon'), el('span', '', t('Центр альянса')));
+  const centerLevel = el('div', 'caravans-line');
+  const centerNext = el('div', 'caravans-line');
+  const centerHint = el('div', 'b-note');
+  const centerButton = el('button', 'b-button', t('Улучшить центр'));
+  centerButton.type = 'button';
+  centerCard.append(centerHead, centerLevel, centerNext, centerHint, centerButton);
+
   // Rallies of the alliance: who calls on whom, how many have come, a button to join.
   const rallyCard = el('section', 'caravans rally-card');
   const rallyHead = el('div', 'caravans-head rally-head');
@@ -213,7 +228,7 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
   const memberList = el('section', 'b-list');
   const leaveButton = el('button', 'link-button', t('Покинуть альянс'));
   leaveButton.type = 'button';
-  inside.append(headCard, rallyCard, helpCard, requestCard, chatCard, memberTitle, memberList, leaveButton);
+  inside.append(headCard, centerCard, rallyCard, helpCard, requestCard, chatCard, memberTitle, memberList, leaveButton);
 
   scroll.append(title, outside, inside);
   root.append(scroll, toast);
@@ -521,6 +536,7 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
       }
     }
 
+    renderCenter(alliance.centerLevel, alliance.trophies, manages);
     renderRallies();
 
     const helpable = alliance.helps.filter((h) => !h.mine && !h.helped).length;
@@ -543,12 +559,30 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
     renderChat();
   }
 
+  /** The centre card: what it gives now, what the next level costs and gives, and who may raise it. */
+  function renderCenter(level: number, trophies: number, manages: boolean): void {
+    const { balance } = options;
+    const top = centerMaxLevel(balance);
+    const pct = Math.round(allianceMarchBonus(balance, level) * 100);
+    setText(centerLevel, level > 0 ? t`Уровень ${level} из ${top}: поход каждого участника больше на ${pct} %` : t`Уровень 0 из ${top}: центр ещё не построен`);
+    const price = centerPrice(balance, level);
+    if (price === null) {
+      setText(centerNext, t`Центр на высшем уровне. Трофеев в казне: ${trophies}`);
+    } else {
+      const next = Math.round(allianceMarchBonus(balance, level + 1) * 100);
+      setText(centerNext, t`Трофеев в казне: ${trophies} из ${price}. Следующий уровень: поход +${next} %`);
+    }
+    setText(centerHint, t('Трофеи падают с боссов на карте. На босса объявляют сбор с карты, как на замок; трофеи получает альянс вождя.'));
+    centerButton.hidden = !manages || price === null;
+    centerButton.disabled = price === null || trophies < price;
+  }
+
   let ralliesSignature = '';
   /** The army the player would send to the rally: his strongest soldiers, as many as the march and the rally take. */
   function joinPlan(rally: RallyView, now: number): { label: string; enabled: boolean; troops: Record<string, number> } {
     const { balance } = options;
     const city = advance(store.view().city, balance, now);
-    const room = Math.min(armyMarchSize(balance, castleLevel(city)), rally.capacity - rally.soldiers);
+    const room = Math.min(armyMarchSize(balance, castleLevel(city), store.view().alliance?.centerLevel ?? 0), rally.capacity - rally.soldiers);
     const army = clampArmy(balance, city.troops ?? {}, city.troops, room);
     const soldiers = armySize(army);
     const busySlots = store.view().marches.filter(isArmyMarch).length;
@@ -566,7 +600,7 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
     setText(
       rallyHint,
       rallies.length === 0
-        ? t('Сборов нет. Объявить сбор на чужой замок можно с карты: нужно посольство.')
+        ? t('Сборов нет. Объявить сбор на чужой замок или на босса можно с карты: нужно посольство.')
         : t('Войска союзников идут к замку вождя и выступают вместе в назначенное время.'),
     );
     // Rebuilt when the rallies change or the minute does: the buttons say how long the road is.
@@ -585,8 +619,13 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
       const row = el('article', 'b-row rally-row');
       const head = el('div', 'b-head');
       const who = rally.mine ? t('Ваш сбор') : t`Сбор игрока ${rally.leaderName}`;
-      head.append(el('h3', '', t`${who} → ${rally.targetName}`), el('span', 'b-level', `${rally.soldiers} / ${rally.capacity}`));
-      row.append(head, el('div', 'b-note', t`Цель: замок ур. ${rally.targetLevel} · ${formatCoords(rally.x, rally.y)}. Сбор у замка ${formatCoords(rally.fromX, rally.fromY)}`));
+      // A boss is named by the table in Russian; a castle by its owner.
+      const target = rally.boss ? t(rally.targetName) : rally.targetName;
+      head.append(el('h3', '', t`${who} → ${target}`), el('span', 'b-level', `${rally.soldiers} / ${rally.capacity}`));
+      const aim = rally.boss
+        ? t`Цель: босс ур. ${rally.targetLevel} · ${formatCoords(rally.x, rally.y)}. Сбор у замка ${formatCoords(rally.fromX, rally.fromY)}`
+        : t`Цель: замок ур. ${rally.targetLevel} · ${formatCoords(rally.x, rally.y)}. Сбор у замка ${formatCoords(rally.fromX, rally.fromY)}`;
+      row.append(head, el('div', 'b-note', aim));
       const time = el('div', 'b-note');
       time.dataset.until = String(rally.state === 'waiting' ? rally.departAt : rally.arriveAt);
       time.dataset.text = rally.state === 'waiting' ? t('Выступит через') : t('В пути, удар через');
@@ -677,6 +716,7 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
   });
   doorButton.addEventListener('click', () => void act('settings', { open: !(view?.alliance?.open ?? true) }));
   helpAll.addEventListener('click', () => void act('help/all'));
+  centerButton.addEventListener('click', () => void act('center'));
   confirming(leaveButton, t('Точно покинуть альянс?'), () => {
     void act('leave').then((done) => {
       if (done) messages = [];

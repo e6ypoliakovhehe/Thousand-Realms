@@ -191,7 +191,7 @@ export function createTelegramNotifier(deps: TelegramNotifierDeps): Notifier {
       // A looted castle is never hidden behind an attack that was beaten off a minute earlier.
       // Nor is the end of one order hidden behind the end of another: the key names the subject.
       const subject =
-        event.kind === 'defense' || event.kind === 'attack'
+        event.kind === 'defense' || event.kind === 'attack' || event.kind === 'boss'
           ? event.outcome
           : event.kind === 'built'
             ? event.building

@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { CHUNKS_PER_SIDE, CHUNK_SIZE, DEFAULT_WORLD_SEED, MAP_SIZE, TILES_PER_CHUNK } from './constants.ts';
 import { STRONGHOLDS, chunkFromBytes, chunkToBytes, generateChunk, tileAt } from './generator.ts';
 import {
+  BOSS_LEVELS,
+  MONSTER_KINDS,
   OBJECT,
   TERRAIN,
   describeTile,
@@ -81,6 +83,9 @@ test('tile budget of the whole map stays within the plan', () => {
   let monsters = 0;
   let crystalMines = 0;
   let strongholds = 0;
+  let bosses = 0;
+  const kinds = [0, 0, 0];
+  const bossLevels: Record<string, Set<number>> = { outskirts: new Set(), midlands: new Set(), heart: new Set() };
   for (let y = 0; y < MAP_SIZE; y++) {
     for (let x = 0; x < MAP_SIZE; x++) {
       const tile = tileAt(SEED, x, y);
@@ -97,6 +102,12 @@ test('tile budget of the whole map stays within the plan', () => {
         if (zone === 'heart') assert.ok(level >= 6 && level <= 10);
       } else if (object === OBJECT.monster) {
         monsters++;
+        assert.ok(tileSubtype(tile) < MONSTER_KINDS, 'a camp is of a known kind');
+        kinds[tileSubtype(tile)]!++;
+      } else if (object === OBJECT.boss) {
+        bosses++;
+        assert.ok(tileLevel(tile) >= 1 && tileLevel(tile) <= BOSS_LEVELS);
+        bossLevels[zone]!.add(tileLevel(tile));
       } else if (object === OBJECT.crystalMine) {
         crystalMines++;
         assert.equal(zone, 'heart', 'crystal mines exist only in the heart zone');
@@ -112,7 +123,12 @@ test('tile budget of the whole map stays within the plan', () => {
   const share = (n: number): number => n / total;
   assert.ok(share(impassable) > 0.085 && share(impassable) < 0.115, `impassable ${share(impassable)}`);
   assert.ok(share(resources) > 0.055 && share(resources) < 0.065, `resources ${share(resources)}`);
-  assert.ok(share(monsters) > 0.027 && share(monsters) < 0.033, `monsters ${share(monsters)}`);
+  assert.ok(share(monsters + bosses) > 0.027 && share(monsters + bosses) < 0.033, `monsters ${share(monsters + bosses)}`);
+  // Every kind of camp is common, and bosses are rare: a few hundred lairs, weak ones at the edge, strong ones in the heart.
+  for (const count of kinds) assert.ok(count > monsters * 0.3 && count < monsters * 0.37, `kinds ${kinds.join(', ')}`);
+  assert.ok(bosses >= 500 && bosses <= 1000, `bosses ${bosses}`);
+  assert.deepEqual([...bossLevels.outskirts!].sort(), [1, 2]);
+  assert.deepEqual([...bossLevels.heart!].sort(), [4, 5]);
   assert.ok(crystalMines >= 30 && crystalMines <= 100, `crystal mines ${crystalMines}`);
   assert.equal(strongholds, 29);
 });
