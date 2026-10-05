@@ -245,6 +245,8 @@ export interface CityResponse {
   guests: GuestView[];
   /** How many soldiers of allies the castle holds at most: its embassy decides. */
   guestRoom: number;
+  /** The player's crystals. */
+  crystals: number;
 }
 
 /** A reinforcement of an ally in the player's castle, or on its way there. Account ids never leave the server: the march id names it. */

@@ -115,6 +115,8 @@ export interface AllianceStore {
   bumpHelp(id: number, finishAt: number, count: number): void;
   removeHelp(id: number): void;
   removeHelpsOf(playerId: number): void;
+  /** Removes the request for help with one order of the player, if there is one: the order is over. */
+  removeHelpOfOrder(playerId: number, kind: string, startedAt: number): void;
   helpGiven(helpId: number, helperId: number): boolean;
   markHelpGiven(helpId: number, helperId: number): void;
   /** Of these requests, the ones this player has already helped with. */
@@ -278,6 +280,7 @@ export function createAllianceStore(db: DatabaseSync): AllianceStore {
   const updateHelp = db.prepare('UPDATE alliance_helps SET finish_at = ?, count = ? WHERE id = ?');
   const deleteHelp = db.prepare('DELETE FROM alliance_helps WHERE id = ?');
   const deleteHelpsOfPlayer = db.prepare('DELETE FROM alliance_helps WHERE player_id = ?');
+  const deleteHelpOfOrder = db.prepare('DELETE FROM alliance_helps WHERE player_id = ? AND kind = ? AND started_at = ?');
   const selectGiven = db.prepare('SELECT 1 AS hit FROM alliance_help_given WHERE help_id = ? AND helper_id = ?');
   const insertGiven = db.prepare('INSERT INTO alliance_help_given (help_id, helper_id) VALUES (?, ?)');
   const selectGivenBy = db.prepare('SELECT help_id FROM alliance_help_given WHERE helper_id = ?');
@@ -416,6 +419,9 @@ export function createAllianceStore(db: DatabaseSync): AllianceStore {
     },
     removeHelpsOf(playerId) {
       deleteHelpsOfPlayer.run(playerId);
+    },
+    removeHelpOfOrder(playerId, kind, startedAt) {
+      deleteHelpOfOrder.run(playerId, kind, startedAt);
     },
     helpGiven: (helpId, helperId) => selectGiven.get(helpId, helperId) !== undefined,
     markHelpGiven(helpId, helperId) {

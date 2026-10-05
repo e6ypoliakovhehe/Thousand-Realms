@@ -1,0 +1,262 @@
+import type { Balance, TrainingBuilding } from '../../shared/src/balance/types.ts';
+import { TRAINING_BUILDINGS } from '../../shared/src/balance/types.ts';
+import { advance } from '../../shared/src/city.ts';
+import type { CityState } from '../../shared/src/city.ts';
+import { speedupPrice } from '../../shared/src/crystals.ts';
+import type { SpeedupTarget } from '../../shared/src/crystals.ts';
+import { formatAmount, formatDuration, formatHud } from '../../shared/src/format.ts';
+import { t } from '../../shared/src/i18n.ts';
+import { shieldLeftMs } from '../../shared/src/siege.ts';
+import type { Api } from './api.ts';
+import { ApiError } from './api.ts';
+import { el, setText } from './dom.ts';
+import { icon } from './icons.ts';
+import type { IconId } from './icons.ts';
+import type { GameStore } from './store.ts';
+
+/**
+ * The crystal plate at the top and the shop it opens: finishing orders at once and shields.
+ * Every price is the server's to take; the page shows the price of the moment and asks twice.
+ */
+
+export interface Shop {
+  /** The plate with the player's crystals; a tap opens the shop. */
+  plate: HTMLButtonElement;
+  sheet: HTMLElement;
+  /** Numbers and timers: call as often as the HUD ticks. */
+  tick(): void;
+  close(): void;
+}
+
+export interface ShopOptions {
+  balance: Balance;
+  api: Api;
+  store: GameStore;
+  /** The shop is about to open: other sheets close. */
+  onOpen: () => void;
+}
+
+/** A second tap confirms a purchase only this soon after the first. */
+const CONFIRM_MS = 4000;
+
+/** Why the server would not sell, by its code. */
+const REFUSALS: Record<string, string> = {
+  not_enough_crystals: 'Не хватает кристаллов.',
+  no_order: 'Этот заказ уже закончился.',
+  under_attack: 'На замок идёт войско: щит сейчас поставить нельзя.',
+  army_out: 'Ваше войско в походе или стоит у союзника: щит можно, когда оно повернёт домой.',
+  shield_longer: 'Уже стоит щит не короче этого.',
+  price_changed: 'Цена изменилась. Посмотрите новую и нажмите ещё раз.',
+};
+
+interface Offer {
+  key: string;
+  icon: IconId;
+  name: string;
+  /** Time left, for an order; the length, for a shield. */
+  detail: string;
+  price: number;
+  /** Why it cannot be bought now, if it cannot. */
+  blocked: string | null;
+  buy: () => Promise<unknown>;
+}
+
+interface Row {
+  root: HTMLElement;
+  name: HTMLElement;
+  detail: HTMLElement;
+  button: HTMLButtonElement;
+  price: HTMLElement;
+  offer: Offer;
+}
+
+export function createShop(options: ShopOptions): Shop {
+  const { balance, api, store } = options;
+
+  const plate = el('button', 'hud-plate hud-gems');
+  plate.type = 'button';
+  plate.setAttribute('aria-label', t('Кристаллы'));
+  const count = el('b', 'hud-num');
+  const plus = el('span', 'hud-gems-plus');
+  plus.append(icon('i-plus'));
+  plate.append(icon('i-gem', 'hud-gems-icon'), count, plus);
+
+  const sheet = el('div', 'hud-plate hud-sheet shop');
+  sheet.hidden = true;
+  const head = el('div', 'shop-head');
+  const balanceLine = el('b', 'shop-balance hud-num');
+  head.append(icon('i-gem', 'hud-gems-icon'), balanceLine);
+  const buyNote = el('p', 'hud-sheet-text shop-note');
+  const speedTitle = el('h3', 'shop-title');
+  const speedList = el('div', 'shop-list');
+  const speedEmpty = el('p', 'hud-sheet-text shop-empty');
+  const shieldTitle = el('h3', 'shop-title');
+  const shieldState = el('p', 'hud-sheet-text shop-shield-state');
+  const shieldNote = el('p', 'hud-sheet-text shop-note');
+  const shieldList = el('div', 'shop-list');
+  const message = el('p', 'hud-sheet-text shop-message');
+  message.hidden = true;
+  sheet.append(head, buyNote, speedTitle, speedList, speedEmpty, shieldTitle, shieldState, shieldNote, shieldList, message);
+
+  let pending: { key: string; until: number } | null = null;
+  let busy = false;
+  const rows = new Map<string, Row>();
+
+  plate.addEventListener('click', () => {
+    if (sheet.hidden) options.onOpen();
+    sheet.hidden = !sheet.hidden;
+    pending = null;
+    message.hidden = true;
+    tick();
+  });
+
+  function say(text: string): void {
+    setText(message, text);
+    message.hidden = false;
+  }
+
+  function orderOffers(city: CityState, now: number, crystals: number): Offer[] {
+    const offers: Offer[] = [];
+    const add = (target: SpeedupTarget, iconId: IconId, name: string, finishAt: number): void => {
+      const left = finishAt - now;
+      if (left <= 0) return;
+      const price = speedupPrice(balance, left);
+      offers.push({
+        key: `speed:${target}`,
+        icon: iconId,
+        name,
+        detail: formatDuration(left),
+        price,
+        blocked: crystals < price ? t('Не хватает') : null,
+        buy: () => store.run(() => api.speedup(target, price)),
+      });
+    };
+    if (city.buildQueue) {
+      add('build', 'i-build', t`${balance.buildings[city.buildQueue.building].name}, ур. ${city.buildQueue.toLevel}`, city.buildQueue.finishAt);
+    }
+    if (city.researchQueue) {
+      add('research', 'i-research', t`${balance.research[city.researchQueue.research].name}, ур. ${city.researchQueue.toLevel}`, city.researchQueue.finishAt);
+    }
+    for (const building of TRAINING_BUILDINGS as readonly TrainingBuilding[]) {
+      const order = city.training?.[building];
+      if (order) add(building, 'i-troops', t`${balance.troops[order.troop].name} × ${order.count}`, order.finishAt);
+    }
+    if (city.healing) add('heal', 'i-heal', t('Лечение раненых'), city.healing.finishAt);
+    return offers;
+  }
+
+  function shieldOffers(city: CityState, now: number, crystals: number): Offer[] {
+    const left = shieldLeftMs(city, balance, now);
+    const attacked = store.view().incoming.some((attack) => attack.kind === 'attack');
+    return balance.crystals.shields.map((shield, index) => {
+      const span = shield.hours * 3_600_000;
+      const blocked = attacked ? t('Идёт войско') : left >= span ? t('Уже стоит') : crystals < shield.price ? t('Не хватает') : null;
+      return {
+        key: `shield:${index}`,
+        icon: 'i-shield' as const,
+        name: t`Щит на ${formatDuration(span)}`,
+        detail: '',
+        price: shield.price,
+        blocked,
+        buy: () => store.run(() => api.buyShield(index, shield.price)),
+      };
+    });
+  }
+
+  function renderList(list: HTMLElement, offers: Offer[], now: number): void {
+    const keys = new Set(offers.map((o) => o.key));
+    for (const [key, row] of rows) {
+      if (row.root.parentElement === list && !keys.has(key)) {
+        row.root.remove();
+        rows.delete(key);
+      }
+    }
+    for (const offer of offers) {
+      let row = rows.get(offer.key);
+      if (!row) {
+        const root = el('div', 'shop-row');
+        const square = el('span', 'shop-row-icon');
+        square.append(icon(offer.icon));
+        const text = el('span', 'shop-row-text');
+        const name = el('b', 'shop-row-name');
+        const detail = el('span', 'shop-row-detail hud-num');
+        text.append(name, detail);
+        const button = el('button', 'shop-buy');
+        button.type = 'button';
+        const price = el('span', 'hud-num');
+        button.append(icon('i-gem', 'hud-gems-icon'), price);
+        root.append(square, text, button);
+        list.append(root);
+        const made: Row = { root, name, detail, button, price, offer };
+        button.addEventListener('click', () => press(made));
+        rows.set(offer.key, made);
+        row = made;
+      }
+      row.offer = offer;
+      setText(row.name, offer.name);
+      setText(row.detail, offer.detail);
+      row.detail.hidden = offer.detail === '';
+      const asking = pending?.key === offer.key && pending.until > now;
+      row.button.disabled = busy || offer.blocked !== null;
+      row.button.classList.toggle('shop-confirm', asking && offer.blocked === null);
+      setText(row.price, offer.blocked ?? (asking ? t`Да, ${formatAmount(offer.price)}` : formatAmount(offer.price)));
+    }
+  }
+
+  function press(row: Row): void {
+    if (busy || row.offer.blocked) return;
+    const now = api.now();
+    if (pending?.key !== row.offer.key || pending.until <= now) {
+      pending = { key: row.offer.key, until: now + CONFIRM_MS };
+      message.hidden = true;
+      tick();
+      return;
+    }
+    pending = null;
+    busy = true;
+    tick();
+    row.offer
+      .buy()
+      .then(() => say(t('Готово.')))
+      .catch((error: unknown) => {
+        const code = error instanceof ApiError ? error.code : '';
+        say(t(REFUSALS[code] ?? 'Не получилось. Попробуйте ещё раз.'));
+        void store.refresh();
+      })
+      .finally(() => {
+        busy = false;
+        tick();
+      });
+  }
+
+  function tick(): void {
+    const response = store.view();
+    const crystals = response.crystals ?? 0;
+    setText(count, formatHud(crystals));
+    if (sheet.hidden) return;
+    const now = api.now();
+    const city = advance(response.city, balance, now);
+    setText(balanceLine, formatAmount(crystals));
+    setText(buyNote, t('Купить кристаллы можно будет скоро.'));
+    setText(speedTitle, t('Закончить сейчас'));
+    setText(shieldTitle, t('Щит'));
+    const left = shieldLeftMs(city, balance, now);
+    setText(shieldState, left > 0 ? t`Замок под щитом ещё ${formatDuration(left)}.` : t('Щита нет: на замок могут напасть.'));
+    setText(shieldNote, t('Новый щит заменяет нынешний, и щит новичка тоже, и действует с этой минуты. Войско, отправленное в нападение, сбор или к союзнику, снимает его.'));
+    const speed = orderOffers(city, now, crystals);
+    renderList(speedList, speed, now);
+    speedEmpty.hidden = speed.length > 0;
+    setText(speedEmpty, t('Сейчас ничего не строится, не изучается и не обучается.'));
+    renderList(shieldList, shieldOffers(city, now, crystals), now);
+  }
+
+  return {
+    plate,
+    sheet,
+    tick,
+    close() {
+      sheet.hidden = true;
+      pending = null;
+    },
+  };
+}

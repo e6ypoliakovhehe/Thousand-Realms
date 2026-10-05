@@ -7,6 +7,7 @@ import {
   banPlayer,
   deleteChatMessage,
   grant,
+  grantCrystals,
   mutePlayer,
   parseGrant,
   playerCard,
@@ -35,6 +36,8 @@ import { troopCount } from '../shared/src/troops.ts';
  *   npm run admin -- player <номер>           карточка игрока
  *   npm run admin -- grant <номер> food=1000 inf1=20   выдать (с минусом — забрать)
  *   npm run admin -- shield <номер> <часы|off>         поставить или снять щит
+ *   npm run admin -- crystals <номер>         кристаллы игрока, его журнал и фонд наград
+ *   npm run admin -- crystals <номер> <+N|-N> <причина>   выдать или забрать кристаллы
  *   npm run admin -- stats                    сколько всего в базе
  *   npm run admin -- report [дней]            удержание и первые шаги новичков (за последние N дней прихода)
  *   npm run admin -- support [all]            сообщения игроков в поддержку (/support и /paysupport в боте)
@@ -56,6 +59,7 @@ const rootDir = fileURLToPath(new URL('../', import.meta.url));
 const envPath = resolve(rootDir, '.env');
 if (existsSync(envPath)) process.loadEnvFile(envPath);
 
+const CRYSTAL_REASONS: Record<string, string> = { admin: 'от владельца', speedup: 'ускорение', shield: 'щит' };
 const KINDS: Record<string, string> = { gather: 'обоз', hunt: 'охота', attack: 'нападение', scout: 'разведчик', reinforce: 'подкрепление' };
 const STATES: Record<string, string> = { going: 'идёт к цели', gathering: 'грузится', stationed: 'стоит в замке союзника', returning: 'возвращается' };
 const RANKS: Record<string, string> = { leader: 'глава', officer: 'офицер', member: 'участник' };
@@ -86,7 +90,7 @@ function cityLines(balance: Balance, city: CityState): string[] {
 async function main(args: string[]): Promise<void> {
   const [command, ...rest] = args;
   if (!command || command === 'help') {
-    console.log('Команды: players [сколько] · player <номер> · grant <номер> food=1000 inf1=20 · shield <номер> <часы|off> · stats · report [дней] · support [all] · answer <номер> <текст> · delete <номер> yes · ban · mute · rename · alliance-rename · complaints · chat · delmsg · dismiss · backup. Подробно — в начале tools/admin.ts');
+    console.log('Команды: players [сколько] · player <номер> · grant <номер> food=1000 inf1=20 · shield <номер> <часы|off> · crystals <номер> [+N|-N причина] · stats · report [дней] · support [all] · answer <номер> <текст> · delete <номер> yes · ban · mute · rename · alliance-rename · complaints · chat · delmsg · dismiss · backup. Подробно — в начале tools/admin.ts');
     return;
   }
   const dbPath = resolve(rootDir, process.env.DB_PATH || 'data/thegame.db');
@@ -108,6 +112,7 @@ async function main(args: string[]): Promise<void> {
       console.log(`${card.name} (номер ${card.id}) · замок ${card.castleLevel} ур. на клетке ${formatCoords(card.x, card.y)}`);
       console.log(`Пришёл ${when(card.createdAt, now)}, входил ${when(card.lastSeenAt, now)}`);
       console.log(card.alliance ? `Альянс: [${card.alliance.tag}] ${card.alliance.name}, ${RANKS[card.alliance.rank] ?? card.alliance.rank}` : 'Не в альянсе');
+      console.log(`Кристаллов: ${fmt(store.crystals(card.id))}`);
       console.log(card.shieldLeftMs > 0 ? `Под щитом ещё ${formatDuration(card.shieldLeftMs)}` : 'Щита нет');
       for (const line of cityLines(balance, card.city)) console.log(line);
       if (card.guests > 0) console.log(`В замке стоят подкрепления союзников: ${fmt(card.guests)} воинов`);
@@ -125,6 +130,21 @@ async function main(args: string[]): Promise<void> {
       const hours = rest[1] === 'off' ? 0 : Number(rest[1]);
       setShield(store, balance, Number(rest[0]), hours, now);
       console.log(hours === 0 ? 'Щит снят.' : `Щит поставлен на ${formatDuration(hours * 3_600_000)}.`);
+    } else if (command === 'crystals') {
+      const id = Number(rest[0]);
+      if (rest[1] !== undefined) {
+        const balanceNow = grantCrystals(store, id, rest[1], rest.slice(2).join(' '), now);
+        console.log(`Готово. Теперь у игрока ${fmt(balanceNow)} кристаллов.`);
+      } else {
+        if (!Number.isSafeInteger(id) || !store.getPlayer(id)) throw new AdminError(`Игрока ${rest[0] ?? ''} нет`);
+        console.log(`Кристаллов у игрока: ${fmt(store.crystals(id))} · в фонде наград: ${fmt(store.crystalFund())}`);
+        const entries = store.crystalLedger(id, 30);
+        if (entries.length === 0) console.log('Журнал пуст.');
+        for (const e of entries.reverse()) {
+          const sign = e.delta > 0 ? '+' : '−';
+          console.log(`  ${when(e.at, now).padEnd(18)} ${`${sign}${fmt(Math.abs(e.delta))}`.padStart(9)}  → ${fmt(e.balance).padStart(8)}  ${CRYSTAL_REASONS[e.reason] ?? e.reason}${e.note ? `: ${e.note}` : ''}`);
+        }
+      }
     } else if (command === 'backup') {
       const dir = resolve(rootDir, process.env.BACKUP_DIR || 'data/backups');
       const keep = Number(process.env.BACKUP_KEEP || 12);
