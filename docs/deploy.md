@@ -55,6 +55,13 @@
 Там же, в @BotFather: **Bot Settings → Edit Privacy Policy** (или `/setprivacypolicy`) — адрес
 `https://ваш-домен/client/legal/privacy.html`.
 
+Сказать что-то всем игрокам (например, перед обновлением):
+
+```
+npm run admin -- announce 24 "Сегодня в 22:00 UTC обновление на пару минут" "Update today at 22:00 UTC, a couple of minutes"
+npm run admin -- broadcast <номер>   # если нужно ещё и сообщение от бота
+```
+
 Игроки пишут в поддержку боту командой `/support`. Прочитать и ответить:
 
 ```

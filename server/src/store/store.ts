@@ -410,6 +410,20 @@ export interface Store {
   /** Messages of the bot waiting to be sent, oldest first (see notify/telegram.ts). */
   outbox: Outbox;
 
+  /** Writes down an announcement of the owner. Returns its number. */
+  addAnnouncement(announcement: { ru: string; en: string; at: number; endsAt: number }): number;
+  /** The newest announcement still on at `now`. */
+  currentAnnouncement(now: number): Announcement | null;
+  /** The latest announcements, the newest first. */
+  announcements(limit: number): Announcement[];
+  announcement(id: number): Announcement | null;
+  /** Takes the announcement off at `at`. False when there is no such announcement. */
+  endAnnouncement(id: number, at: number): boolean;
+  /** Notes that the announcement went out through the bot. */
+  markAnnouncementBroadcast(id: number, at: number): void;
+  /** Players seen in the game since `since`, with their language. */
+  playersSeenSince(since: number): { id: number; lang: string | null }[];
+
   /** Writes a whole, consistent copy of the database into a new file. The file must not exist. */
   backupTo(path: string): void;
 
@@ -692,7 +706,28 @@ export const MIGRATIONS: readonly string[] = [
     expires_at INTEGER NOT NULL
   );
 `,
+  `
+  -- The owner's announcements: a line in the game for every player until it ends.
+  CREATE TABLE announcements (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    text_ru TEXT NOT NULL,
+    text_en TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    ends_at INTEGER NOT NULL,
+    broadcast_at INTEGER
+  );
+`,
 ];
+
+/** An announcement of the owner, in both languages of the game. */
+export interface Announcement {
+  id: number;
+  ru: string;
+  en: string;
+  createdAt: number;
+  endsAt: number;
+  broadcastAt: number | null;
+}
 
 /** A friend who came by a player's invitation, as the inviter sees him. */
 export interface InvitedFriend {
@@ -800,6 +835,24 @@ export function openStore(path: string): Store {
   );
   const selectPending = db.prepare('SELECT inviter_id, at FROM invite_pending WHERE telegram_id = ?');
   const deletePending = db.prepare('DELETE FROM invite_pending WHERE telegram_id = ?');
+  const insertAnnouncement = db.prepare('INSERT INTO announcements (text_ru, text_en, created_at, ends_at) VALUES (?, ?, ?, ?)');
+  const selectCurrentAnnouncement = db.prepare('SELECT * FROM announcements WHERE created_at <= ? AND ends_at > ? ORDER BY id DESC LIMIT 1');
+  const selectAnnouncements = db.prepare('SELECT * FROM announcements ORDER BY id DESC LIMIT ?');
+  const selectAnnouncement = db.prepare('SELECT * FROM announcements WHERE id = ?');
+  const updateAnnouncementEnd = db.prepare('UPDATE announcements SET ends_at = MIN(ends_at, ?) WHERE id = ?');
+  const updateAnnouncementBroadcast = db.prepare('UPDATE announcements SET broadcast_at = ? WHERE id = ?');
+  const selectPlayersSeen = db.prepare('SELECT id, lang FROM players WHERE last_seen_at >= ? ORDER BY id');
+  const announcementOf = (row: Row | undefined): Announcement | null =>
+    row
+      ? {
+          id: Number(row.id),
+          ru: String(row.text_ru),
+          en: String(row.text_en),
+          createdAt: Number(row.created_at),
+          endsAt: Number(row.ends_at),
+          broadcastAt: row.broadcast_at === null ? null : Number(row.broadcast_at),
+        }
+      : null;
   const insertOutbox = db.prepare('INSERT INTO bot_outbox (player_id, text, open_text, retried, expires_at) VALUES (?, ?, ?, ?, ?)');
   const selectOutboxFirst = db.prepare('SELECT * FROM bot_outbox ORDER BY id LIMIT 1');
   const deleteOutbox = db.prepare('DELETE FROM bot_outbox WHERE id = ?');
@@ -1771,6 +1824,34 @@ export function openStore(path: string): Store {
       size() {
         return Number((countOutbox.get() as Row).n);
       },
+    },
+
+    addAnnouncement({ ru, en, at, endsAt }) {
+      return Number(insertAnnouncement.run(ru, en, at, endsAt).lastInsertRowid);
+    },
+
+    currentAnnouncement(now) {
+      return announcementOf(selectCurrentAnnouncement.get(now, now) as Row | undefined);
+    },
+
+    announcements(limit) {
+      return (selectAnnouncements.all(limit) as Row[]).map((row) => announcementOf(row)!);
+    },
+
+    announcement(id) {
+      return announcementOf(selectAnnouncement.get(id) as Row | undefined);
+    },
+
+    endAnnouncement(id, at) {
+      return Number(updateAnnouncementEnd.run(at, id).changes) > 0;
+    },
+
+    markAnnouncementBroadcast(id, at) {
+      updateAnnouncementBroadcast.run(at, id);
+    },
+
+    playersSeenSince(since) {
+      return (selectPlayersSeen.all(since) as Row[]).map((row) => ({ id: Number(row.id), lang: row.lang === null ? null : String(row.lang) }));
     },
 
     backupTo(path) {

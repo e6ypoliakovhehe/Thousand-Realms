@@ -164,6 +164,7 @@ export interface CityView {
   guestRoom: number;
   crystals: number;
   week: WeekView;
+  announcement: { id: number; text: string } | null;
 }
 
 export type UpgradeOutcome = { ok: true; view: CityView } | { ok: false; reason: UpgradeBlock | 'unknown_building' };
@@ -1411,7 +1412,15 @@ export function createGame(deps: GameDeps): Game {
       guestRoom: reinforceCapacity(balance, city),
       crystals: store.crystals(playerId),
       week: weekView(at),
+      announcement: announcementFor(playerId, at),
     };
+  }
+
+  /** The owner's announcement on at `at`, in the player's language (Russian when it has no English). */
+  function announcementFor(playerId: number, at: number): { id: number; text: string } | null {
+    const on = store.currentAnnouncement(at);
+    if (!on) return null;
+    return { id: on.id, text: store.playerLang(playerId) === 'en' && on.en ? on.en : on.ru };
   }
 
   /**
