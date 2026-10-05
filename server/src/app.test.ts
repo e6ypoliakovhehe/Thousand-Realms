@@ -179,6 +179,19 @@ test('the client is served with TypeScript stripped, and nothing outside client/
   assert.equal((await fetch(`${base}/shared/src/map/zones.ts/`)).status, 404);
 });
 
+test('the font comes from the game itself, never from Google', async () => {
+  const page = await (await fetch(`${base}/`)).text();
+  assert.ok(!/googleapis|gstatic/.test(page), 'no request leaves for Google');
+  assert.ok(page.includes('/client/fonts/rubik.woff2'));
+  const font = await fetch(`${base}/client/fonts/rubik.woff2`, { headers: { 'accept-encoding': 'gzip' } });
+  assert.equal(font.status, 200);
+  assert.equal(font.headers.get('content-type'), 'font/woff2');
+  assert.equal(font.headers.get('content-encoding'), null, 'a woff2 is packed already');
+  assert.equal(Buffer.from(await font.arrayBuffer()).subarray(0, 4).toString('latin1'), 'wOF2');
+  const license = await fetch(`${base}/client/fonts/OFL.txt`);
+  assert.match(await license.text(), /SIL Open Font License/);
+});
+
 test('a client file the browser already has is answered with 304 and no body', async () => {
   const first = await fetch(`${base}/client/src/main.ts`);
   assert.equal(first.status, 200);

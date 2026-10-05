@@ -1,3 +1,12 @@
+/* Rubik (SIL Open Font License, client/fonts/OFL.txt): weights 400–700, Latin and Cyrillic, served by the game itself. */
+@font-face {
+  font-family: 'Rubik';
+  src: url('/client/fonts/rubik.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* One look for the whole game: night-green ground, parchment text, gold for the main action. */
 :root {
   color-scheme: dark;
