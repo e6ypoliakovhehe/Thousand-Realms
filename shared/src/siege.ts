@@ -1,4 +1,4 @@
-import { emptyFog, revealCircle, revealPath } from './fog.ts';
+import { emptyFog, revealCircle } from './fog.ts';
 import type { Fog } from './fog.ts';
 import { RESOURCE_IDS, TROOP_IDS } from './balance/types.ts';
 import type { Balance, ResourceBag, Resources, TroopBag } from './balance/types.ts';
@@ -13,9 +13,8 @@ import { armyLoad, armyTravelMs, forecastBattle } from './hunt.ts';
 import type { HuntForecast, ReportHero } from './hunt.ts';
 import { marchSpeedBonus } from './bonus.ts';
 import { shareSurvivors } from './reinforce.ts';
-import { marchPosition, tileDistance, travelMs } from './march.ts';
+import { tileDistance, travelMs } from './march.ts';
 import type { March } from './march.ts';
-import { routeBehind } from './map/route.ts';
 import type { Route } from './map/route.ts';
 import { addTroops, armySize, troopCount } from './troops.ts';
 
@@ -498,17 +497,36 @@ export function scoutSight(balance: Balance, march: March, route?: Route): Fog {
   return fog;
 }
 
-function revealRoad(fog: Fog, points: number[], radius: number): void {
-  if (points.length === 2) revealCircle(fog, points[0]!, points[1]!, radius);
+/** Tiles between the places along a road where a scout looks around: half a cell misses none. */
+const LOOK_STEP = 2.5;
+
+/**
+ * Opens the band along the road up to `upTo` tiles from its start. The scout looks around at fixed
+ * places along the road, counted from its start, so a longer part of the road opens all a shorter
+ * part did: what cleared behind him never closes again as he rides on.
+ */
+function revealRoad(fog: Fog, points: number[], radius: number, upTo = Infinity): void {
+  let next = 0;
+  let walked = 0;
+  revealCircle(fog, points[0]!, points[1]!, radius);
   for (let j = 2; j < points.length; j += 2) {
-    revealPath(fog, Math.round(points[j - 2]!), Math.round(points[j - 1]!), Math.round(points[j]!), Math.round(points[j + 1]!), radius);
+    const ax = points[j - 2]!;
+    const ay = points[j - 1]!;
+    const seg = Math.hypot(points[j]! - ax, points[j + 1]! - ay);
+    while (next <= walked + seg && next <= upTo) {
+      const k = seg > 0 ? (next - walked) / seg : 0;
+      revealCircle(fog, Math.round(ax + (points[j]! - ax) * k), Math.round(ay + (points[j + 1]! - ay) * k), radius);
+      next += LOOK_STEP;
+    }
+    walked += seg;
   }
+  if (upTo >= walked) revealCircle(fog, Math.round(points[points.length - 2]!), Math.round(points[points.length - 1]!), radius);
 }
 
 /**
  * What a scout on his way has seen by `now`: the band along the part of his road behind him
- * (Р-106). The fog clears as he rides, not only when he arrives. Nothing for a scout riding home:
- * he comes back by the road he has seen already.
+ * (Р-106). The fog clears as he rides, not only when he arrives, and what cleared stays clear.
+ * Nothing for a scout riding home: he comes back by the road he has seen already.
  */
 export function revealRidden(
   fog: Fog,
@@ -518,12 +536,10 @@ export function revealRidden(
   route?: Route,
 ): void {
   if (march.kind !== 'scout' || march.state !== 'going') return;
-  if (route) {
-    revealRoad(fog, routeBehind(route, (now - march.departAt) / Math.max(1, march.arriveAt - march.departAt)), balance.fog.pathRadius);
-    return;
-  }
-  const at = marchPosition(march, now);
-  revealPath(fog, march.fromX, march.fromY, Math.round(at.x), Math.round(at.y), balance.fog.pathRadius);
+  const points = route?.points ?? [march.fromX, march.fromY, march.toX, march.toY];
+  const length = route?.length ?? tileDistance(march.fromX, march.fromY, march.toX, march.toY);
+  const share = Math.min(1, Math.max(0, (now - march.departAt) / Math.max(1, march.arriveAt - march.departAt)));
+  revealRoad(fog, points, balance.fog.pathRadius, share * length);
 }
 
 /** What the scout brings back. */
