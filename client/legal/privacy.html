@@ -26,7 +26,8 @@
         <li><b>Приглашения</b>: кто из игроков пришёл по вашей ссылке и по чьей ссылке пришли вы. Пригласивший видит имя друга и уровень его замка. Если вы написали боту по ссылке-приглашению, но ещё не открыли игру, приглашение хранится неделю.</li>
         <li><b>Дни, когда вы заходили в игру</b>, и время первых шагов (первая стройка, первый поход и так далее). По ним мы понимаем, удобна ли игра новичкам.</li>
         <li><b>Сообщения в поддержку</b>, которые вы пишете боту командами /support и /paysupport, вместе с вашим именем и именем пользователя в Telegram.</li>
-        <li><b>Технические сведения</b>: адрес, с которого пришёл запрос, нужен, чтобы защитить игру от перегрузки. Сервер не хранит его в базе, но журнал веб-сервера хранит адреса и время запросов, пока не перезапишется более новыми записями. Если на странице игры случается ошибка, она сообщает серверу текст ошибки и место в коде, без сведений о вас.</li>
+        <li><b>Технические сведения</b>: адрес, с которого пришёл запрос, нужен, чтобы защитить игру от перегрузки. Сам адрес сервер в базе не хранит, но журнал веб-сервера хранит адреса и время запросов, пока не перезапишется более новыми записями. Если на странице игры случается ошибка, она сообщает серверу текст ошибки и место в коде, без сведений о вас.</li>
+        <li><b>Журнал действий в игре</b>: что вы сделали (построили, напали, вошли), когда и чем это кончилось, и отпечаток сети, из которой пришёл запрос. Отпечаток считается из адреса с секретом сервера, и адрес из него не восстановить. Журнал хранится 30 дней, сведения о грабежах, помощи и подкреплениях между игроками — 90 дней. Он нужен, чтобы находить вторые аккаунты, которые кормят основной; решение о нарушении принимает человек, а не программа.</li>
       </ul>
 
       <h2>Зачем</h2>
@@ -47,7 +48,7 @@
       <p>Пока у вас есть аккаунт в игре. Резервные копии базы хранятся на сервере неделю, затем заменяются новыми. Записи о покупках кристаллов (сумма, время, номер платежа) хранятся и после удаления аккаунта: они нужны для возвратов и споров о платежах.</p>
 
       <h2>Как удалить данные</h2>
-      <p>В игре: нажмите на своё имя вверху экрана, затем «Удалить аккаунт». Замок, войско, отчёты, сообщения в чате и поддержку, способы входа, подписки на уведомления, статистика заходов удаляются сразу и навсегда; из резервных копий они уйдут в течение недели. Ваше имя останется только в старых отчётах о боях у других игроков.</p>
+      <p>В игре: нажмите на своё имя вверху экрана, затем «Удалить аккаунт». Замок, войско, отчёты, сообщения в чате и поддержку, способы входа, подписки на уведомления, статистика заходов и журнал действий удаляются сразу и навсегда; из резервных копий они уйдут в течение недели. Ваше имя останется только в старых отчётах о боях у других игроков.</p>
       <p>Если зайти в игру после удаления, она начнётся заново с нового замка.</p>
 
       <h2>Связь</h2>
@@ -70,7 +71,8 @@
         <li><b>Invitations</b>: which players came by your link and whose link you came by. The inviter sees the friend's name and castle level. If you wrote to the bot from an invitation link but have not opened the game yet, the invitation is kept for a week.</li>
         <li><b>The days you played</b> and when you took your first steps (first building, first march and so on), so we can tell whether the game is easy to get into.</li>
         <li><b>Messages to support</b> you send the bot with /support and /paysupport, with your Telegram name and username.</li>
-        <li><b>Technical data</b>: the address a request comes from is used to protect the game from overload. The server does not keep it in its database, but the web server log keeps addresses and times of requests until newer entries overwrite them. When the game page runs into an error, it tells the server the error text and the place in the code, nothing about you.</li>
+        <li><b>Technical data</b>: the address a request comes from is used to protect the game from overload. The server does not keep the address itself in its database, but the web server log keeps addresses and times of requests until newer entries overwrite them. When the game page runs into an error, it tells the server the error text and the place in the code, nothing about you.</li>
+        <li><b>A log of game actions</b>: what you did (built, attacked, logged in), when and how it ended, and a fingerprint of the network the request came from. The fingerprint is made from the address with a server secret, and the address cannot be recovered from it. The log is kept for 30 days, records of raids, help and reinforcements between players for 90 days. It is used to find second accounts that feed a main one; a person, not a program, decides whether rules were broken.</li>
       </ul>
 
       <h2>Why</h2>
@@ -91,7 +93,7 @@
       <p>For as long as you have an account in the game. Database backups are kept on the server for a week and then replaced. Records of crystal purchases (amount, time, payment number) are kept after the account is deleted: they are needed for refunds and payment disputes.</p>
 
       <h2>Deleting your data</h2>
-      <p>In the game, tap your name at the top of the screen, then “Delete account”. Your castle, troops, reports, chat and support messages, ways to log in, notification subscriptions and play statistics are erased at once and for good; they leave the backups within a week. Your name stays only in old battle reports of other players.</p>
+      <p>In the game, tap your name at the top of the screen, then “Delete account”. Your castle, troops, reports, chat and support messages, ways to log in, notification subscriptions, play statistics and the log of game actions are erased at once and for good; they leave the backups within a week. Your name stays only in old battle reports of other players.</p>
       <p>Opening the game after that starts it afresh, with a new castle.</p>
 
       <h2>Contact</h2>

@@ -15,6 +15,8 @@ import type { AnalyticsRows } from '../analytics.ts';
 import type { SupportMessage } from '../notify/bot.ts';
 import { ACCOUNT_SCHEMA, ERASE_ACCOUNT, createAccountStore } from './accountStore.ts';
 import type { AccountStore } from './accountStore.ts';
+import { ANTICHEAT_SCHEMA, ERASE_ANTICHEAT, createAnticheatStore } from './anticheatStore.ts';
+import type { AnticheatStore } from './anticheatStore.ts';
 import { ALLIANCE_SCHEMA, createAllianceStore } from './allianceStore.ts';
 import type { AllianceStore, MessageRow } from './allianceStore.ts';
 
@@ -216,6 +218,8 @@ export interface Store {
   alliances: AllianceStore;
   /** Ways into accounts, e-mail codes, browsers that take notifications (Р-092, Р-093). */
   accounts: AccountStore;
+  /** The journal of actions, transfers between players and the pairs the search found (Р-101). */
+  anticheat: AnticheatStore;
   /** Runs the function as one transaction: everything it writes is saved together or not at all. */
   transaction<T>(fn: () => T): T;
   getPlayer(id: number): PlayerRow | null;
@@ -318,8 +322,18 @@ export interface Store {
   deletePlayer(id: number): void;
   /** The player asked the server something on this day (UTC day number, see analytics.ts). */
   markActive(playerId: number, day: number): void;
+  /** player → on how many days (UTC) from `day` he came to the game. */
+  activeDaysSince(day: number): Map<number, number>;
   /** Everything the launch report is made of. For the admin tool. */
   analyticsRows(): AnalyticsRows;
+  /** Writes down the first time the player did something the report counts (see analytics.ts). Later times are ignored. */
+  markMilestone(playerId: number, key: string, at: number): void;
+  /** Writes down the tag of the link the player came by. The first tag stays. */
+  setPlayerSource(playerId: number, source: string): void;
+  /** Keeps a tag the bot heard from somebody with no account yet, for when he opens the game. */
+  setPendingSource(telegramId: number, source: string, at: number): void;
+  /** The tag heard from this Telegram user not before `since`, forgotten as it is read. */
+  takePendingSource(telegramId: number, since: number): string | null;
 
   insertMarch(march: Omit<March, 'id'>): March;
   updateMarch(march: March): void;
@@ -768,6 +782,20 @@ export const MIGRATIONS: readonly string[] = [
   CREATE INDEX alliance_flags_alliance ON alliance_flags (alliance_id);
 `,
   ACCOUNT_SCHEMA,
+  `
+  -- Where each player came from: the tag of the link he first opened the game by (src_…), and the
+  -- tags the bot heard from somebody who has not opened the game yet (see analytics.ts).
+  CREATE TABLE player_sources (
+    player_id INTEGER PRIMARY KEY,
+    source TEXT NOT NULL
+  );
+  CREATE TABLE source_pending (
+    telegram_id INTEGER PRIMARY KEY,
+    source TEXT NOT NULL,
+    at INTEGER NOT NULL
+  );
+`,
+  ANTICHEAT_SCHEMA,
 ];
 
 /** An announcement of the owner, in both languages of the game. */
@@ -886,6 +914,13 @@ export function openStore(path: string): Store {
   );
   const selectPending = db.prepare('SELECT inviter_id, at FROM invite_pending WHERE telegram_id = ?');
   const deletePending = db.prepare('DELETE FROM invite_pending WHERE telegram_id = ?');
+  const insertSource = db.prepare('INSERT OR IGNORE INTO player_sources (player_id, source) VALUES (?, ?)');
+  const deleteOldPendingSources = db.prepare('DELETE FROM source_pending WHERE at < ?');
+  const upsertPendingSource = db.prepare(
+    'INSERT INTO source_pending (telegram_id, source, at) VALUES (?, ?, ?) ON CONFLICT (telegram_id) DO UPDATE SET source = excluded.source, at = excluded.at',
+  );
+  const selectPendingSource = db.prepare('SELECT source, at FROM source_pending WHERE telegram_id = ?');
+  const deletePendingSource = db.prepare('DELETE FROM source_pending WHERE telegram_id = ?');
   const insertAnnouncement = db.prepare('INSERT INTO announcements (text_ru, text_en, created_at, ends_at) VALUES (?, ?, ?, ?)');
   const selectCurrentAnnouncement = db.prepare('SELECT * FROM announcements WHERE created_at <= ? AND ends_at > ? ORDER BY id DESC LIMIT 1');
   const selectAnnouncements = db.prepare('SELECT * FROM announcements ORDER BY id DESC LIMIT ?');
@@ -974,6 +1009,8 @@ export function openStore(path: string): Store {
     'DELETE FROM referrals WHERE inviter_id = ?',
     'DELETE FROM invite_pending WHERE telegram_id = ?',
     'DELETE FROM invite_pending WHERE inviter_id = ?',
+    'DELETE FROM player_sources WHERE player_id = ?',
+    'DELETE FROM source_pending WHERE telegram_id = ?',
     'DELETE FROM bot_outbox WHERE player_id = ?',
     'DELETE FROM reports WHERE player_id = ?',
     'DELETE FROM marches WHERE player_id = ?',
@@ -983,6 +1020,7 @@ export function openStore(path: string): Store {
     'DELETE FROM chat_complaints WHERE reporter_id = ? AND resolved_at IS NOT NULL',
     'DELETE FROM asleep WHERE player_id = ?',
     ...ERASE_ACCOUNT,
+    ...ERASE_ANTICHEAT,
     'DELETE FROM cities WHERE player_id = ?',
     'DELETE FROM players WHERE id = ?',
   ].map((sql) => db.prepare(sql));
@@ -1219,6 +1257,7 @@ export function openStore(path: string): Store {
   const store: Store = {
     alliances: createAllianceStore(db),
     accounts: createAccountStore(db),
+    anticheat: createAnticheatStore(db),
     transaction,
 
     getPlayer(id) {
@@ -1547,6 +1586,11 @@ export function openStore(path: string): Store {
       insertActivity.run(day, playerId);
     },
 
+    activeDaysSince(day) {
+      const rows = db.prepare('SELECT player_id, COUNT(*) AS n FROM activity WHERE day >= ? GROUP BY player_id').all(day) as Row[];
+      return new Map(rows.map((row) => [Number(row.player_id), Number(row.n)]));
+    },
+
     analyticsRows() {
       return {
         players: (db.prepare('SELECT id, created_at FROM players').all() as Row[]).map((r) => ({ id: Number(r.id), createdAt: Number(r.created_at) })),
@@ -1556,7 +1600,31 @@ export function openStore(path: string): Store {
           key: String(r.key),
           at: Number(r.at),
         })),
+        sources: (db.prepare('SELECT player_id, source FROM player_sources').all() as Row[]).map((r) => ({ playerId: Number(r.player_id), source: String(r.source) })),
+        invited: (db.prepare('SELECT invitee_id FROM referrals').all() as Row[]).map((r) => Number(r.invitee_id)),
       };
+    },
+
+    markMilestone(playerId, key, at) {
+      insertMilestone.run(playerId, key, at);
+    },
+
+    setPlayerSource(playerId, source) {
+      insertSource.run(playerId, source);
+    },
+
+    setPendingSource(telegramId, source, at) {
+      transaction(() => {
+        deleteOldPendingSources.run(at - PENDING_INVITE_MS);
+        upsertPendingSource.run(telegramId, source, at);
+      });
+    },
+
+    takePendingSource(telegramId, since) {
+      const row = selectPendingSource.get(telegramId) as Row | undefined;
+      if (!row) return null;
+      deletePendingSource.run(telegramId);
+      return Number(row.at) >= since ? String(row.source) : null;
     },
 
     totalCastles() {

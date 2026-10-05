@@ -23,6 +23,7 @@ import type {
   RankingsResponse,
   EventResponse,
   InvitesClaimResponse,
+  InvitesMessageResponse,
   InvitesResponse,
   ReportsResponse,
 } from '../../shared/src/protocol.ts';
@@ -44,6 +45,8 @@ import { isLang } from '../../shared/src/i18n.ts';
 import { releaseId } from './http/release.ts';
 import { createStaticServer } from './http/static.ts';
 import type { StaticFile } from './http/static.ts';
+import { netKey } from './anticheat.ts';
+import type { ActionRow } from './store/anticheatStore.ts';
 
 export interface AppDeps {
   config: Config;
@@ -61,6 +64,16 @@ export interface AppDeps {
   pushKey?: string;
   /** The live channel (Р-091). Absent = `/api/live` answers 404 and pages keep polling. */
   live?: Live;
+  /**
+   * Prepares a ready invitation message with the player's link for Telegram's `shareMessage`; null
+   * when the player has no Telegram or Telegram refused. Absent = the page shares a plain link.
+   */
+  inviteMessage?: (playerId: number, link: string) => Promise<string | null>;
+  /**
+   * The journal of actions (Р-101): every POST of a known player and every login, after the answer.
+   * Absent = nothing is written.
+   */
+  journal?: (row: ActionRow) => void;
 }
 
 export interface ClientErrorReport {
@@ -265,6 +278,34 @@ export function createApp(deps: AppDeps): Server {
     ['flag/remove', (id, body) => game.alliance.removeFlag(id, body.id)],
   ]);
 
+  /** Who made the request, once the session or the login says so. */
+  const actorOf = new WeakMap<IncomingMessage, number>();
+  /** The error code an answer carried. */
+  const refusalOf = new WeakMap<ServerResponse, string>();
+
+  /** Writes the request into the journal of actions once it has been answered. A failure is logged and forgotten. */
+  function noteAction(req: IncomingMessage, res: ServerResponse): void {
+    if (!deps.journal || req.method !== 'POST') return;
+    const playerId = actorOf.get(req);
+    if (playerId === undefined) return;
+    const path = (req.url ?? '').split('?')[0]!;
+    if (!path.startsWith('/api/')) return;
+    // A deleted account leaves nothing behind, its last request included.
+    if (path === '/api/account/delete' && res.statusCode < 300) return;
+    try {
+      deps.journal({
+        playerId,
+        at: now(),
+        action: path.slice('/api/'.length),
+        status: res.statusCode,
+        reason: refusalOf.get(res) ?? null,
+        net: netKey(callerOf(req), config.sessionSecret),
+      });
+    } catch (error) {
+      console.error('action journal', error);
+    }
+  }
+
   /** The address the request came from. Behind a trusted proxy it is the last one the proxy wrote down. */
   function callerOf(req: IncomingMessage): string {
     if (config.trustProxy) {
@@ -281,6 +322,7 @@ export function createApp(deps: AppDeps): Server {
     const session = verifySession(token, config.sessionSecret, nowSec());
     // A session of an account that has logged out everywhere, or unlinked a way in, is over.
     if (!session || !accounts.sessionValid(session.playerId, session.iat)) throw new HttpError(401, 'unauthorized');
+    actorOf.set(req, session.playerId);
     if (game.bannedUntil(session.playerId) !== null) throw new HttpError(403, 'banned');
     // One player is one phone: whatever address he comes from, he asks no faster than a person plays.
     if (playerLimiter && !playerLimiter.take(String(session.playerId), now())) throw new HttpError(429, 'rate_limited');
@@ -289,7 +331,8 @@ export function createApp(deps: AppDeps): Server {
   }
 
   /** The answer to a login: a session for the player, in the language the server keeps for him. */
-  function loggedIn(res: ServerResponse, entered: Entered): void {
+  function loggedIn(req: IncomingMessage, res: ServerResponse, entered: Entered): void {
+    actorOf.set(req, entered.player.id);
     if (game.bannedUntil(entered.player.id) !== null) throw new HttpError(403, 'banned');
     const token = issueSession(entered.player.id, config.sessionSecret, nowSec(), config.sessionTtlSec, entered.via, accounts.sessionStart(entered.player.id));
     const body: LoginResponse = { token, player: entered.player, lang: game.lang(entered.player.id) };
@@ -387,7 +430,7 @@ export function createApp(deps: AppDeps): Server {
         const entered = accounts.telegram(result.user, result.startParam, answer);
         // Somebody's link to tie this Telegram to his account: the player says yes or no first.
         if ('offer' in entered) return sendJson(res, 200, { linkOffer: entered.offer } satisfies LinkOfferResponse);
-        return loggedIn(res, entered);
+        return loggedIn(req, res, entered);
       }
 
       if (method === 'GET' && path === '/api/auth/methods') {
@@ -398,10 +441,10 @@ export function createApp(deps: AppDeps): Server {
         const body = await readJsonBody(req);
         const fresh = body.secret === undefined || body.secret === null || body.secret === '';
         if (fresh && guestLimiter && !guestLimiter.take(callerOf(req), now())) throw new HttpError(429, 'rate_limited');
-        const entered = accounts.guest(body.secret, body.lang);
+        const entered = accounts.guest(body.secret, body.lang, body.startParam);
         // The device forgot nothing, but the account no longer knows it: the guest login was unlinked.
         if (!entered) throw new HttpError(401, 'unknown_guest');
-        return loggedIn(res, entered);
+        return loggedIn(req, res, entered);
       }
 
       if (method === 'POST' && path === '/api/auth/email/send') {
@@ -415,7 +458,7 @@ export function createApp(deps: AppDeps): Server {
         const body = await readJsonBody(req);
         const entered = accounts.loginByEmail(body.email, body.code, body.lang, body.startParam);
         if ('error' in entered) throw new HttpError(ACCOUNT_STATUS[entered.error] ?? 400, entered.error);
-        return loggedIn(res, entered);
+        return loggedIn(req, res, entered);
       }
 
       if (method === 'GET' && path === '/api/account') {
@@ -482,7 +525,7 @@ export function createApp(deps: AppDeps): Server {
         const playerId = Number(body.playerId);
         if (!Number.isSafeInteger(playerId) || playerId <= 0) throw new HttpError(400, 'bad_player_id');
         const player = game.ensurePlayer(playerId, typeof body.name === 'string' ? body.name : '', typeof body.lang === 'string' ? body.lang : undefined, body.startParam);
-        return loggedIn(res, { player, via: 'dev' });
+        return loggedIn(req, res, { player, via: 'dev' });
       }
 
       if (method === 'GET' && path === '/api/me') {
@@ -761,7 +804,27 @@ export function createApp(deps: AppDeps): Server {
 
       if (method === 'GET' && path === '/api/invites') {
         const session = requireSession(req);
-        return sendJson(res, 200, game.invites(session.playerId) satisfies InvitesResponse);
+        const invites = game.invites(session.playerId);
+        const message = deps.inviteMessage !== undefined && invites.link !== null && accounts.hasTelegram(session.playerId);
+        return sendJson(res, 200, { ...invites, message } satisfies InvitesResponse);
+      }
+
+      if (method === 'POST' && path === '/api/invites/message') {
+        const session = requireSession(req);
+        if (!deps.inviteMessage) throw new HttpError(503, 'share_off');
+        // Read before the wait for Telegram: nothing is written after it.
+        const link = game.invites(session.playerId).link;
+        if (link === null || !accounts.hasTelegram(session.playerId)) throw new HttpError(409, 'no_telegram');
+        const id = await deps.inviteMessage(session.playerId, link);
+        if (id === null) throw new HttpError(502, 'share_failed');
+        return sendJson(res, 200, { id } satisfies InvitesMessageResponse);
+      }
+
+      if (method === 'POST' && path === '/api/invites/shared') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        if (!game.markShared(session.playerId, body.how)) throw new HttpError(400, 'bad_share');
+        return sendJson(res, 200, { ok: true });
       }
 
       if (method === 'POST' && path === '/api/invites/claim') {
@@ -875,7 +938,9 @@ export function createApp(deps: AppDeps): Server {
 
   return createServer((req, res) => {
     if (acceptsGzip(String(req.headers['accept-encoding'] ?? ''))) gzipAccepted.add(res);
+    res.on('finish', () => noteAction(req, res));
     handle(req, res).catch((error: unknown) => {
+      if (error instanceof HttpError || error instanceof GameError) refusalOf.set(res, error.code);
       if (error instanceof HttpError) {
         // The rest of an oversized body is never read, so the connection cannot be reused.
         if (error.status === 413 && !res.headersSent) res.setHeader('connection', 'close');

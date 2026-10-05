@@ -62,7 +62,7 @@ const store = openStore(':memory:');
 const game = createGame({ store, balance, worldSeed: config.worldSeed, now });
 const rootDir = fileURLToPath(new URL('../../', import.meta.url));
 const clientErrors: ClientErrorReport[] = [];
-const app = createApp({ config, game, balance, now, rootDir, onClientError: (error) => clientErrors.push(error) });
+const app = createApp({ config, game, balance, now, rootDir, onClientError: (error) => clientErrors.push(error), journal: (row) => store.anticheat.logAction(row) });
 
 async function loginAs(id: number, name: string): Promise<string> {
   const initData = signInitData(
@@ -1137,7 +1137,7 @@ test('invitations over HTTP: a friend comes by the start parameter, the reward i
   const host = await loginAs(9101, 'Зазывала');
   const mine = await fetch(`${base}/api/invites`, { headers: authed(host) });
   assert.equal(mine.status, 200);
-  assert.deepEqual(await mine.json(), { link: null, friends: [], ready: 0, rewarded: 0, invitedBy: null });
+  assert.deepEqual(await mine.json(), { link: null, friends: [], ready: 0, rewarded: 0, invitedBy: null, message: false });
   assert.equal((await fetch(`${base}/api/invites`)).status, 401);
   const code = store.inviteCode(9101, () => 'unused');
 
@@ -1164,6 +1164,50 @@ test('invitations over HTTP: a friend comes by the start parameter, the reward i
   assert.ok((taken.reward.food ?? 0) > 0);
 });
 
+test('a ready invitation message is prepared by the bot for the player of the session; sharing is counted for the report', async () => {
+  const token = await loginAs(9201, 'Глашатай');
+  assert.equal((await fetch(`${base}/api/invites/message`, { method: 'POST', headers: authed(token), body: '{}' })).status, 503);
+
+  const asked: [number, string][] = [];
+  let answer: string | null = 'prepared-1';
+  const linked = createGame({ store, balance, worldSeed: config.worldSeed, now, gameLink: (param) => `https://t.me/ThousandRealmsBot?startapp=${param}` });
+  const sharing = createApp({
+    config,
+    game: linked,
+    balance,
+    now,
+    rootDir,
+    inviteMessage: async (playerId, link) => {
+      asked.push([playerId, link]);
+      return answer;
+    },
+  });
+  await new Promise<void>((resolve) => sharing.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${(sharing.address() as AddressInfo).port}`;
+  try {
+    const invites = (await (await fetch(`${url}/api/invites`, { headers: authed(token) })).json()) as InvitesResponse;
+    assert.equal(invites.message, true);
+    assert.match(invites.link!, /startapp=inv_/);
+    const post = async (path: string, body: unknown) => {
+      const res = await fetch(`${url}${path}`, { method: 'POST', headers: authed(token), body: JSON.stringify(body) });
+      return [res.status, await res.json()];
+    };
+    assert.deepEqual(await post('/api/invites/message', { link: 'https://evil.example' }), [200, { id: 'prepared-1' }]);
+    // The link is the player's own, whatever the body says.
+    assert.deepEqual(asked, [[9201, invites.link]]);
+    answer = null;
+    assert.deepEqual(await post('/api/invites/message', {}), [502, { error: 'share_failed' }]);
+
+    assert.deepEqual(await post('/api/invites/shared', { how: 'story' }), [200, { ok: true }]);
+    assert.deepEqual(await post('/api/invites/shared', { how: 'spam' }), [400, { error: 'bad_share' }]);
+    assert.equal((await fetch(`${url}/api/invites/shared`, { method: 'POST', body: '{"how":"story"}' })).status, 401);
+    const keys = store.analyticsRows().milestones.filter((m) => m.playerId === 9201).map((m) => m.key);
+    assert.deepEqual(keys, ['share:story']);
+  } finally {
+    await new Promise<void>((resolve) => sharing.close(() => resolve()));
+  }
+});
+
 test('on a real server the page lists every module of its release, and those modules are kept for good', async () => {
   const release = (await fetch(`${base}/api/health`)).headers.get('x-release')!;
   const page = await (await fetch(`${base}/`)).text();
@@ -1186,4 +1230,25 @@ test('on a real server the page lists every module of its release, and those mod
   const old = await fetch(`${base}/client/src/main.ts?r=000000000000`);
   assert.equal(old.headers.get('cache-control'), 'no-cache');
   assert.match(await old.text(), /from '\.\/api\.ts'/);
+});
+
+test('the journal of actions: logins and POSTs of a known player, with the refusal and a network fingerprint, never the address', async () => {
+  const token = await loginAs(7070, 'Журнал');
+  await fetch(`${base}/api/city`, { headers: authed(token) });
+  assert.equal((await upgrade(token, 'farm')).status, 200);
+  assert.equal((await upgrade(token, 'dragon')).status, 400);
+  await fetch(`${base}/api/city/upgrade`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  const rows = store.anticheat.actionsOf(7070, 0, 10).reverse();
+  assert.deepEqual(
+    rows.map((r) => [r.action, r.status, r.reason]),
+    [
+      ['auth/telegram', 200, null],
+      ['city/upgrade', 200, null],
+      ['city/upgrade', 400, 'unknown_building'],
+    ],
+    'a GET and a request without a session are not written',
+  );
+  assert.ok(rows.every((r) => r.at === clock && typeof r.net === 'string' && r.net.length === 16));
+  assert.equal(new Set(rows.map((r) => r.net)).size, 1, 'one network, one fingerprint');
+  assert.ok(!rows.some((r) => r.net!.includes('127')), 'the address is not stored');
 });

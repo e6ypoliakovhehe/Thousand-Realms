@@ -51,6 +51,8 @@ test('retention counts a cohort only on days that are over, and the funnel takes
       { playerId: 1, key: 'castle:4', at: at(0, 3) },
       { playerId: 2, key: 'castle:3', at: at(0, 6) },
     ],
+    sources: [],
+    invited: [],
   };
   // The fourth day after the first arrivals is still going.
   const report = buildReport(rows, at(4, 12), 0, 5);
@@ -101,7 +103,7 @@ test('retention counts a cohort only on days that are over, and the funnel takes
 });
 
 test('an empty world gives an empty report, not an error', () => {
-  const report = buildReport({ players: [], activity: [], milestones: [] }, at(0));
+  const report = buildReport({ players: [], activity: [], milestones: [], sources: [], invited: [] }, at(0));
   assert.equal(report.players, 0);
   assert.deepEqual(report.cohorts, []);
   assert.equal(report.funnel[0]!.share, 0);
@@ -185,6 +187,8 @@ test('players from before the analytics count as active on the day they came and
     const db = new DatabaseSync(path);
     const version = Number((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
     db.exec(`
+      DROP TABLE suspects; DROP TABLE transfers; DROP TABLE action_log;
+      DROP TABLE player_sources; DROP TABLE source_pending;
       DROP TABLE email_limits; DROP TABLE server_keys;
       DROP TABLE push_subs;
       DROP TABLE link_codes;
@@ -215,7 +219,7 @@ test('players from before the analytics count as active on the day they came and
       DROP TABLE milestones;
       DROP TABLE activity;
       INSERT INTO players (id, name, created_at, last_seen_at) VALUES (3, 'Вера', ${at(0, 5)}, ${at(6, 1)});
-      PRAGMA user_version = ${version - 14};
+      PRAGMA user_version = ${version - 16};
     `);
     db.close();
     const store = openStore(path);
@@ -227,4 +231,67 @@ test('players from before the analytics count as active on the day they came and
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('the report groups players by the tag of their link, invited and untagged apart', () => {
+  const rows: AnalyticsRows = {
+    players: [
+      { id: 1, createdAt: at(0, 1) },
+      { id: 2, createdAt: at(0, 2) },
+      { id: 3, createdAt: at(0, 3) },
+      { id: 4, createdAt: at(0, 4) },
+      { id: 5, createdAt: at(9, 1) },
+    ],
+    activity: [
+      { playerId: 1, day: DAY0 + 1 },
+      { playerId: 1, day: DAY0 + 7 },
+      { playerId: 3, day: DAY0 + 1 },
+      { playerId: 5, day: DAY0 + 9 },
+    ],
+    milestones: [{ playerId: 1, key: 'castle:4', at: at(0, 5) }],
+    sources: [
+      { playerId: 1, source: 'habr' },
+      { playerId: 2, source: 'habr' },
+      { playerId: 5, source: 'habr' },
+    ],
+    invited: [3, 2],
+  };
+  const report = buildReport(rows, at(9, 12));
+  assert.deepEqual(report.sources, [
+    // Player 5 came today: his days 1 and 7 are not over and do not count yet.
+    { source: 'habr', players: 3, castle3: 1, d1: 0.5, d7: 0.5 },
+    { source: 'без метки', players: 1, castle3: 0, d1: 0, d7: 0 },
+    { source: 'приглашение', players: 1, castle3: 0, d1: 1, d7: 0 },
+  ]);
+  assert.match(formatReport(report).join('\n'), /habr\s+3\s+1\s+50 %\s+50 %/);
+});
+
+test('the tag of the link is kept from the first entry, by Telegram, by the bot and by a guest', () => {
+  const store = openStore(':memory:');
+  const clock = { now: at(0, 10) };
+  const game = createGame({ store, balance, worldSeed: 777, now: () => clock.now });
+  game.ensurePlayer(1, 'Анна', 'ru', 'src_Habr');
+  // A tag on a later entry changes nothing.
+  game.ensurePlayer(1, 'Анна', 'ru', 'src_vc');
+  // The bot heard /start src_tgads before the game was opened, with no parameter.
+  game.heardStart(2, 'src_tgads');
+  game.ensurePlayer(2, 'Борис', 'ru');
+  // A tag the bot hears from somebody already in the game is not kept for anybody.
+  game.heardStart(1, 'src_late');
+  game.ensurePlayer(3, 'Вера', 'ru', 'src_bad tag!');
+  const guest = game.accounts.guest(undefined, 'ru', 'src_reddit')!;
+  const invitedGuest = game.accounts.guest(undefined, 'ru', 'inv_abcdefgh')!;
+  assert.deepEqual(
+    store.analyticsRows().sources.sort((a, b) => a.playerId - b.playerId),
+    [
+      { playerId: 1, source: 'habr' },
+      { playerId: 2, source: 'tgads' },
+      { playerId: guest.player.id, source: 'reddit' },
+    ],
+  );
+  assert.ok(!store.analyticsRows().sources.some((s) => s.playerId === invitedGuest.player.id));
+  // A deleted account takes its tag with it.
+  store.deletePlayer(1);
+  assert.ok(!store.analyticsRows().sources.some((s) => s.playerId === 1));
+  store.close();
 });

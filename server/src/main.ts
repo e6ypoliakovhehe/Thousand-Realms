@@ -12,8 +12,10 @@ import { createTelegramNotifier } from './notify/telegram.ts';
 import { createSmtpMailer } from './notify/mail.ts';
 import { createPushNotifier, generateVapidKeys, isVapidKeys } from './notify/webpush.ts';
 import { createOwnerAlerts, paymentProblemText } from './ownerAlerts.ts';
+import { anticheatRound } from './anticheat.ts';
 import type { PaymentProblem } from './ownerAlerts.ts';
 import { createPayments, telegramCall } from './notify/payments.ts';
+import { createInviteShare } from './notify/share.ts';
 import { openStore } from './store/store.ts';
 import { createLive } from './live/hub.ts';
 import { watchStore } from './live/watch.ts';
@@ -207,6 +209,17 @@ const game = createGame({
   log: (line) => console.log(line),
 });
 
+// A ready invitation message for a friend: needs the bot and the game's public address for its picture.
+const inviteShare =
+  bot && config.botToken && config.appUrl
+    ? createInviteShare({
+        call: telegramCall(config.botToken, (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(15_000) })),
+        appUrl: config.appUrl,
+        now,
+        log: (message) => console.error(message),
+      })
+    : null;
+
 const app = createApp({
   config,
   game,
@@ -216,6 +229,14 @@ const app = createApp({
   payments: config.payments ? payments : undefined,
   pushKey: vapid.publicKey,
   live,
+  inviteMessage: inviteShare
+    ? (playerId, link) => {
+        const telegramId = store.accounts.telegramOf(playerId);
+        return telegramId === null ? Promise.resolve(null) : inviteShare.prepare(telegramId, link, playerLang(playerId));
+      }
+    : undefined,
+  // Every action of a player is written down for 30 days, to look for cheating (Р-101).
+  journal: (row) => store.anticheat.logAction(row),
   // Counted in the database; the owner hears of a new kind at once (npm run admin -- errors lists them).
   onClientError: (error) => {
     const seen = store.recordClientError({ ...error, at: now() });
@@ -281,6 +302,19 @@ function sleepAbandoned(): void {
 }
 const sleepTimer = setInterval(sleepAbandoned, 3_600_000);
 
+// Once an hour the journal of actions drops what it no longer keeps, and the search looks for second
+// accounts that feed a main one (Р-101). It only tells the owner: nobody is punished by the server.
+function watchCheats(): void {
+  try {
+    const at = Date.now();
+    const { untold } = anticheatRound(store, at, owner ? (text) => owner.alert(`anticheat:${at}`, text) : null);
+    if (untold.length > 0) console.log(`Похоже на вторые аккаунты: ${untold.length} пар. Подробности: npm run admin -- suspects`);
+  } catch (error) {
+    console.error('Поиск вторых аккаунтов не выполнен:', error);
+  }
+}
+const cheatTimer = setInterval(watchCheats, 3_600_000);
+
 // A copy of the database is put aside on a schedule: a broken disk or a bad update costs hours, not the world.
 const backupDir = resolve(rootDir, config.backupDir);
 function backup(): void {
@@ -307,6 +341,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
     clearInterval(ticker);
     clearInterval(sleepTimer);
+    clearInterval(cheatTimer);
     bot?.stop();
     if (backupTimer) clearInterval(backupTimer);
     // Open pages reconnect to the next server by themselves; the streams must not hold this one.

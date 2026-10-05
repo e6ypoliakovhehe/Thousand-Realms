@@ -23,6 +23,7 @@ import {
 import { createGame } from '../server/src/game.ts';
 import { createPayments, telegramCall } from '../server/src/notify/payments.ts';
 import { buildReport, dayOf, formatReport } from '../server/src/analytics.ts';
+import { markChecked, scanFeeders, suspectLines, twinsOf } from '../server/src/anticheat.ts';
 import { listBackups, makeBackup } from '../server/src/backup.ts';
 import { loadBalance } from '../server/src/loadBalance.ts';
 import { openStore } from '../server/src/store/store.ts';
@@ -66,6 +67,10 @@ import { troopCount } from '../shared/src/troops.ts';
  *   npm run admin -- sales [сколько]          покупки кристаллов за Stars, последние первыми
  *   npm run admin -- refund <платёж> [номер Telegram]   вернуть Stars (и забрать оставшиеся кристаллы)
  *   npm run admin -- errors [clear]           ошибки на страницах игроков (clear — забыть все)
+ *   npm run admin -- suspects [scan]          пары «кормилец → основной», которые нашёл поиск (scan — искать сейчас)
+ *   npm run admin -- suspect-ok <кормилец> <основной>   проверено: не сообщать, пока очков не прибавится заметно (на 4)
+ *   npm run admin -- log <номер> [часы]       журнал действий игрока и что он передал другим (по умолчанию 48 ч)
+ *   npm run admin -- twins <номер>            кто заходил из той же сети за 30 дней
  * The database is the one from DB_PATH (.env), by default data/thegame.db.
  */
 
@@ -104,7 +109,7 @@ function cityLines(balance: Balance, city: CityState): string[] {
 async function main(args: string[]): Promise<void> {
   const [command, ...rest] = args;
   if (!command || command === 'help') {
-    console.log('Команды: players [сколько] · player <номер> · grant <номер> food=1000 inf1=20 · shield <номер> <часы|off> · crystals <номер> [+N|-N причина] · stats · report [дней] · support [all] · answer <номер> <текст> · delete <номер> yes · ban · mute · rename · alliance-rename · complaints · chat · delmsg · dismiss · week [неделя] · announce · broadcast · backup · sales · refund · errors [clear]. Подробно — в начале tools/admin.ts');
+    console.log('Команды: players [сколько] · player <номер> · grant <номер> food=1000 inf1=20 · shield <номер> <часы|off> · crystals <номер> [+N|-N причина] · stats · report [дней] · support [all] · answer <номер> <текст> · delete <номер> yes · ban · mute · rename · alliance-rename · complaints · chat · delmsg · dismiss · week [неделя] · announce · broadcast · backup · sales · refund · errors [clear] · suspects [scan] · suspect-ok · log <номер> [часы] · twins <номер>. Подробно — в начале tools/admin.ts');
     return;
   }
   const dbPath = resolve(rootDir, process.env.DB_PATH || 'data/thegame.db');
@@ -254,6 +259,53 @@ async function main(args: string[]): Promise<void> {
         }
         if (list.length > 0) console.log('Исправленные можно забыть: npm run admin -- errors clear');
       }
+    } else if (command === 'suspects') {
+      // The search runs on the server every hour; `scan` runs it here and now.
+      if (rest[0] === 'scan') console.log(`Поиск прошёл, новых пар: ${scanFeeders(store, now).length}`);
+      const nameOf = (id: number): string => store.getPlayer(id)?.name ?? '?';
+      const rows = store.anticheat.suspects(now - 30 * 24 * 3600_000);
+      if (rows.length === 0) console.log('Подозрительных пар за 30 дней нет.');
+      for (const row of rows) {
+        for (const line of suspectLines(row, nameOf)) console.log(line);
+        console.log(`  найдено ${when(row.firstAt, now)}, последний раз ${when(row.lastAt, now)}`);
+      }
+      if (rows.length > 0) console.log('Сервер никого не наказывает сам. Журнал: log <номер>; та же сеть: twins <номер>; наказать: ban, grant; проверено: suspect-ok <кормилец> <основной>.');
+    } else if (command === 'suspect-ok') {
+      const giver = Number(rest[0]);
+      const receiver = Number(rest[1]);
+      if (!markChecked(store, giver, receiver)) throw new AdminError('Такой пары нет. Список: npm run admin -- suspects');
+      console.log('Отмечено как проверенное: пара вернётся, только если очков прибавится на 4 и больше.');
+    } else if (command === 'log') {
+      const playerId = Number(rest[0]);
+      if (!Number.isSafeInteger(playerId) || !store.getPlayer(playerId)) throw new AdminError(`Игрока ${rest[0] ?? ''} нет`);
+      const hours = rest[1] === undefined ? 48 : Number(rest[1]);
+      if (!Number.isFinite(hours) || hours <= 0 || hours > 24 * 90) throw new AdminError('За сколько часов: число от 1 до 2160');
+      const since = now - hours * 3_600_000;
+      const nameOf = (id: number): string => `${store.getPlayer(id)?.name ?? '?'} (${id})`;
+      const transfers = store.anticheat.transfersOf(playerId, since, 200);
+      console.log(`Передачи за ${hours} ч: ${transfers.length}`);
+      for (const t of transfers) {
+        const text =
+          t.kind === 'battle'
+            ? `${nameOf(t.toId)} напал на ${nameOf(t.fromId)}: вынес ${fmt(t.amount)}, потери нападавшего ${fmt(t.toLost ?? 0)} из ${fmt(t.army ?? 0)}, защитника ${fmt(t.fromLost ?? 0)}`
+            : t.kind === 'help'
+              ? `${nameOf(t.fromId)} помог ${nameOf(t.toId)}`
+              : `${nameOf(t.fromId)} послал подкрепление ${nameOf(t.toId)}: ${fmt(t.amount)} воинов`;
+        console.log(`  ${new Date(t.at).toISOString().slice(0, 16).replace('T', ' ')}  ${text}`);
+      }
+      const actions = store.anticheat.actionsOf(playerId, since, 300);
+      console.log(`Действия за ${hours} ч (последние ${actions.length}, время UTC, сеть — отпечаток, не адрес):`);
+      for (const a of actions) {
+        const result = a.status < 300 ? 'ок' : `${a.status}${a.reason ? ` ${a.reason}` : ''}`;
+        console.log(`  ${new Date(a.at).toISOString().slice(0, 19).replace('T', ' ')}  ${a.action.padEnd(20)} ${result.padEnd(22)} сеть ${a.net ?? '—'}`);
+      }
+    } else if (command === 'twins') {
+      const playerId = Number(rest[0]);
+      if (!Number.isSafeInteger(playerId) || !store.getPlayer(playerId)) throw new AdminError(`Игрока ${rest[0] ?? ''} нет`);
+      const twins = twinsOf(store, playerId, now);
+      if (twins.length === 0) console.log('Из тех же сетей за 30 дней никто не заходил.');
+      for (const t of twins) console.log(`${String(t.playerId).padStart(16)}  общих сетей ${t.shared}  ${store.getPlayer(t.playerId)?.name ?? '?'}`);
+      if (twins.length > 0) console.log('Одна сеть — ещё не один человек: семья, общежитие и мобильный оператор тоже делят адрес.');
     } else if (command === 'stats') {
       const counts = store.counts();
       console.log(`Игроков: ${counts.players}, из них замков убрано с карты, пока хозяин не вернётся: ${store.countAsleep()}`);
