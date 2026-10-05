@@ -18,7 +18,7 @@ import { createInvites } from './invites.ts';
 import { createPowerPanel } from './powerPanel.ts';
 import { createRankings } from './rankings.ts';
 import { createShop } from './shop.ts';
-import { createTasks } from './tasks.ts';
+import { questsWaiting } from './screens/quests.ts';
 import { createEventSheet } from './eventSheet.ts';
 import { createFeedback } from './feedback.ts';
 import type { GameStore } from './store.ts';
@@ -32,7 +32,7 @@ import type { GameStore } from './store.ts';
  */
 
 /** `research` has no cell of its own: it opens from the academy and from its queue card. */
-export type TabName = 'city' | 'research' | 'army' | 'mail' | 'alliance' | 'settings' | 'map';
+export type TabName = 'city' | 'research' | 'army' | 'mail' | 'alliance' | 'quests' | 'settings' | 'map';
 /** Cells of the tab bar that can carry a mark. `city` is the big button while it leads to the city. */
 export type NewsCell = 'city' | 'army' | 'mail' | 'alliance' | 'quests';
 
@@ -43,8 +43,6 @@ export interface HudOptions {
   /** Quick buttons of a screen: the right column. */
   quick: Partial<Record<TabName, HTMLElement>>;
   onSelect: (tab: TabName) => void;
-  /** The quest cell: the city with the place the quest asks for. */
-  onQuest: () => void;
   /** The build card: the city with the place the builders work on. */
   onBuildOrder: () => void;
   /** Opens an address outside the game (the rules, the privacy policy). */
@@ -154,7 +152,6 @@ export function createHud(options: HudOptions): Hud {
       weekSheet.hidden = true;
       rankings.close();
       invites.close();
-      tasks.close();
       events.close();
       feedback.close();
       player.setAttribute('aria-expanded', 'false');
@@ -166,7 +163,6 @@ export function createHud(options: HudOptions): Hud {
     onOpen: () => {
       shop.close();
       invites.close();
-      tasks.close();
       events.close();
       sheet.hidden = true;
       weekSheet.hidden = true;
@@ -182,30 +178,12 @@ export function createHud(options: HudOptions): Hud {
     onOpen: () => {
       shop.close();
       rankings.close();
-      tasks.close();
       events.close();
       sheet.hidden = true;
       weekSheet.hidden = true;
       feedback.close();
       player.setAttribute('aria-expanded', 'false');
     },
-  });
-  // The day's tasks, the reward for coming and the newcomer's quest: the quests cell opens them.
-  const tasks = createTasks({
-    balance,
-    api,
-    store,
-    onOpen: () => {
-      shop.close();
-      rankings.close();
-      invites.close();
-      events.close();
-      sheet.hidden = true;
-      weekSheet.hidden = true;
-      feedback.close();
-      player.setAttribute('aria-expanded', 'false');
-    },
-    onQuest: () => options.onQuest(),
   });
   // The event of the week: its card stands among the queues while it goes on.
   const events = createEventSheet({
@@ -216,7 +194,6 @@ export function createHud(options: HudOptions): Hud {
       shop.close();
       rankings.close();
       invites.close();
-      tasks.close();
       events.close();
       sheet.hidden = true;
       weekSheet.hidden = true;
@@ -233,7 +210,6 @@ export function createHud(options: HudOptions): Hud {
       shop.close();
       rankings.close();
       invites.close();
-      tasks.close();
       events.close();
       sheet.hidden = true;
       weekSheet.hidden = true;
@@ -305,7 +281,6 @@ export function createHud(options: HudOptions): Hud {
     shop.close();
     rankings.close();
     invites.close();
-    tasks.close();
     events.close();
     feedback.close();
     weekSheet.hidden = true;
@@ -331,7 +306,6 @@ export function createHud(options: HudOptions): Hud {
       shop.close();
       rankings.close();
       invites.close();
-      tasks.close();
       feedback.close();
       sheet.hidden = true;
       player.setAttribute('aria-expanded', 'false');
@@ -371,7 +345,7 @@ export function createHud(options: HudOptions): Hud {
     if (shown) rememberClosed(shown.id);
     notice.hidden = true;
   });
-  top.append(row, resources, popup, sheet, weekSheet, shop.sheet, rankings.sheet, invites.sheet, tasks.sheet, events.sheet, feedback.sheet);
+  top.append(row, resources, popup, sheet, weekSheet, shop.sheet, rankings.sheet, invites.sheet, events.sheet, feedback.sheet);
 
   // ---- The left and right columns: the queues and the quick buttons
   const side = el('div', 'hud-side');
@@ -418,8 +392,7 @@ export function createHud(options: HudOptions): Hud {
   settingsCell.addEventListener('click', () => options.onSelect('settings'));
   const toggleIcon = cells.toggle.querySelector('svg') as SVGSVGElement;
   const toggleLabel = byId('tab-toggle');
-  for (const tab of ['army', 'mail', 'alliance'] as const) cells[tab].addEventListener('click', () => options.onSelect(tab));
-  cells.quests.addEventListener('click', () => tasks.toggle());
+  for (const tab of ['army', 'mail', 'alliance', 'quests'] as const) cells[tab].addEventListener('click', () => options.onSelect(tab));
   cells.toggle.addEventListener('click', () => options.onSelect(screen === 'city' ? 'map' : 'city'));
   const news: Record<NewsCell, number | boolean> = { city: false, army: false, mail: false, alliance: false, quests: false };
   nav.hidden = false;
@@ -627,8 +600,9 @@ export function createHud(options: HudOptions): Hud {
 
     if (screen === 'city' || screen === 'map') renderCards(cardsOf(view, now));
 
-    const waiting = tasks.tick(now);
-    news.quests = waiting > 0 ? waiting : false;
+    const parts = questsWaiting(view, balance, now);
+    const waiting = parts.day + parts.quest + parts.feats;
+    news.quests = waiting > 0 && screen !== 'quests' ? waiting : false;
     renderNews();
   }
 
@@ -659,7 +633,7 @@ export function createHud(options: HudOptions): Hud {
     setScreen(tab) {
       screen = tab;
       if (tab !== 'city') wanted = null;
-      for (const cell of ['army', 'mail', 'alliance'] as const) cells[cell].classList.toggle('active', cell === tab);
+      for (const cell of ['army', 'mail', 'alliance', 'quests'] as const) cells[cell].classList.toggle('active', cell === tab);
       settingsCell.classList.toggle('active', tab === 'settings');
       const toCity = tab !== 'city';
       setIcon(toggleIcon, toCity ? 'i-city' : 'i-map');
