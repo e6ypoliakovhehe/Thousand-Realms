@@ -2,7 +2,8 @@ import { RESOURCE_IDS, TROOP_IDS } from './balance/types.ts';
 import type { Balance, MonsterDef, ResourceBag, TroopBag } from './balance/types.ts';
 import { monsterGroups, resolveBattle, survivors } from './battle.ts';
 import type { BattleGroup, BattleResult } from './battle.ts';
-import { marchSpeedBonus } from './bonus.ts';
+import { NO_BOOST, marchSpeedBonus } from './bonus.ts';
+import type { ArmyBoost, TroopBoost } from './bonus.ts';
 import type { CityState } from './city.ts';
 import { armyGroups, battleXp, heroSkillBonus, sparedOf } from './heroes.ts';
 import type { BattleHero } from './heroes.ts';
@@ -42,11 +43,14 @@ export function armySpeed(balance: Balance, troops: TroopBag): number {
   return Number.isFinite(slowest) ? slowest : balance.march.speedTilesPerMin;
 }
 
-/** How much loot the army can carry; a hero with the load skill makes it carry more. */
-export function armyLoad(balance: Balance, troops: TroopBag, hero?: BattleHero | null): number {
+/**
+ * How much loot the army can carry; a hero with the load skill and the research of pack bags
+ * (`researchLoad`, a fraction) make it carry more.
+ */
+export function armyLoad(balance: Balance, troops: TroopBag, hero?: BattleHero | null, researchLoad = 0): number {
   let load = 0;
   for (const id of TROOP_IDS) load += troopCount(troops, id) * balance.troops[id].load;
-  const bonus = heroSkillBonus(balance, hero, 'load');
+  const bonus = heroSkillBonus(balance, hero, 'load') + Math.max(0, researchLoad);
   return bonus > 0 ? Math.floor(load * (1 + bonus)) : load;
 }
 
@@ -56,11 +60,11 @@ export function armyTravelMs(balance: Balance, city: CityState, troops: TroopBag
 }
 
 /** The reward as far as the survivors (led by this hero) can carry it: every resource is cut by the same share. */
-export function lootFor(balance: Balance, monster: MonsterDef, troops: TroopBag, hero?: BattleHero | null): ResourceBag {
+export function lootFor(balance: Balance, monster: MonsterDef, troops: TroopBag, hero?: BattleHero | null, researchLoad = 0): ResourceBag {
   let total = 0;
   for (const res of RESOURCE_IDS) total += monster.reward[res] ?? 0;
   if (total <= 0) return {};
-  const share = Math.min(1, armyLoad(balance, troops, hero) / total);
+  const share = Math.min(1, armyLoad(balance, troops, hero, researchLoad) / total);
   const loot: ResourceBag = {};
   for (const res of RESOURCE_IDS) {
     const amount = Math.floor((monster.reward[res] ?? 0) * share);
@@ -165,6 +169,7 @@ export function arriveAtMonster(
   seed: number,
   freeBeds = 0,
   kind = 0,
+  boost: ArmyBoost = NO_BOOST,
 ): HuntStep {
   const monster = monsterOf(balance, march.nodeLevel, kind);
   const troops = march.troops ?? {};
@@ -176,7 +181,7 @@ export function arriveAtMonster(
     };
   }
 
-  const battle = resolveBattle(balance.battle, armyGroups(balance, troops, march.hero), monsterGroups(monster), seed);
+  const battle = resolveBattle(balance.battle, armyGroups(balance, troops, march.hero, boost.troops), monsterGroups(monster), seed);
   const left = survivors(battle.attacker);
   const fallen: TroopBag = {};
   for (const id of TROOP_IDS) {
@@ -188,7 +193,7 @@ export function arriveAtMonster(
   const lost = takeTroops(fallen, spared) ?? fallen;
   const home = addTroops(left, spared);
   const won = battle.winner === 'attacker';
-  const loot = won ? lootFor(balance, monster, left, march.hero) : {};
+  const loot = won ? lootFor(balance, monster, left, march.hero, boost.load) : {};
   return {
     march: armySize(home) > 0 ? turnHome(march, home, won ? loot : null) : null,
     report: {
@@ -217,13 +222,19 @@ const FORECAST_SEEDS = [11, 23, 37, 41, 59, 67, 73, 89, 97];
  * What the player can expect from sending this army at this camp. The real battle uses a seed
  * nobody knows in advance, so the forecast runs the same rules over a handful of other seeds.
  */
-export function forecastHunt(balance: Balance, troops: TroopBag, monster: MonsterDef, hero?: BattleHero | null): HuntForecast {
-  return forecastBattle(balance, troops, monsterGroups(monster), hero);
+export function forecastHunt(balance: Balance, troops: TroopBag, monster: MonsterDef, hero?: BattleHero | null, boost?: TroopBoost): HuntForecast {
+  return forecastBattle(balance, troops, monsterGroups(monster), hero, boost);
 }
 
 /** The forecast of this army, led by this hero, against any defenders, by the real battle rules. */
-export function forecastBattle(balance: Balance, troops: TroopBag, defenders: BattleGroup[], hero?: BattleHero | null): HuntForecast {
-  const army = armyGroups(balance, troops, hero);
+export function forecastBattle(
+  balance: Balance,
+  troops: TroopBag,
+  defenders: BattleGroup[],
+  hero?: BattleHero | null,
+  boost?: TroopBoost,
+): HuntForecast {
+  const army = armyGroups(balance, troops, hero, boost);
   const size = armySize(troops);
   let wins = 0;
   let lost = 0;

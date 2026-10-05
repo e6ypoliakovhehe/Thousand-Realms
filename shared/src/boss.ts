@@ -3,6 +3,7 @@ import { monsterGroups, resolveBattle, survivors } from './battle.ts';
 import type { BattleResult } from './battle.ts';
 import { armyGroups, battleXp } from './heroes.ts';
 import type { BattleHero } from './heroes.ts';
+import type { TroopBoost } from './bonus.ts';
 import { lootFor } from './hunt.ts';
 import type { ReportHero } from './hunt.ts';
 
@@ -76,9 +77,10 @@ export function fightBoss(
   troops: TroopBag,
   hero: BattleHero | null | undefined,
   seed: number,
+  boost?: TroopBoost,
 ): BossFight {
   const boss = bossOf(balance, level);
-  const battle = resolveBattle(balance.battle, armyGroups(balance, troops, hero), monsterGroups({ ...boss, count: bossLeft }), seed);
+  const battle = resolveBattle(balance.battle, armyGroups(balance, troops, hero, boost), monsterGroups({ ...boss, count: bossLeft }), seed);
   const left = survivors(battle.attacker);
   const remaining = battle.defender.reduce((sum, group) => sum + group.after, 0);
   const killed = remaining === 0;

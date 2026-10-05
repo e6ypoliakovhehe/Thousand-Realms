@@ -225,16 +225,24 @@ function buildReport(balance: Balance): string {
   lines.push('');
   lines.push('Вторая очередь города: одно исследование за раз. Бонус в таблице — итоговый на этом уровне.');
   lines.push('');
-  lines.push('| Исследование | Что даёт | Уровень | Нужна академия | Цена | Время | Бонус |');
-  lines.push('| --- | --- | --- | --- | --- | --- | --- |');
-  for (const def of Object.values(balance.research)) {
-    def.levels.forEach((level, i) => {
-      lines.push(
-        `| ${i === 0 ? def.name : ''} | ${i === 0 ? def.description : ''} | ${i + 1} | ${level.academyLevel} | ${bagText(balance, level.cost)} | ${timeText(level.timeSec)} | +${level.bonusPct} % |`,
-      );
-    });
+  for (const [branch, heading] of [
+    ['economy', 'Экономика'],
+    ['military', 'Военное дело (Р-108)'],
+  ] as const) {
+    lines.push(`### ${heading}`);
+    lines.push('');
+    lines.push('| Исследование | Что даёт | Уровень | Нужна академия | Цена | Время | Бонус |');
+    lines.push('| --- | --- | --- | --- | --- | --- | --- |');
+    for (const def of Object.values(balance.research).filter((one) => one.branch === branch)) {
+      def.levels.forEach((level, i) => {
+        const bonus = def.effect.kind === 'troopTier' ? 'открывает ранг' : `+${level.bonusPct} %`;
+        lines.push(
+          `| ${i === 0 ? def.name : ''} | ${i === 0 ? def.description : ''} | ${i + 1} | ${level.academyLevel} | ${bagText(balance, level.cost)} | ${timeText(level.timeSec)} | ${bonus} |`,
+        );
+      });
+    }
+    lines.push('');
   }
-  lines.push('');
 
   lines.push('## Войска');
   lines.push('');

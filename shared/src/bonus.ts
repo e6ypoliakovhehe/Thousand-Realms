@@ -1,10 +1,12 @@
-import type { Balance, ResearchEffect, ResearchId, ResourceId } from './balance/types.ts';
+import { TROOP_TYPES } from './balance/types.ts';
+import type { Balance, ResearchEffect, ResearchId, ResourceId, TroopStat, TroopType } from './balance/types.ts';
 import type { CityState } from './city.ts';
 import { vipRow } from './vip.ts';
 
 /**
  * Bonuses a city has earned: from research, from VIP status, production also from the forts of the
- * player's alliance, and the march size also from the centre of the player's alliance. Later sources
+ * player's alliance, and the march size also from the centre of the player's alliance. The research
+ * of the military tab makes troops stronger (`armyBoost`), trains and heals them, and opens tiers. Later sources
  * add here, and every rule keeps asking this one place.
  * A bonus is a fraction: 0.15 means +15 %.
  */
@@ -52,6 +54,72 @@ export function caravanCapacityBonus(city: CityState, balance: Balance): number 
 
 export function marchSpeedBonus(city: CityState, balance: Balance): number {
   return sumBonus(city, balance, (effect) => effect.kind === 'marchSpeed') + vipBonus(city, balance, 'marchSpeedPct');
+}
+
+// ---- The art of war (Р-108): research of the military tab of the academy.
+
+/** How much stronger each troop type fights, as fractions: 0.15 = +15 % to that stat. */
+export type TroopBoost = Record<TroopType, Record<TroopStat, number>>;
+
+/** What the research of a city gives its army in a battle and on the road. */
+export interface ArmyBoost {
+  troops: TroopBoost;
+  /** More loot and more resources from a node: a fraction, like the hero's load skill. */
+  load: number;
+}
+
+export const NO_BOOST: ArmyBoost = {
+  troops: {
+    infantry: { attack: 0, defense: 0, health: 0 },
+    archers: { attack: 0, defense: 0, health: 0 },
+    cavalry: { attack: 0, defense: 0, health: 0 },
+  },
+  load: 0,
+};
+
+/** The army of this city as its research makes it: what every battle and every load reads. */
+export function armyBoost(city: CityState, balance: Balance): ArmyBoost {
+  const troops = {} as TroopBoost;
+  for (const type of TROOP_TYPES) {
+    const stat = (name: TroopStat) =>
+      sumBonus(city, balance, (effect) => effect.kind === 'troopStat' && effect.troop === type && effect.stat === name);
+    troops[type] = { attack: stat('attack'), defense: stat('defense'), health: stat('health') };
+  }
+  return { troops, load: armyLoadBonus(city, balance) };
+}
+
+export function trainSpeedBonus(city: CityState, balance: Balance): number {
+  return sumBonus(city, balance, (effect) => effect.kind === 'trainSpeed');
+}
+
+export function hospitalBonus(city: CityState, balance: Balance): number {
+  return sumBonus(city, balance, (effect) => effect.kind === 'hospitalCapacity');
+}
+
+/** More soldiers in one march. Adds to the bonus of the alliance centre. */
+export function marchSizeBonus(city: CityState, balance: Balance): number {
+  return sumBonus(city, balance, (effect) => effect.kind === 'marchSize');
+}
+
+export function armyLoadBonus(city: CityState, balance: Balance): number {
+  return sumBonus(city, balance, (effect) => effect.kind === 'armyLoad');
+}
+
+/**
+ * Has the city researched what opens this tier of troops? A tier no research opens needs only
+ * its building.
+ */
+export function tierOpen(city: CityState, balance: Balance, tier: number): boolean {
+  const id = tierResearch(balance, tier);
+  return id === null || researchLevel(city, id) >= 1;
+}
+
+/** The research that opens this tier of troops, if one does. */
+export function tierResearch(balance: Balance, tier: number): ResearchId | null {
+  for (const [id, def] of Object.entries(balance.research) as [ResearchId, Balance['research'][ResearchId]][]) {
+    if (def.effect.kind === 'troopTier' && def.effect.tier === tier) return id;
+  }
+  return null;
 }
 
 /**
