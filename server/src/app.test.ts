@@ -62,7 +62,7 @@ const store = openStore(':memory:');
 const game = createGame({ store, balance, worldSeed: config.worldSeed, now });
 const rootDir = fileURLToPath(new URL('../../', import.meta.url));
 const clientErrors: ClientErrorReport[] = [];
-const app = createApp({ config, game, balance, now, rootDir, onClientError: (error) => clientErrors.push(error) });
+const app = createApp({ config, game, balance, now, rootDir, onClientError: (error) => clientErrors.push(error), journal: (row) => store.anticheat.logAction(row) });
 
 async function loginAs(id: number, name: string): Promise<string> {
   const initData = signInitData(
@@ -1230,4 +1230,25 @@ test('on a real server the page lists every module of its release, and those mod
   const old = await fetch(`${base}/client/src/main.ts?r=000000000000`);
   assert.equal(old.headers.get('cache-control'), 'no-cache');
   assert.match(await old.text(), /from '\.\/api\.ts'/);
+});
+
+test('the journal of actions: logins and POSTs of a known player, with the refusal and a network fingerprint, never the address', async () => {
+  const token = await loginAs(7070, 'Журнал');
+  await fetch(`${base}/api/city`, { headers: authed(token) });
+  assert.equal((await upgrade(token, 'farm')).status, 200);
+  assert.equal((await upgrade(token, 'dragon')).status, 400);
+  await fetch(`${base}/api/city/upgrade`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  const rows = store.anticheat.actionsOf(7070, 0, 10).reverse();
+  assert.deepEqual(
+    rows.map((r) => [r.action, r.status, r.reason]),
+    [
+      ['auth/telegram', 200, null],
+      ['city/upgrade', 200, null],
+      ['city/upgrade', 400, 'unknown_building'],
+    ],
+    'a GET and a request without a session are not written',
+  );
+  assert.ok(rows.every((r) => r.at === clock && typeof r.net === 'string' && r.net.length === 16));
+  assert.equal(new Set(rows.map((r) => r.net)).size, 1, 'one network, one fingerprint');
+  assert.ok(!rows.some((r) => r.net!.includes('127')), 'the address is not stored');
 });

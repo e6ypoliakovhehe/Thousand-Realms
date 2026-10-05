@@ -61,8 +61,7 @@ test('a world of the previous version is brought up to date in the copy only', (
     // The last migration is undone: this is the world as the previous release left it.
     const db = new DatabaseSync(live);
     db.exec(`
-      DROP TABLE player_sources;
-      DROP TABLE source_pending;
+      DROP TABLE suspects; DROP TABLE transfers; DROP TABLE action_log;
       PRAGMA user_version = ${MIGRATIONS.length - 1};
     `);
     db.close();
