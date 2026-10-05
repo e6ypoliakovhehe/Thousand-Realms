@@ -13,12 +13,14 @@ import type { BattleHero, ForgeBlock, HeroBlock, HireBlock } from '../../shared/
 import { admitWounded, hospitalFree, splitLosses, startHealing } from '../../shared/src/hospital.ts';
 import type { HealBlock } from '../../shared/src/hospital.ts';
 import { arriveAtMonster, planHunt } from '../../shared/src/hunt.ts';
+import { planForage } from '../../shared/src/forage.ts';
 import { inBounds } from '../../shared/src/map/zones.ts';
 import {
   arrive,
   caravanSlots,
   currentNode,
   finishGathering,
+  isGatherMarch,
   nodeAvailability,
   nodeCapacity,
   planGather,
@@ -31,6 +33,7 @@ import type {
   CastleOnMap,
   DismissError,
   FlagOnMap,
+  ForageError,
   GatherError,
   GuestView,
   IncomingAttack,
@@ -197,6 +200,7 @@ export type HealOutcome = { ok: true; view: CityView } | { ok: false; reason: He
 export type HireOutcome = { ok: true; view: CityView } | { ok: false; reason: HireBlock };
 export type ForgeOutcome = { ok: true; view: CityView } | { ok: false; reason: ForgeBlock };
 export type GatherOutcome = { ok: true; view: CityView } | { ok: false; reason: GatherError };
+export type ForageOutcome = { ok: true; view: CityView } | { ok: false; reason: ForageError };
 export type GoalOutcome = { ok: true; view: CityView; reward: ResourceBag } | { ok: false; reason: 'bad_goal' | 'taken' | 'not_enough_points' };
 export type ChestOutcome = { ok: true; view: CityView; reward: ResourceBag } | { ok: false; reason: 'bad_chest' | 'opened' | 'not_enough_points' };
 export type InvitesOutcome = { ok: true; view: CityView; reward: ResourceBag; friends: number } | { ok: false; reason: 'nothing_ready' };
@@ -320,6 +324,11 @@ export interface Game {
   reports(playerId: number): StoredReport[];
   /** Sends a caravan to the resource node on tile (x, y). */
   sendGather(playerId: number, x: number, y: number): GatherOutcome;
+  /**
+   * Sends an army to gather at the resource node on tile (x, y) (А-10): slower than a caravan, it
+   * takes an army slot instead of a caravan. `troops` and `hero` as in sendHunt.
+   */
+  sendForage(playerId: number, x: number, y: number, troops?: unknown, hero?: unknown): ForageOutcome;
   /** Pays the reward of the finished quest and opens the next one. */
   claimQuest(playerId: number): ClaimOutcome;
   /** Opens the day's chest number `index`, if the day's tasks have earned it. */
@@ -1168,6 +1177,26 @@ export function createGame(deps: GameDeps): Game {
     return { ...march, arriveAt, nextEventAt: march.nextEventAt === march.arriveAt ? arriveAt : march.nextEventAt };
   }
 
+  /** An army that gathered is home: the soldiers and the hero go back to the castle, the load into the stores, even above the cap. */
+  function foragersComeHome(march: March): void {
+    const at = march.returnAt ?? march.nextEventAt;
+    const record = store.getCity(march.playerId);
+    if (record) {
+      const city = advance(record.city, balance, at);
+      const resources = { ...city.resources, [march.resource]: city.resources[march.resource] + march.amount };
+      const back: CityState = {
+        ...city,
+        resources,
+        troops: addTroops(city.troops, march.troops ?? {}),
+        resourcesGathered: (city.resourcesGathered ?? 0) + march.amount,
+      };
+      saveCity(march.playerId, march.hero ? heroComesHome(back, march.hero.id) : back, at);
+      const loot = march.amount > 0 ? { [march.resource]: march.amount } : {};
+      tell(march.playerId, { kind: 'army_home', soldiers: armySize(march.troops ?? {}), loot }, at);
+    }
+    store.deleteMarch(march.id);
+  }
+
   /** One march event: the stage that just ended decides what happens. */
   function settle(march: March): void {
     if (march.kind === 'hunt') return settleHunt(march);
@@ -1181,7 +1210,8 @@ export function createGame(deps: GameDeps): Game {
       if (step.march.state === 'gathering') {
         store.saveNode(march.toX, march.toY, step.node);
         // The caravan counts for quests once it really loads: sending and recalling at once earns nothing.
-        const record = store.getCity(march.playerId);
+        // An army that gathers is not a caravan: the quests that ask for caravans do not count it.
+        const record = march.kind === 'gather' ? store.getCity(march.playerId) : null;
         if (record) {
           const counted = { ...record.city, caravansSent: (record.city.caravansSent ?? 0) + 1 };
           saveCity(march.playerId, counted, march.arriveAt);
@@ -1197,6 +1227,7 @@ export function createGame(deps: GameDeps): Game {
       store.updateMarch(step.march);
       return;
     }
+    if (march.kind === 'forage') return foragersComeHome(march);
     // The caravan is home: the load goes into the city, even above the storage cap.
     const at = march.returnAt ?? march.nextEventAt;
     const record = store.getCity(march.playerId);
@@ -1975,8 +2006,8 @@ export function createGame(deps: GameDeps): Game {
             disbandRally(march, at, 'cancelled');
             continue;
           }
-          // A caravan on a node lets the node go.
-          const step = march.kind === 'gather' ? recall(balance, march, store.getNode(march.toX, march.toY), at) : null;
+          // A caravan or a gathering army on a node lets the node go.
+          const step = isGatherMarch(march) ? recall(balance, march, store.getNode(march.toX, march.toY), at) : null;
           if (step?.node) store.saveNode(march.toX, march.toY, step.node);
           store.deleteMarch(march.id);
         }
@@ -2187,6 +2218,57 @@ export function createGame(deps: GameDeps): Game {
         }));
         const march = store.insertMarch(plan);
         return { ok: true, view: { ...view, marches: [...view.marches, toMarchView(march)] } };
+      });
+    },
+
+    sendForage(playerId, x, y, troops, heroId) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const target = nodeAt(x, y);
+        if (!target) return { ok: false, reason: 'not_a_node' };
+        if (castleLevel(view.city) < balance.resources[target.resource].unlockCastleLevel) {
+          return { ok: false, reason: 'resource_locked' };
+        }
+        const army = troops === undefined ? pickArmy(view.city, balance) : parseArmy(troops);
+        if (!army) return { ok: false, reason: 'bad_army' };
+        if (armySize(army) === 0) return { ok: false, reason: 'no_troops' };
+        if (armySize(army) > armyMarchSize(balance, castleLevel(view.city))) return { ok: false, reason: 'march_size' };
+        const left = takeTroops(view.city.troops, army);
+        if (!left) return { ok: false, reason: 'no_troops' };
+        if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, castleLevel(view.city))) {
+          return { ok: false, reason: 'no_free_march' };
+        }
+        // A caravan or another army of the same player would find the node taken by the first one.
+        if (view.marches.some((m) => m.toX === x && m.toY === y && m.state !== 'returning')) {
+          return { ok: false, reason: 'already_sent' };
+        }
+        const availability = nodeAvailability(currentNode(balance, target.level, store.getNode(x, y), view.now));
+        if (availability === 'busy') return { ok: false, reason: 'node_busy' };
+        if (availability === 'depleted') return { ok: false, reason: 'node_depleted' };
+        const led = leader(view.city, heroId);
+        if (!led.ok) return { ok: false, reason: led.reason };
+
+        // Gathering costs no action points: they are for battles.
+        const plan = overLand(planForage(balance, {
+          playerId,
+          from: view.position,
+          to: { x, y },
+          resource: target.resource,
+          nodeLevel: target.level,
+          troops: army,
+          hero: led.hero,
+          city: view.city,
+          now: view.now,
+        }));
+        const gone: CityState = { ...view.city, troops: left };
+        const city = led.hero ? sendHero(gone, led.hero.id) : gone;
+        // The soldiers leave the castle and join the march as one step: they are never in both places.
+        const march = store.transaction(() => {
+          saveCity(playerId, city, view.now);
+          return store.insertMarch(plan);
+        });
+        return { ok: true, view: { ...view, city, marches: [...view.marches, toMarchView(march)] } };
       });
     },
 

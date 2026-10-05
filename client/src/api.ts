@@ -96,6 +96,8 @@ export interface Api {
   demolish(plot: number): Promise<CityResponse>;
   research(research: string): Promise<CityResponse>;
   gather(x: number, y: number): Promise<CityResponse>;
+  /** Sends an army to gather at a resource node (А-10). Without `troops` the server picks the strongest soldiers. */
+  forage(x: number, y: number, troops?: TroopBag, hero?: HeroId): Promise<CityResponse>;
   recall(marchId: number): Promise<CityResponse>;
   train(troop: string, count: number): Promise<CityResponse>;
   /** Sends an army to a monster camp. Without `troops` the server picks the strongest soldiers. */
@@ -479,6 +481,9 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     },
     async reports() {
       return (await authed<ReportsResponse>('/api/reports', { method: 'GET' })).reports;
+    },
+    async forage(x, y, troops, hero) {
+      return track(await authed<CityResponse>('/api/march/forage', { method: 'POST', body: JSON.stringify({ x, y, troops, hero }) }));
     },
     async gather(x, y) {
       return track(await authed<CityResponse>('/api/march/gather', { method: 'POST', body: JSON.stringify({ x, y }) }));

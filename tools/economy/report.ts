@@ -2,13 +2,16 @@ import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { loadBalance } from '../../server/src/loadBalance.ts';
 import { helpCutMs } from '../../shared/src/alliance.ts';
-import { HERO_IDS, RESOURCE_IDS } from '../../shared/src/balance/types.ts';
+import { HERO_IDS, RESOURCE_IDS, TROOP_IDS } from '../../shared/src/balance/types.ts';
 import type { Balance, BuildingId, ResourceBag } from '../../shared/src/balance/types.ts';
 import { formatAmount, formatDuration } from '../../shared/src/format.ts';
 import { monsterGroups, resolveBattle, troopGroups } from '../../shared/src/battle.ts';
 import { monsterPower } from '../../shared/src/hunt.ts';
 import { fighterPower } from '../../shared/src/troops.ts';
-import { gatherMs } from '../../shared/src/march.ts';
+import { gatherMs, gatherRate } from '../../shared/src/march.ts';
+import { createCity } from '../../shared/src/city.ts';
+import { caravanPerHour, foragePerHour } from '../../shared/src/forage.ts';
+import { armyMarchSize } from '../../shared/src/troops.ts';
 import { hashCoords } from '../../shared/src/rng.ts';
 import { drawWeek, plagueLossPct } from '../../shared/src/weeks.ts';
 import type { PastWeek } from '../../shared/src/weeks.ts';
@@ -159,7 +162,7 @@ function buildReport(balance: Balance): string {
   const tilesPerMin = balance.march.speedTilesPerMin;
   lines.push(
     `Обоз идёт ${fmt(tilesPerMin)} клеток в минуту (100 клеток за ${formatDuration((100 / tilesPerMin) * 60_000)}), ` +
-      `грузит ${fmt(balance.caravan.gatherPerHour)} в час. Исчерпанная точка восстанавливается за ` +
+      `грузит ${fmt(balance.caravan.gatherPerHour)} в час на точке 1 уровня и быстрее на богатых точках. Исчерпанная точка восстанавливается за ` +
       `${formatDuration(balance.nodes.respawnSec * 1000)}.`,
   );
   lines.push('');
@@ -170,6 +173,45 @@ function buildReport(balance: Balance): string {
     lines.push(
       `| ${i + 1} | ${balance.caravan.slotsByCastleLevel[i]} | ${fmt(load)} | ${formatDuration(gatherMs(balance, load))} | ${i < balance.nodes.capacityByLevel.length ? fmt(balance.nodes.capacityByLevel[i]!) : '—'} |`,
     );
+  }
+  lines.push('');
+
+  lines.push('| Уровень точки | Запас | Погрузка обозом в час | Войском в час |');
+  lines.push('| --- | --- | --- | --- |');
+  for (let level = 1; level <= balance.nodes.capacityByLevel.length; level++) {
+    lines.push(
+      `| ${level} | ${fmt(balance.nodes.capacityByLevel[level - 1]!)} | ${fmt(Math.round(gatherRate(balance, 'gather', level)))} | ${fmt(Math.round(gatherRate(balance, 'forage', level)))} |`,
+    );
+  }
+  lines.push('');
+
+  lines.push('## Сбор войсками');
+  lines.push('');
+  lines.push(
+    `Второй способ сбора (Р-099): войско идёт к точке со скоростью самого медленного воина, грузит ` +
+      `${fmt(balance.forage.gatherPct)} % того, что обоз на той же точке, и уносит столько, сколько ` +
+      'поднимают воины; герой с навыком «груз» добавляет. Занимает поход войска, очков действий не тратит. ' +
+      'Обоз выгоднее: ниже — сколько ресурсов в час всей поездки (туда, погрузка, обратно) приносит обоз и ' +
+      'полный поход лучшего по грузу вида воинов, без исследований и героя, на точке самого высокого уровня, какая бывает в зоне этого замка ' +
+      '(Окраины — 3, Срединные земли — 6, Сердце — 10).',
+  );
+  lines.push('');
+  const distances = [10, 25, 50];
+  lines.push(`| Уровень замка | Воинов в походе | ${distances.map((d) => `${d} клеток: обоз / войско`).join(' | ')} |`);
+  lines.push(`| --- | --- | ${distances.map(() => '---').join(' | ')} |`);
+  for (const castle of [1, 3, 5, 10, 15, 20, 25, 30]) {
+    if (castle > balance.maxLevel) continue;
+    const start = createCity(balance, 0);
+    const city = { ...start, buildings: { ...start.buildings, castle } };
+    const size = armyMarchSize(balance, castle);
+    const level = castle >= 17 ? 10 : castle >= 10 ? 6 : 3;
+    const holds = balance.nodes.capacityByLevel[level - 1]!;
+    const cells = distances.map((d) => {
+      let army = 0;
+      for (const id of TROOP_IDS) army = Math.max(army, foragePerHour(balance, city, { [id]: size }, d, null, level, holds));
+      return `${fmt(Math.round(caravanPerHour(balance, city, d, level, holds)))} / ${fmt(Math.round(army))}`;
+    });
+    lines.push(`| ${castle} | ${fmt(size)} | ${cells.join(' | ')} |`);
   }
   lines.push('');
 
