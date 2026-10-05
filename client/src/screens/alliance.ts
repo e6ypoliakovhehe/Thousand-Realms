@@ -89,7 +89,7 @@ const ERROR_TEXT: Record<string, string> = {
 /** How often the open screen asks for the alliance and for new messages, and how long it waits after a failure. */
 const VIEW_REFRESH_MS = 8000;
 const CHAT_REFRESH_MS = 4000;
-/** With the live channel open the server says when the alliance or its chat changed (Р-089). */
+/** With the live channel open the server says when the alliance or its chat changed (Р-090). */
 const LIVE_REFRESH_MS = 60_000;
 const RETRY_MS = 20_000;
 const SEARCH_DELAY_MS = 400;

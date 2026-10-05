@@ -2,7 +2,7 @@ import type { LiveHello, LiveKind } from '../../shared/src/protocol.ts';
 import { ApiError } from './api.ts';
 
 /**
- * The live channel (decision Р-089): one long answer of the server that says when to look again.
+ * The live channel (decision Р-090): one long answer of the server that says when to look again.
  * While it is open the page asks for nothing on a timer, only when told; while it is closed the
  * screens poll as before. A lost channel is opened again with growing, scattered pauses, so a
  * restarted server is not met by every page in the same second.

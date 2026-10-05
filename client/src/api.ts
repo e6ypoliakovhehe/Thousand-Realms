@@ -105,7 +105,7 @@ export interface Api {
   /** Takes the rewards for the friends whose castles have grown. */
   claimInvites(): Promise<InvitesClaimResponse>;
   mapState(cx: number, cy: number): Promise<MapStateResponse>;
-  /** Opens the live channel (Р-089): the stream of Server-Sent Events. Rejects with ApiError. */
+  /** Opens the live channel (Р-090): the stream of Server-Sent Events. Rejects with ApiError. */
   live(signal: AbortSignal): Promise<ReadableStream<Uint8Array>>;
   /** The player's alliance, or what he needs to find one. */
   alliance(): Promise<AllianceView>;

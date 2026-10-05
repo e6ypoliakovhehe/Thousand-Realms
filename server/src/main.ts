@@ -37,7 +37,7 @@ const balance = loadBalance(config.balancePath ? resolve(rootDir, config.balance
 
 const now = (): number => Date.now();
 const store = openStore(resolve(rootDir, config.dbPath));
-// The live channel (Р-089): open pages hear through it when to look again. The game and the
+// The live channel (Р-090): open pages hear through it when to look again. The game and the
 // payments write through `watched`, which tells the channel what each write changed.
 const live = createLive({
   now,

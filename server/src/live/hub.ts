@@ -3,7 +3,7 @@ import { CHUNKS_PER_SIDE, CHUNK_SIZE } from '../../../shared/src/map/constants.t
 import type { LiveKind } from '../../../shared/src/protocol.ts';
 
 /**
- * The live channel (decision Р-089): an open page keeps one long answer of the server
+ * The live channel (decision Р-090): an open page keeps one long answer of the server
  * (`GET /api/live`, Server-Sent Events) and hears through it that something it shows has changed.
  * The page then asks for it by the usual requests: the channel carries no state, only "look again".
  *
