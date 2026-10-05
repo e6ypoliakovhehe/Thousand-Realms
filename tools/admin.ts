@@ -1,9 +1,10 @@
-import { existsSync, statSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   AdminError,
   announce,
+  answerFeedback,
   answerSupport,
   broadcast,
   banPlayer,
@@ -23,6 +24,7 @@ import {
 import { createGame } from '../server/src/game.ts';
 import { createPayments, telegramCall } from '../server/src/notify/payments.ts';
 import { buildReport, dayOf, formatReport } from '../server/src/analytics.ts';
+import { contextLine } from '../server/src/feedback.ts';
 import { markChecked, scanFeeders, suspectLines, twinsOf } from '../server/src/anticheat.ts';
 import { listBackups, makeBackup } from '../server/src/backup.ts';
 import { loadBalance } from '../server/src/loadBalance.ts';
@@ -48,6 +50,9 @@ import { troopCount } from '../shared/src/troops.ts';
  *   npm run admin -- report [дней]            удержание и первые шаги новичков (за последние N дней прихода)
  *   npm run admin -- support [all]            сообщения игроков в поддержку (/support и /paysupport в боте)
  *   npm run admin -- answer <номер> <текст>   ответить на сообщение: ответ придёт игроку от бота
+ *   npm run admin -- bugs [all]               сообщения об ошибках и идеи из игры (кнопка «Сообщить о баге»)
+ *   npm run admin -- bug <номер>              одно сообщение целиком; картинку кладёт рядом с базой: report-<номер>.jpg
+ *   npm run admin -- bug-answer <номер> <текст>   ответить: ответ виден в игре, игроку с Telegram его пришлёт бот
  *   npm run admin -- delete <номер> yes       удалить аккаунт игрока навсегда (по его просьбе)
  *   npm run admin -- ban <номер> <часы|forever|off>    закрыть игроку игру (или открыть)
  *   npm run admin -- mute <номер> <часы|forever|off>   закрыть игроку чат альянса (или открыть)
@@ -109,7 +114,7 @@ function cityLines(balance: Balance, city: CityState): string[] {
 async function main(args: string[]): Promise<void> {
   const [command, ...rest] = args;
   if (!command || command === 'help') {
-    console.log('Команды: players [сколько] · player <номер> · grant <номер> food=1000 inf1=20 · shield <номер> <часы|off> · crystals <номер> [+N|-N причина] · stats · report [дней] · support [all] · answer <номер> <текст> · delete <номер> yes · ban · mute · rename · alliance-rename · complaints · chat · delmsg · dismiss · week [неделя] · announce · broadcast · backup · sales · refund · errors [clear] · suspects [scan] · suspect-ok · log <номер> [часы] · twins <номер>. Подробно — в начале tools/admin.ts');
+    console.log('Команды: players [сколько] · player <номер> · grant <номер> food=1000 inf1=20 · shield <номер> <часы|off> · crystals <номер> [+N|-N причина] · stats · report [дней] · support [all] · answer <номер> <текст> · bugs [all] · bug <номер> · bug-answer <номер> <текст> · delete <номер> yes · ban · mute · rename · alliance-rename · complaints · chat · delmsg · dismiss · week [неделя] · announce · broadcast · backup · sales · refund · errors [clear] · suspects [scan] · suspect-ok · log <номер> [часы] · twins <номер>. Подробно — в начале tools/admin.ts');
     return;
   }
   const dbPath = resolve(rootDir, process.env.DB_PATH || 'data/thegame.db');
@@ -329,6 +334,36 @@ async function main(args: string[]): Promise<void> {
     } else if (command === 'answer') {
       const answered = await answerSupport(store, Number(rest[0]), rest.slice(1).join(' '), telegramSender(process.env.BOT_TOKEN ?? ''), now);
       console.log(`Ответ отправлен: ${answered.name || answered.telegramId}.`);
+    } else if (command === 'bugs') {
+      const list = store.feedback.list(50, rest[0] === 'all');
+      if (list.length === 0) console.log(rest[0] === 'all' ? 'Сообщений нет.' : 'Неотвеченных сообщений нет. Все: npm run admin -- bugs all');
+      for (const m of list.reverse()) {
+        const kind = m.kind === 'bug' ? 'ошибка' : m.kind === 'idea' ? 'идея' : 'другое';
+        console.log(`#${m.id} · ${when(m.at, now)} · ${kind} · ${store.getPlayer(m.playerId)?.name ?? '?'} (игрок ${m.playerId})${m.hasImage ? ' · есть картинка' : ''}`);
+        console.log(`  ${m.text.replaceAll('\n', '\n  ')}`);
+        console.log(`  ${contextLine(m.context)}`);
+        if (m.answer !== null) console.log(`  → ответ ${when(m.answeredAt ?? now, now)}: ${m.answer.replaceAll('\n', '\n    ')}`);
+      }
+    } else if (command === 'bug') {
+      const id = Number(rest[0]);
+      const m = Number.isSafeInteger(id) ? store.feedback.get(id) : null;
+      if (!m) throw new AdminError(`Сообщения ${rest[0] ?? ''} нет`);
+      console.log(`#${m.id} · ${new Date(m.at).toISOString().slice(0, 16).replace('T', ' ')} UTC · ${m.kind} · ${store.getPlayer(m.playerId)?.name ?? '?'} (игрок ${m.playerId})`);
+      console.log(m.text);
+      console.log(contextLine(m.context));
+      if (m.context.agent) console.log(`Браузер: ${m.context.agent}`);
+      for (const error of m.context.errors ?? []) console.log(`Ошибка страницы: ${error}`);
+      const image = store.feedback.image(id);
+      if (image) {
+        const file = resolve(dirname(dbPath), `report-${id}.${image.type === 'image/png' ? 'png' : 'jpg'}`);
+        writeFileSync(file, image.bytes);
+        console.log(`Картинка: ${file}`);
+      } else if (m.hasImage) console.log('Картинка была, но уже удалена (хранятся только последние).');
+      if (m.answer !== null) console.log(`Ответ: ${m.answer}`);
+    } else if (command === 'bug-answer') {
+      const token = process.env.BOT_TOKEN ?? '';
+      const { row, delivered } = await answerFeedback(store, Number(rest[0]), rest.slice(1).join(' '), token ? telegramSender(token) : null, now);
+      console.log(delivered ? `Ответ сохранён и отправлен ботом игроку ${row.playerId}.` : `Ответ сохранён: игрок ${row.playerId} увидит его в игре, в листе «Сообщить о баге».`);
     } else if (command === 'ban' || command === 'mute') {
       const id = Number(rest[0]);
       const until = (command === 'ban' ? banPlayer : mutePlayer)(store, id, rest[1], now);

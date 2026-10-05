@@ -46,9 +46,21 @@ export function createErrorReporter(send: (report: ErrorReport) => void, origin:
   };
 }
 
+/** The last errors of this page, newest last: a bug report carries them (Р-109). */
+const recent: string[] = [];
+const RECENT_KEPT = 3;
+
+export function recentErrors(): string[] {
+  return [...recent];
+}
+
 /** Listens for errors nobody caught and for promises nobody waited on. */
 export function installErrorReporting(send: (report: ErrorReport) => void): void {
-  const report = createErrorReporter(send, location.origin);
+  const report = createErrorReporter((error) => {
+    recent.push(error.message);
+    if (recent.length > RECENT_KEPT) recent.shift();
+    send(error);
+  }, location.origin);
   addEventListener('error', (event) => {
     // A script or picture that failed to load is an event without an error: nothing of ours broke.
     if (!(event instanceof ErrorEvent)) return;

@@ -237,3 +237,9 @@ function rallyOffText(leaderName: string, mine: boolean, reason: RallyOffReason)
     ? t`↩️ Ваш сбор не выступил: ${why}. Войско вернулось в замок.`
     : t`↩️ Сбор игрока ${who} не выступил: ${why}. Ваше войско возвращается домой.`;
 }
+
+/** The owner's answer to a report sent from the game (Р-109), as the bot writes it to the player. */
+export function feedbackAnswerText(question: string, answer: string, lang: Lang = 'ru'): string {
+  const quoted = question.length > 200 ? `${question.slice(0, 200)}…` : question;
+  return withLang(lang, () => `${t`Ответ на ваше сообщение «${quoted}»:`}\n\n${answer}`);
+}

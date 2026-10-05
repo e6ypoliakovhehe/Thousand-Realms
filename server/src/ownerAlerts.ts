@@ -27,6 +27,10 @@ export interface OwnerAlertsDeps {
 export interface OwnerAlerts {
   /** Tells the owner about trouble of the given kind, unless he was told about that kind lately. */
   alert(kind: string, text: string): void;
+  /** Tells the owner something every time: a message that is not about trouble (a player's report). */
+  say(text: string): void;
+  /** Sends a picture to the owner, after whatever was started before it. */
+  sendPhoto(bytes: Uint8Array, type: string, name: string, caption: string): void;
   /** Sends a file to the owner; resolves to the id of the message that holds it, or null if it did not arrive. */
   sendFile(path: string, caption: string): Promise<number | null>;
   /** Removes a message of the bot from the owner's chat. Telegram lets a bot do it for 48 hours. */
@@ -82,6 +86,19 @@ export function createOwnerAlerts(deps: OwnerAlertsDeps): OwnerAlerts {
       lastTold.set(kind, at);
       const body = JSON.stringify({ chat_id: deps.ownerId, text: text.slice(0, MAX_TEXT), link_preview_options: { is_disabled: true } });
       void enqueue(() => call('sendMessage', body, kind));
+    },
+
+    say(text) {
+      const body = JSON.stringify({ chat_id: deps.ownerId, text: text.slice(0, MAX_TEXT), link_preview_options: { is_disabled: true } });
+      void enqueue(() => call('sendMessage', body, 'сообщение'));
+    },
+
+    sendPhoto(bytes, type, name, caption) {
+      const form = new FormData();
+      form.set('chat_id', String(deps.ownerId));
+      form.set('caption', caption.slice(0, 1000));
+      form.set('photo', new Blob([new Uint8Array(bytes)], { type }), name);
+      void enqueue(() => call('sendPhoto', form, `картинка ${name}`));
     },
 
     sendFile(path, caption) {
