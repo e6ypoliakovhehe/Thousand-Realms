@@ -728,7 +728,7 @@ function checkEvents(raw: unknown): void {
 
 function checkVip(raw: unknown, rawLogin: unknown): void {
   const vip = asObject(raw, 'vip');
-  asPositive(vip.pointsPerCrystal, 'vip.pointsPerCrystal');
+  asInt(vip.pointsPerCrystal, 'vip.pointsPerCrystal', 1);
   if (!Array.isArray(vip.offers) || vip.offers.length === 0) throw new Error('vip.offers: expected at least one offer');
   let smaller = 0;
   (vip.offers as unknown[]).forEach((value, i) => {

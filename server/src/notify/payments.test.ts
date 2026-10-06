@@ -225,3 +225,26 @@ test('a refund takes back the VIP points its crystals bought, and no more (Р-11
   assert.equal(back.vipTaken, bought);
   assert.equal(store.getCity(501)!.city.vipPoints, before + 30);
 });
+
+test('two refunds never take back the same VIP purchase twice (Р-117)', async () => {
+  const { payments, store, game, clock } = shop((method) => ({ ok: true, result: method === 'createInvoiceLink' ? 'link' : true }));
+  await payments.invoice(501, 1, PACK.stars);
+  payments.paid(paidMessage());
+  clock.now += 1000;
+  await payments.invoice(501, 1, PACK.stars);
+  payments.paid(paidMessage({ invoice_payload: 'order:2', telegram_payment_charge_id: 'ch-2' }));
+  // One VIP purchase; the rest of both payments goes on speedups and to the owner's hand.
+  const price = vipOfferPrice(balance, balance.vip.offers[0]!);
+  assert.ok(game.buyVip(501, 0, price).ok);
+  store.changeCrystals({ playerId: 501, delta: -store.crystals(501), reason: 'admin', at: clock.now });
+  const bought = vipPointsForCrystals(balance, price);
+  const city = store.getCity(501)!.city;
+  store.saveCity(501, { ...city, vipPoints: bought + 30 }, clock.now);
+  const first = await payments.refund('ch-1');
+  assert.ok(first.ok);
+  assert.equal(first.vipTaken, bought);
+  const second = await payments.refund('ch-2');
+  assert.ok(second.ok);
+  assert.equal(second.vipTaken, 0, 'that purchase was already counted');
+  assert.equal(store.getCity(501)!.city.vipPoints, 30, 'points from coming to the game stay');
+});

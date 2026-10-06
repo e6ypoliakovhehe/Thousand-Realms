@@ -85,7 +85,10 @@ test('the shop sells VIP points by its offers, for crystals (Р-117)', () => {
   assert.equal(result.price, vipOfferPrice(balance, result.points));
   assert.equal(vipPoints(result.city), result.points);
   assert.equal(vipPoints(city), 0, 'the input is not changed');
-  assert.equal(vipLevel(result.city, balance), 1, 'the smallest offer reaches VIP 1');
+  assert.equal(balance.vip.levels[0]!.points, 500, 'VIP 1 costs 500 crystals (the owner, 6 October 2026)');
+  assert.equal(vipOfferPrice(balance, balance.vip.levels.at(-1)!.points), 100_000, 'the whole road to VIP 10 costs 100 000 crystals');
+  const top = addVipPoints(city, balance.vip.levels.at(-1)!.points);
+  assert.deepEqual(buyVipPoints(top, balance, 0), { ok: false, reason: 'top_level' }, 'at the top level points buy nothing');
   for (const bad of [-1, balance.vip.offers.length, 0.5, NaN]) assert.deepEqual(buyVipPoints(city, balance, bad), { ok: false, reason: 'bad_offer' });
 });
 

@@ -330,8 +330,8 @@ export interface Store {
    * Marks a payment refunded and takes back its crystals: as many as are left, up to what it gave,
    * and none from an account made after the payment (the one that paid was deleted). Its crystals
    * already spent may have bought VIP points (Р-117): of the missing crystals, as many as the account
-   * spent on VIP since the payment are counted, and `pointsPerCrystal` points for each are taken back
-   * too, in the same transaction. Null when the payment is unknown or refunded already.
+   * spent on VIP since the payment, and no other refund has counted yet, are counted, and
+   * `pointsPerCrystal` points for each are taken back too, in the same transaction. Null when the payment is unknown or refunded already.
    */
   refundStarPayment(chargeId: string, at: number, pointsPerCrystal: number): { taken: number; vipTaken: number; payment: StarPayment } | null;
   /** Erases the player and everything that is his. His marches must be dealt with first. */
@@ -959,6 +959,11 @@ export const MIGRATIONS: readonly string[] = [
   END;
 `,
   STATS_SCHEMA,
+  `
+  -- VIP points are bought for crystals (Р-117): of each VIP purchase, the crystals a Stars refund has
+  -- already counted, so that a second refund does not take back the same points again.
+  ALTER TABLE crystal_ledger ADD COLUMN refund_claimed INTEGER NOT NULL DEFAULT 0;
+`,
 ];
 
 /** An announcement of the owner, in both languages of the game. */
@@ -1050,7 +1055,10 @@ export function openStore(path: string): Store {
   });
   const selectCrystals = db.prepare('SELECT crystals FROM players WHERE id = ?');
   const updateCrystals = db.prepare('UPDATE players SET crystals = ? WHERE id = ?');
-  const selectVipSpentSince = db.prepare("SELECT COALESCE(SUM(-delta), 0) AS spent FROM crystal_ledger WHERE player_id = ? AND reason = 'vip' AND at >= ?");
+  const selectVipBuysSince = db.prepare(
+    "SELECT id, -delta - refund_claimed AS open FROM crystal_ledger WHERE player_id = ? AND reason = 'vip' AND at >= ? AND -delta > refund_claimed ORDER BY id",
+  );
+  const claimVipBuy = db.prepare('UPDATE crystal_ledger SET refund_claimed = refund_claimed + ? WHERE id = ?');
   const selectLedgerRef = db.prepare('SELECT 1 AS hit FROM crystal_ledger WHERE reason = ? AND ref = ?');
   const insertLedger = db.prepare('INSERT INTO crystal_ledger (player_id, delta, balance, reason, ref, note, at) VALUES (?, ?, ?, ?, ?, ?, ?)');
   const selectLedger = db.prepare('SELECT id, delta, balance, reason, ref, note, at FROM crystal_ledger WHERE player_id = ? ORDER BY id DESC LIMIT ?');
@@ -1785,9 +1793,18 @@ export function openStore(path: string): Store {
         let vipTaken = 0;
         const record = same ? store.getCity(accountId) : null;
         if (record) {
-          const onVip = Number((selectVipSpentSince.get(accountId, payment.paidAt) as Row).spent);
+          // Each VIP purchase is counted by one refund at most: the oldest open ones first.
+          let missing = payment.credited - taken;
+          let onVip = 0;
+          for (const buy of selectVipBuysSince.all(accountId, payment.paidAt) as Row[]) {
+            if (missing <= 0) break;
+            const claim = Math.min(missing, Number(buy.open));
+            claimVipBuy.run(claim, Number(buy.id));
+            missing -= claim;
+            onVip += claim;
+          }
           const before = vipPoints(record.city);
-          const city = removeVipPoints(record.city, Math.min(payment.credited - taken, onVip) * pointsPerCrystal);
+          const city = removeVipPoints(record.city, Math.floor(onVip * pointsPerCrystal));
           vipTaken = before - vipPoints(city);
           if (vipTaken > 0) store.saveCity(accountId, city, at);
         }

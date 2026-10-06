@@ -61,9 +61,9 @@ export function vipOfferPrice(balance: Balance, points: number): number {
   return Math.ceil(points / balance.vip.pointsPerCrystal);
 }
 
-export type VipBuyBlock = 'bad_offer';
+export type VipBuyBlock = 'bad_offer' | 'top_level';
 
-/** Adds the VIP points of the shop's offer at index `offer`. The caller takes the crystals. */
+/** Adds the VIP points of the shop's offer at index `offer`; at the top level they would buy nothing. The caller takes the crystals. */
 export function buyVipPoints(
   city: CityState,
   balance: Balance,
@@ -71,6 +71,7 @@ export function buyVipPoints(
 ): { ok: true; city: CityState; points: number; price: number } | { ok: false; reason: VipBuyBlock } {
   const points = Number.isInteger(offer) ? balance.vip.offers[offer] : undefined;
   if (points === undefined) return { ok: false, reason: 'bad_offer' };
+  if (vipPointsToNext(city, balance) === null) return { ok: false, reason: 'top_level' };
   return { ok: true, city: addVipPoints(city, points), points, price: vipOfferPrice(balance, points) };
 }
 

@@ -57,6 +57,7 @@ const REFUSALS: Record<string, string> = {
   under_attack: 'На замок идёт войско: щит сейчас поставить нельзя.',
   army_out: 'Ваше войско в походе или стоит у союзника: щит можно, когда оно повернёт домой.',
   shield_longer: 'Уже стоит щит не короче этого.',
+  top_level: 'У вас уже высший уровень VIP.',
   price_changed: 'Цена изменилась. Посмотрите новую и нажмите ещё раз.',
   too_many: 'Открыто много неоплаченных счетов. Попробуйте через час.',
   payments_off: 'Покупка кристаллов сейчас выключена.',
@@ -205,7 +206,8 @@ export function createShop(options: ShopOptions): Shop {
     });
   }
 
-  function vipOffers(crystals: number): Offer[] {
+  function vipOffers(city: CityState, crystals: number): Offer[] {
+    const top = vipPointsToNext(city, balance) === null;
     return balance.vip.offers.map((points, index) => {
       const price = vipOfferPrice(balance, points);
       return {
@@ -214,7 +216,7 @@ export function createShop(options: ShopOptions): Shop {
         name: `${formatAmount(points)} ${plural(points, VIP_POINTS)}`,
         detail: '',
         price,
-        blocked: crystals < price ? t('Не хватает') : null,
+        blocked: top ? t('Высший уровень') : crystals < price ? t('Не хватает') : null,
         currency: 'gem' as const,
         buy: () => store.run(() => api.buyVip(index, price)),
       };
@@ -373,7 +375,7 @@ export function createShop(options: ShopOptions): Shop {
         ' ' +
         (toNext === null ? t('Это высший уровень.') : t`До VIP ${level + 1}: ${formatAmount(toNext)}.`),
     );
-    renderList(vipList, vipOffers(crystals), now);
+    renderList(vipList, vipOffers(city, crystals), now);
   }
 
   return {
