@@ -304,7 +304,7 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
         const lx = i % CHUNK_SIZE;
         const ly = (i - lx) / CHUNK_SIZE;
         const wx = cx * CHUNK_SIZE + lx;
-        const [r, g, b] = overviewColor(tiles[i]!, zoneAt(wx, cy * CHUNK_SIZE + ly));
+        const [r, g, b] = overviewColor(tiles[i]!, wx, cy * CHUNK_SIZE + ly);
         const p = (ly * MAP_SIZE + wx) * 4;
         image.data[p] = r;
         image.data[p + 1] = g;
