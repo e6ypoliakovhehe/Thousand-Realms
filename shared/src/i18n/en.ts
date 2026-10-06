@@ -1235,6 +1235,7 @@ export const EN: Record<string, string> = {
   'Купить очки VIP': 'Buy VIP points',
   'очередей стройки: {0}': 'build queues: {0}',
   'очередей науки: {0}': 'research queues: {0}',
+  'походов: +{0}': 'marches: +{0}',
   'Очередь {0} свободна · VIP': 'Queue {0} is free · VIP',
   'Все очереди этого вида уже открыты VIP-статусом.': 'All queues of this kind are already open with VIP.',
   'У вас уже высший уровень VIP.': 'You already have the top VIP level.',
