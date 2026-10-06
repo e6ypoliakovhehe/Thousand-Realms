@@ -75,6 +75,12 @@ export function buyVipPoints(
   return { ok: true, city: addVipPoints(city, points), points, price: vipOfferPrice(balance, points) };
 }
 
+/** Extra queues of this kind the city's VIP level keeps open for good (Р-121). */
+export function vipExtraQueues(city: CityState, balance: Balance, kind: 'build' | 'research'): number {
+  const row = vipRow(city, balance);
+  return (kind === 'build' ? row?.extraBuildQueues : row?.extraResearchQueues) ?? 0;
+}
+
 /** A build or research order with this little time left is finished for free. */
 export function vipFreeSpeedupMs(city: CityState, balance: Balance): number {
   return (vipRow(city, balance)?.freeSpeedupMin ?? 0) * 60_000;

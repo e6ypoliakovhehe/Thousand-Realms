@@ -1,7 +1,7 @@
 import { RESEARCH_IDS, RESOURCE_IDS } from '../../../shared/src/balance/types.ts';
 import type { Balance, ResearchBranch, ResearchDef, ResearchId, ResourceId } from '../../../shared/src/balance/types.ts';
 import { researchLevel } from '../../../shared/src/bonus.ts';
-import { EXTRA_QUEUES, RESEARCH_SLOTS, advance, buildOrders, buildingLevel, extraQueueUntil, researchOrders } from '../../../shared/src/city.ts';
+import { EXTRA_QUEUES, FOREVER, RESEARCH_SLOTS, advance, buildOrders, buildingLevel, extraQueueUntil, researchOrders } from '../../../shared/src/city.ts';
 import type { CityState } from '../../../shared/src/city.ts';
 import { formatCompact, formatDuration } from '../../../shared/src/format.ts';
 import { checkResearch } from '../../../shared/src/research.ts';
@@ -241,7 +241,7 @@ export function createResearchScreen(options: ResearchScreenOptions): ResearchSc
     }
     extraLines.forEach((line, i) => {
       const extra = view[RESEARCH_SLOTS[i + 1]!];
-      const until = extraQueueUntil(view, 'research', i, now);
+      const until = extraQueueUntil(view, balance, 'research', i, now);
       line.text.hidden = line.track.hidden = !extra && until === null;
       if (extra) {
         const total = Math.max(1, extra.finishAt - extra.startedAt);
@@ -249,7 +249,7 @@ export function createResearchScreen(options: ResearchScreenOptions): ResearchSc
         setText(line.text, t`Очередь ${i + 2}: ${balance.research[extra.research].name} → ур. ${extra.toLevel} · осталось ${formatDuration(left)}`);
         line.fill.style.width = `${Math.min(100, ((total - left) / total) * 100).toFixed(1)}%`;
       } else if (until !== null) {
-        setText(line.text, t`Очередь ${i + 2} свободна · открыта ещё ${formatDuration(until - now)}`);
+        setText(line.text, until === FOREVER ? t`Очередь ${i + 2} свободна · VIP` : t`Очередь ${i + 2} свободна · открыта ещё ${formatDuration(until - now)}`);
         line.fill.style.width = '0%';
       }
     });

@@ -19,6 +19,7 @@ import type { Plot } from './plots.ts';
 import type { DailyState } from './daily.ts';
 import type { EventState } from './events.ts';
 import { armyPower } from './troops.ts';
+import { vipExtraQueues } from './vip.ts';
 
 /**
  * City rules as pure functions: (state, balance, time) -> new state.
@@ -288,15 +289,42 @@ export function researchOrders(city: CityState): ResearchOrder[] {
   return RESEARCH_SLOTS.flatMap((slot) => city[slot] ?? []);
 }
 
-/** Until when extra queue number `index` (0 for the second) of this kind is open, or null when it is closed at `now`. */
-export function extraQueueUntil(city: CityState, kind: QueueKind, index: number, now: number): number | null {
-  const until = city.extraQueues?.[kind]?.[index];
-  return typeof until === 'number' && now < until ? until : null;
+/** A queue VIP keeps open: it never closes. */
+export const FOREVER = Number.POSITIVE_INFINITY;
+
+/**
+ * Extra queues of a kind items may open on top of the VIP ones. Item queue `j` is extra queue
+ * `vip + j`: with VIP 2 the second build queue is VIP's and an item opens the third (Р-121).
+ */
+export function itemQueueCount(city: CityState, balance: Balance, kind: QueueKind): number {
+  return Math.max(0, EXTRA_QUEUES - Math.min(EXTRA_QUEUES, vipExtraQueues(city, balance, kind)));
 }
 
-/** The first queue of a list that is free and open at `now`: the main one, else an extra one an item keeps open. */
-function freeSlot<S extends BuildSlot | ResearchSlot>(city: CityState, kind: QueueKind, slots: readonly S[], now: number): S | null {
-  return slots.find((slot, i) => !city[slot] && (i === 0 || extraQueueUntil(city, kind, i - 1, now) !== null)) ?? null;
+/**
+ * Until when item queue `j` of this kind is open, or null when closed at `now`. Stored timers past
+ * the queues items may open now (VIP took their place) count towards the last one: none is lost.
+ */
+export function itemQueueUntil(city: CityState, balance: Balance, kind: QueueKind, j: number, now: number): number | null {
+  const count = itemQueueCount(city, balance, kind);
+  if (j >= count) return null;
+  const list = city.extraQueues?.[kind] ?? [];
+  const timers = j === count - 1 ? list.slice(j) : [list[j]];
+  const until = Math.max(0, ...timers.map((t) => (typeof t === 'number' && Number.isFinite(t) ? t : 0)));
+  return now < until ? until : null;
+}
+
+/**
+ * Until when extra queue `index` (0 for the second) of this kind is open, or null when it is closed
+ * at `now`. The first ones are VIP's (`FOREVER`), then those items open.
+ */
+export function extraQueueUntil(city: CityState, balance: Balance, kind: QueueKind, index: number, now: number): number | null {
+  const vip = EXTRA_QUEUES - itemQueueCount(city, balance, kind);
+  return index < vip ? FOREVER : itemQueueUntil(city, balance, kind, index - vip, now);
+}
+
+/** The first queue of a list that is free and open at `now`: the main one, else an extra one VIP or an item keeps open. */
+function freeSlot<S extends BuildSlot | ResearchSlot>(city: CityState, balance: Balance, kind: QueueKind, slots: readonly S[], now: number): S | null {
+  return slots.find((slot, i) => !city[slot] && (i === 0 || extraQueueUntil(city, balance, kind, i - 1, now) !== null)) ?? null;
 }
 
 /** The castle upgrade under way, in whichever queue it is. */
@@ -481,7 +509,7 @@ export function checkUpgrade(city: CityState, balance: Balance, building: Buildi
   } else if (plot !== undefined) {
     return { ok: false, reason: 'bad_plot' };
   }
-  const slot = freeBuildSlot(city);
+  const slot = freeBuildSlot(city, balance);
   if (!slot) return { ok: false, reason: 'queue_busy' };
   // Two queues never raise one building: the second order would count from the level the first one is lifting.
   const orders = buildOrders(city);
@@ -512,13 +540,13 @@ export function checkUpgrade(city: CityState, balance: Balance, building: Buildi
  * The queue a new build order would go to: the main one when it is free, else an extra one while an
  * item keeps it open. Call on a city advanced to now: its clock is the moment asked about.
  */
-export function freeBuildSlot(city: CityState): BuildSlot | null {
-  return freeSlot(city, 'build', BUILD_SLOTS, city.resourcesAt);
+export function freeBuildSlot(city: CityState, balance: Balance): BuildSlot | null {
+  return freeSlot(city, balance, 'build', BUILD_SLOTS, city.resourcesAt);
 }
 
 /** The queue a new research would go to, as `freeBuildSlot`. Call on a city advanced to now. */
-export function freeResearchSlot(city: CityState): ResearchSlot | null {
-  return freeSlot(city, 'research', RESEARCH_SLOTS, city.resourcesAt);
+export function freeResearchSlot(city: CityState, balance: Balance): ResearchSlot | null {
+  return freeSlot(city, balance, 'research', RESEARCH_SLOTS, city.resourcesAt);
 }
 
 export type StartUpgradeResult =

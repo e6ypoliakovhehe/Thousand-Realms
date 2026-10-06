@@ -1,6 +1,6 @@
 import { TRAINING_BUILDINGS } from '../../shared/src/balance/types.ts';
 import type { Balance, TrainingBuilding } from '../../shared/src/balance/types.ts';
-import { advance } from '../../shared/src/city.ts';
+import { FOREVER, advance } from '../../shared/src/city.ts';
 import type { CityState } from '../../shared/src/city.ts';
 import { formatAmount, formatDuration } from '../../shared/src/format.ts';
 import { t } from '../../shared/src/i18n.ts';
@@ -46,6 +46,7 @@ export interface ItemsOptions {
 const REFUSALS: Record<string, string> = {
   no_order: 'Этот заказ уже закончился.',
   no_item: 'Таких предметов уже нет.',
+  queues_full: 'Все очереди этого вида уже открыты VIP-статусом.',
   wrong_order: 'Это ускорение не подходит к заказу.',
   under_attack: 'На замок идёт войско: щит сейчас поставить нельзя.',
   army_out: 'Ваше войско в походе или стоит у союзника: щит можно, когда оно повернёт домой.',
@@ -213,11 +214,12 @@ export function createItems(options: ItemsOptions): ItemsSheet {
     const shield = shieldLeftMs(city, balance, now);
     if (shield > 0) add(SHIELD_ICONS.attack, city.shieldNewbie ? t('Щит новичка') : t('Щит от нападений'), now + shield);
     if ((city.scoutShieldUntil ?? 0) > now) add(SHIELD_ICONS.scout, t('Щит от разведки'), city.scoutShieldUntil!);
-    extraQueuesUntil(city, 'build', now).forEach((until, i) => {
-      if (until !== null) add(QUEUE_ICONS.build, t`Очередь стройки ${i + 2}`, until);
+    // VIP's queues never close: only the ones items keep open are listed with their time.
+    extraQueuesUntil(city, balance, 'build', now).forEach((until, i) => {
+      if (until !== null && until !== FOREVER) add(QUEUE_ICONS.build, t`Очередь стройки ${i + 2}`, until);
     });
-    extraQueuesUntil(city, 'research', now).forEach((until, i) => {
-      if (until !== null) add(QUEUE_ICONS.research, t`Очередь науки ${i + 2}`, until);
+    extraQueuesUntil(city, balance, 'research', now).forEach((until, i) => {
+      if (until !== null && until !== FOREVER) add(QUEUE_ICONS.research, t`Очередь науки ${i + 2}`, until);
     });
     return rows;
   }
@@ -296,8 +298,8 @@ export function createItems(options: ItemsOptions): ItemsSheet {
       shieldLeftMs(city, balance, now) > 0 ? city.shieldUntil : 0,
       city.shieldNewbie,
       (city.scoutShieldUntil ?? 0) > now ? city.scoutShieldUntil : 0,
-      extraQueuesUntil(city, 'build', now),
-      extraQueuesUntil(city, 'research', now),
+      extraQueuesUntil(city, balance, 'build', now),
+      extraQueuesUntil(city, balance, 'research', now),
     ];
     const state = JSON.stringify([orders.map((o) => [o.target, o.finishAt]), city.items ?? {}, busy, active]);
     if (state !== shown) {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadBalance } from '../../server/src/loadBalance.ts';
-import { advance, createCity, demolishPlot, finishedOrders, nextOrderEnd, startUpgrade } from './city.ts';
+import { FOREVER, advance, createCity, demolishPlot, finishedOrders, nextOrderEnd, startUpgrade } from './city.ts';
 import { startResearch } from './research.ts';
 import { isHiddenFromScouts, isShielded } from './siege.ts';
 import type { CityState } from './city.ts';
@@ -270,7 +270,7 @@ test('a second build queue: two builds at once while it is open, never one build
   const opened = useBoost({ ...city, items: { queue_build_24h: 1 } }, balance, 'queue_build_24h', NOW);
   assert.ok(opened.ok);
   city = opened.city;
-  assert.deepEqual(extraQueuesUntil(city, 'build', NOW), [NOW + 24 * HOUR, null]);
+  assert.deepEqual(extraQueuesUntil(city, balance, 'build', NOW), [NOW + 24 * HOUR, null]);
   assert.equal(why(startUpgrade(city, balance, 'barracks', NOW)), 'already_building');
   const second = startUpgrade(city, balance, 'wall', NOW);
   assert.ok(second.ok);
@@ -338,7 +338,7 @@ test('each queue item opens one more queue: a second, then a third; with both op
   assert.ok(one.ok);
   const two = useBoost(one.city, balance, 'queue_build_7d', NOW + HOUR);
   assert.ok(two.ok);
-  assert.deepEqual(extraQueuesUntil(two.city, 'build', NOW + HOUR), [NOW + 24 * HOUR, NOW + HOUR + 168 * HOUR]);
+  assert.deepEqual(extraQueuesUntil(two.city, balance, 'build', NOW + HOUR), [NOW + 24 * HOUR, NOW + HOUR + 168 * HOUR]);
   // Three builds at once.
   city = two.city;
   for (const building of ['barracks', 'wall', 'warehouse'] as const) {
@@ -351,10 +351,48 @@ test('each queue item opens one more queue: a second, then a third; with both op
   // A third item adds its hours to the queue that closes first.
   const three = useBoost(city, balance, 'queue_build_24h', NOW + 2 * HOUR);
   assert.ok(three.ok);
-  assert.deepEqual(extraQueuesUntil(three.city, 'build', NOW + 2 * HOUR), [NOW + 48 * HOUR, NOW + HOUR + 168 * HOUR]);
+  assert.deepEqual(extraQueuesUntil(three.city, balance, 'build', NOW + 2 * HOUR), [NOW + 48 * HOUR, NOW + HOUR + 168 * HOUR]);
   // When the second has closed, the next item opens it again rather than lengthening the third.
   const later = NOW + 30 * HOUR;
   const again = useBoost({ ...advance(city, balance, later), items: { queue_build_24h: 1 } }, balance, 'queue_build_24h', later);
   assert.ok(again.ok);
-  assert.deepEqual(extraQueuesUntil(again.city, 'build', later), [later + 24 * HOUR, NOW + HOUR + 168 * HOUR]);
+  assert.deepEqual(extraQueuesUntil(again.city, balance, 'build', later), [later + 24 * HOUR, NOW + HOUR + 168 * HOUR]);
+});
+
+test('VIP 2 keeps a second build queue and VIP 3 a second research queue open for good; a queue item then opens the third (Р-121)', () => {
+  const levels = balance.vip.levels;
+  const vip1 = { ...builder(), vipPoints: levels[0]!.points };
+  const vip2 = { ...builder(), vipPoints: levels[1]!.points };
+  const vip3 = { ...builder(), vipPoints: levels[2]!.points };
+  assert.deepEqual(extraQueuesUntil(vip1, balance, 'build', NOW), [null, null], 'VIP 1 gives no queue');
+  assert.deepEqual(extraQueuesUntil(vip2, balance, 'build', NOW), [FOREVER, null]);
+  assert.deepEqual(extraQueuesUntil(vip2, balance, 'research', NOW), [null, null], 'the research queue comes with VIP 3');
+  assert.deepEqual(extraQueuesUntil(vip3, balance, 'research', NOW), [FOREVER, null]);
+
+  // Two builds at once with no item, a year later too.
+  let city: CityState = vip2;
+  for (const building of ['barracks', 'wall'] as const) {
+    const started = startUpgrade(city, balance, building, NOW);
+    assert.ok(started.ok, `${building}: ${why(started)}`);
+    city = started.city;
+  }
+  assert.equal(why(startUpgrade(city, balance, 'warehouse', NOW)), 'queue_busy');
+  // The item opens the third.
+  const opened = useBoost({ ...city, items: { queue_build_24h: 1 } }, balance, 'queue_build_24h', NOW);
+  assert.ok(opened.ok);
+  assert.deepEqual(extraQueuesUntil(opened.city, balance, 'build', NOW), [FOREVER, NOW + 24 * HOUR]);
+  const third = startUpgrade(opened.city, balance, 'warehouse', NOW);
+  assert.ok(third.ok, why(third));
+  assert.equal(third.city.buildQueue3?.building, 'warehouse');
+
+  // Two research queues at VIP 3.
+  const one = startResearch(vip3, balance, 'farming', NOW);
+  assert.ok(one.ok);
+  const two = startResearch(one.city, balance, 'roads', NOW);
+  assert.ok(two.ok, why(two));
+  assert.equal(two.city.researchQueue2?.research, 'roads');
+
+  // Timers bought before VIP are not lost: both item queues now keep the third one open, the longer wins.
+  const before: CityState = { ...vip2, extraQueues: { build: [NOW + HOUR, NOW + 48 * HOUR] } };
+  assert.deepEqual(extraQueuesUntil(before, balance, 'build', NOW), [FOREVER, NOW + 48 * HOUR]);
 });
