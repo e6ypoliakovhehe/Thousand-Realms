@@ -3,16 +3,34 @@ import { test } from 'node:test';
 import { loadBalance } from '../../server/src/loadBalance.ts';
 import { BUILDING_IDS, PRODUCTION_BUILDINGS } from '../../shared/src/balance/types.ts';
 import { maxPlotCount } from '../../shared/src/plots.ts';
-import { FIXED_BUILDINGS, FIXED_SPOTS, SCENE_WIDTH, WALL, plotSpot, sceneHeight, spotId, spotOf } from './cityLayout.ts';
-import type { Spot, SpotKey } from './cityLayout.ts';
+import {
+  CITY,
+  FIXED_BUILDINGS,
+  FIXED_SPOTS,
+  WALL,
+  WALL_THICK,
+  boundsOf,
+  drawOrder,
+  plotSpot,
+  pointInPolygon,
+  project,
+  scenePicture,
+  spotId,
+  spotOf,
+  spotPolygon,
+  standingOf,
+  tileExtent,
+  unproject,
+} from './cityLayout.ts';
+import type { Spot, SpotKey, Standing } from './cityLayout.ts';
 
 const balance = loadBalance();
 
 const box = (spot: Spot): { left: number; top: number; right: number; bottom: number } => ({
-  left: spot.x - spot.size / 2,
-  top: spot.y - spot.size / 2,
-  right: spot.x + spot.size / 2,
-  bottom: spot.y + spot.size / 2,
+  left: spot.x,
+  top: spot.y,
+  right: spot.x + spot.size,
+  bottom: spot.y + spot.size,
 });
 
 function overlap(a: Spot, b: Spot): boolean {
@@ -20,6 +38,11 @@ function overlap(a: Spot, b: Spot): boolean {
   const q = box(b);
   return p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom;
 }
+
+const allKeys = (plots: number): SpotKey[] => [
+  ...FIXED_BUILDINGS.map((building) => ({ kind: 'building' as const, building })),
+  ...Array.from({ length: plots }, (_, plot) => ({ kind: 'plot' as const, plot })),
+];
 
 test('every building has a place: its own inside the wall, or a plot of the yard', () => {
   assert.deepEqual([...FIXED_BUILDINGS, ...PRODUCTION_BUILDINGS].sort(), [...BUILDING_IDS].sort());
@@ -29,17 +52,16 @@ test('every building has a place: its own inside the wall, or a plot of the yard
 
 test('no two places overlap, and all of them fit into the picture', () => {
   const plots = maxPlotCount(balance);
-  const keys: SpotKey[] = [
-    ...FIXED_BUILDINGS.map((building) => ({ kind: 'building' as const, building })),
-    ...Array.from({ length: plots }, (_, plot) => ({ kind: 'plot' as const, plot })),
-  ];
+  const keys = allKeys(plots);
   assert.equal(new Set(keys.map(spotId)).size, keys.length);
-  const height = sceneHeight(plots);
+  const picture = scenePicture(plots);
   for (const key of keys) {
-    const b = box(spotOf(key));
-    assert.ok(b.left >= 0 && b.right <= SCENE_WIDTH && b.top >= 0 && b.bottom <= height, `${spotId(key)} is inside the picture`);
-    // A finger needs room: no place is smaller than an eighth of the width.
-    assert.ok(spotOf(key).size >= SCENE_WIDTH / 8, `${spotId(key)} is big enough to tap`);
+    const spot = spotOf(key);
+    const b = boundsOf(spotPolygon(spot, picture));
+    assert.ok(b.left >= 0 && b.right <= picture.width && b.top >= 0 && b.bottom <= picture.height, `${spotId(key)} is inside the picture`);
+    // A finger needs room: no place is narrower than a tile and a half.
+    assert.ok(spot.size >= 1.5, `${spotId(key)} is big enough to tap`);
+    assert.ok(spot.height > 0, `${spotId(key)} has a silhouette`);
   }
   for (let i = 0; i < keys.length; i++) {
     for (let j = i + 1; j < keys.length; j++) {
@@ -51,18 +73,85 @@ test('no two places overlap, and all of them fit into the picture', () => {
 test('buildings with a place of their own stand inside the wall, the plots lie outside it', () => {
   for (const building of FIXED_BUILDINGS) {
     const b = box(FIXED_SPOTS[building]);
-    assert.ok(b.left >= WALL.left && b.right <= WALL.right && b.top >= WALL.top, `${building} is inside the wall`);
+    assert.ok(b.left >= WALL.left && b.top >= WALL.top, `${building} is inside the wall`);
     // The gate is the wall itself; everything else keeps clear of it.
-    if (building !== 'wall') assert.ok(b.bottom <= WALL.bottom, `${building} is above the south wall`);
+    if (building !== 'wall') assert.ok(b.right <= WALL.right && b.bottom <= WALL.bottom, `${building} is inside the wall`);
   }
   for (let plot = 0; plot < maxPlotCount(balance); plot++) {
-    assert.ok(box(plotSpot(plot)).top > WALL.bottom, `plot ${plot} is in the yard`);
+    const b = box(plotSpot(plot));
+    assert.ok(b.left >= CITY + WALL_THICK || b.top >= CITY + WALL_THICK, `plot ${plot} is in the yard`);
   }
 });
 
-test('the picture grows by a row when the yard needs one more', () => {
-  assert.equal(sceneHeight(1), sceneHeight(5));
-  assert.ok(sceneHeight(6) > sceneHeight(5));
-  assert.equal(plotSpot(5).x, plotSpot(0).x);
-  assert.ok(plotSpot(5).y > plotSpot(0).y);
+test('the yard grows by a belt when eight plots are full, along both faces of the wall in turn', () => {
+  assert.equal(tileExtent(1), tileExtent(8));
+  assert.ok(tileExtent(9) > tileExtent(8));
+  assert.ok(scenePicture(9).width > scenePicture(8).width);
+  // Plots 0 and 1 face each other across the gate; plot 8 lies behind plot 0.
+  assert.equal(plotSpot(0).y, plotSpot(1).x);
+  assert.equal(plotSpot(0).x, plotSpot(1).y);
+  assert.equal(plotSpot(8).x, plotSpot(0).x);
+  assert.ok(plotSpot(8).y > plotSpot(0).y);
+});
+
+test('a tile projected onto the picture comes back as the same tile', () => {
+  const picture = scenePicture(15);
+  for (const [x, y] of [
+    [0, 0],
+    [10, 10],
+    [3.5, 7.25],
+    [-0.5, 12],
+  ]) {
+    const p = project(x!, y!, 0, picture);
+    const back = unproject(p.x, p.y, picture);
+    assert.ok(Math.abs(back.x - x!) < 1e-9 && Math.abs(back.y - y!) < 1e-9);
+  }
+  // The top corner of the city is the top of the picture, under the headroom; the picture is symmetric.
+  const top = project(0, 0, 0, picture);
+  assert.equal(top.x, picture.width / 2);
+  assert.equal(top.y, picture.originY);
+});
+
+test('the silhouette of a place holds its roof and its foot, and not the ground beside it', () => {
+  const picture = scenePicture(15);
+  const spot = FIXED_SPOTS.castle;
+  const polygon = spotPolygon(spot, picture);
+  const middle = project(spot.x + 2, spot.y + 2, spot.height / 2, picture);
+  assert.ok(pointInPolygon(middle, polygon));
+  const roof = project(spot.x + 2, spot.y + 2, spot.height - 0.1, picture);
+  assert.ok(pointInPolygon(roof, polygon));
+  const foot = project(spot.x + 2, spot.y + 2, 0, picture);
+  assert.ok(pointInPolygon(foot, polygon));
+  // Beside the right corner there is only ground.
+  const beside = project(spot.x + spot.size + 0.6, spot.y - 0.6, 0, picture);
+  assert.ok(!pointInPolygon(beside, polygon));
+  const below = project(spot.x + spot.size + 0.3, spot.y + spot.size + 0.3, 0, picture);
+  assert.ok(!pointInPolygon(below, polygon));
+});
+
+test('what stands behind is drawn first', () => {
+  const stable: Standing = { x0: 0.4, y0: 8, x1: 2.4, y1: 10, height: 1.3 };
+  const frontWall: Standing = { x0: 0, y0: 10, x1: 1, y1: 10.5, height: 0.9 };
+  const backWall: Standing = { x0: 0, y0: -0.5, x1: 1, y1: 0, height: 0.9 };
+  const academy: Standing = { x0: 0, y0: 0, x1: 2, y1: 2, height: 2.1 };
+  const farAway: Standing = { x0: 20, y0: 0, x1: 22, y1: 2, height: 1 };
+  const order = drawOrder([frontWall, stable, academy, backWall, farAway]);
+  const at = (i: number): number => order.indexOf(i);
+  assert.ok(at(3) < at(2), 'the north wall before the academy');
+  assert.ok(at(1) < at(0), 'the stable before the south wall in front of it');
+  assert.ok(at(2) < at(1), 'the academy before the stable');
+  assert.equal(order.length, 5);
+  assert.deepEqual([...order].sort(), [0, 1, 2, 3, 4]);
+});
+
+test('the keep is drawn after what stands behind it and before what stands in front', () => {
+  const picture = scenePicture(15);
+  void picture;
+  const keys = allKeys(15);
+  const order = drawOrder(keys.map((key) => standingOf(spotOf(key))));
+  const at = (id: string): number => order.indexOf(keys.findIndex((key) => spotId(key) === id));
+  assert.ok(at('b:academy') < at('b:castle'));
+  assert.ok(at('b:castle') < at('b:siegeWorkshop'));
+  assert.ok(at('b:siegeWorkshop') < at('b:wall'));
+  assert.ok(at('b:wall') < at('p:0'));
 });

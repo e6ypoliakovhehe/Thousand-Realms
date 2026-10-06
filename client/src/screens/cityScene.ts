@@ -1,19 +1,21 @@
 import type { BuildingId } from '../../../shared/src/balance/types.ts';
-import { cityToScreen, clampCity, fitCamera, focusTarget, panCity, screenToCity, zoomCity } from '../cityCamera.ts';
+import { ZOOM_IN, cityToScreen, clampCity, fitCamera, fitZoom, focusTarget, panCity, screenToCity, zoomCity } from '../cityCamera.ts';
 import type { CityCamera } from '../cityCamera.ts';
-import { FIXED_BUILDINGS, FIXED_SPOTS, SCENE_WIDTH, WALL, sceneHeight, spotId, spotOf } from '../cityLayout.ts';
-import type { SpotKey } from '../cityLayout.ts';
+import { CITY_WIDTH, FIXED_BUILDINGS, boundsOf, cityCenter, drawOrder, pointInPolygon, project, scenePicture, spotId, spotOf, spotPolygon, standingOf } from '../cityLayout.ts';
+import type { SpotKey, Standing } from '../cityLayout.ts';
 import { el, setText } from '../dom.ts';
 import { icon, setIcon } from '../icons.ts';
 import type { IconId } from '../icons.ts';
 import { attachInput } from '../input.ts';
-import { drawBuilding, drawEmptyPlot, drawGround, drawLockedPlot, drawLockedSite, drawOpenGate, drawSite, drawSurroundings } from '../render/citySprites.ts';
+import { drawBuilding, drawEmptyPlot, drawGround, drawLockedPlot, drawLockedSite, drawOpenGate, drawRing, drawSite, drawSurroundings, wallPieces } from '../render/citySprites.ts';
 
 /**
- * The castle seen from inside, from edge to edge of the screen, as in Rise of Kingdoms: one
- * finger moves the picture, two fingers or the wheel zoom it. The ground and the buildings are
- * drawn on a canvas; over each place lies a plain button, so a screen reader and a test find a
- * place the same way, and a tap is matched to the place under it.
+ * The castle seen from inside, from edge to edge of the screen, in isometry as in League of
+ * Kingdoms (Р-126): one finger moves the picture, two fingers or the wheel zoom it. The ground
+ * and the buildings are drawn on a canvas in the order `drawOrder` gives, so nothing in front is
+ * hidden by what stands behind it; over each place lies a plain button the size of its
+ * silhouette, so a screen reader and a test find a place the same way, and a tap is matched to
+ * the silhouette under it.
  *
  * A tapped place gets its menu: its name over it and round buttons under it (what they do is
  * decided by the city screen). What stands where is decided by the city screen too and handed
@@ -85,10 +87,13 @@ interface SpotRefs {
 
 /** How long the picture glides to a tapped place. */
 const GLIDE_MS = 260;
+/** Units of grass beside the inner city when the screen first shows it. */
+const CITY_MARGIN = 3;
+const SELECT_COLOR = 'rgba(243, 245, 242, 0.95)';
+const QUEST_COLOR = '#7BD389';
 
 export function createCityScene(options: { plots: number; onSelect: (key: SpotKey | null) => void }): CityScene {
-  const height = sceneHeight(options.plots);
-  const picture = { width: SCENE_WIDTH, height };
+  const picture = scenePicture(options.plots);
   const element = el('section', 'scene');
   // Gestures belong to the stage; the menu lies beside it, so its buttons take ordinary clicks.
   const stage = el('div', 'scene-stage');
@@ -147,7 +152,13 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
     cam.insetBottom = 8;
     if (fresh) {
       fresh = false;
+      // The first look: the inner city across the whole width, the yard below it.
       fitCamera(cam, picture);
+      cam.zoom = Math.min(fitZoom(cam, picture) * ZOOM_IN, cam.viewW / (CITY_WIDTH + CITY_MARGIN * 2));
+      const center = cityCenter(picture);
+      cam.x = center.x;
+      cam.y = center.y - (cam.insetTop - cam.insetBottom) / 2 / cam.zoom;
+      clampCity(cam, picture);
     } else if (changed) {
       clampCity(cam, picture);
     }
@@ -176,36 +187,34 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
     }
     const origin = cityToScreen(cam, 0, 0);
     const u = cam.zoom;
-    ctx.setTransform(ratio, 0, 0, ratio, origin.x * ratio, origin.y * ratio);
+    // The canvas is drawn in units of the picture.
+    ctx.setTransform(ratio * u, 0, 0, ratio * u, origin.x * ratio, origin.y * ratio);
     const { spots, wallLevel } = last;
-    const gate = FIXED_SPOTS.wall;
     const corner = screenToCity(cam, 0, 0);
     const far = screenToCity(cam, cam.viewW, cam.viewH);
-    drawSurroundings(ctx, {
-      left: corner.x,
-      top: corner.y,
-      right: far.x,
-      bottom: far.y,
-      width: picture.width,
-      height: picture.height,
-      unit: u,
-      roadX: gate.x,
-      roadWidth: gate.size * 0.44,
-    });
-    // The road leaves the gate and goes through the yard.
-    drawGround(ctx, { width: SCENE_WIDTH, height, unit: u, wall: WALL, gateX: gate.x, gateWidth: gate.size, roadBottom: height, wallLevel });
+    drawSurroundings(ctx, { left: corner.x, top: corner.y, right: far.x, bottom: far.y, plots: options.plots }, picture);
+    drawGround(ctx, picture);
+    // Everything that stands takes its turn: the wall piece by piece among the buildings.
+    const items: { standing: Standing; draw(): void }[] = wallPieces(wallLevel, picture).map((piece) => ({ standing: piece.standing, draw: () => piece.draw(ctx) }));
     for (const spot of spots) {
       const place = spotOf(spot.key);
-      const x = (place.x - place.size / 2) * u;
-      const y = (place.y - place.size / 2) * u;
-      const s = place.size * u;
       const isGate = spot.key.kind === 'building' && spot.key.building === 'wall';
-      if (spot.art.kind === 'building') drawBuilding(ctx, spot.art.id, x, y, s);
-      else if (isGate) drawOpenGate(ctx, x, y, s);
-      else if (spot.art.kind === 'site') drawSite(ctx, spot.art.id, x, y, s);
-      else if (spot.art.kind === 'lockedSite') drawLockedSite(ctx, spot.art.id, x, y, s);
-      else if (spot.art.kind === 'emptyPlot') drawEmptyPlot(ctx, x, y, s);
-      else drawLockedPlot(ctx, x, y, s);
+      items.push({
+        standing: standingOf(place),
+        draw: () => {
+          if (spot.art.kind === 'building') drawBuilding(ctx, spot.art.id, place, picture);
+          else if (isGate) drawOpenGate(ctx, place, picture);
+          else if (spot.art.kind === 'site') drawSite(ctx, spot.art.id, place, picture);
+          else if (spot.art.kind === 'lockedSite') drawLockedSite(ctx, spot.art.id, place, picture);
+          else if (spot.art.kind === 'emptyPlot') drawEmptyPlot(ctx, place, picture);
+          else drawLockedPlot(ctx, place, picture);
+        },
+      });
+    }
+    for (const i of drawOrder(items.map((item) => item.standing))) items[i]!.draw();
+    for (const spot of spots) {
+      if (spot.quest) drawRing(ctx, spotOf(spot.key), picture, QUEST_COLOR, true);
+      if (spotId(spot.key) === selectedId) drawRing(ctx, spotOf(spot.key), picture, SELECT_COLOR, false);
     }
     place();
   }
@@ -213,18 +222,22 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
   /** Puts every button over its place and the menu under the tapped one. */
   function place(): void {
     for (const ref of refs.values()) {
-      const spot = spotOf(ref.key);
-      const at = cityToScreen(cam, spot.x - spot.size / 2, spot.y - spot.size / 2);
-      const side = spot.size * cam.zoom;
+      // The button covers the silhouette of the place: its footprint and its height.
+      const box = boundsOf(spotPolygon(spotOf(ref.key), picture));
+      const at = cityToScreen(cam, box.left, box.top);
       const style = ref.button.style;
       style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
-      style.width = style.height = `${side.toFixed(1)}px`;
+      style.width = `${((box.right - box.left) * cam.zoom).toFixed(1)}px`;
+      style.height = `${((box.bottom - box.top) * cam.zoom).toFixed(1)}px`;
     }
     const ref = refs.get(selectedId);
     if (!ref || menuBox.hidden) return;
     const spot = spotOf(ref.key);
-    const top = cityToScreen(cam, spot.x, spot.y - spot.size / 2);
-    const bottom = cityToScreen(cam, spot.x, spot.y + spot.size / 2);
+    const mid = spot.x + spot.size / 2;
+    const roof = project(mid, mid - spot.x + spot.y, spot.height, picture);
+    const foot = project(spot.x + spot.size, spot.y + spot.size, 0, picture);
+    const top = cityToScreen(cam, roof.x, roof.y);
+    const bottom = cityToScreen(cam, foot.x, foot.y);
     // The menu stays on the screen even when its place is at the edge.
     const half = menuBox.offsetWidth / 2;
     const x = Math.min(cam.viewW - half - 6, Math.max(half + 6, top.x));
@@ -246,12 +259,18 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
       },
       onTap: (sx, sy) => {
         const p = screenToCity(cam, sx, sy);
-        // The place under the finger; the castle is big, the rest are equal squares.
-        const hit = keys.find((key) => {
+        // The place whose silhouette is under the finger; of two, the one nearer the viewer.
+        let hit: SpotKey | null = null;
+        let depth = -Infinity;
+        for (const key of keys) {
           const spot = spotOf(key);
-          return Math.abs(p.x - spot.x) <= spot.size / 2 && Math.abs(p.y - spot.y) <= spot.size / 2;
-        });
-        options.onSelect(hit ?? null);
+          const near = spot.x + spot.y + spot.size * 2;
+          if (near > depth && pointInPolygon(p, spotPolygon(spot, picture))) {
+            hit = key;
+            depth = near;
+          }
+        }
+        options.onSelect(hit);
       },
     },
     {
@@ -328,7 +347,8 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
     focus(key) {
       if (!measure()) return;
       const spot = spotOf(key);
-      const to = focusTarget(cam, picture, spot.x, spot.y);
+      const at = project(spot.x + spot.size / 2, spot.y + spot.size / 2, spot.height / 2, picture);
+      const to = focusTarget(cam, picture, at.x, at.y);
       if (Math.abs(to.x - cam.x) < 0.01 && Math.abs(to.y - cam.y) < 0.01) return;
       glide = { from: { x: cam.x, y: cam.y }, to, start: performance.now() };
       requestDraw();

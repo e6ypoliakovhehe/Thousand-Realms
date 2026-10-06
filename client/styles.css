@@ -1062,15 +1062,17 @@ textarea.text-input {
   outline: 2px solid var(--hud-fg);
 }
 
+/* The tapped place and the quest's place are marked on the canvas with a ring on the ground (Р-126). */
 .spot-selected {
-  background: rgba(255, 255, 255, 0.16);
-  box-shadow: 0 0 0 2px var(--hud-fg), 0 0 18px rgba(255, 255, 255, 0.45);
+  background: none;
 }
 
+/* The level under the building, where the ground is: the art stays visible. */
 .spot-badge {
   position: absolute;
-  right: -1px;
-  bottom: -1px;
+  left: 50%;
+  bottom: -9px;
+  transform: translateX(-50%);
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
@@ -1089,27 +1091,34 @@ textarea.text-input {
   display: none;
 }
 
+/* The keep's foot meets the gate towers: its level sits a little higher, on the stair. */
+.spot[data-building='castle'] .spot-badge {
+  bottom: 14px;
+}
+
 .spot-badge-build {
   background: var(--free);
   color: var(--free-ink);
 }
 
 .spot-badge-locked {
-  right: 50%;
-  bottom: 3px;
-  transform: translateX(50%);
-  background: rgba(17, 21, 27, 0.55);
+  bottom: 30%;
+  height: 15px;
+  padding: 0 4px;
+  background: rgba(17, 21, 27, 0.5);
   color: rgba(243, 245, 242, 0.85);
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 600;
+  line-height: 15px;
 }
 
-/* The next level can be started right now: a green arrow in the corner. */
+/* The next level can be started right now: a green arrow over the roof. */
 .spot-ready::after {
   content: '';
   position: absolute;
-  top: 1px;
-  right: 1px;
+  top: -4px;
+  left: 50%;
+  margin-left: -6px;
   width: 0;
   height: 0;
   border-left: 6px solid transparent;
@@ -1120,9 +1129,9 @@ textarea.text-input {
 
 .spot-track {
   position: absolute;
-  left: 8%;
-  right: 8%;
-  bottom: -4px;
+  left: 25%;
+  right: 25%;
+  bottom: -3px;
   height: 6px;
   border-radius: 3px;
   background: var(--hud-solid);
@@ -1135,7 +1144,7 @@ textarea.text-input {
 }
 
 .spot-busy .spot-badge {
-  bottom: 6px;
+  bottom: 5px;
 }
 
 .spot-bar {
@@ -1146,8 +1155,8 @@ textarea.text-input {
   transition: width 0.5s linear;
 }
 
-/* The current quest asks for this place. */
-.spot-quest {
+/* The current quest asks for this place: its badge pulses; the ring on the ground is drawn on the canvas. */
+.spot-quest .spot-badge {
   animation: spot-pulse 1.4s ease-in-out infinite;
 }
 
