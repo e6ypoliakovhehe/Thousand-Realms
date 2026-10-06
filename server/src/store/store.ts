@@ -957,7 +957,14 @@ export function openStore(path: string): Store {
     throw new Error(`Database schema version ${version} is newer than this build supports (${MIGRATIONS.length})`);
   }
   for (let v = version; v < MIGRATIONS.length; v++) {
-    db.exec(`BEGIN; ${MIGRATIONS[v]} PRAGMA user_version = ${v + 1}; COMMIT;`);
+    try {
+      db.exec(`BEGIN; ${MIGRATIONS[v]} PRAGMA user_version = ${v + 1}; COMMIT;`);
+    } catch (error) {
+      // A failed step leaves nothing behind and lets the file go: the rehearsal removes its copy next.
+      if (db.isTransaction) db.exec('ROLLBACK');
+      db.close();
+      throw error;
+    }
   }
 
   const selectPlayer = db.prepare('SELECT id, name, created_at, last_seen_at FROM players WHERE id = ?');

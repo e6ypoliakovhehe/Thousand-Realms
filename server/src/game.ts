@@ -1172,12 +1172,9 @@ export function createGame(deps: GameDeps): Game {
         riders.push(member);
       }
     }
-    const out = setOut(balance, rally, riders, leaderCity);
-    // The rally rides at its own pace over its land: the allies ride with it and arrive with it.
-    const fast = overLand(out.rally);
-    store.updateMarch(fast);
-    for (const member of out.members) store.updateMarch({ ...member, arriveAt: fast.arriveAt });
-    tell(target.playerId, { kind: 'incoming', attackerName: leaderName, arriveAt: out.rally.arriveAt, at, rally: true }, at);
+    // The castle hears of the time the rally really comes, its own land's pace included.
+    const fast = rideOut(rally, riders, leaderCity);
+    tell(target.playerId, { kind: 'incoming', attackerName: leaderName, arriveAt: fast.arriveAt, at, rally: true }, at);
   }
 
   /**
@@ -1310,7 +1307,7 @@ export function createGame(deps: GameDeps): Game {
       }
       if (!lives) return store.deleteMarch(march.id);
       const loot = fight?.killed ? share.loot : null;
-      store.updateMarch(walkHome(balance, march, home ?? { x: march.fromX, y: march.fromY }, home?.city ?? null, share.left, loot, at));
+      store.updateMarch(overLand(walkHome(balance, march, home ?? { x: march.fromX, y: march.fromY }, home?.city ?? null, share.left, loot, at)));
     });
   }
 

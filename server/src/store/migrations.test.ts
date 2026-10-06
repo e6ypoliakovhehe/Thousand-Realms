@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { MIGRATIONS } from './store.ts';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { MIGRATIONS, openStore } from './store.ts';
 
 /**
  * Fingerprints of the migrations that have shipped. The owner's world has been built by them, so
@@ -54,4 +58,25 @@ test('a migration that has shipped is never changed, removed or moved', () => {
 test('every migration has its fingerprint written down', () => {
   const missing = MIGRATIONS.slice(SHIPPED.length).map(fingerprint);
   assert.deepEqual(missing, [], `add these fingerprints to SHIPPED in migrations.test.ts: ${missing.map((f) => `'${f}'`).join(', ')}`);
+});
+
+test('a migration that fails leaves the file as it was and lets it go', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'thegame-'));
+  try {
+    const path = join(dir, 'game.db');
+    openStore(path).close();
+    // Pretend no step ran: the first one fails over the tables it made before.
+    const raw = new DatabaseSync(path);
+    raw.exec('PRAGMA user_version = 0');
+    raw.close();
+    assert.throws(() => openStore(path));
+    const after = new DatabaseSync(path);
+    assert.equal(Number((after.prepare('PRAGMA user_version').get() as { user_version: number }).user_version), 0);
+    assert.ok(after.prepare("SELECT 1 FROM sqlite_master WHERE name = 'players'").get(), 'nothing was dropped');
+    // The failed attempt holds no lock: another writer gets the file at once.
+    after.exec('PRAGMA busy_timeout = 0; CREATE TABLE probe (x)');
+    after.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

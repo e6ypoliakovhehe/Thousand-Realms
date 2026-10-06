@@ -11,6 +11,7 @@ import { loadBalance } from './loadBalance.ts';
 import { openStore } from './store/store.ts';
 import { clearSky } from './clearSky.ts';
 import type { Store } from './store/store.ts';
+import type { NotifyEvent } from './notify/messages.ts';
 
 const balance = loadBalance();
 const SEED = 777;
@@ -185,4 +186,31 @@ test('a caravan over the land of its alliance goes faster, once the banner is bu
   clock.now += BUILD_MS;
   const fast = trip();
   assert.ok(fast < slow, `${fast} < ${slow}`);
+});
+
+test('the target of a rally is told the time it really comes, its faster road over the callers\' land included', () => {
+  const store = clearSky(openStore(':memory:'));
+  const clock = { now: 1_000_000 };
+  const sent: { to: number; event: NotifyEvent }[] = [];
+  const game = createGame({ store, balance, worldSeed: SEED, now: () => clock.now, notify: (to, event) => sent.push({ to, event }) });
+  for (const id of [1, 2]) {
+    game.ensurePlayer(id, `Игрок ${id}`);
+    const { shieldUntil: _u, shieldNewbie: _n, ...open } = store.getCity(id)!.city;
+    store.saveCity(id, { ...open, buildings: { castle: 10, embassy: 3 }, resources: RICH, troops: { inf1: 100 } }, clock.now);
+  }
+  allianceOf(game, 1, []);
+  const home = game.getCity(1).position;
+  const target = game.getCity(2).position;
+  const spot = freeNear(store, home.x, home.y, 1);
+  ok(game.alliance.placeFlag(1, spot.x, spot.y));
+  clock.now += BUILD_MS;
+  const rally = ok(game.callRally(1, target.x, target.y, { inf1: 50 }, undefined, 10)).view.marches.find((m) => m.kind === 'rally')!;
+  sent.length = 0;
+  clock.now = rally.departAt;
+  game.processDue();
+  const out = game.getCity(1).marches.find((m) => m.kind === 'rally')!;
+  assert.equal(out.state, 'going');
+  const alarm = sent.find((s) => s.to === 2 && s.event.kind === 'incoming')?.event as Extract<NotifyEvent, { kind: 'incoming' }>;
+  assert.equal(alarm.arriveAt, out.arriveAt);
+  store.close();
 });

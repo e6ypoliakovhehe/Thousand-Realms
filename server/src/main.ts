@@ -252,10 +252,11 @@ const app = createApp({
   // Every action of a player is written down for 30 days, to look for cheating (Р-101).
   journal: (row) => store.anticheat.logAction(row),
   feedback,
-  // Counted in the database; the owner hears of a new kind at once (npm run admin -- errors lists them).
+  // Counted in the database; the owner hears of new kinds at most once an hour (npm run admin -- errors lists them):
+  // the address takes no session, so a stranger could otherwise send the owner a message per made-up error.
   onClientError: (error) => {
     const seen = store.recordClientError({ ...error, at: now() });
-    if (seen === 'new') owner?.alert(`client:${error.message}`, `Новая ошибка на странице игрока: ${error.message}\n${error.source}\nВсе ошибки: npm run admin -- errors`);
+    if (seen === 'new') owner?.alert('client_new', `Новая ошибка на странице игрока: ${error.message}\n${error.source}\nВсе ошибки (за час могли прийти и другие): npm run admin -- errors`);
     if (seen === 'full') owner?.alert('client_full', 'Список ошибок страниц полон: новые не сохраняются. Посмотрите npm run admin -- errors и очистите errors clear.');
   },
 });

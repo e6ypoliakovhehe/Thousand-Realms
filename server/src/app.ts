@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { gzipSync } from 'node:zlib';
+import { posix } from 'node:path';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { CHUNKS_PER_SIDE, CHUNK_SIZE, MAP_SIZE, MAP_VERSION, mapEdition } from '../../shared/src/map/constants.ts';
 import { chunkToBytes, generateChunk } from '../../shared/src/map/generator.ts';
@@ -210,6 +211,11 @@ function numberOf(value: unknown): number {
   return typeof value === 'number' ? value : Number.NaN;
 }
 
+/** A path the page itself would ask for: no escapes, no `//`, `.` or `..` parts. */
+export function isCanonical(path: string): boolean {
+  return !path.includes('%') && posix.normalize(path) === path;
+}
+
 export function createApp(deps: AppDeps): Server {
   const { config, now, game, live } = deps;
   // The balance never changes while the server runs, so it is serialized once.
@@ -245,6 +251,8 @@ export function createApp(deps: AppDeps): Server {
 
   /** A module of this release, its imports pinned to it too. */
   async function releaseModule(path: string): Promise<StaticFile | null> {
+    // Only the one spelling the page uses is kept: `//a.ts` or `%61.ts` would each add a copy forever.
+    if (!isCanonical(path)) return null;
     const have = pinnedFiles.get(path);
     if (have) return have;
     const file = await statics.resolve(path);
