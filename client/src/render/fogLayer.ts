@@ -6,8 +6,8 @@ import { hashCoords } from '../../../shared/src/rng.ts';
 /**
  * The fog of war over the map (Р-106): flat light clouds over every cell the player has not seen.
  * One small picture holds the whole map, a few pixels per cell; it is stretched over the screen
- * with smoothing, so the edge of the clouds is soft, and filled with a cloud pattern that moves
- * with the land. The picture is redrawn only when the fog changes.
+ * with smoothing, so the edge of the clouds is soft, and filled with a cloud pattern pinned to
+ * the land: it moves and grows with it. The picture is redrawn only when the fog changes.
  */
 
 /** Pixels of the fog picture per cell. */
@@ -162,14 +162,28 @@ export function createFogLayer(): FogLayer {
       // The clouds take the shape of the picture and move with the land.
       g.globalCompositeOperation = 'source-in';
       if (pattern) {
-        // Far off, the clouds keep their size on screen instead of turning into a fine grain.
-        const scale = Math.max(1, (PATTERN_TILES * view.zoom) / PATTERN_PX);
-        pattern.setTransform(new DOMMatrix().translate(-view.left * view.zoom, -view.top * view.zoom).scale(scale));
-        g.fillStyle = pattern;
+        // The pattern is pinned to the land at every zoom, so it never slides while the map zooms.
+        // Far off it would turn into a fine grain: there it covers twice, four times… as many
+        // tiles, and the two nearest of these sizes fade into each other as the zoom changes.
+        const octave = Math.max(0, Math.log2(PATTERN_TILES / view.zoom));
+        const near = Math.floor(octave);
+        const fade = octave - near;
+        const fill = (tiles: number): void => {
+          pattern!.setTransform(new DOMMatrix().translate(-view.left * view.zoom, -view.top * view.zoom).scale((tiles * view.zoom) / PATTERN_PX));
+          g.fillStyle = pattern!;
+          g.fillRect(0, 0, view.width, view.height);
+        };
+        fill(PATTERN_TILES * 2 ** near);
+        if (fade > 0.01) {
+          g.globalCompositeOperation = 'source-atop';
+          g.globalAlpha = fade;
+          fill(PATTERN_TILES * 2 ** (near + 1));
+          g.globalAlpha = 1;
+        }
       } else {
         g.fillStyle = CLOUD;
+        g.fillRect(0, 0, view.width, view.height);
       }
-      g.fillRect(0, 0, view.width, view.height);
       g.globalCompositeOperation = 'source-over';
       ctx.drawImage(scratch, 0, 0, view.width, view.height);
     },
