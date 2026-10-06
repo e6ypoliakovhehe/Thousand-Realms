@@ -72,8 +72,8 @@ export function insideCity(tx: number, ty: number, margin = 0): boolean {
 export const MOAT_FROM = WALL_THICK + 0.4;
 export const MOAT_TO = WALL_THICK + 1.7;
 
-/** The gate: the barbican stands in the middle of the front-left (+y) face of the wall; the bridge and the road leave through it. */
-export const GATE_X = CITY / 2;
+/** The gate: the barbican stands in the middle of the front-right (+x) face of the wall; the bridge and the road leave through it. */
+export const GATE_Y = CITY / 2;
 const GATE_SIZE = 1.4;
 
 /**
@@ -92,7 +92,7 @@ export const FIXED_SPOTS: Record<FixedBuilding, Spot> = {
   range: { x: 9.6, y: 7.4, size: 2, height: 1 },
   stable: { x: 3.2, y: 9.9, size: 2, height: 1.3 },
   siegeWorkshop: { x: 6.8, y: 9.9, size: 2, height: 1.5 },
-  wall: { x: GATE_X - GATE_SIZE / 2, y: CITY + WALL_THICK + 0.5 - GATE_SIZE, size: GATE_SIZE, height: 2 },
+  wall: { x: CITY + WALL_THICK + 0.5 - GATE_SIZE, y: GATE_Y - GATE_SIZE / 2, size: GATE_SIZE, height: 2 },
 };
 
 /** Small houses that fill the free corners of the city: decoration, not places. The first `n` stand at castle level n. */
@@ -117,7 +117,7 @@ export const YARD_FROM = CITY + MOAT_TO + 0.5;
 const YARD_STEP = 2.5;
 const PLOT_SIZE = 2;
 const PLOT_HEIGHT = 0.9;
-/** Where the plots of a belt stand along a face: two on each side of the road from the gate. */
+/** Where the plots of a belt stand along a face: two on each side of the road from the gate (on the +x face). */
 const SLOTS = [7.2, 2.8, 9.6, 0.4] as const;
 const PLOTS_PER_BELT = SLOTS.length * 2;
 

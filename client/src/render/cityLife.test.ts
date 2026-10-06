@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CITY, GATE_X, YARD_FROM, insideCity } from '../cityLayout.ts';
+import { CITY, GATE_Y, YARD_FROM, insideCity } from '../cityLayout.ts';
 import { GATE_LANE, RING_LANE, ROAD, cartsAt, lifeCounts, smokeAt, walkersAt } from './cityLife.ts';
 
 test('walkers stay on the lanes inside the city and the same minute gives the same picture', () => {
@@ -13,7 +13,7 @@ test('walkers stay on the lanes inside the city and the same minute gives the sa
       assert.ok(insideCity(w.x, w.y, -0.5), `walker at ${w.x}:${w.y} is in the city`);
       // On the ring or on the gate lane, give or take the step aside.
       const onRing = Math.abs(w.x - RING_LANE[0]![0]) < 0.3 || Math.abs(w.x - RING_LANE[1]![0]) < 0.3 || Math.abs(w.y - RING_LANE[0]![1]) < 0.3 || Math.abs(w.y - RING_LANE[2]![1]) < 0.3;
-      const onLane = Math.abs(w.x - GATE_X) < 0.3 && w.y >= GATE_LANE[0]![1] - 0.3 && w.y <= CITY + 0.5;
+      const onLane = Math.abs(w.y - GATE_Y) < 0.3 && w.x >= GATE_LANE[0]![0] - 0.3 && w.x <= CITY + 0.5;
       assert.ok(onRing || onLane, `walker at ${w.x}:${w.y} is on a lane`);
       assert.ok(Math.abs(w.dx) + Math.abs(w.dy) >= 1, 'a walker faces somewhere');
     }
@@ -27,8 +27,8 @@ test('carts roll along the road between the gate and the fields, loaded on the w
   let homeward = 0;
   for (let t = 0; t < 120_000; t += 500) {
     for (const c of cartsAt(t, 2)) {
-      assert.ok(Math.abs(c.x - GATE_X - 0.18) < 0.01, 'the cart keeps to the road');
-      assert.ok(c.y >= ROAD[0]![1] - 0.2 && c.y <= YARD_FROM + 2.7, `the cart at ${c.y} is between the gate and the fields`);
+      assert.ok(Math.abs(c.y - GATE_Y - 0.18) < 0.01, 'the cart keeps to the road');
+      assert.ok(c.x >= ROAD[0]![0] - 0.2 && c.x <= YARD_FROM + 2.7, `the cart at ${c.x} is between the gate and the fields`);
       if (c.loaded) homeward++;
       else outward++;
     }

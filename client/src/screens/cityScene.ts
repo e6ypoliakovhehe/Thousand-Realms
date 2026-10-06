@@ -96,8 +96,8 @@ interface SpotRefs {
 const GLIDE_MS = 260;
 /** How often the living city redraws while the screen is visible. */
 const LIFE_MS = 80;
-/** Units of grass beside the inner city when the screen first shows it. */
-const CITY_MARGIN = 3;
+/** How much of the inner city's width the screen shows at first: closer than the whole, as in Rise of Kingdoms (Р-131). */
+const FIRST_LOOK = 0.74;
 const SELECT_COLOR = 'rgba(243, 245, 242, 0.95)';
 const QUEST_COLOR = '#7BD389';
 
@@ -163,9 +163,9 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
     cam.insetBottom = 8;
     if (fresh) {
       fresh = false;
-      // The first look: the inner city across the whole width, the yard below it.
+      // The first look: close on the keep, the city filling the screen; the player pans to the yard.
       fitCamera(cam, picture);
-      cam.zoom = Math.min(fitZoom(cam, picture) * ZOOM_IN, cam.viewW / (CITY_WIDTH + CITY_MARGIN * 2));
+      cam.zoom = Math.min(fitZoom(cam, picture) * ZOOM_IN, cam.viewW / (CITY_WIDTH * FIRST_LOOK));
       const center = cityCenter(picture);
       cam.x = center.x;
       cam.y = center.y - (cam.insetTop - cam.insetBottom) / 2 / cam.zoom;

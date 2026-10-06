@@ -1,6 +1,6 @@
 import type { BuildingId } from '../../../shared/src/balance/types.ts';
 import type { ZoneId } from '../../../shared/src/map/zones.ts';
-import { CITY, CITY_CORNERS, CUT, GATE_X, HALF_W, MOAT_FROM, MOAT_TO, WALL_THICK, YARD_FROM, insideCity, project, unproject, spotFootprint, tileExtent } from '../cityLayout.ts';
+import { CITY, CITY_CORNERS, CUT, GATE_Y, HALF_W, MOAT_FROM, MOAT_TO, WALL_THICK, YARD_FROM, insideCity, project, unproject, spotFootprint, tileExtent } from '../cityLayout.ts';
 import type { Picture, Spot, Standing } from '../cityLayout.ts';
 import type { Cart, Puff, Walker } from './cityLife.ts';
 import type { Look, Tier } from './cityLook.ts';
@@ -788,53 +788,53 @@ const B: Record<Exclude<BuildingId, 'castle'>, Draw> = {
     p.rect(C.timber, tx - 9, ty - 9, 6, 5);
     p.circle(C.stoneShade, tx + 18, ty - 26, 2.4);
   },
-  // The gate: a barbican in the middle of the front-left face, two towers, an arch with a portcullis, a bridge over the moat.
+  // The gate: a barbican in the middle of the front-right face, two towers, an arch with a portcullis, a bridge over the moat.
   wall(p, look, _x, _y) {
     const { tier } = look;
-    const g = GATE_X;
+    const g = GATE_Y;
     const front = CITY + WALL_THICK + 0.15;
     // The bridge first: planks on stone piers across the moat.
     const bridgeFrom = CITY + WALL_THICK;
     const bridgeTo = CITY + MOAT_TO + 0.25;
-    for (const py of [bridgeFrom + 0.5, bridgeFrom + 1.2]) {
-      block(p, g - 0.42, py - 0.1, g - 0.3, py + 0.1, 0.2, tier.rampartTop, tier.rampart, tier.rampartShade, -0.1);
-      block(p, g + 0.3, py - 0.1, g + 0.42, py + 0.1, 0.2, tier.rampartTop, tier.rampart, tier.rampartShade, -0.1);
+    for (const px of [bridgeFrom + 0.5, bridgeFrom + 1.2]) {
+      block(p, px - 0.1, g - 0.42, px + 0.1, g - 0.3, 0.2, tier.rampartTop, tier.rampart, tier.rampartShade, -0.1);
+      block(p, px - 0.1, g + 0.3, px + 0.1, g + 0.42, 0.2, tier.rampartTop, tier.rampart, tier.rampartShade, -0.1);
     }
     p.face(C.plankDark, [
-      [g - 0.45, bridgeFrom, 0.1],
-      [g + 0.45, bridgeFrom, 0.1],
-      [g + 0.45, bridgeTo, 0.1],
-      [g - 0.45, bridgeTo, 0.1],
+      [bridgeFrom, g - 0.45, 0.1],
+      [bridgeTo, g - 0.45, 0.1],
+      [bridgeTo, g + 0.45, 0.1],
+      [bridgeFrom, g + 0.45, 0.1],
     ]);
-    for (let py = bridgeFrom + 0.08; py < bridgeTo; py += 0.16) {
+    for (let px = bridgeFrom + 0.08; px < bridgeTo; px += 0.16) {
       p.face(C.plank, [
-        [g - 0.43, py, 0.11],
-        [g + 0.43, py, 0.11],
-        [g + 0.43, py + 0.09, 0.11],
-        [g - 0.43, py + 0.09, 0.11],
+        [px, g - 0.43, 0.11],
+        [px + 0.09, g - 0.43, 0.11],
+        [px + 0.09, g + 0.43, 0.11],
+        [px, g + 0.43, 0.11],
       ]);
     }
     for (const side of [-0.45, 0.45]) {
-      for (let py = bridgeFrom + 0.1; py < bridgeTo; py += 0.3) {
-        const [ax, ay] = p.at(g + side, py, 0.1);
+      for (let px = bridgeFrom + 0.1; px < bridgeTo; px += 0.3) {
+        const [ax, ay] = p.at(px, g + side, 0.1);
         p.rect(C.timber, ax - 0.8, ay - 6, 1.6, 6);
       }
-      const a = p.at(g + side, bridgeFrom, 0.38);
-      const b = p.at(g + side, bridgeTo, 0.38);
+      const a = p.at(bridgeFrom, g + side, 0.38);
+      const b = p.at(bridgeTo, g + side, 0.38);
       p.line(C.timber, 1.1, [a, b]);
     }
     // The gatehouse.
-    block(p, g - 0.6, CITY - 0.4, g + 0.6, front, 1.3, tier.rampartTop, tier.rampart, tier.rampartShade);
-    courses(p, g - 0.6, CITY - 0.4, g + 0.6, front, 1.3, 0, 0.18);
-    leftFace(p, tier.rampartShade, g - 0.65, g + 0.65, front + 0.05, 1.18, 0.12);
-    for (let i = 0; i < 4; i++) block(p, g - 0.55 + i * 0.3, front - 0.2, g - 0.4 + i * 0.3, front, 0.2, tier.rampartTop, tier.rampart, tier.rampartShade, 1.3);
-    // The arch in the left face with its portcullis, and the shield of the realm over it.
-    leftFace(p, C.dark, g - 0.3, g + 0.3, front, 0, 0.75);
-    const [ax, ay] = p.at(g, front, 0.75);
+    block(p, CITY - 0.4, g - 0.6, front, g + 0.6, 1.3, tier.rampartTop, tier.rampart, tier.rampartShade);
+    courses(p, CITY - 0.4, g - 0.6, front, g + 0.6, 1.3, 0, 0.18);
+    rightFace(p, tier.rampartShade, front + 0.05, g - 0.65, g + 0.65, 1.18, 0.12);
+    for (let i = 0; i < 4; i++) block(p, front - 0.2, g - 0.55 + i * 0.3, front, g - 0.4 + i * 0.3, 0.2, tier.rampartTop, tier.rampart, tier.rampartShade, 1.3);
+    // The arch in the right face with its portcullis, and the shield of the realm over it.
+    rightFace(p, C.dark, front, g - 0.3, g + 0.3, 0, 0.75);
+    const [ax, ay] = p.at(front, g, 0.75);
     p.ellipse(C.dark, ax, ay, 0.3 * SKETCH * 1.414, 0.3 * SKETCH * 0.9);
-    for (const dx of [-0.15, 0, 0.15]) leftFace(p, C.timber, g + dx - 0.02, g + dx + 0.02, front, 0.02, 0.8);
-    leftFace(p, C.timber, g - 0.3, g + 0.3, front, 0.4, 0.04);
-    const [sx, sy] = p.at(g, front, 1.05);
+    for (const dy of [-0.15, 0, 0.15]) rightFace(p, C.timber, front, g + dy - 0.02, g + dy + 0.02, 0.02, 0.8);
+    rightFace(p, C.timber, front, g - 0.3, g + 0.3, 0.4, 0.04);
+    const [sx, sy] = p.at(front, g, 1.05);
     p.poly(C.crimson, [
       [sx - 3.5, sy - 2],
       [sx + 3.5, sy - 2],
@@ -844,8 +844,8 @@ const B: Record<Exclude<BuildingId, 'castle'>, Draw> = {
     ]);
     p.rect(C.gold, sx - 0.6, sy - 1, 1.2, 4.5);
     const towerLook = { flag: tier.banner, wall: tier.rampart, shade: tier.rampartShade, roof: tier.roof, roofDark: tier.roofDark };
-    tower(p, g - 0.85, CITY + 0.3, 0.34, 1.7, towerLook);
-    tower(p, g + 0.85, CITY + 0.3, 0.34, 1.7, towerLook);
+    tower(p, CITY + 0.3, g - 0.85, 0.34, 1.7, towerLook);
+    tower(p, CITY + 0.3, g + 0.85, 0.34, 1.7, towerLook);
   },
   // Yard.
   farm(p, look, x, y) {
@@ -1037,17 +1037,17 @@ function drawKeep(p: Painter, look: Look, x: number, y: number): void {
   tower(p, x + 0.3, y1 - 0.3, 0.32, turretH, turret);
   // The great hall at the back of the court, from the first step on.
   if (step >= 1) {
-    block(p, x + 0.5, y + 0.4, x1 - 1.3, y + 1.5, 1.3, tier.wall, tier.wall, tier.wallShade, 0.9);
-    courses(p, x + 0.5, y + 0.4, x1 - 1.3, y + 1.5, 1.3, 0.9, 0.2);
-    for (const wx of [x + 0.9, x + 1.4, x + 1.9]) windowL(p, look, wx, y + 1.5, 1.3, 0.14, 0.5);
-    roofX(p, x + 0.5, y + 0.4, x1 - 1.3, y + 1.5, 2.2, 0.5, tier, tier.wall, 0.1);
+    block(p, x + 0.5, y + 0.4, x1 - 1.3, y + 1.3, 1.3, tier.wall, tier.wall, tier.wallShade, 0.9);
+    courses(p, x + 0.5, y + 0.4, x1 - 1.3, y + 1.3, 1.3, 0.9, 0.2);
+    for (const wx of [x + 0.9, x + 1.4, x + 1.9]) windowL(p, look, wx, y + 1.3, 1.3, 0.14, 0.5);
+    roofX(p, x + 0.5, y + 0.4, x1 - 1.3, y + 1.3, 2.2, 0.5, tier, tier.wall, 0.1);
   }
   // The donjon: tall, with buttresses on both faces and a machicolation under the roof.
-  const dh = 1.9 + step * 0.3;
-  const dx0 = x + 1.5;
-  const dy0 = y + 1.9;
-  const dx1 = x + 2.9;
-  const dy1 = y + 3.3;
+  const dh = 2.2 + step * 0.3;
+  const dx0 = x + 1.2;
+  const dy0 = y + 1.7;
+  const dx1 = x + 3.0;
+  const dy1 = y + 3.5;
   block(p, dx0, dy0, dx1, dy1, dh, tier.wall, tier.wall, tier.wallShade, 0.9);
   courses(p, dx0, dy0, dx1, dy1, dh, 0.9, 0.2);
   for (const bx of [dx0 + 0.05, (dx0 + dx1) / 2 - 0.06, dx1 - 0.17]) leftFace(p, tier.wallShade, bx, bx + 0.12, dy1, 0.9, dh - 0.3);
@@ -1060,7 +1060,7 @@ function drawKeep(p: Painter, look: Look, x: number, y: number): void {
   const mz = 0.9 + dh;
   leftFace(p, tier.wallShade, dx0 - 0.1, dx1 + 0.1, dy1 + 0.1, mz - 0.1, 0.2);
   rightFace(p, tier.base, dx1 + 0.1, dy0 - 0.1, dy1 + 0.1, mz - 0.1, 0.2);
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 5; i++) {
     const px = dx0 + 0.02 + i * 0.37;
     leftFace(p, tier.wallShade, px, px + 0.18, dy1 + 0.1, mz + 0.1, 0.16);
     rightFace(p, tier.base, dx1 + 0.1, px - dx0 + dy0, px - dx0 + dy0 + 0.18, mz + 0.1, 0.16);
@@ -1256,17 +1256,17 @@ export function drawLockedPlot(ctx: Ctx, spot: Spot, picture: Picture): void {
 /** The gate before the wall is built: two posts in the palisade and a plank bridge over the moat. */
 export function drawOpenGate(ctx: Ctx, spot: Spot, picture: Picture): void {
   sketch(ctx, picture, (p) => {
-    const g = spot.x + spot.size / 2;
+    const g = spot.y + spot.size / 2;
     p.face(C.plankDark, [
-      [g - 0.4, CITY + WALL_THICK, 0.08],
-      [g + 0.4, CITY + WALL_THICK, 0.08],
-      [g + 0.4, CITY + MOAT_TO + 0.25, 0.08],
-      [g - 0.4, CITY + MOAT_TO + 0.25, 0.08],
+      [CITY + WALL_THICK, g - 0.4, 0.08],
+      [CITY + MOAT_TO + 0.25, g - 0.4, 0.08],
+      [CITY + MOAT_TO + 0.25, g + 0.4, 0.08],
+      [CITY + WALL_THICK, g + 0.4, 0.08],
     ]);
     const front = CITY + WALL_THICK / 2;
     for (const [px, py] of [
-      [g - 0.65, front],
-      [g + 0.65, front],
+      [front, g - 0.65],
+      [front, g + 0.65],
     ] as const) {
       const [ax, ay] = p.at(px, py);
       p.rect(C.plankDark, ax - 2, ay - 22, 4, 22);
@@ -1399,8 +1399,8 @@ export function wallPieces(wallLevel: number, picture: Picture, tier: Tier): Wal
   const piece = (standing: Standing, draw: (p: Painter) => void): void => {
     pieces.push({ standing, draw: (ctx) => sketch(ctx, picture, draw) });
   };
-  const gateFrom = GATE_X - 1.25;
-  const gateTo = GATE_X + 1.25;
+  const gateFrom = GATE_Y - 1.25;
+  const gateTo = GATE_Y + 1.25;
   for (let i = 0; i < line.length; i++) {
     const a = line[i]!;
     const b = line[(i + 1) % line.length]!;
@@ -1409,19 +1409,19 @@ export function wallPieces(wallLevel: number, picture: Picture, tier: Tier): Wal
     for (let k = 0; k < steps; k++) {
       let from: readonly [number, number] = [a[0] + ((b[0] - a[0]) * k) / steps, a[1] + ((b[1] - a[1]) * k) / steps];
       let to: readonly [number, number] = [a[0] + ((b[0] - a[0]) * (k + 1)) / steps, a[1] + ((b[1] - a[1]) * (k + 1)) / steps];
-      // The front-left face leaves room for the gate.
-      if (Math.abs(a[1] - b[1]) < 1e-6 && a[1] > CITY) {
-        const lo = Math.min(from[0], to[0]);
-        const hi = Math.max(from[0], to[0]);
+      // The front-right face leaves room for the gate.
+      if (Math.abs(a[0] - b[0]) < 1e-6 && a[0] > CITY) {
+        const lo = Math.min(from[1], to[1]);
+        const hi = Math.max(from[1], to[1]);
         if (hi <= gateFrom || lo >= gateTo) {
           // whole piece
         } else if (lo < gateFrom && hi > gateTo) continue;
         else if (lo < gateFrom) {
-          from = [gateFrom, a[1]];
-          to = [lo, a[1]];
+          from = [a[0], gateFrom];
+          to = [a[0], lo];
         } else if (hi > gateTo) {
-          from = [gateTo, a[1]];
-          to = [hi, a[1]];
+          from = [a[0], gateTo];
+          to = [a[0], hi];
         } else continue;
       }
       const x0 = Math.min(from[0], to[0]) - WALL_THICK / 2;
@@ -1469,12 +1469,12 @@ export function drawGround(ctx: Ctx, picture: Picture, tier: Tier): void {
       if (village) p.ellipse(i % 3 ? tier.groundDark : C.grassLight, px, py, 4 + cellNoise(i, 3, 5) * 4, 1.6);
       else p.rect(i % 3 ? tier.groundDark : tier.groundLight, px, py, 3 + cellNoise(i, 3, 5) * 4, 2, 1);
     }
-    // Lanes: from the keep to the gate, and a ring around the keep.
+    // Lanes: from the keep to the gate on the right, and a ring around the keep.
     p.face(C.path, [
-      [GATE_X - 0.35, 8.2, 0],
-      [GATE_X + 0.35, 8.2, 0],
-      [GATE_X + 0.35, CITY + 0.3, 0],
-      [GATE_X - 0.35, CITY + 0.3, 0],
+      [8.2, GATE_Y - 0.35, 0],
+      [CITY + 0.3, GATE_Y - 0.35, 0],
+      [CITY + 0.3, GATE_Y + 0.35, 0],
+      [8.2, GATE_Y + 0.35, 0],
     ]);
     for (const [a, b, c, d] of [
       [3.5, 3.5, 8.5, 3.8],
@@ -1490,7 +1490,7 @@ export function drawGround(ctx: Ctx, picture: Picture, tier: Tier): void {
       ]);
     }
     // A well by the gate lane, a flower bed on the other side.
-    const [wx, wy] = p.at(4.6, 9.0);
+    const [wx, wy] = p.at(9.0, 4.6);
     p.ellipse(C.shadow, wx + 3, wy + 1, 8, 4);
     p.ellipse(C.stoneShade, wx, wy, 7, 3.5);
     p.rect(C.stone, wx - 7, wy - 7, 14, 7);
@@ -1504,7 +1504,7 @@ export function drawGround(ctx: Ctx, picture: Picture, tier: Tier): void {
       [wx + 9.5, wy - 19],
     ]);
     if (!village) {
-      const [fx, fy] = p.at(7.6, 9.0);
+      const [fx, fy] = p.at(9.0, 7.6);
       p.ellipse(C.grassLight, fx, fy, 12, 6);
       for (let i = 0; i < 7; i++) p.circle(i % 2 ? C.crimson : C.glow, fx - 8 + i * 2.7, fy - 1 + (i % 3) * 1.2, 1.2);
     }
@@ -1620,12 +1620,12 @@ export function drawSurroundings(ctx: Ctx, view: View, picture: Picture, biome: 
       p.rect(C.foam, px, py, 6 + (i % 3) * 3, 1.4, 0.7, 0.8);
     }
     // Roads: from the gate across the bridge and on between the fields; along the belts of plots.
-    const far = Math.max(YARD_FROM + 3, unproject(view.left, view.bottom, picture).y + 2);
+    const far = Math.max(YARD_FROM + 3, unproject(view.right, view.bottom, picture).x + 2);
     p.face(C.path, [
-      [GATE_X - 0.45, CITY + MOAT_TO, 0],
-      [GATE_X + 0.45, CITY + MOAT_TO, 0],
-      [GATE_X + 0.5, far, 0],
-      [GATE_X - 0.5, far, 0],
+      [CITY + MOAT_TO, GATE_Y - 0.45, 0],
+      [far, GATE_Y - 0.5, 0],
+      [far, GATE_Y + 0.5, 0],
+      [CITY + MOAT_TO, GATE_Y + 0.45, 0],
     ]);
     for (let belt = 0; belt * 2.5 + YARD_FROM < extent + 1; belt++) {
       const yb = YARD_FROM - 0.3 + belt * 2.5;
@@ -1656,7 +1656,7 @@ export function drawSurroundings(ctx: Ctx, view: View, picture: Picture, biome: 
         if (insideCity(tile.x, tile.y, -MOAT_TO - 0.4)) continue;
         const inYard = tile.x > -1 && tile.y > -1 && tile.x < extent + 1 && tile.y < extent + 1 && !(tile.x > CITY + 1 && tile.y > CITY + 1);
         if (inYard) continue;
-        if (Math.abs(tile.x - GATE_X) < 1 && tile.y > CITY) continue;
+        if (Math.abs(tile.y - GATE_Y) < 1 && tile.x > CITY) continue;
         const out = Math.max(-1 - tile.x, -1 - tile.y, tile.x - extent - 1, tile.y - extent - 1, 0.3);
         const tuft = cellNoise(cx, cy, 3);
         if (tuft < 0.5) p.rect(tuft < 0.25 ? b.grassDark : b.grassLight, x - 3, y + 6, 6, 1.8, 0.9);

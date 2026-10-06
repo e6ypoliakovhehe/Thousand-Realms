@@ -228,7 +228,7 @@ test('a tap picks the surface under the finger, not the tall silhouette behind i
   assert.equal(pickSpot(project(tower.x + 0.6, tower.y + 1.2, tower.height * 0.6, picture), places, picture)?.building, 'watchtower');
   // The gate before the stable: the gate.
   const gate = FIXED_SPOTS.wall;
-  assert.equal(pickSpot(project(gate.x + 0.7, gate.y + 1.4, gate.height * 0.6, picture), places, picture)?.building, 'wall');
+  assert.equal(pickSpot(project(gate.x + 1.4, gate.y + 0.7, gate.height * 0.6, picture), places, picture)?.building, 'wall');
   void covered;
   // Grass beside the city belongs to no place.
   assert.equal(pickSpot(project(-3, 16, 0, picture), places, picture), null);
@@ -246,13 +246,13 @@ test('the surface height of a place grows from its foot to its roof and is unkno
   assert.equal(surfaceHeight(project(spot.x + 3, spot.y - 1, 0, picture), spot, picture), null);
 });
 
-test('the gate stands in the middle of the front-left face, and the road between the plots is clear', () => {
+test('the gate stands in the middle of the front-right face, and the road between the plots is clear', () => {
   const gate = FIXED_SPOTS.wall;
-  assert.ok(gate.x < CITY / 2 && gate.x + gate.size > CITY / 2, 'the gate is centred on the face');
-  assert.ok(gate.y + gate.size > CITY + WALL_THICK, 'the gate reaches through the wall');
+  assert.ok(gate.y < CITY / 2 && gate.y + gate.size > CITY / 2, 'the gate is centred on the face');
+  assert.ok(gate.x + gate.size > CITY + WALL_THICK, 'the gate reaches through the wall');
   for (let plot = 0; plot < 16; plot++) {
     const b = box(plotSpot(plot));
-    const onRoadFace = b.top >= CITY + WALL_THICK;
-    if (onRoadFace) assert.ok(b.right <= CITY / 2 - 0.5 || b.left >= CITY / 2 + 0.4, `plot ${plot} keeps clear of the road`);
+    const onRoadFace = b.left >= CITY + WALL_THICK;
+    if (onRoadFace) assert.ok(b.bottom <= CITY / 2 - 0.5 || b.top >= CITY / 2 + 0.4, `plot ${plot} keeps clear of the road`);
   }
 });

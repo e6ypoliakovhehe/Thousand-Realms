@@ -1,4 +1,4 @@
-import { CITY, GATE_X, YARD_FROM } from '../cityLayout.ts';
+import { CITY, GATE_Y, YARD_FROM } from '../cityLayout.ts';
 
 /**
  * Life in the city (Р-131): townsfolk walking the lanes, carts rolling from the gate to the
@@ -17,13 +17,13 @@ export const RING_LANE: readonly Point[] = [
   [3.65, 3.65],
 ];
 export const GATE_LANE: readonly Point[] = [
-  [GATE_X, 8.35],
-  [GATE_X, CITY + 0.2],
+  [8.35, GATE_Y],
+  [CITY + 0.2, GATE_Y],
 ];
-/** The road from the gate over the bridge to the fields. */
+/** The road from the gate over the bridge to the fields, along +x. */
 export const ROAD: readonly Point[] = [
-  [GATE_X, CITY + 0.2],
-  [GATE_X, YARD_FROM + 2.6],
+  [CITY + 0.2, GATE_Y],
+  [YARD_FROM + 2.6, GATE_Y],
 ];
 
 export interface Walker {
@@ -105,7 +105,7 @@ export function walkersAt(timeMs: number, count: number): Walker[] {
       }
     } else at %= len;
     const p = along(lane, at);
-    out.push({ x: p.x + (i % 2 ? 0.12 : -0.12), y: p.y + (i % 3 === 0 ? 0.1 : -0.08), dx: back ? -p.dx : p.dx, dy: back ? -p.dy : p.dy, tint: i % 4 });
+    out.push({ x: p.x + (i % 3 === 0 ? 0.1 : -0.08), y: p.y + (i % 2 ? 0.12 : -0.12), dx: back ? -p.dx : p.dx, dy: back ? -p.dy : p.dy, tint: i % 4 });
   }
   return out;
 }
@@ -134,7 +134,7 @@ export function cartsAt(timeMs: number, count: number): Cart[] {
       loaded = true;
     }
     const p = along(ROAD, at);
-    out.push({ x: p.x + 0.18, y: p.y - 0.1, dx: loaded ? -p.dx : p.dx, dy: loaded ? -p.dy : p.dy, loaded });
+    out.push({ x: p.x - 0.1, y: p.y + 0.18, dx: loaded ? -p.dx : p.dx, dy: loaded ? -p.dy : p.dy, loaded });
   }
   return out;
 }
