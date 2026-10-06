@@ -226,9 +226,9 @@ async function start(): Promise<void> {
     store,
     quick: { map: byId('map-bar') },
     onSelect: (tab) => select(tab),
-    onBuildOrder: () => {
+    onBuildOrder: (slot) => {
       select('city');
-      cityScreen.focusBuild();
+      cityScreen.focusBuild(slot);
     },
     onOpenLink: (url) => {
       // Inside Telegram a link opens in its own browser over the game; elsewhere in a new tab.

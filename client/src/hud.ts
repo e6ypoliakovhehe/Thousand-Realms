@@ -1,8 +1,8 @@
 import { createAccountSection } from './account.ts';
 import { RESOURCE_IDS } from '../../shared/src/balance/types.ts';
 import type { Balance, ResourceBag, ResourceId } from '../../shared/src/balance/types.ts';
-import { advance, buildingLevel, castleLevel, productionPerHour, storageCap } from '../../shared/src/city.ts';
-import type { CityState } from '../../shared/src/city.ts';
+import { BUILD_SLOTS, EXTRA_QUEUES, RESEARCH_SLOTS, advance, buildingLevel, castleLevel, extraQueueUntil, productionPerHour, storageCap } from '../../shared/src/city.ts';
+import type { BuildSlot, CityState } from '../../shared/src/city.ts';
 import { formatAmount, formatCompact, formatCoords, formatDuration, formatHud } from '../../shared/src/format.ts';
 import { NEVER } from '../../shared/src/march.ts';
 import type { MarchKind } from '../../shared/src/march.ts';
@@ -45,8 +45,8 @@ export interface HudOptions {
   /** Quick buttons of a screen: the right column. */
   quick: Partial<Record<TabName, HTMLElement>>;
   onSelect: (tab: TabName) => void;
-  /** The build card: the city with the place the builders work on. */
-  onBuildOrder: () => void;
+  /** A build card was tapped: the city shows what the builders of that queue raise. */
+  onBuildOrder: (slot: BuildSlot) => void;
   /** Opens an address outside the game (the rules, the privacy policy). */
   onOpenLink: (url: string) => void;
   /** Erases the account. Resolves when it is gone; rejects with the server's reason. */
@@ -474,10 +474,30 @@ export function createHud(options: HudOptions): Hud {
             name: t`${balance.buildings[build.building].name}, ур. ${build.toLevel}`,
             time: formatDuration(Math.max(0, build.finishAt - now)),
             free: false,
-            open: options.onBuildOrder,
+            open: () => options.onBuildOrder('buildQueue'),
           }
-        : { key: 'build', icon: 'i-build', tone: null, name: t('Стройка'), time: t('Свободно'), free: true, open: options.onBuildOrder },
+        : { key: 'build', icon: 'i-build', tone: null, name: t('Стройка'), time: t('Свободно'), free: true, open: () => options.onBuildOrder('buildQueue') },
     );
+    // The extra queues items opened (Р-119): each shown while it is open or still has an order in it.
+    for (let i = 0; i < EXTRA_QUEUES; i++) {
+      const slot = BUILD_SLOTS[i + 1]!;
+      const order = view[slot];
+      const until = extraQueueUntil(view, 'build', i, now);
+      if (order) {
+        cards.push({
+          key: slot,
+          icon: 'i-build',
+          tone: null,
+          name: t`${balance.buildings[order.building].name}, ур. ${order.toLevel}`,
+          time: formatDuration(Math.max(0, order.finishAt - now)),
+          free: false,
+          open: () => options.onBuildOrder(slot),
+        });
+      } else if (until !== null) {
+        const time = t`ещё ${formatDuration(until - now)}`;
+        cards.push({ key: slot, icon: 'i-build', tone: null, name: t`Стройка ${i + 2}`, time, free: true, open: () => options.onBuildOrder('buildQueue') });
+      }
+    }
     if (buildingLevel(view, 'academy') > 0) {
       const research = view.researchQueue;
       const open = (): void => options.onSelect('research');
@@ -494,6 +514,25 @@ export function createHud(options: HudOptions): Hud {
             }
           : { key: 'research', icon: 'i-research', tone: null, name: t('Наука'), time: t('Свободно'), free: true, open },
       );
+      for (let i = 0; i < EXTRA_QUEUES; i++) {
+        const slot = RESEARCH_SLOTS[i + 1]!;
+        const order = view[slot];
+        const until = extraQueueUntil(view, 'research', i, now);
+        if (order) {
+          cards.push({
+            key: slot,
+            icon: 'i-research',
+            tone: null,
+            name: t`${balance.research[order.research].name}, ур. ${order.toLevel}`,
+            time: formatDuration(Math.max(0, order.finishAt - now)),
+            free: false,
+            open,
+          });
+        } else if (until !== null) {
+          const time = t`ещё ${formatDuration(until - now)}`;
+          cards.push({ key: slot, icon: 'i-research', tone: null, name: t`Наука ${i + 2}`, time, free: true, open });
+        }
+      }
     }
     const marches = store.view().marches;
     const openMap = (): void => options.onSelect('map');

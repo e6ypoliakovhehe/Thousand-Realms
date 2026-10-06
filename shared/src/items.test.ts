@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadBalance } from '../../server/src/loadBalance.ts';
-import { createCity } from './city.ts';
+import { advance, createCity, demolishPlot, finishedOrders, nextOrderEnd, startUpgrade } from './city.ts';
+import { startResearch } from './research.ts';
+import { isHiddenFromScouts, isShielded } from './siege.ts';
 import type { CityState } from './city.ts';
 import { claimLogin, openChest } from './daily.ts';
 import {
   addItems,
+  boostItems,
+  extraQueuesUntil,
+  useBoost,
   itemCount,
   monsterDrop,
   openPacks,
@@ -36,13 +41,24 @@ function busy(items: Record<string, number> = {}): CityState {
   };
 }
 
-test('the table: twenty speedups of four kinds and packs of every resource', () => {
+test('the table: twenty-five speedups of five kinds, packs of every resource, shields and second queues', () => {
   const speedups = speedupItems(balance);
-  assert.equal(speedups.length, 20);
-  for (const kind of ['any', 'build', 'research', 'train'] as const) {
+  assert.equal(speedups.length, 25);
+  for (const kind of ['any', 'build', 'research', 'train', 'heal'] as const) {
     assert.deepEqual(speedups.filter((s) => s.speedup === kind).map((s) => s.minutes), [1, 5, 60, 480, 1440]);
   }
   for (const resource of ['food', 'wood', 'stone', 'gold'] as const) assert.ok(packItems(balance).some((p) => p.resource === resource));
+  const boosts = boostItems(balance).map(({ id, ...def }) => [id, def]);
+  assert.deepEqual(Object.fromEntries(boosts), {
+    shield_attack_24h: { shield: 'attack', hours: 24 },
+    shield_attack_7d: { shield: 'attack', hours: 168 },
+    shield_scout_24h: { shield: 'scout', hours: 24 },
+    shield_scout_7d: { shield: 'scout', hours: 168 },
+    queue_build_24h: { queue: 'build', hours: 24 },
+    queue_build_7d: { queue: 'build', hours: 168 },
+    queue_research_24h: { queue: 'research', hours: 24 },
+    queue_research_7d: { queue: 'research', hours: 168 },
+  });
 });
 
 test('the tables may name only items that exist', () => {
@@ -63,7 +79,13 @@ test('which order a speedup fits', () => {
   assert.ok(!speedupFits('build', 'research'));
   assert.ok(speedupFits('train', 'barracks'));
   assert.ok(speedupFits('train', 'stable'));
-  assert.ok(!speedupFits('train', 'heal'), 'healing takes only universal speedups');
+  assert.ok(!speedupFits('train', 'heal'), 'training speedups do not heal');
+  assert.ok(speedupFits('heal', 'heal'));
+  assert.ok(!speedupFits('heal', 'build'));
+  assert.ok(!speedupFits('heal', 'barracks'));
+  assert.ok(speedupFits('build', 'build2'));
+  assert.ok(speedupFits('research', 'research2'));
+  assert.ok(!speedupFits('build', 'research2'));
   assert.ok(!speedupFits('research', 'build'));
 });
 
@@ -181,4 +203,158 @@ test('a broken count in an old or hand-edited city is none', () => {
   assert.equal(itemCount(city, 'speed_any_1m'), 0);
   assert.equal(itemCount(addItems(city, { speed_any_1m: 2 }), 'speed_any_1m'), 2);
   assert.deepEqual(useSpeedups(city, balance, 'build', [{ item: 'speed_any_5m', count: 1 }], NOW), { ok: false, reason: 'no_item' });
+});
+
+const HOUR = 3_600_000;
+
+/** Why a rule refused, or 'ok'. */
+const why = (result: { ok: true } | { ok: false; reason: string }): string => (result.ok ? 'ok' : result.reason);
+
+test('an attack shield goes up for its hours, adds to what is left and stops being the newcomer\'s', () => {
+  const city = { ...createCity(balance, NOW), items: { shield_attack_24h: 2, shield_attack_7d: 1 } };
+  assert.ok(city.shieldNewbie, 'a new city has the newcomer shield');
+  const used = useBoost(city, balance, 'shield_attack_24h', NOW);
+  assert.ok(used.ok);
+  assert.equal(used.until, city.shieldUntil! + 24 * HOUR, 'added to the newcomer shield that was left');
+  assert.equal(used.city.shieldUntil, used.until);
+  assert.equal(used.city.shieldNewbie, undefined, 'it no longer ends when the castle grows');
+  assert.equal(itemCount(used.city, 'shield_attack_24h'), 1);
+  // On an open castle the shield counts from now.
+  const open = { ...city, shieldUntil: NOW - 1, shieldNewbie: undefined };
+  const week = useBoost(open, balance, 'shield_attack_7d', NOW);
+  assert.ok(week.ok);
+  assert.equal(week.city.shieldUntil, NOW + 168 * HOUR);
+  assert.equal(itemCount(week.city, 'shield_attack_7d'), 0);
+  assert.equal(isShielded(week.city, balance, NOW + 167 * HOUR), true);
+  assert.equal(isShielded(week.city, balance, NOW + 168 * HOUR), false);
+});
+
+test('a scout shield hides the castle from scouts, not from armies, and adds up', () => {
+  const city = { ...createCity(balance, NOW), shieldUntil: undefined, shieldNewbie: undefined, items: { shield_scout_24h: 2 } };
+  const once = useBoost(city, balance, 'shield_scout_24h', NOW);
+  assert.ok(once.ok);
+  const twice = useBoost(once.city, balance, 'shield_scout_24h', NOW + HOUR);
+  assert.ok(twice.ok);
+  assert.equal(twice.city.scoutShieldUntil, NOW + 48 * HOUR);
+  assert.equal(isHiddenFromScouts(twice.city, balance, NOW + 47 * HOUR), true);
+  assert.equal(isShielded(twice.city, balance, NOW + HOUR), false, 'armies may still attack');
+  assert.equal(isHiddenFromScouts(twice.city, balance, NOW + 48 * HOUR), false);
+});
+
+test('shields and queues are refused without the item or for an item of another kind', () => {
+  const city = createCity(balance, NOW);
+  assert.deepEqual(useBoost(city, balance, 'shield_attack_24h', NOW), { ok: false, reason: 'no_item' });
+  for (const bad of ['speed_any_1m', 'pack_food_10', 'nothing', '__proto__', 7, null]) {
+    assert.deepEqual(useBoost({ ...city, items: { speed_any_1m: 1, pack_food_10: 1 } }, balance, bad, NOW), { ok: false, reason: 'bad_item' }, String(bad));
+  }
+});
+
+/** A city with a castle that can build, an academy and plenty of resources. */
+function builder(): CityState {
+  const city = createCity(balance, NOW);
+  const rich = { food: 1e9, wood: 1e9, stone: 1e9, gold: 1e9 };
+  return {
+    ...city,
+    resources: rich,
+    resourcesAt: NOW,
+    buildings: { ...city.buildings, castle: 10, academy: 10, barracks: 5, wall: 5, warehouse: 5 },
+  };
+}
+
+test('a second build queue: two builds at once while it is open, never one building twice', () => {
+  let city = builder();
+  const first = startUpgrade(city, balance, 'barracks', NOW);
+  assert.ok(first.ok);
+  city = first.city;
+  assert.equal(why(startUpgrade(city, balance, 'wall', NOW)), 'queue_busy', 'one queue only without the item');
+  const opened = useBoost({ ...city, items: { queue_build_24h: 1 } }, balance, 'queue_build_24h', NOW);
+  assert.ok(opened.ok);
+  city = opened.city;
+  assert.deepEqual(extraQueuesUntil(city, 'build', NOW), [NOW + 24 * HOUR, null]);
+  assert.equal(why(startUpgrade(city, balance, 'barracks', NOW)), 'already_building');
+  const second = startUpgrade(city, balance, 'wall', NOW);
+  assert.ok(second.ok);
+  city = second.city;
+  assert.equal(city.buildQueue?.building, 'barracks');
+  assert.equal(city.buildQueue2?.building, 'wall');
+  assert.equal(why(startUpgrade(city, balance, 'warehouse', NOW)), 'queue_busy', 'both queues are busy');
+  // Both finish, each at its own time; the order in the second queue finishes even after the queue has closed.
+  const late = Math.max(city.buildQueue!.finishAt, city.buildQueue2!.finishAt, NOW + 25 * HOUR);
+  const done = advance(city, balance, late);
+  assert.equal(done.buildings.barracks, 6);
+  assert.equal(done.buildings.wall, 6);
+  assert.equal(done.buildQueue2, null);
+  assert.deepEqual(finishedOrders(city, done).map((o) => o.kind === 'build' && o.building).sort(), ['barracks', 'wall']);
+  // Closed: back to one queue.
+  const busy = startUpgrade(done, balance, 'barracks', late);
+  assert.ok(busy.ok);
+  assert.equal(why(startUpgrade(busy.city, balance, 'wall', late)), 'queue_busy');
+});
+
+test('two production buildings may rise on two plots at once, never on one', () => {
+  let city: CityState = { ...builder(), extraQueues: { build: [NOW + HOUR] } };
+  const first = startUpgrade(city, balance, 'farm', NOW, 0);
+  assert.ok(first.ok);
+  city = first.city;
+  assert.equal(why(startUpgrade(city, balance, 'farm', NOW, 0)), 'already_building');
+  const second = startUpgrade(city, balance, 'farm', NOW);
+  assert.ok(second.ok, 'the default plot skips the one the builders are on');
+  assert.equal(second.order.plot, 1);
+  assert.equal(why(demolishPlot(second.city, balance, 1, NOW)), 'plot_busy');
+});
+
+test('a second research queue, and items speed up the orders of the second queues', () => {
+  let city: CityState = { ...builder(), extraQueues: { research: [NOW + HOUR] } };
+  const first = startResearch(city, balance, 'farming', NOW);
+  assert.ok(first.ok);
+  assert.equal(why(startResearch(first.city, balance, 'farming', NOW)), 'already_researching');
+  const second = startResearch(first.city, balance, 'roads', NOW);
+  assert.ok(second.ok, why(second));
+  city = second.city;
+  assert.equal(city.researchQueue2?.research, 'roads');
+  assert.equal(nextOrderEnd(city), Math.min(city.researchQueue!.finishAt, city.researchQueue2!.finishAt));
+  const used = useSpeedups({ ...city, items: { speed_research_24h: 1 } }, balance, 'research2', [{ item: 'speed_research_24h', count: 1 }], NOW);
+  assert.ok(used.ok && used.finished);
+  assert.equal(used.city.research?.roads, 1);
+  assert.equal(used.city.researchQueue?.research, 'farming', 'the main queue is left alone');
+});
+
+test('healing speedups speed up the healing only', () => {
+  const city = {
+    ...busy({ speed_heal_5m: 2 }),
+    wounded: {},
+    healing: { troops: { inf1: 5 }, startedAt: NOW - MIN, finishAt: NOW + 8 * MIN },
+  };
+  assert.deepEqual(useSpeedups(city, balance, 'build', [{ item: 'speed_heal_5m', count: 1 }], NOW), { ok: false, reason: 'wrong_order' });
+  assert.deepEqual(speedupPlan(city, balance, 'heal', 8 * MIN), [{ item: 'speed_heal_5m', count: 2 }]);
+  const used = useSpeedups(city, balance, 'heal', [{ item: 'speed_heal_5m', count: 2 }], NOW);
+  assert.ok(used.ok && used.finished);
+  assert.equal(used.city.troops?.inf1, 5);
+});
+
+test('each queue item opens one more queue: a second, then a third; with both open it lengthens the one closing first', () => {
+  let city: CityState = { ...builder(), items: { queue_build_24h: 2, queue_build_7d: 1 } };
+  const one = useBoost(city, balance, 'queue_build_24h', NOW);
+  assert.ok(one.ok);
+  const two = useBoost(one.city, balance, 'queue_build_7d', NOW + HOUR);
+  assert.ok(two.ok);
+  assert.deepEqual(extraQueuesUntil(two.city, 'build', NOW + HOUR), [NOW + 24 * HOUR, NOW + HOUR + 168 * HOUR]);
+  // Three builds at once.
+  city = two.city;
+  for (const building of ['barracks', 'wall', 'warehouse'] as const) {
+    const started = startUpgrade(city, balance, building, NOW + HOUR);
+    assert.ok(started.ok, `${building}: ${why(started)}`);
+    city = started.city;
+  }
+  assert.deepEqual([city.buildQueue?.building, city.buildQueue2?.building, city.buildQueue3?.building], ['barracks', 'wall', 'warehouse']);
+  assert.equal(why(startUpgrade(city, balance, 'academy', NOW + HOUR)), 'queue_busy');
+  // A third item adds its hours to the queue that closes first.
+  const three = useBoost(city, balance, 'queue_build_24h', NOW + 2 * HOUR);
+  assert.ok(three.ok);
+  assert.deepEqual(extraQueuesUntil(three.city, 'build', NOW + 2 * HOUR), [NOW + 48 * HOUR, NOW + HOUR + 168 * HOUR]);
+  // When the second has closed, the next item opens it again rather than lengthening the third.
+  const later = NOW + 30 * HOUR;
+  const again = useBoost({ ...advance(city, balance, later), items: { queue_build_24h: 1 } }, balance, 'queue_build_24h', later);
+  assert.ok(again.ok);
+  assert.deepEqual(extraQueuesUntil(again.city, 'build', later), [later + 24 * HOUR, NOW + HOUR + 168 * HOUR]);
 });

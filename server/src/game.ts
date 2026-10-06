@@ -3,7 +3,7 @@ import { BUILDING_IDS, RESEARCH_IDS, RESOURCE_IDS, TROOP_IDS } from '../../share
 import type { Balance, BuildingId, ItemBag, ResearchId, ResourceBag, TroopBag, TroopId } from '../../shared/src/balance/types.ts';
 import { CALM_WEEK } from '../../shared/src/balance/validate.ts';
 import { applyWeek, drawWeek, plagueCity, plagueLossPct, thinOut, weekAnnounceAt, weekIndex, weekStart } from '../../shared/src/weeks.ts';
-import { addBag, advance, castleLevel, createCity, demolishPlot, finishedOrders, nextOrderEnd, startUpgrade } from '../../shared/src/city.ts';
+import { addBag, advance, castleLevel, buildOrders, createCity, demolishPlot, finishedOrders, nextOrderEnd, startUpgrade } from '../../shared/src/city.ts';
 import type { CityState, DemolishBlock, UpgradeBlock } from '../../shared/src/city.ts';
 import { CHUNKS_PER_SIDE, CHUNK_SIZE } from '../../shared/src/map/constants.ts';
 import { tileAt } from '../../shared/src/map/generator.ts';
@@ -90,6 +90,7 @@ import {
   arriveExploring,
   dropShield,
   isExplorer,
+  isHiddenFromScouts,
   isShielded,
   noteRaid,
   noticesScouts,
@@ -124,8 +125,8 @@ import { DAY_MS, SHARE_MESSAGE, SHARE_STORY, SHOP_OPENED, dayOf, sourceOf } from
 import { SITTING_GAP_MS } from './stats.ts';
 import type { PlaytimeRow } from './store/statsStore.ts';
 import { buyShield, fundShare, isSpeedupTarget, speedUp } from '../../shared/src/crystals.ts';
-import { addItems, monsterDrop, openPacks, useSpeedups } from '../../shared/src/items.ts';
-import type { OpenPacksBlock, UseSpeedupsBlock } from '../../shared/src/items.ts';
+import { addItems, isCrystalPack, isItemTarget, itemDef, monsterDrop, openCrystals, openPacks, useBoost, useSpeedups } from '../../shared/src/items.ts';
+import type { OpenPacksBlock, UseBoostBlock, UseSpeedupsBlock } from '../../shared/src/items.ts';
 import { addVipPoints, vipPointsForCrystals } from '../../shared/src/vip.ts';
 import type { ShieldBlock, SpeedupBlock } from '../../shared/src/crystals.ts';
 import type { Lang } from '../../shared/src/i18n.ts';
@@ -244,7 +245,9 @@ export type ClaimOutcome = { ok: true; view: CityView } | { ok: false; reason: '
 /** Refusals of the shop: `bad_price` = the request named no price; `price_changed` = it is higher than the one named. */
 type ShopBlock = 'not_enough_crystals' | 'bad_price' | 'price_changed';
 export type SpeedupOutcome = { ok: true; view: CityView; price: number } | { ok: false; reason: SpeedupBlock | 'unknown_order' | ShopBlock };
-export type ItemOutcome = { ok: true; view: CityView } | { ok: false; reason: UseSpeedupsBlock | OpenPacksBlock | 'unknown_order' };
+export type ItemOutcome =
+  | { ok: true; view: CityView }
+  | { ok: false; reason: UseSpeedupsBlock | OpenPacksBlock | UseBoostBlock | 'unknown_order' | 'under_attack' | 'army_out' };
 export type ShieldOutcome =
   | { ok: true; view: CityView; price: number }
   | { ok: false; reason: ShieldBlock | 'under_attack' | 'army_out' | ShopBlock };
@@ -365,6 +368,8 @@ export interface Game {
   useSpeedups(playerId: number, target: unknown, uses: unknown): ItemOutcome;
   /** Opens `count` resource packs of one kind from the inventory. */
   openPacks(playerId: number, item: unknown, count: unknown): ItemOutcome;
+  /** Uses one shield or extra queue from the inventory (Р-119). */
+  useBoost(playerId: number, item: unknown): ItemOutcome;
   /** The player's latest reports, newest first. */
   reports(playerId: number): StoredReport[];
   /** Sends a caravan to the resource node on tile (x, y). */
@@ -1973,6 +1978,19 @@ export function createGame(deps: GameDeps): Game {
     return checkHero(city, balance, heroId);
   }
 
+  /**
+   * Why the castle may not put up a shield against attacks now, bought or from the inventory. A shield is
+   * not a way out of a battle already on its way, nor cover for one's own war: an attack, a rally or a
+   * scout on its way, or soldiers standing guard for an ally (sending them drops the shield too).
+   */
+  function shieldBlock(playerId: number, view: CityView): 'under_attack' | 'army_out' | null {
+    if (view.incoming.some((attack) => attack.kind === 'attack')) return 'under_attack';
+    const atWar = store
+      .marchesOf(playerId)
+      .some((m) => (m.kind === 'attack' || m.kind === 'rally' || m.kind === 'scout' || m.kind === 'reinforce') && m.state !== 'returning');
+    return atWar ? 'army_out' : null;
+  }
+
   function loadView(playerId: number): CityView {
     const player = store.getPlayer(playerId);
     const record = player ? store.getCity(playerId) : null;
@@ -1981,7 +1999,7 @@ export function createGame(deps: GameDeps): Game {
     // The day's counters as they stood before anything of today: what the next save writes down too.
     const city = rollEvent(record.city, rollDaily(record.city, advance(record.city, balance, at), baseBalance, utcDay(at)), baseBalance, at);
     // A build that finished while the player was away is written down, so the map shows the new level.
-    if (record.city.buildQueue && !city.buildQueue) {
+    if (buildOrders(city).length < buildOrders(record.city).length) {
       store.transaction(() => {
         const fresh = store.getCity(playerId);
         if (fresh) saveCity(playerId, advance(fresh.city, balance, at), at);
@@ -2317,7 +2335,7 @@ export function createGame(deps: GameDeps): Game {
 
     useSpeedups(playerId, target, uses) {
       seen(playerId);
-      if (!isSpeedupTarget(target)) return { ok: false, reason: 'unknown_order' };
+      if (!isItemTarget(target)) return { ok: false, reason: 'unknown_order' };
       return act(() => {
         const view = loadView(playerId);
         const result = useSpeedups(view.city, balance, target, uses, view.now);
@@ -2333,10 +2351,36 @@ export function createGame(deps: GameDeps): Game {
       seen(playerId);
       return act(() => {
         const view = loadView(playerId);
+        const def = itemDef(balance, item);
+        if (def && isCrystalPack(def)) {
+          // Crystals live beside the city: the items leave it and the crystals come in, in one step.
+          const opened = openCrystals(view.city, balance, item, count);
+          if (!opened.ok) return { ok: false, reason: opened.reason };
+          const credited = store.changeCrystals({ playerId, delta: opened.crystals, reason: 'item', note: String(item), at: view.now });
+          if (!credited.ok) throw new GameError('unknown_player');
+          saveCity(playerId, opened.city, view.now);
+          return { ok: true, view: loadView(playerId) };
+        }
         const result = openPacks(view.city, balance, item, count);
         if (!result.ok) return { ok: false, reason: result.reason };
         saveCity(playerId, result.city, view.now);
         return { ok: true, view: { ...view, city: result.city } };
+      });
+    },
+
+    useBoost(playerId, item) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const def = itemDef(balance, item);
+        if (def && 'shield' in def && def.shield === 'attack') {
+          const blocked = shieldBlock(playerId, view);
+          if (blocked) return { ok: false, reason: blocked };
+        }
+        const result = useBoost(view.city, balance, item, view.now);
+        if (!result.ok) return { ok: false, reason: result.reason };
+        saveCity(playerId, result.city, view.now);
+        return { ok: true, view: loadView(playerId) };
       });
     },
 
@@ -2346,13 +2390,8 @@ export function createGame(deps: GameDeps): Game {
       if (agreed === null) return { ok: false, reason: 'bad_price' };
       return act(() => {
         const view = loadView(playerId);
-        // A shield is not a way out of a battle already on its way, nor cover for one's own war:
-        // an attack, a rally or a scout on its way, or soldiers standing guard for an ally (sending them drops the shield too).
-        if (view.incoming.some((attack) => attack.kind === 'attack')) return { ok: false, reason: 'under_attack' };
-        const atWar = store
-          .marchesOf(playerId)
-          .some((m) => (m.kind === 'attack' || m.kind === 'rally' || m.kind === 'scout' || m.kind === 'reinforce') && m.state !== 'returning');
-        if (atWar) return { ok: false, reason: 'army_out' };
+        const blocked = shieldBlock(playerId, view);
+        if (blocked) return { ok: false, reason: blocked };
         const result = buyShield(view.city, balance, typeof offer === 'number' ? offer : NaN, view.now);
         if (!result.ok) return { ok: false, reason: result.reason };
         if (result.price > agreed) return { ok: false, reason: 'price_changed' };
@@ -2466,7 +2505,7 @@ export function createGame(deps: GameDeps): Game {
         if (target.playerId === playerId) return { ok: false, reason: 'own_castle' };
         if (alliance.allied(playerId, target.playerId)) return { ok: false, reason: 'ally' };
         const defender = advance(target.city, balance, view.now);
-        if (isShielded(defender, balance, view.now)) return { ok: false, reason: 'shielded' };
+        if (isHiddenFromScouts(defender, balance, view.now)) return { ok: false, reason: 'shielded' };
         if (store.countMarches(playerId, 'scout') >= balance.pvp.scoutSlots) return { ok: false, reason: 'no_free_scout' };
         // A scout keeps to open ground: a castle mountains and water close off cannot be looked at.
         const route = scoutRoute(worldSeed, view.position.x, view.position.y, x, y);

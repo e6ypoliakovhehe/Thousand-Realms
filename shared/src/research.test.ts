@@ -28,6 +28,7 @@ test('research needs an academy, the academy level of the table, resources and a
     toLevel: 1,
     cost: first.cost,
     timeSec: first.timeSec,
+    slot: 'researchQueue',
   });
   const roads = balance.research.roads.levels[0]!;
   assert.ok(roads.academyLevel > 1);

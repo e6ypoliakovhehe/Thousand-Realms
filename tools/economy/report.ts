@@ -68,6 +68,8 @@ function buildReport(balance: Balance): string {
   lines.push('(камня нужно вдвое меньше провианта, золота — ещё меньше), затем поднимает самую низкую постройку.');
   lines.push('Раз в день он берёт награду за вход (ресурсы и очки VIP) и открывает сундуки дня, которые заработал стройкой,');
   lines.push('наукой и обозами, а в первый заход дня забирает задания новичка и подвиги (см. ниже).');
+  lines.push('Ускорения из наград он тратит на замок и науку; вторую очередь стройки и науки из награды за вход открывает,');
+  lines.push('когда первая занята, и ставит туда то, что оставляет половину цены следующего уровня замка.');
   lines.push('Игрок с VIP получает очки VIP сразу. Войска, помощь альянса, недели астрологов и');
   lines.push('мероприятия в модель не входят, поэтому копится излишек провианта и дерева.');
   lines.push('');
@@ -99,7 +101,8 @@ function buildReport(balance: Balance): string {
       `Без обозов и науки тот же игрок доходит до замка 10 за ${reached(bare, 10)} вместо ${reached(regular, 10)}, ` +
       `до замка ${balance.maxLevel} — за ${reached(bare, balance.maxLevel)} вместо ${reached(regular, balance.maxLevel)}. ` +
       `Без награды за вход и сундуков дня замок ${balance.maxLevel} приходит за ${reached(simulateEconomy(balance, { dailyRewards: false }), balance.maxLevel)}, ` +
-      `а если не тратить ускорения из этих наград — за ${reached(simulateEconomy(balance, { useItems: false }), balance.maxLevel)}.`,
+      `если не тратить ускорения из этих наград — за ${reached(simulateEconomy(balance, { useItems: false }), balance.maxLevel)}, ` +
+      `а если не открывать вторую очередь стройки и науки из наград — за ${reached(simulateEconomy(balance, { extraQueues: false }), balance.maxLevel)}.`,
   );
   lines.push('');
 

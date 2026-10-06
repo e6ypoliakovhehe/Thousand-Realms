@@ -1992,6 +1992,21 @@ button.hud-player {
   color: var(--tone);
 }
 
+/* Shields and extra queues: the name and what it does may take two lines. */
+.items-boost {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.items-boost .shop-row-name {
+  white-space: normal;
+  line-height: 1.25;
+}
+
+.items-boost-text {
+  line-height: 1.3;
+}
+
 .shop-buy.items-gems,
 .shop-buy.items-all {
   min-width: 0;

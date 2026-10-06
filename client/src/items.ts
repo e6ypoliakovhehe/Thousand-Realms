@@ -2,24 +2,25 @@ import { TRAINING_BUILDINGS } from '../../shared/src/balance/types.ts';
 import type { Balance, TrainingBuilding } from '../../shared/src/balance/types.ts';
 import { advance } from '../../shared/src/city.ts';
 import type { CityState } from '../../shared/src/city.ts';
-import type { SpeedupTarget } from '../../shared/src/crystals.ts';
-import { formatDuration } from '../../shared/src/format.ts';
+import { formatAmount, formatDuration } from '../../shared/src/format.ts';
 import { t } from '../../shared/src/i18n.ts';
-import { itemCount, itemDef, packItems, speedupFits, speedupItems, speedupPlan } from '../../shared/src/items.ts';
-import type { ItemUse } from '../../shared/src/items.ts';
+import { EXTRA_TARGETS, boostItems, crystalItems, extraQueuesUntil, itemCount, itemDef, packItems, speedupFits, speedupItems, speedupPlan } from '../../shared/src/items.ts';
+import type { BoostDef, ItemTarget, ItemUse } from '../../shared/src/items.ts';
+import { shieldLeftMs } from '../../shared/src/siege.ts';
 import type { CityResponse } from '../../shared/src/protocol.ts';
 import type { Api } from './api.ts';
 import { ApiError } from './api.ts';
 import { el, setText } from './dom.ts';
 import { icon } from './icons.ts';
 import type { IconId } from './icons.ts';
-import { SPEEDUP_ICONS, gainText, itemName } from './itemText.ts';
+import { QUEUE_ICONS, SHIELD_ICONS, SPEEDUP_ICONS, boostIcon, gainText, itemName } from './itemText.ts';
 import type { GameStore } from './store.ts';
 
 /**
- * The inventory (Р-113): the panel of the tab «Инвентарь» (Р-114). On top the
- * running orders, each with a button that spends the speedups that fit it; below, what the player
- * has: speedups, and resource packs to open. The rules and the counts are the server's.
+ * The inventory (Р-113): the panel of the tab «Инвентарь» (Р-114). On top the shields and extra
+ * queues in force (Р-119) and the running orders, each with a button that spends the speedups that
+ * fit it; below, what the player has: speedups, shields and extra queues to use, and resource packs to
+ * open. The rules and the counts are the server's.
  */
 
 export interface ItemsSheet {
@@ -46,10 +47,20 @@ const REFUSALS: Record<string, string> = {
   no_order: 'Этот заказ уже закончился.',
   no_item: 'Таких предметов уже нет.',
   wrong_order: 'Это ускорение не подходит к заказу.',
+  under_attack: 'На замок идёт войско: щит сейчас поставить нельзя.',
+  army_out: 'Ваше войско в походе или стоит у союзника: щит можно, когда оно повернёт домой.',
 };
 
+/** What a shield or an extra queue does, under its name. */
+const BOOST_TEXT = {
+  attack: 'Замок нельзя атаковать и разведать. Спадёт, если вы нападёте сами.',
+  scout: 'Разведчики не увидят ничего. Атаковать замок можно.',
+  build: 'Ещё одна очередь стройки: вторая, а если она открыта, третья.',
+  research: 'Ещё одна очередь науки: вторая, а если она открыта, третья.',
+} as const;
+
 interface Order {
-  target: SpeedupTarget;
+  target: ItemTarget;
   icon: IconId;
   name: string;
   finishAt: number;
@@ -64,15 +75,21 @@ export function createItems(options: ItemsOptions): ItemsSheet {
   head.append(icon('i-bag'), el('b', '', t('Предметы')));
   const message = el('p', 'hud-sheet-text shop-message');
   message.hidden = true;
+  const activeTitle = el('h3', 'shop-title', t('Действует'));
+  const activeList = el('div', 'shop-list');
   const ordersTitle = el('h3', 'shop-title', t('Ускорить'));
   const orderList = el('div', 'shop-list');
   const speedTitle = el('h3', 'shop-title', t('Ускорения'));
   const speedList = el('div', 'items-grid');
+  const boostTitle = el('h3', 'shop-title', t('Щиты и очереди'));
+  const boostList = el('div', 'shop-list');
+  const gemTitle = el('h3', 'shop-title', t('Кристаллы'));
+  const gemList = el('div', 'shop-list');
   const packTitle = el('h3', 'shop-title', t('Ресурсы'));
   const packList = el('div', 'shop-list');
   const empty = el('p', 'hud-sheet-text shop-note', t('Предметов пока нет. Их дают награда за вход, сундуки дня, мероприятия, чудовища и боссы.'));
   const note = el('p', 'hud-sheet-text shop-note', t('Предметы лежат отдельно от склада: при грабеже их не забирают.'));
-  sheet.append(head, message, ordersTitle, orderList, speedTitle, speedList, packTitle, packList, empty, note);
+  sheet.append(head, message, activeTitle, activeList, ordersTitle, orderList, speedTitle, speedList, boostTitle, boostList, gemTitle, gemList, packTitle, packList, empty, note);
 
   let busy = false;
   /** What the lists show, so they are rebuilt only when it changes; timers update every tick. */
@@ -117,12 +134,14 @@ export function createItems(options: ItemsOptions): ItemsSheet {
 
   function ordersOf(city: CityState, now: number): Order[] {
     const orders: Order[] = [];
-    const add = (target: SpeedupTarget, iconId: IconId, name: string, finishAt: number): void => {
+    const add = (target: ItemTarget, iconId: IconId, name: string, finishAt: number): void => {
       if (finishAt > now) orders.push({ target, icon: iconId, name, finishAt });
     };
-    if (city.buildQueue) add('build', 'i-build', t`${balance.buildings[city.buildQueue.building].name}, ур. ${city.buildQueue.toLevel}`, city.buildQueue.finishAt);
-    if (city.researchQueue) {
-      add('research', 'i-research', t`${balance.research[city.researchQueue.research].name}, ур. ${city.researchQueue.toLevel}`, city.researchQueue.finishAt);
+    for (const [target, order] of [['build', city.buildQueue], ['build2', city.buildQueue2], ['build3', city.buildQueue3]] as const) {
+      if (order) add(target, 'i-build', t`${balance.buildings[order.building].name}, ур. ${order.toLevel}`, order.finishAt);
+    }
+    for (const [target, order] of [['research', city.researchQueue], ['research2', city.researchQueue2], ['research3', city.researchQueue3]] as const) {
+      if (order) add(target, 'i-research', t`${balance.research[order.research].name}, ур. ${order.toLevel}`, order.finishAt);
     }
     for (const building of TRAINING_BUILDINGS as readonly TrainingBuilding[]) {
       const order = city.training?.[building];
@@ -171,7 +190,57 @@ export function createItems(options: ItemsOptions): ItemsSheet {
     gems.append(icon('i-gem', 'hud-gems-icon'));
     gems.addEventListener('click', () => options.onOpenShop());
     if (!fits) use.hidden = true;
-    row.append(square, text, use, gems);
+    row.append(square, text, use);
+    // Crystals finish only the orders of the main queues; the extra ones are sped up by items alone.
+    if (!Object.hasOwn(EXTRA_TARGETS, order.target)) row.append(gems);
+    return row;
+  }
+
+  /** Shields and extra queues in force, each with the time it has left. */
+  function activeRows(city: CityState, now: number): HTMLElement[] {
+    const rows: HTMLElement[] = [];
+    const add = (iconId: IconId, name: string, until: number): void => {
+      const row = el('div', 'shop-row');
+      const square = el('span', 'shop-row-icon');
+      square.append(icon(iconId));
+      const text = el('span', 'shop-row-text');
+      const detail = el('span', 'shop-row-detail hud-num');
+      text.append(el('span', 'shop-row-name', name), detail);
+      timers.push({ finishAt: until, text: detail, extra: '' });
+      row.append(square, text);
+      rows.push(row);
+    };
+    const shield = shieldLeftMs(city, balance, now);
+    if (shield > 0) add(SHIELD_ICONS.attack, city.shieldNewbie ? t('Щит новичка') : t('Щит от нападений'), now + shield);
+    if ((city.scoutShieldUntil ?? 0) > now) add(SHIELD_ICONS.scout, t('Щит от разведки'), city.scoutShieldUntil!);
+    extraQueuesUntil(city, 'build', now).forEach((until, i) => {
+      if (until !== null) add(QUEUE_ICONS.build, t`Очередь стройки ${i + 2}`, until);
+    });
+    extraQueuesUntil(city, 'research', now).forEach((until, i) => {
+      if (until !== null) add(QUEUE_ICONS.research, t`Очередь науки ${i + 2}`, until);
+    });
+    return rows;
+  }
+
+  function boostRow(city: CityState, id: string, def: BoostDef): HTMLElement | null {
+    const count = itemCount(city, id);
+    if (count === 0) return null;
+    const row = el('div', 'shop-row items-boost');
+    const square = el('span', 'shop-row-icon');
+    square.append(icon(boostIcon(def)));
+    const text = el('span', 'shop-row-text');
+    const what = t(BOOST_TEXT['shield' in def ? def.shield : def.queue]);
+    text.append(el('span', 'shop-row-name', `${itemName(balance, def)} ×${count}`), el('span', 'shop-row-detail items-boost-text', what));
+    const use = el('button', 'shop-buy', t('Применить'));
+    use.type = 'button';
+    use.disabled = busy;
+    use.addEventListener('click', () =>
+      run(
+        () => api.useBoost(id),
+        () => t`Применено: ${itemName(balance, def).toLowerCase()}.`,
+      ),
+    );
+    row.append(square, text, use);
     return row;
   }
 
@@ -188,26 +257,29 @@ export function createItems(options: ItemsOptions): ItemsSheet {
     return tile;
   }
 
+  /** A pack of resources or of crystals, with buttons to open one or all. */
   function packRow(city: CityState, id: string): HTMLElement | null {
     const def = itemDef(balance, id);
     const count = itemCount(city, id);
-    if (!def || !('resource' in def) || count === 0) return null;
+    if (!def || !('resource' in def || 'crystals' in def) || count === 0) return null;
     const row = el('div', 'shop-row');
-    const square = el('span', `shop-row-icon res-${def.resource}`);
-    square.append(icon(`i-${def.resource}` as IconId));
+    const square = el('span', 'resource' in def ? `shop-row-icon res-${def.resource}` : 'shop-row-icon');
+    square.append('resource' in def ? icon(`i-${def.resource}` as IconId) : icon('i-gem', 'hud-gems-icon'));
     const text = el('span', 'shop-row-text');
     text.append(el('span', 'shop-row-name', itemName(balance, def)), el('span', 'shop-row-detail hud-num', `×${count}`));
     row.append(square, text);
     const openOne = el('button', 'shop-buy', t('Открыть'));
     openOne.type = 'button';
     openOne.disabled = busy;
-    openOne.addEventListener('click', () => run(() => api.openPacks(id, 1), (before) => t`Получено: ${gainText(balance, before, store.view().city)}.`));
+    const got = (opened: number) => (before: CityState): string =>
+      'crystals' in def ? t`Получено кристаллов: ${formatAmount(def.crystals * opened)}.` : t`Получено: ${gainText(balance, before, store.view().city)}.`;
+    openOne.addEventListener('click', () => run(() => api.openPacks(id, 1), got(1)));
     row.append(openOne);
     if (count > 1) {
       const openAll = el('button', 'shop-buy items-all', t('Все'));
       openAll.type = 'button';
       openAll.disabled = busy;
-      openAll.addEventListener('click', () => run(() => api.openPacks(id, count), (before) => t`Получено: ${gainText(balance, before, store.view().city)}.`));
+      openAll.addEventListener('click', () => run(() => api.openPacks(id, count), got(count)));
       row.append(openAll);
     }
     return row;
@@ -219,17 +291,31 @@ export function createItems(options: ItemsOptions): ItemsSheet {
     const city = advance(store.view().city, balance, now);
     const orders = ordersOf(city, now);
     // Rebuilt when the orders, the items or the busy state change; a timer alone only rewrites its line.
-    const state = JSON.stringify([orders.map((o) => [o.target, o.finishAt]), city.items ?? {}, busy]);
+    // What is in force: a shield or queue that runs out drops out of the list.
+    const active = [
+      shieldLeftMs(city, balance, now) > 0 ? city.shieldUntil : 0,
+      city.shieldNewbie,
+      (city.scoutShieldUntil ?? 0) > now ? city.scoutShieldUntil : 0,
+      extraQueuesUntil(city, 'build', now),
+      extraQueuesUntil(city, 'research', now),
+    ];
+    const state = JSON.stringify([orders.map((o) => [o.target, o.finishAt]), city.items ?? {}, busy, active]);
     if (state !== shown) {
       shown = state;
       timers.length = 0;
+      activeList.replaceChildren(...activeRows(city, now));
+      activeTitle.hidden = activeList.childElementCount === 0;
       orderList.replaceChildren(...orders.map((order) => orderRow(city, order, now)));
+      boostList.replaceChildren(...boostItems(balance).flatMap(({ id, ...def }) => boostRow(city, id, def) ?? []));
+      boostTitle.hidden = boostList.childElementCount === 0;
       speedList.replaceChildren(...speedupItems(balance).flatMap((item) => speedupTile(city, item.id) ?? []));
+      gemList.replaceChildren(...crystalItems(balance).flatMap((item) => packRow(city, item.id) ?? []));
+      gemTitle.hidden = gemList.childElementCount === 0;
       packList.replaceChildren(...packItems(balance).flatMap((item) => packRow(city, item.id) ?? []));
       ordersTitle.hidden = orders.length === 0;
       speedTitle.hidden = speedList.childElementCount === 0;
       packTitle.hidden = packList.childElementCount === 0;
-      empty.hidden = speedList.childElementCount > 0 || packList.childElementCount > 0;
+      empty.hidden = [speedList, boostList, gemList, packList].some((list) => list.childElementCount > 0);
     }
     for (const timer of timers) setText(timer.text, formatDuration(Math.max(0, timer.finishAt - now)) + timer.extra);
   }

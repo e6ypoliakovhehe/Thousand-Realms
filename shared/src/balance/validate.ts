@@ -1,4 +1,4 @@
-import { BUILDING_IDS, GEAR_SLOTS, HERO_IDS, HERO_SKILLS, RESEARCH_BRANCHES, RESEARCH_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS, TROOP_STATS, TROOP_TYPES, WEEK_SCALES, DAILY_COUNTERS, EVENT_COUNTERS, QUEST_COUNTERS, SPEEDUP_KINDS, isProductionBuilding } from './types.ts';
+import { BUILDING_IDS, GEAR_SLOTS, HERO_IDS, HERO_SKILLS, RESEARCH_BRANCHES, RESEARCH_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS, TROOP_STATS, TROOP_TYPES, WEEK_SCALES, DAILY_COUNTERS, EVENT_COUNTERS, QUEST_COUNTERS, SPEEDUP_KINDS, SHIELD_KINDS, QUEUE_KINDS, isProductionBuilding } from './types.ts';
 import type { Balance, BuildingId, ResearchId, ResourceBag, ResourceId, TroopType } from './types.ts';
 import { BOSS_LEVELS, MONSTER_KINDS } from '../map/tiles.ts';
 
@@ -470,8 +470,16 @@ function checkItems(root: Record<string, any>): void {
     } else if ('resource' in def) {
       if (!(RESOURCE_IDS as readonly string[]).includes(def.resource)) throw new Error(`${path}.resource: unknown resource`);
       asInt(def.amount, `${path}.amount`, 1);
+    } else if ('shield' in def) {
+      if (!(SHIELD_KINDS as readonly string[]).includes(def.shield)) throw new Error(`${path}.shield: unknown kind`);
+      asInt(def.hours, `${path}.hours`, 1);
+    } else if ('queue' in def) {
+      if (!(QUEUE_KINDS as readonly string[]).includes(def.queue)) throw new Error(`${path}.queue: unknown kind`);
+      asInt(def.hours, `${path}.hours`, 1);
+    } else if ('crystals' in def) {
+      asInt(def.crystals, `${path}.crystals`, 1);
     } else {
-      throw new Error(`${path}: neither a speedup nor a resource pack`);
+      throw new Error(`${path}: neither a speedup, a resource pack, a shield, a queue nor crystals`);
     }
   }
   const bag = (value: unknown, path: string): void => {

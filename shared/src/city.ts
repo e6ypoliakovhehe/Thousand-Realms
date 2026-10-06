@@ -5,6 +5,7 @@ import type {
   GearSlot,
   HeroId,
   ItemBag,
+  QueueKind,
   ResearchId,
   ResourceBag,
   Resources,
@@ -84,6 +85,17 @@ export interface CityState {
   research?: Partial<Record<ResearchId, number>>;
   /** The second queue: one research at a time. */
   researchQueue?: ResearchOrder | null;
+  /**
+   * The extra build and research queues items open for some hours (Р-119): each item one more, so a
+   * second and a third. An order put in one while it was open finishes even after that; absent or
+   * null when nothing is in it.
+   */
+  buildQueue2?: BuildOrder | null;
+  buildQueue3?: BuildOrder | null;
+  researchQueue2?: ResearchOrder | null;
+  researchQueue3?: ResearchOrder | null;
+  /** Until when each extra queue of a kind is open: [second, third]. */
+  extraQueues?: Partial<Record<QueueKind, number[]>>;
   /** Soldiers standing in the castle. Those on a march are in the march, not here. */
   troops?: TroopBag;
   /** One training order per training building. */
@@ -96,6 +108,8 @@ export interface CityState {
   shieldUntil?: number;
   /** The shield is the newcomer's one: it also ends at a castle level and when the owner attacks someone. */
   shieldNewbie?: boolean;
+  /** Scouts see nothing of the castle until this moment, though armies may still attack it (Р-119). */
+  scoutShieldUntil?: number;
   /**
    * Castles this city looted lately: "x:y" -> the moment it may attack that castle again.
    * Kept on the attacker's side, so no city ever stores who attacked it.
@@ -160,6 +174,7 @@ export type UpgradeBlock =
   | 'plot_locked'
   | 'plot_taken'
   | 'queue_busy'
+  | 'already_building'
   | 'max_level'
   | 'locked'
   | 'castle_level'
@@ -167,7 +182,16 @@ export type UpgradeBlock =
   | 'resources';
 
 export type UpgradeCheck =
-  | { ok: true; toLevel: number; cost: ResourceBag; timeSec: number; /** Production buildings: the plot the order goes to. */ plot?: number }
+  | {
+      ok: true;
+      toLevel: number;
+      cost: ResourceBag;
+      timeSec: number;
+      /** Production buildings: the plot the order goes to. */
+      plot?: number;
+      /** The queue the order goes to: the main one, or the extra one while an item keeps it open. */
+      slot: BuildSlot;
+    }
   | { ok: false; reason: UpgradeBlock; missing?: Partial<Record<BuildingId, number>> };
 
 const MS_PER_HOUR = 3_600_000;
@@ -244,16 +268,52 @@ export function addBag(resources: Resources, bag: ResourceBag): Resources {
   return next;
 }
 
-function finishBuild(city: CityState, balance: Balance, order: BuildOrder): CityState {
+/** The field of the city a build order stands in. */
+export type BuildSlot = 'buildQueue' | 'buildQueue2' | 'buildQueue3';
+/** The field of the city a research order stands in. */
+export type ResearchSlot = 'researchQueue' | 'researchQueue2' | 'researchQueue3';
+/** The main queue first, then the extra ones items open: `extraQueues[kind][i]` is for slot i + 1. */
+export const BUILD_SLOTS: readonly BuildSlot[] = ['buildQueue', 'buildQueue2', 'buildQueue3'];
+export const RESEARCH_SLOTS: readonly ResearchSlot[] = ['researchQueue', 'researchQueue2', 'researchQueue3'];
+/** How many extra queues of a kind items may open at once. */
+export const EXTRA_QUEUES = BUILD_SLOTS.length - 1;
+
+/** The build orders under way, the main queue first. */
+export function buildOrders(city: CityState): BuildOrder[] {
+  return BUILD_SLOTS.flatMap((slot) => city[slot] ?? []);
+}
+
+/** The research orders under way, the main queue first. */
+export function researchOrders(city: CityState): ResearchOrder[] {
+  return RESEARCH_SLOTS.flatMap((slot) => city[slot] ?? []);
+}
+
+/** Until when extra queue number `index` (0 for the second) of this kind is open, or null when it is closed at `now`. */
+export function extraQueueUntil(city: CityState, kind: QueueKind, index: number, now: number): number | null {
+  const until = city.extraQueues?.[kind]?.[index];
+  return typeof until === 'number' && now < until ? until : null;
+}
+
+/** The first queue of a list that is free and open at `now`: the main one, else an extra one an item keeps open. */
+function freeSlot<S extends BuildSlot | ResearchSlot>(city: CityState, kind: QueueKind, slots: readonly S[], now: number): S | null {
+  return slots.find((slot, i) => !city[slot] && (i === 0 || extraQueueUntil(city, kind, i - 1, now) !== null)) ?? null;
+}
+
+/** The castle upgrade under way, in whichever queue it is. */
+export function castleOrder(city: CityState): BuildOrder | null {
+  return buildOrders(city).find((order) => order.building === 'castle') ?? null;
+}
+
+function finishBuild(city: CityState, balance: Balance, order: BuildOrder, slot: BuildSlot): CityState {
   let next: CityState;
   if (isProductionBuilding(order.building) && order.plot !== undefined) {
     const plots = [...plotsOf(city)];
     // A gap before the plot (hand-edited data) is filled with empty plots, never left as a hole.
     while (plots.length < order.plot) plots.push(null);
     plots[order.plot] = { building: order.building, level: order.toLevel };
-    next = { ...city, plots, buildQueue: null };
+    next = { ...city, plots, [slot]: null };
   } else {
-    next = { ...city, buildings: { ...city.buildings, [order.building]: order.toLevel }, buildQueue: null };
+    next = { ...city, buildings: { ...city.buildings, [order.building]: order.toLevel }, [slot]: null };
   }
   if (order.building === 'castle') {
     const reward = balance.castleRewards[String(order.toLevel)];
@@ -262,8 +322,8 @@ function finishBuild(city: CityState, balance: Balance, order: BuildOrder): City
   return next;
 }
 
-function finishResearch(city: CityState, order: ResearchOrder): CityState {
-  return { ...city, research: { ...city.research, [order.research]: order.toLevel }, researchQueue: null };
+function finishResearch(city: CityState, order: ResearchOrder, slot: ResearchSlot): CityState {
+  return { ...city, research: { ...city.research, [order.research]: order.toLevel }, [slot]: null };
 }
 
 function finishTraining(city: CityState, balance: Balance, building: TrainingBuilding, order: TrainOrder): CityState {
@@ -293,8 +353,7 @@ function dueTraining(city: CityState, now: number): { building: TrainingBuilding
 /** The moment the first unfinished order of the city ends, or null when nothing is in progress. */
 export function nextOrderEnd(city: CityState): number | null {
   const ends: number[] = [];
-  if (city.buildQueue) ends.push(city.buildQueue.finishAt);
-  if (city.researchQueue) ends.push(city.researchQueue.finishAt);
+  for (const order of [...buildOrders(city), ...researchOrders(city)]) ends.push(order.finishAt);
   if (city.healing) ends.push(city.healing.finishAt);
   for (const order of Object.values(city.training ?? {})) if (order) ends.push(order.finishAt);
   const real = ends.filter((at) => Number.isFinite(at));
@@ -318,11 +377,15 @@ export type FinishedOrder = { at: number } & (
 export function finishedOrders(before: CityState, after: CityState): FinishedOrder[] {
   const done: FinishedOrder[] = [];
   const same = (a: { startedAt: number }, b: { startedAt: number } | null | undefined): boolean => !!b && a.startedAt === b.startedAt;
-  const build = before.buildQueue;
-  if (build && !same(build, after.buildQueue)) done.push({ kind: 'build', at: build.finishAt, building: build.building, level: build.toLevel });
-  const research = before.researchQueue;
-  if (research && !same(research, after.researchQueue)) {
-    done.push({ kind: 'research', at: research.finishAt, research: research.research, level: research.toLevel });
+  for (const slot of BUILD_SLOTS) {
+    const build = before[slot];
+    if (build && !same(build, after[slot])) done.push({ kind: 'build', at: build.finishAt, building: build.building, level: build.toLevel });
+  }
+  for (const slot of RESEARCH_SLOTS) {
+    const research = before[slot];
+    if (research && !same(research, after[slot])) {
+      done.push({ kind: 'research', at: research.finishAt, research: research.research, level: research.toLevel });
+    }
   }
   for (const [building, order] of Object.entries(before.training ?? {}) as [TrainingBuilding, TrainOrder][]) {
     if (!same(order, after.training?.[building])) done.push({ kind: 'training', at: order.finishAt, troop: order.troop, count: order.count });
@@ -345,20 +408,29 @@ export function advance(city: CityState, balance: Balance, now: number): CitySta
   // A city saved before the yard had plots is moved onto them first.
   let next = withPlots(city);
   for (;;) {
-    const build = next.buildQueue && next.buildQueue.finishAt <= now ? next.buildQueue : null;
-    const research = next.researchQueue && next.researchQueue.finishAt <= now ? next.researchQueue : null;
+    // The build and research due first, of either queue; the main queue wins a tie.
+    let build: { order: BuildOrder; slot: BuildSlot } | null = null;
+    for (const slot of BUILD_SLOTS) {
+      const order = next[slot];
+      if (order && order.finishAt <= now && (!build || order.finishAt < build.order.finishAt)) build = { order, slot };
+    }
+    let research: { order: ResearchOrder; slot: ResearchSlot } | null = null;
+    for (const slot of RESEARCH_SLOTS) {
+      const order = next[slot];
+      if (order && order.finishAt <= now && (!research || order.finishAt < research.order.finishAt)) research = { order, slot };
+    }
     const training = dueTraining(next, now);
     const healing = next.healing && next.healing.finishAt <= now ? next.healing : null;
-    const buildAt = build?.finishAt ?? Infinity;
-    const researchAt = research?.finishAt ?? Infinity;
+    const buildAt = build?.order.finishAt ?? Infinity;
+    const researchAt = research?.order.finishAt ?? Infinity;
     const trainingAt = training?.order.finishAt ?? Infinity;
     const healingAt = healing?.finishAt ?? Infinity;
     const first = Math.min(buildAt, researchAt, trainingAt, healingAt);
     if (first === Infinity) break;
     if (build && buildAt === first) {
-      next = finishBuild(accrue(next, balance, buildAt), balance, build);
+      next = finishBuild(accrue(next, balance, buildAt), balance, build.order, build.slot);
     } else if (research && researchAt === first) {
-      next = finishResearch(accrue(next, balance, researchAt), research);
+      next = finishResearch(accrue(next, balance, researchAt), research.order, research.slot);
     } else if (training && trainingAt === first) {
       next = finishTraining(accrue(next, balance, trainingAt), balance, training.building, training.order);
     } else if (healing && healingAt === first) {
@@ -409,7 +481,13 @@ export function checkUpgrade(city: CityState, balance: Balance, building: Buildi
   } else if (plot !== undefined) {
     return { ok: false, reason: 'bad_plot' };
   }
-  if (city.buildQueue) return { ok: false, reason: 'queue_busy' };
+  const slot = freeBuildSlot(city);
+  if (!slot) return { ok: false, reason: 'queue_busy' };
+  // Two queues never raise one building: the second order would count from the level the first one is lifting.
+  const orders = buildOrders(city);
+  if (isProductionBuilding(building) ? orders.some((o) => o.plot === plot) : orders.some((o) => o.building === building)) {
+    return { ok: false, reason: 'already_building' };
+  }
 
   const def = balance.buildings[building];
   const toLevel = (isProductionBuilding(building) ? (standing?.level ?? 0) : buildingLevel(city, building)) + 1;
@@ -427,7 +505,20 @@ export function checkUpgrade(city: CityState, balance: Balance, building: Buildi
   for (const id of RESOURCE_IDS) {
     if (city.resources[id] < (level.cost[id] ?? 0)) return { ok: false, reason: 'resources' };
   }
-  return { ok: true, toLevel, cost: level.cost, timeSec: buildTimeSec(city, balance, level.timeSec), ...(plot === undefined ? {} : { plot }) };
+  return { ok: true, toLevel, cost: level.cost, timeSec: buildTimeSec(city, balance, level.timeSec), slot, ...(plot === undefined ? {} : { plot }) };
+}
+
+/**
+ * The queue a new build order would go to: the main one when it is free, else an extra one while an
+ * item keeps it open. Call on a city advanced to now: its clock is the moment asked about.
+ */
+export function freeBuildSlot(city: CityState): BuildSlot | null {
+  return freeSlot(city, 'build', BUILD_SLOTS, city.resourcesAt);
+}
+
+/** The queue a new research would go to, as `freeBuildSlot`. Call on a city advanced to now. */
+export function freeResearchSlot(city: CityState): ResearchSlot | null {
+  return freeSlot(city, 'research', RESEARCH_SLOTS, city.resourcesAt);
 }
 
 export type StartUpgradeResult =
@@ -457,7 +548,7 @@ export function startUpgrade(
     startedAt,
     finishAt: startedAt + check.timeSec * 1000,
   };
-  return { ok: true, order, city: { ...current, resources, buildQueue: order, buildsStarted: (current.buildsStarted ?? 0) + 1 } };
+  return { ok: true, order, city: { ...current, resources, [check.slot]: order, buildsStarted: (current.buildsStarted ?? 0) + 1 } };
 }
 
 export type DemolishBlock = 'bad_plot' | 'plot_empty' | 'plot_busy';
@@ -477,7 +568,7 @@ export function demolishPlot(city: CityState, balance: Balance, plot: number, no
   const plots = [...plotsOf(current)];
   const standing = plots[plot] ?? null;
   // The builders are at work on this very plot: the order would end on a building that is no more.
-  if (current.buildQueue?.plot === plot) return { ok: false, reason: 'plot_busy', city: current };
+  if (buildOrders(current).some((order) => order.plot === plot)) return { ok: false, reason: 'plot_busy', city: current };
   if (!standing) return { ok: false, reason: 'plot_empty', city: current };
   plots[plot] = null;
   return { ok: true, removed: standing, city: { ...current, plots } };

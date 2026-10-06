@@ -1,3 +1,4 @@
+import { castleOrder } from '../../../shared/src/city.ts';
 import type { CityState } from '../../../shared/src/city.ts';
 import type { March } from '../../../shared/src/march.ts';
 import type { AllianceStore } from '../store/allianceStore.ts';
@@ -181,7 +182,7 @@ export function watchStore(store: Store, live: Live): Store {
     saveCity(playerId: number, city: CityState, now: number) {
       store.saveCity(playerId, city, now);
       live.player(playerId);
-      const order = city.buildQueue?.building === 'castle' ? city.buildQueue : null;
+      const order = castleOrder(city);
       const look = `${city.buildings.castle ?? 0}|${order?.toLevel}|${order?.finishAt}|${city.shieldUntil}|${city.shieldNewbie}`;
       if (looks.get(playerId) === look) return;
       looks.set(playerId, look);

@@ -77,12 +77,21 @@ test('caravans, research, daily rewards and VIP make the road shorter, and the p
 });
 
 test('quests and feats pay, but do not inflate: the road to castle 30 stays a year', () => {
-  const full = simulateEconomy(balance);
-  const none = simulateEconomy(balance, { quests: false });
+  // Without the second queues: their first day can move castle 10 by a day either way and hide what quests do.
+  const full = simulateEconomy(balance, { extraQueues: false });
+  const none = simulateEconomy(balance, { quests: false, extraQueues: false });
   assert.ok(full.questRewards.food > 0 && full.questRewards.stone > 0, 'the chain and the feats are taken');
   assert.deepEqual(none.questRewards, { food: 0, wood: 0, stone: 0, gold: 0 });
   // The model takes every quest the moment the chain reaches it, faster than any player: even so a few per cent at most.
   for (const level of [10, 15, 30]) assert.ok(at(full, level) >= at(none, level) * 0.97, `castle ${level}`);
+});
+
+test('the second queues from rewards save weeks of a year, not months (Р-119)', () => {
+  const full = simulateEconomy(balance);
+  const one = simulateEconomy(balance, { extraQueues: false });
+  assert.ok(at(full, 30) < at(one, 30), 'the second queue is used and pays');
+  assert.ok(at(one, 30) - at(full, 30) < 45 * DAY);
+  assert.ok(at(full, 30) > 300 * DAY, 'castle 30 is still about a year away');
 });
 
 test('the simulation is deterministic', () => {

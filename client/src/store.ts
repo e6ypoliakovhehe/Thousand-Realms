@@ -1,3 +1,4 @@
+import { nextOrderEnd } from '../../shared/src/city.ts';
 import type { CityResponse } from '../../shared/src/protocol.ts';
 import type { Api } from './api.ts';
 import { NO_LIVE } from './live.ts';
@@ -46,10 +47,8 @@ const LIVE_IDLE_REFRESH_MS = 180_000;
 function nextEventOf(view: CityResponse): number {
   let next = Infinity;
   for (const march of view.marches) next = Math.min(next, march.nextEventAt);
-  if (view.city.buildQueue) next = Math.min(next, view.city.buildQueue.finishAt);
-  if (view.city.researchQueue) next = Math.min(next, view.city.researchQueue.finishAt);
-  for (const order of Object.values(view.city.training ?? {})) next = Math.min(next, order.finishAt);
-  if (view.city.healing) next = Math.min(next, view.city.healing.finishAt);
+  const orderEnd = nextOrderEnd(view.city);
+  if (orderEnd !== null) next = Math.min(next, orderEnd);
   for (const attack of view.incoming) next = Math.min(next, attack.arriveAt);
   return next;
 }
