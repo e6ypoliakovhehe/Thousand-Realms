@@ -497,6 +497,7 @@ export const EN: Record<string, string> = {
   'Цитадель': 'Citadel',
   'Горы': 'Mountains',
   'Вода': 'Water',
+  'Ворота': 'Gate',
   'Чудовище, ур. {0}': 'Monster, lvl {0}',
   'Кристальная шахта, ур. {0}': 'Crystal Mine, lvl {0}',
   'Свободная земля': 'Free land',

@@ -2,6 +2,7 @@ import { hashUnit } from '../rng.ts';
 import { CHUNK_SIZE, MAP_SIZE, TILES_PER_CHUNK } from './constants.ts';
 import { MONSTER_KINDS, OBJECT, STRONGHOLD_TYPES, TERRAIN, packTile, tileObject, tileTerrain } from './tiles.ts';
 import type { StrongholdType } from './tiles.ts';
+import { borderTile, isBarrier } from './borders.ts';
 import { zoneAt } from './zones.ts';
 import type { ZoneId } from './zones.ts';
 
@@ -153,6 +154,8 @@ function baseTile(seed: number, x: number, y: number): number {
     return packTile(TERRAIN.plain, OBJECT.stronghold, STRONGHOLD_TYPES.indexOf(stronghold.type), 0);
   }
   if (CLEARED_KEYS.has(key)) return packTile(TERRAIN.plain);
+  const border = borderTile(seed, x, y);
+  if (border !== undefined) return border;
 
   if (terrainNoise(seed, x, y, SALT.mountain) > MOUNTAIN_THRESHOLD) return packTile(TERRAIN.mountain);
   if (terrainNoise(seed, x, y, SALT.water) > WATER_THRESHOLD) return packTile(TERRAIN.water);
@@ -235,7 +238,7 @@ function passesOf(seed: number): Set<number> {
   for (const s of STRONGHOLDS) {
     const valley = closedValley(open, s.x, s.y);
     if (!valley) continue;
-    // The shortest way from the valley through rock and water to open land.
+    // The shortest way from the valley through rock and water to open land; never through a border.
     const inValley = new Set(valley);
     const from = new Map<number, number>();
     const queue = valley.slice().sort((a, b) => a - b);
@@ -251,7 +254,7 @@ function passesOf(seed: number): Set<number> {
       for (const [dx, dy] of STEPS) {
         const nx = x + dx;
         const ny = y + dy;
-        if (!inMap(nx, ny) || from.has(tileKey(nx, ny))) continue;
+        if (!inMap(nx, ny) || from.has(tileKey(nx, ny)) || isBarrier(seed, nx, ny)) continue;
         from.set(tileKey(nx, ny), key);
         queue.push(tileKey(nx, ny));
       }
