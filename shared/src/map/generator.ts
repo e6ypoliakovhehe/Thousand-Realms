@@ -1,6 +1,6 @@
 import { hashUnit } from '../rng.ts';
 import { CHUNK_SIZE, MAP_SIZE, TILES_PER_CHUNK } from './constants.ts';
-import { MONSTER_KINDS, OBJECT, STRONGHOLD_TYPES, TERRAIN, packTile } from './tiles.ts';
+import { MONSTER_KINDS, OBJECT, STRONGHOLD_TYPES, TERRAIN, packTile, tileObject, tileTerrain } from './tiles.ts';
 import type { StrongholdType } from './tiles.ts';
 import { zoneAt } from './zones.ts';
 import type { ZoneId } from './zones.ts';
@@ -145,8 +145,8 @@ function pickKind(seed: number, x: number, y: number): number {
   return Math.floor(hashUnit(seed, x, y, SALT.monsterKind) * MONSTER_KINDS);
 }
 
-/** The static tile at (x, y). Coordinates must be inside the map. */
-export function tileAt(seed: number, x: number, y: number): number {
+/** The tile the noise makes, before closed valleys are opened or filled. */
+function baseTile(seed: number, x: number, y: number): number {
   const key = tileKey(x, y);
   const stronghold = STRONGHOLD_BY_KEY.get(key);
   if (stronghold) {
@@ -184,16 +184,195 @@ export function tileAt(seed: number, x: number, y: number): number {
   return packTile(TERRAIN.plain);
 }
 
+/**
+ * Every target on the map can be reached by a scout, who rides round mountains and water (Р-106).
+ * Where the noise closes a little valley off on every side, the valley is filled with the rock or
+ * water around it; where a stronghold stands in one, a pass is cut through to open ground instead.
+ * Both are pure functions of the seed: the server and the page make the same map.
+ */
+
+/** A valley this far across or more counts as open land: a closed one is never near this size. */
+const VALLEY_REACH = 60;
+
+const inMap = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < MAP_SIZE && y < MAP_SIZE;
+const STEPS = [
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+  [0, -1],
+] as const;
+
+/**
+ * The open tiles joined to (x, y) when they stay within VALLEY_REACH of it, or null when they
+ * reach further: then (x, y) lies on open land.
+ */
+function closedValley(open: (x: number, y: number) => boolean, x: number, y: number): number[] | null {
+  const seen = new Set<number>([tileKey(x, y)]);
+  const queue = [x, y];
+  for (let i = 0; i < queue.length; i += 2) {
+    const qx = queue[i]!;
+    const qy = queue[i + 1]!;
+    if (Math.abs(qx - x) > VALLEY_REACH || Math.abs(qy - y) > VALLEY_REACH) return null;
+    for (const [dx, dy] of STEPS) {
+      const nx = qx + dx;
+      const ny = qy + dy;
+      if (!inMap(nx, ny) || seen.has(tileKey(nx, ny)) || !open(nx, ny)) continue;
+      seen.add(tileKey(nx, ny));
+      queue.push(nx, ny);
+    }
+  }
+  return [...seen];
+}
+
+const passes = new Map<number, Set<number>>();
+
+/** The tiles cut open so that every stronghold of the world of `seed` stands on open land. */
+function passesOf(seed: number): Set<number> {
+  const known = passes.get(seed);
+  if (known) return known;
+  const cut = new Set<number>();
+  const open = (x: number, y: number): boolean => cut.has(tileKey(x, y)) || tileTerrain(baseTile(seed, x, y)) === TERRAIN.plain;
+  for (const s of STRONGHOLDS) {
+    const valley = closedValley(open, s.x, s.y);
+    if (!valley) continue;
+    // The shortest way from the valley through rock and water to open land.
+    const inValley = new Set(valley);
+    const from = new Map<number, number>();
+    const queue = valley.slice().sort((a, b) => a - b);
+    for (const key of queue) from.set(key, -1);
+    for (let i = 0; i < queue.length; i++) {
+      const key = queue[i]!;
+      const x = key % MAP_SIZE;
+      const y = (key - x) / MAP_SIZE;
+      if (!inValley.has(key) && open(x, y) && !closedValley(open, x, y)) {
+        for (let k = from.get(key)!; k !== -1 && !inValley.has(k); k = from.get(k)!) cut.add(k);
+        break;
+      }
+      for (const [dx, dy] of STEPS) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (!inMap(nx, ny) || from.has(tileKey(nx, ny))) continue;
+        from.set(tileKey(nx, ny), key);
+        queue.push(tileKey(nx, ny));
+      }
+    }
+  }
+  passes.set(seed, cut);
+  return cut;
+}
+
+/** Recently made chunks: neighbours share their edges, and tileAt reads the chunk of its tile. */
+const CACHE_SIZE = 4000;
+const rawChunks = new Map<string, Uint16Array>();
+const chunks = new Map<string, Uint16Array>();
+
+function remembered(cache: Map<string, Uint16Array>, key: string, make: () => Uint16Array): Uint16Array {
+  const known = cache.get(key);
+  if (known) return known;
+  const made = make();
+  cache.set(key, made);
+  if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value!);
+  return made;
+}
+
+/** The chunk with the stronghold passes cut, before closed valleys are filled. */
+function rawChunk(seed: number, cx: number, cy: number): Uint16Array {
+  return remembered(rawChunks, `${seed}:${cx}:${cy}`, () => {
+    const cut = passesOf(seed);
+    const tiles = new Uint16Array(TILES_PER_CHUNK);
+    let i = 0;
+    for (let y = cy * CHUNK_SIZE; y < (cy + 1) * CHUNK_SIZE; y++) {
+      for (let x = cx * CHUNK_SIZE; x < (cx + 1) * CHUNK_SIZE; x++) {
+        tiles[i++] = cut.has(tileKey(x, y)) ? packTile(TERRAIN.plain) : baseTile(seed, x, y);
+      }
+    }
+    return tiles;
+  });
+}
+
+/**
+ * The chunk with its closed valleys filled. A valley is looked for in the chunk and the chunks
+ * around it: closed valleys are a few tiles across, so a valley that stays inside that window is
+ * closed, and one that runs out of it is open land.
+ */
+function finalChunk(seed: number, cx: number, cy: number): Uint16Array {
+  return remembered(chunks, `${seed}:${cx}:${cy}`, () => {
+    const side = 3 * CHUNK_SIZE;
+    const x0 = (cx - 1) * CHUNK_SIZE;
+    const y0 = (cy - 1) * CHUNK_SIZE;
+    const window = new Int32Array(side * side).fill(-1);
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (!inMap((cx + dx) * CHUNK_SIZE, (cy + dy) * CHUNK_SIZE)) continue;
+        const raw = rawChunk(seed, cx + dx, cy + dy);
+        for (let ly = 0; ly < CHUNK_SIZE; ly++) {
+          for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+            window[((dy + 1) * CHUNK_SIZE + ly) * side + (dx + 1) * CHUNK_SIZE + lx] = raw[ly * CHUNK_SIZE + lx]!;
+          }
+        }
+      }
+    }
+    const tiles = rawChunk(seed, cx, cy).slice();
+    const plain = (i: number): boolean => window[i]! >= 0 && tileTerrain(window[i]!) === TERRAIN.plain;
+    const seen = new Uint8Array(side * side);
+    for (let ly = 0; ly < CHUNK_SIZE; ly++) {
+      for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+        const start = (CHUNK_SIZE + ly) * side + CHUNK_SIZE + lx;
+        if (seen[start] || !plain(start)) continue;
+        seen[start] = 1;
+        const valley = [start];
+        let runsOut = false;
+        let stronghold = false;
+        let mountains = 0;
+        let waters = 0;
+        for (let i = 0; i < valley.length; i++) {
+          const at = valley[i]!;
+          const wx = at % side;
+          const wy = (at - wx) / side;
+          if (tileObject(window[at]!) === OBJECT.stronghold) stronghold = true;
+          for (const [dx, dy] of STEPS) {
+            const nx = wx + dx;
+            const ny = wy + dy;
+            if (!inMap(x0 + nx, y0 + ny)) continue;
+            if (nx < 0 || ny < 0 || nx >= side || ny >= side) {
+              runsOut = true;
+              continue;
+            }
+            const n = ny * side + nx;
+            if (plain(n)) {
+              if (!seen[n]) {
+                seen[n] = 1;
+                valley.push(n);
+              }
+            } else if (tileTerrain(window[n]!) === TERRAIN.water) waters++;
+            else mountains++;
+          }
+        }
+        if (runsOut || stronghold) continue;
+        const fill = packTile(waters > mountains ? TERRAIN.water : TERRAIN.mountain);
+        for (const at of valley) {
+          const wx = at % side;
+          const wy = (at - wx) / side;
+          if (wx >= CHUNK_SIZE && wx < 2 * CHUNK_SIZE && wy >= CHUNK_SIZE && wy < 2 * CHUNK_SIZE) {
+            tiles[(wy - CHUNK_SIZE) * CHUNK_SIZE + wx - CHUNK_SIZE] = fill;
+          }
+        }
+      }
+    }
+    return tiles;
+  });
+}
+
+/** The static tile at (x, y). Coordinates must be inside the map. */
+export function tileAt(seed: number, x: number, y: number): number {
+  const cx = Math.floor(x / CHUNK_SIZE);
+  const cy = Math.floor(y / CHUNK_SIZE);
+  return finalChunk(seed, cx, cy)[(y - cy * CHUNK_SIZE) * CHUNK_SIZE + x - cx * CHUNK_SIZE]!;
+}
+
 /** All 625 tiles of chunk (cx, cy), row by row. */
 export function generateChunk(seed: number, cx: number, cy: number): Uint16Array {
-  const tiles = new Uint16Array(TILES_PER_CHUNK);
-  const x0 = cx * CHUNK_SIZE;
-  const y0 = cy * CHUNK_SIZE;
-  let i = 0;
-  for (let y = 0; y < CHUNK_SIZE; y++) {
-    for (let x = 0; x < CHUNK_SIZE; x++) tiles[i++] = tileAt(seed, x0 + x, y0 + y);
-  }
-  return tiles;
+  return finalChunk(seed, cx, cy).slice();
 }
 
 /** Chunk as bytes for the wire: little-endian Uint16, 1250 bytes. */
