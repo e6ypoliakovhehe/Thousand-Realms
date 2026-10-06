@@ -45,8 +45,6 @@ export const ICONS = {
   'i-crown': '<path d="M4 18h16"/><path d="M4.5 15 3.5 7l5 4L12 5l3.5 6 5-4-1 8z"/>',
   /** The whole map at once. */
   'i-expand': '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
-  /** The grid of squares on the map. */
-  'i-grid': '<rect x="4" y="4" width="16" height="16" rx="1.5"/><path d="M12 4v16M4 12h16"/>',
   /** A scout. */
   'i-eye': '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
   /** A shield bought in the shop: the castle cannot be attacked. */
