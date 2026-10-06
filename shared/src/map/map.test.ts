@@ -16,6 +16,7 @@ import {
   tileTerrain,
 } from './tiles.ts';
 import { zoneAt } from './zones.ts';
+import { scoutRoute } from './route.ts';
 import type { ZoneId } from './zones.ts';
 
 const SEED = DEFAULT_WORLD_SEED;
@@ -154,7 +155,7 @@ test('strongholds stand in their zones with clear ground around', () => {
 test('the generator makes the map of its version: a change of the map raises MAP_VERSION', () => {
   // Pages and browsers keep chunks under the version (Р-091). If this fails, the generator now
   // makes another map: raise MAP_VERSION in constants.ts and write the new pair here.
-  const pinned: Record<number, string> = { 1: '23458f52', 2: '300a07f6', 3: 'a44d3cb6', 4: '5273b630' };
+  const pinned: Record<number, string> = { 1: '23458f52', 2: '300a07f6', 3: 'a44d3cb6', 4: '5273b630', 5: 'a462ce04' };
   let hash = 0x811c9dc5;
   for (let cy = 0; cy < CHUNKS_PER_SIDE; cy++) {
     for (let cx = 0; cx < CHUNKS_PER_SIDE; cx++) {
@@ -163,4 +164,45 @@ test('the generator makes the map of its version: a change of the map raises MAP
   }
   assert.equal(hash.toString(16), pinned[MAP_VERSION]);
   assert.equal(mapEdition(SEED), `${SEED}-${MAP_VERSION}`);
+});
+
+test('every tile of open ground joins every other: no stronghold, node or camp is shut in by rock or water', () => {
+  for (const seed of [SEED, 777]) {
+    const open = new Uint8Array(MAP_SIZE * MAP_SIZE);
+    let total = 0;
+    for (let cy = 0; cy < CHUNKS_PER_SIDE; cy++) {
+      for (let cx = 0; cx < CHUNKS_PER_SIDE; cx++) {
+        const chunk = generateChunk(seed, cx, cy);
+        for (let i = 0; i < TILES_PER_CHUNK; i++) {
+          if (tileTerrain(chunk[i]!) !== TERRAIN.plain) continue;
+          open[(cy * CHUNK_SIZE + Math.floor(i / CHUNK_SIZE)) * MAP_SIZE + cx * CHUNK_SIZE + (i % CHUNK_SIZE)] = 1;
+          total++;
+        }
+      }
+    }
+    // One flood from the Throne must cover all open ground.
+    const start = 500 * MAP_SIZE + 500;
+    const queue = new Int32Array(total);
+    let tail = 0;
+    queue[tail++] = start;
+    open[start] = 0;
+    for (let head = 0; head < tail; head++) {
+      const at = queue[head]!;
+      const x = at % MAP_SIZE;
+      for (const n of [x + 1 < MAP_SIZE ? at + 1 : -1, x > 0 ? at - 1 : -1, at + MAP_SIZE, at - MAP_SIZE]) {
+        if (n >= 0 && n < open.length && open[n]) {
+          open[n] = 0;
+          queue[tail++] = n;
+        }
+      }
+    }
+    assert.equal(tail, total, `seed ${seed}: ${total - tail} tiles of open ground shut in`);
+  }
+});
+
+test('a stronghold the noise shut in gets a pass cut to open land', () => {
+  // The fortress at X:370 Y:630 stood in a closed valley of the default world.
+  const route = scoutRoute(SEED, 500, 630, 370, 630);
+  assert.ok(route.reached);
+  for (const s of STRONGHOLDS) assert.equal(tileObject(tileAt(SEED, s.x, s.y)), OBJECT.stronghold);
 });
