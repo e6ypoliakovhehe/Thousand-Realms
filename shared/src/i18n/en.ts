@@ -1362,6 +1362,9 @@ export const EN: Record<string, string> = {
   'До {0} не пройти: кругом вода или горы. Разведчик осмотрелся с ближайшего места, {1}, и возвращается домой.': '{0} cannot be reached: water or mountains all around. The scout looked around from the nearest spot, {1}, and is heading home.',
   'Разведчик дошёл до {0}, осмотрелся и возвращается домой.': 'The scout reached {0}, looked around and is heading home.',
   'Разведка тумана: {0}': 'Fog scouting: {0}',
+  'Сетка': 'Grid',
+  'Сетка: вкл': 'Grid: on',
+  'Сетка: выкл': 'Grid: off',
 };
 
 /** English nouns for counts, keyed by the first of the three Russian forms: [one, many]. */
