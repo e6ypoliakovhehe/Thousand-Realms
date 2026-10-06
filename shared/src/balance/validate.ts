@@ -745,7 +745,7 @@ function checkVip(raw: unknown): void {
     smaller = points;
   });
   if (!Array.isArray(vip.levels) || vip.levels.length === 0) throw new Error('vip.levels: expected at least one level');
-  const keys = ['productionPct', 'buildSpeedPct', 'marchSpeedPct', 'caravanCapacityPct', 'freeSpeedupMin', 'power'] as const;
+  const keys = ['productionPct', 'buildSpeedPct', 'marchSpeedPct', 'caravanCapacityPct', 'freeSpeedupMin', 'power', 'extraBuildQueues', 'extraResearchQueues'] as const;
   let before: Record<string, number> | null = null;
   (vip.levels as unknown[]).forEach((item, i) => {
     const path = `vip.levels[${i}]`;
@@ -755,6 +755,7 @@ function checkVip(raw: unknown): void {
     if (row.productionPct! > 100 || row.buildSpeedPct! > 100 || row.marchSpeedPct! > 100 || row.caravanCapacityPct! > 100) {
       throw new Error(`${path}: a VIP bonus above 100 % is a mistake`);
     }
+    if (row.extraBuildQueues! > 2 || row.extraResearchQueues! > 2) throw new Error(`${path}: a city has at most two extra queues of a kind`);
     // A higher level never takes away what a lower one gave.
     if (before) {
       if (row.points! <= before.points!) throw new Error(`${path}.points: must grow`);

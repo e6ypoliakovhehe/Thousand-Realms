@@ -1,7 +1,7 @@
 import { createAccountSection } from './account.ts';
 import { RESOURCE_IDS } from '../../shared/src/balance/types.ts';
 import type { Balance, ResourceBag, ResourceId } from '../../shared/src/balance/types.ts';
-import { BUILD_SLOTS, EXTRA_QUEUES, RESEARCH_SLOTS, advance, buildingLevel, castleLevel, extraQueueUntil, productionPerHour, storageCap } from '../../shared/src/city.ts';
+import { BUILD_SLOTS, EXTRA_QUEUES, FOREVER, RESEARCH_SLOTS, advance, buildingLevel, castleLevel, extraQueueUntil, productionPerHour, storageCap } from '../../shared/src/city.ts';
 import type { BuildSlot, CityState } from '../../shared/src/city.ts';
 import { formatAmount, formatCompact, formatCoords, formatDuration, formatHud } from '../../shared/src/format.ts';
 import { NEVER } from '../../shared/src/march.ts';
@@ -480,11 +480,11 @@ export function createHud(options: HudOptions): Hud {
           }
         : { key: 'build', icon: 'i-build', tone: null, name: t('Стройка'), time: t('Свободно'), free: true, open: () => options.onBuildOrder('buildQueue') },
     );
-    // The extra queues items opened (Р-119): each shown while it is open or still has an order in it.
+    // The extra queues VIP or items opened (Р-119, Р-121): each shown while it is open or still has an order in it.
     for (let i = 0; i < EXTRA_QUEUES; i++) {
       const slot = BUILD_SLOTS[i + 1]!;
       const order = view[slot];
-      const until = extraQueueUntil(view, 'build', i, now);
+      const until = extraQueueUntil(view, balance, 'build', i, now);
       if (order) {
         cards.push({
           key: slot,
@@ -496,7 +496,7 @@ export function createHud(options: HudOptions): Hud {
           open: () => options.onBuildOrder(slot),
         });
       } else if (until !== null) {
-        const time = t`ещё ${formatDuration(until - now)}`;
+        const time = until === FOREVER ? t('Свободно') : t`ещё ${formatDuration(until - now)}`;
         cards.push({ key: slot, icon: 'i-build', tone: null, name: t`Стройка ${i + 2}`, time, free: true, open: () => options.onBuildOrder('buildQueue') });
       }
     }
@@ -519,7 +519,7 @@ export function createHud(options: HudOptions): Hud {
       for (let i = 0; i < EXTRA_QUEUES; i++) {
         const slot = RESEARCH_SLOTS[i + 1]!;
         const order = view[slot];
-        const until = extraQueueUntil(view, 'research', i, now);
+        const until = extraQueueUntil(view, balance, 'research', i, now);
         if (order) {
           cards.push({
             key: slot,
@@ -531,7 +531,7 @@ export function createHud(options: HudOptions): Hud {
             open,
           });
         } else if (until !== null) {
-          const time = t`ещё ${formatDuration(until - now)}`;
+          const time = until === FOREVER ? t('Свободно') : t`ещё ${formatDuration(until - now)}`;
           cards.push({ key: slot, icon: 'i-research', tone: null, name: t`Наука ${i + 2}`, time, free: true, open });
         }
       }

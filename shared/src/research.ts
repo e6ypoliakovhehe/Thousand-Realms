@@ -20,7 +20,7 @@ export type ResearchCheck =
 export function checkResearch(city: CityState, balance: Balance, id: ResearchId): ResearchCheck {
   const academy = buildingLevel(city, 'academy');
   if (academy < 1) return { ok: false, reason: 'no_academy' };
-  const slot = freeResearchSlot(city);
+  const slot = freeResearchSlot(city, balance);
   if (!slot) return { ok: false, reason: 'queue_busy' };
   // Two queues never study one research: the second order would count from the level the first one is reaching.
   if (researchOrders(city).some((order) => order.research === id)) return { ok: false, reason: 'already_researching' };

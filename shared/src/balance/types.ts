@@ -679,6 +679,10 @@ export interface VipLevelDef {
   freeSpeedupMin: number;
   /** Power the level adds. */
   power: number;
+  /** Extra build queues the level keeps open for good (Р-121); items open more on top. */
+  extraBuildQueues: number;
+  /** Extra research queues the level keeps open for good. */
+  extraResearchQueues: number;
 }
 
 export interface DailyTaskDef {

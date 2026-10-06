@@ -562,12 +562,12 @@ function buildReport(balance: Balance): string {
       `Бонусы уровня заменяют бонусы младшего.`,
   );
   lines.push('');
-  lines.push('| VIP | Очков | Добыча | Стройка | Марш | Груз обозов | Бесплатно, мин | Могущество |');
-  lines.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
+  lines.push('| VIP | Очков | Добыча | Стройка | Марш | Груз обозов | Бесплатно, мин | Очередей стройки | Очередей науки | Могущество |');
+  lines.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
   balance.vip.levels.forEach((row, i) => {
     lines.push(
       `| ${i + 1} | ${fmt(row.points)} | +${row.productionPct} % | +${row.buildSpeedPct} % | +${row.marchSpeedPct} % | ` +
-        `+${row.caravanCapacityPct} % | ${row.freeSpeedupMin} | ${fmt(row.power)} |`,
+        `+${row.caravanCapacityPct} % | ${row.freeSpeedupMin} | ${row.extraBuildQueues + 1} | ${row.extraResearchQueues + 1} | ${fmt(row.power)} |`,
     );
   });
   lines.push('');

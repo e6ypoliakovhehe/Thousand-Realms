@@ -10338,7 +10338,9 @@
         "marchSpeedPct": 0,
         "caravanCapacityPct": 0,
         "freeSpeedupMin": 5,
-        "power": 500
+        "power": 500,
+        "extraBuildQueues": 0,
+        "extraResearchQueues": 0
       },
       {
         "points": 1000,
@@ -10347,7 +10349,9 @@
         "marchSpeedPct": 2,
         "caravanCapacityPct": 0,
         "freeSpeedupMin": 5,
-        "power": 1000
+        "power": 1000,
+        "extraBuildQueues": 1,
+        "extraResearchQueues": 0
       },
       {
         "points": 2000,
@@ -10356,7 +10360,9 @@
         "marchSpeedPct": 3,
         "caravanCapacityPct": 5,
         "freeSpeedupMin": 10,
-        "power": 2000
+        "power": 2000,
+        "extraBuildQueues": 1,
+        "extraResearchQueues": 1
       },
       {
         "points": 4000,
@@ -10365,7 +10371,9 @@
         "marchSpeedPct": 4,
         "caravanCapacityPct": 5,
         "freeSpeedupMin": 10,
-        "power": 4000
+        "power": 4000,
+        "extraBuildQueues": 1,
+        "extraResearchQueues": 1
       },
       {
         "points": 7500,
@@ -10374,7 +10382,9 @@
         "marchSpeedPct": 5,
         "caravanCapacityPct": 10,
         "freeSpeedupMin": 15,
-        "power": 7000
+        "power": 7000,
+        "extraBuildQueues": 1,
+        "extraResearchQueues": 1
       },
       {
         "points": 12500,
@@ -10383,7 +10393,9 @@
         "marchSpeedPct": 6,
         "caravanCapacityPct": 10,
         "freeSpeedupMin": 15,
-        "power": 11000
+        "power": 11000,
+        "extraBuildQueues": 1,
+        "extraResearchQueues": 1
       },
       {
         "points": 20000,
@@ -10392,7 +10404,9 @@
         "marchSpeedPct": 7,
         "caravanCapacityPct": 15,
         "freeSpeedupMin": 20,
-        "power": 16000
+        "power": 16000,
+        "extraBuildQueues": 1,
+        "extraResearchQueues": 1
       },
       {
         "points": 35000,
@@ -10401,7 +10415,9 @@
         "marchSpeedPct": 8,
         "caravanCapacityPct": 15,
         "freeSpeedupMin": 25,
-        "power": 22000
+        "power": 22000,
+        "extraBuildQueues": 1,
+        "extraResearchQueues": 1
       },
       {
         "points": 60000,
@@ -10410,7 +10426,9 @@
         "marchSpeedPct": 9,
         "caravanCapacityPct": 20,
         "freeSpeedupMin": 30,
-        "power": 30000
+        "power": 30000,
+        "extraBuildQueues": 1,
+        "extraResearchQueues": 1
       },
       {
         "points": 100000,
@@ -10419,7 +10437,9 @@
         "marchSpeedPct": 10,
         "caravanCapacityPct": 20,
         "freeSpeedupMin": 30,
-        "power": 40000
+        "power": 40000,
+        "extraBuildQueues": 1,
+        "extraResearchQueues": 1
       }
     ]
   },
