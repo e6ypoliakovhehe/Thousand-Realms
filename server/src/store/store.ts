@@ -21,6 +21,8 @@ import { ANTICHEAT_SCHEMA, ERASE_ANTICHEAT, createAnticheatStore } from './antic
 import { ERASE_FEEDBACK, FEEDBACK_SCHEMA, createFeedbackStore } from './feedbackStore.ts';
 import type { FeedbackStore } from './feedbackStore.ts';
 import type { AnticheatStore } from './anticheatStore.ts';
+import { STATS_SCHEMA, createStatsStore } from './statsStore.ts';
+import type { StatsStore } from './statsStore.ts';
 import { ALLIANCE_SCHEMA, createAllianceStore } from './allianceStore.ts';
 import type { AllianceStore, MessageRow } from './allianceStore.ts';
 
@@ -226,6 +228,8 @@ export interface Store {
   anticheat: AnticheatStore;
   /** Reports players send from the game (Р-109). */
   feedback: FeedbackStore;
+  /** What the owner's panel reads: play time, money, crystals, castles, actions (stats.ts). */
+  stats: StatsStore;
   /** Runs the function as one transaction: everything it writes is saved together or not at all. */
   transaction<T>(fn: () => T): T;
   /**
@@ -953,6 +957,7 @@ export const MIGRATIONS: readonly string[] = [
     DELETE FROM march_boxes WHERE id = old.id;
   END;
 `,
+  STATS_SCHEMA,
 ];
 
 /** An announcement of the owner, in both languages of the game. */
@@ -1472,6 +1477,7 @@ export function openStore(path: string): Store {
     accounts: createAccountStore(db),
     anticheat: createAnticheatStore(db),
     feedback: createFeedbackStore(db),
+    stats: createStatsStore(db),
     transaction,
     savepoint,
 

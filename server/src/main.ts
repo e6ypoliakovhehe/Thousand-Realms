@@ -13,6 +13,8 @@ import { createSmtpMailer } from './notify/mail.ts';
 import { createPushNotifier, generateVapidKeys, isVapidKeys } from './notify/webpush.ts';
 import { createOwnerAlerts, paymentProblemText } from './ownerAlerts.ts';
 import { anticheatRound } from './anticheat.ts';
+import { dayOf } from './analytics.ts';
+import { buildDashboard, panelLink } from './stats.ts';
 import type { PaymentProblem } from './ownerAlerts.ts';
 import { createPayments, telegramCall } from './notify/payments.ts';
 import { createFeedback, ownerText } from './feedback.ts';
@@ -159,6 +161,11 @@ const bot =
         payments,
         alert: moneyAlert,
         heardStart: (telegramId, startParam) => game.heardStart(telegramId, startParam),
+        // The owner asks the bot for his panel (Р-116); the key goes after # and never reaches a server log.
+        ownerPanel: (telegramId) =>
+          config.ownerTelegramId > 0 && telegramId === config.ownerTelegramId && config.appUrl
+            ? `Панель владельца (ссылка с ключом, никому не пересылайте):\n${panelLink(config.appUrl, config.adminKey)}`
+            : null,
       })
     : null;
 // The bot's @name makes the links that open the game, invitations among them. Asked once at startup.
@@ -262,6 +269,12 @@ const app = createApp({
   // Every action of a player is written down for 30 days, to look for cheating (Р-101).
   journal: (row) => store.anticheat.logAction(row),
   feedback,
+  // The owner's panel at /admin (Р-116): the play time counted in memory goes down first, so the numbers are fresh.
+  stats: (days) => {
+    game.flushPlaytime();
+    const at = now();
+    return buildDashboard(store.analyticsRows(), store.stats.rows(dayOf(at) - days + 1), at, days);
+  },
   // Counted in the database; the owner hears of new kinds at most once an hour (npm run admin -- errors lists them):
   // the address takes no session, so a stranger could otherwise send the owner a message per made-up error.
   onClientError: (error) => {
@@ -303,6 +316,12 @@ app.listen(config.port, config.host, () => {
   if (config.host === '127.0.0.1') {
     console.log('Сервер доступен только с этого компьютера. Для телефона в той же сети: npm run start:lan');
   }
+  // With dev login the key is made from a known secret anyway: the link may be printed.
+  console.log(
+    config.devAuth
+      ? `Панель владельца: ${panelLink(`http://localhost:${config.port}`, config.adminKey)}`
+      : 'Панель владельца: ссылку с ключом даёт npm run admin -- panel, а в Telegram — команда /admin боту (от OWNER_TELEGRAM_ID).',
+  );
 });
 
 // Marches arrive and return on time even when nobody is sending requests.
@@ -316,6 +335,16 @@ const ticker = setInterval(() => {
   // Heartbeats of the live channel, and castles whose look on the map changes by the clock.
   live.tick();
 }, 1000);
+
+// Play time counted in memory goes into the database once a minute (stats.ts).
+function flushPlaytime(): void {
+  try {
+    game.flushPlaytime();
+  } catch (error) {
+    console.error('Play time was not written:', error);
+  }
+}
+const playtimeTimer = setInterval(flushPlaytime, 60_000);
 
 // Castles of players long away leave the map once an hour (Р-085); they come back with their owners.
 function sleepAbandoned(): void {
@@ -368,6 +397,8 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     clearInterval(ticker);
     clearInterval(sleepTimer);
     clearInterval(cheatTimer);
+    clearInterval(playtimeTimer);
+    flushPlaytime();
     bot?.stop();
     if (backupTimer) clearInterval(backupTimer);
     // Open pages reconnect to the next server by themselves; the streams must not hold this one.

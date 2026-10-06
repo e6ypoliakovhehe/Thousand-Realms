@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Панель владельца · Thousand Realms</title>
+    <meta name="theme-color" content="#151a21" />
+    <link rel="icon" href="/client/brand/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/client/admin/admin.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <img src="/client/brand/favicon.svg" alt="" width="28" height="28" />
+        <div>
+          <h1>Панель владельца</h1>
+          <p id="updated" class="dim">Thousand Realms</p>
+        </div>
+      </div>
+      <div class="controls" id="controls" hidden>
+        <div class="seg" id="period" role="tablist" aria-label="Период"></div>
+        <button id="refresh" class="btn" type="button" aria-label="Обновить" title="Обновить">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4" /></svg>
+        </button>
+      </div>
+    </header>
+
+    <form id="login" class="card login" hidden>
+      <h2>Ключ панели</h2>
+      <p class="dim">Откройте ссылку из <code>npm run admin -- panel</code> или из команды <code>/admin</code> боту. Можно вставить ключ сюда.</p>
+      <input id="key" type="password" autocomplete="off" placeholder="Ключ" />
+      <button class="btn primary" type="submit">Открыть</button>
+      <p id="login-error" class="alert" hidden></p>
+    </form>
+
+    <main id="main" hidden></main>
+    <p id="error" class="alert page-error" hidden></p>
+    <script type="module" src="/client/admin/admin.ts"></script>
+  </body>
+</html>

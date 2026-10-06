@@ -305,3 +305,17 @@ test('the greeting and the help carry a News button to the channel; other answer
   await none.bot.handle(message('/start', 'ru'));
   assert.equal(none.calls[0]?.body.reply_markup, undefined);
 });
+
+test('/admin gives the owner the link to his panel; anybody else gets the help', async () => {
+  const owner = harness(undefined, { ownerPanel: (telegramId) => (telegramId === 7 ? 'panel https://play.example.com/admin#key=k' : null) });
+  await owner.bot.handle(message('/admin', 'ru', 7));
+  const sent = owner.calls.filter((c) => c.method === 'sendMessage');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0]!.body.text, 'panel https://play.example.com/admin#key=k');
+  assert.equal(sent[0]!.body.reply_markup, undefined);
+
+  await owner.bot.handle(message('/admin', 'ru', 8));
+  const stranger = owner.calls.filter((c) => c.method === 'sendMessage');
+  assert.equal(stranger.length, 2);
+  assert.doesNotMatch(String(stranger[1]!.body.text), /admin#key/);
+});

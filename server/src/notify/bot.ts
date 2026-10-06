@@ -39,6 +39,11 @@ export interface BotDeps {
   payments?: Pick<Payments, 'preCheckout' | 'paid'>;
   /** Something about money the owner must see. */
   alert?: (problem: PaymentProblem) => void;
+  /**
+   * The answer to /admin: the link to the owner's panel for the owner, null for anybody else (he
+   * gets the usual help, as for any unknown command). Absent = the command is unknown.
+   */
+  ownerPanel?: (telegramId: number) => string | null;
 }
 
 export interface SupportMessage {
@@ -258,6 +263,14 @@ export function createBot(deps: BotDeps): Bot {
           .slice(0, 100);
         const taken = deps.support({ telegramId: fromId, name, kind: command === 'paysupport' ? 'pay' : 'support', text: body, at: deps.now?.() ?? Date.now() });
         return answer(chatId, lang, taken ? SUPPORT_TAKEN : SUPPORT_TOO_MANY);
+      }
+      if (command === 'admin' && typeof fromId === 'number') {
+        const panel = deps.ownerPanel?.(fromId) ?? null;
+        if (panel) {
+          const sent = await call('sendMessage', { chat_id: chatId, text: panel, link_preview_options: { is_disabled: true } });
+          if (!sent || sent.status !== 200) log('bot: the link to the panel was not sent');
+          return;
+        }
       }
       await answer(chatId, lang, HELP, true);
     },

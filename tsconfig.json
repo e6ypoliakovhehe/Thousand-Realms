@@ -17,5 +17,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["shared/src", "server/src", "client/src", "tools"]
+  "include": ["shared/src", "server/src", "client/src", "client/admin", "tools"]
 }
