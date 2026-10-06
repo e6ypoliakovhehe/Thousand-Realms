@@ -117,10 +117,8 @@ export interface MapRenderer {
   setShowCastles(value: boolean): void;
   /** Marks a tile; forgets the square of `setArea`. */
   setSelected(tile: { x: number; y: number } | null): void;
-  /** Shows the grid of squares a scout combs and the chosen one (Р-106); null hides them. */
+  /** Marks the chosen square of the grid a scout combs (Р-106); null marks none. */
   setArea(area: { x0: number; y0: number; x1: number; y1: number; side: number } | null): void;
-  /** Shows the grid of squares a scout combs all the time, not only while one is chosen. */
-  setGrid(on: boolean): void;
   /** Static tile at world coordinates, or null while its chunk is not loaded. */
   tileAt(x: number, y: number): number | null;
   /** The real castle on a tile, if one is known. */
@@ -161,7 +159,6 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
   let showCastles = options.showDensity ?? false;
   let selected: { x: number; y: number } | null = null;
   let area: { x0: number; y0: number; x1: number; y1: number; side: number } | null = null;
-  let grid = false;
 
   const chunkData = new Map<number, Uint16Array>();
   const inFlight = new Set<number>();
@@ -756,7 +753,8 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
 
     // The squares of the map a scout combs, and the chosen one.
     const side = area?.side ?? options.balance?.fog.areaSide;
-    if ((area || grid) && side) {
+    // The grid shows in the game always (Р-106); the map probe has no tables and no grid.
+    if (side) {
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 4]);
       ctx.strokeStyle = 'rgba(40, 52, 64, 0.45)';
@@ -806,9 +804,6 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
     },
     setArea(next) {
       area = next;
-    },
-    setGrid(on) {
-      grid = on;
     },
     tileAt(x, y) {
       if (x < 0 || y < 0 || x >= MAP_SIZE || y >= MAP_SIZE) return null;
