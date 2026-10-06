@@ -5640,6 +5640,24 @@
       "radius": 14,
       "productionPct": 10
     },
+    "outerGate": {
+      "guards": { "inf2": 300, "inf3": 200, "arc2": 300, "arc3": 200, "cav2": 300, "cav3": 200 },
+      "capacity": 3000,
+      "radius": 3,
+      "productionPct": 0
+    },
+    "innerGate": {
+      "guards": { "inf4": 600, "inf5": 400, "arc4": 600, "arc5": 400, "cav4": 600, "cav5": 400 },
+      "capacity": 8000,
+      "radius": 3,
+      "productionPct": 0
+    },
+    "throneGate": {
+      "guards": { "inf5": 1500, "inf6": 1500, "arc5": 1500, "arc6": 1500, "cav5": 1500, "cav6": 1500 },
+      "capacity": 20000,
+      "radius": 3,
+      "productionPct": 0
+    },
     "productionCapPct": 30,
     "peaceSec": 7200,
     "reachTiles": 20

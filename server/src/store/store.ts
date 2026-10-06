@@ -9,7 +9,7 @@ import type { FortRecord } from '../../../shared/src/forts.ts';
 import type { BattleHero } from '../../../shared/src/heroes.ts';
 import { NEVER } from '../../../shared/src/march.ts';
 import { removeVipPoints, vipPoints } from '../../../shared/src/vip.ts';
-import type { March, MarchKind, MarchState, NodeState } from '../../../shared/src/march.ts';
+import type { March, MarchKind, MarchState, NodeState, Point } from '../../../shared/src/march.ts';
 import type { Report, StoredReport } from '../../../shared/src/protocol.ts';
 import type { Outbox } from '../notify/telegram.ts';
 import { cityMilestones, dayOf } from '../analytics.ts';
@@ -964,6 +964,31 @@ export const MIGRATIONS: readonly string[] = [
   -- already counted, so that a second refund does not take back the same points again.
   ALTER TABLE crystal_ledger ADD COLUMN refund_claimed INTEGER NOT NULL DEFAULT 0;
 `,
+  `
+  -- Armies and caravans cross the ridges only through the gates (Р-128): the turning points of a
+  -- march's road, as JSON [{"x":..,"y":..}]; NULL when the road is straight, as on every older march.
+  -- The box of a march on the map takes in its turning points too.
+  ALTER TABLE marches ADD COLUMN via TEXT;
+  DROP TRIGGER IF EXISTS march_boxes_insert;
+  DROP TRIGGER IF EXISTS march_boxes_update;
+  CREATE TRIGGER march_boxes_insert AFTER INSERT ON marches BEGIN
+    INSERT INTO march_boxes (id, x0, x1, y0, y1) VALUES (new.id,
+      MIN(new.from_x, new.to_x, COALESCE((SELECT MIN(json_extract(value, '$.x')) FROM json_each(new.via)), new.from_x)),
+      MAX(new.from_x, new.to_x, COALESCE((SELECT MAX(json_extract(value, '$.x')) FROM json_each(new.via)), new.from_x)),
+      MIN(new.from_y, new.to_y, COALESCE((SELECT MIN(json_extract(value, '$.y')) FROM json_each(new.via)), new.from_y)),
+      MAX(new.from_y, new.to_y, COALESCE((SELECT MAX(json_extract(value, '$.y')) FROM json_each(new.via)), new.from_y)));
+  END;
+  CREATE TRIGGER march_boxes_update AFTER UPDATE OF from_x, from_y, to_x, to_y, via ON marches
+    WHEN old.from_x <> new.from_x OR old.from_y <> new.from_y OR old.to_x <> new.to_x OR old.to_y <> new.to_y
+      OR old.via IS NOT new.via BEGIN
+    UPDATE march_boxes SET
+      x0 = MIN(new.from_x, new.to_x, COALESCE((SELECT MIN(json_extract(value, '$.x')) FROM json_each(new.via)), new.from_x)),
+      x1 = MAX(new.from_x, new.to_x, COALESCE((SELECT MAX(json_extract(value, '$.x')) FROM json_each(new.via)), new.from_x)),
+      y0 = MIN(new.from_y, new.to_y, COALESCE((SELECT MIN(json_extract(value, '$.y')) FROM json_each(new.via)), new.from_y)),
+      y1 = MAX(new.from_y, new.to_y, COALESCE((SELECT MAX(json_extract(value, '$.y')) FROM json_each(new.via)), new.from_y))
+    WHERE id = new.id;
+  END;
+`,
 ];
 
 /** An announcement of the owner, in both languages of the game. */
@@ -1257,15 +1282,15 @@ export function openStore(path: string): Store {
   const countAll = db.prepare('SELECT COUNT(*) AS n FROM cities');
 
   const MARCH_COLUMNS =
-    'id, player_id, kind, state, from_x, from_y, to_x, to_y, resource, node_level, capacity, amount, troops, loot, hero, rally_id, depart_at, arrive_at, gather_until, return_at, next_event_at';
+    'id, player_id, kind, state, from_x, from_y, to_x, to_y, resource, node_level, capacity, amount, troops, loot, hero, rally_id, via, depart_at, arrive_at, gather_until, return_at, next_event_at';
   const insertMarchStmt = db.prepare(
     `INSERT INTO marches (player_id, kind, state, from_x, from_y, to_x, to_y, resource, node_level, capacity, amount,
-                          troops, loot, hero, rally_id, depart_at, arrive_at, gather_until, return_at, next_event_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                          troops, loot, hero, rally_id, via, depart_at, arrive_at, gather_until, return_at, next_event_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   const updateMarchStmt = db.prepare(
-    // A rally moves its marches: where they go from and to, and when, changes with the stage.
-    `UPDATE marches SET state = ?, from_x = ?, from_y = ?, to_x = ?, to_y = ?, amount = ?, troops = ?, loot = ?,
+    // A rally moves its marches: where they go from and to, by which road, and when, changes with the stage.
+    `UPDATE marches SET state = ?, from_x = ?, from_y = ?, to_x = ?, to_y = ?, via = ?, amount = ?, troops = ?, loot = ?,
                         depart_at = ?, arrive_at = ?, gather_until = ?, return_at = ?, next_event_at = ?
       WHERE id = ?`,
   );
@@ -1429,12 +1454,14 @@ export function openStore(path: string): Store {
     // Present only when a hero leads the march, as in a march that has not been saved yet.
     ...(row.hero === null || row.hero === undefined ? {} : { hero: JSON.parse(String(row.hero)) as BattleHero }),
     ...(row.rally_id === null || row.rally_id === undefined ? {} : { rallyId: Number(row.rally_id) }),
+    ...(row.via === null || row.via === undefined ? {} : { via: JSON.parse(String(row.via)) as Point[] }),
     departAt: Number(row.depart_at),
     arriveAt: Number(row.arrive_at),
     gatherUntil: nullable(row.gather_until),
     returnAt: nullable(row.return_at),
     nextEventAt: Number(row.next_event_at),
   });
+  const viaText = (via: readonly Point[] | undefined): string | null => (via && via.length > 0 ? JSON.stringify(via.map((p) => ({ x: p.x, y: p.y }))) : null);
   const toNode = (row: Row): NodeState => ({
     remaining: Number(row.remaining),
     busyBy: nullable(row.busy_by),
@@ -1914,6 +1941,7 @@ export function openStore(path: string): Store {
         march.loot ? JSON.stringify(march.loot) : null,
         march.hero ? JSON.stringify(march.hero) : null,
         march.rallyId ?? null,
+        viaText(march.via),
         march.departAt,
         march.arriveAt,
         march.gatherUntil,
@@ -1931,6 +1959,7 @@ export function openStore(path: string): Store {
         march.fromY,
         march.toX,
         march.toY,
+        viaText(march.via),
         march.amount,
         march.troops ? JSON.stringify(march.troops) : null,
         march.loot ? JSON.stringify(march.loot) : null,

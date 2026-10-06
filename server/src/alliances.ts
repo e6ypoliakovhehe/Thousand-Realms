@@ -22,6 +22,7 @@ import { MAP_SIZE } from '../../shared/src/map/constants.ts';
 import { flagBlock, flagLimit } from '../../shared/src/territory.ts';
 import type { Flag } from '../../shared/src/territory.ts';
 import { fortSiteAt, holdPct } from '../../shared/src/forts.ts';
+import type { FortType } from '../../shared/src/forts.ts';
 import type { AllianceError, AllianceInfo, AllianceView, ChatMessageView, HelpView, MyAlliance } from '../../shared/src/protocol.ts';
 import type { NotifyEvent } from './notify/messages.ts';
 import { WORLD_CHAT } from './store/allianceStore.ts';
@@ -216,7 +217,7 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
   }
 
   /** The forts the alliance holds, from the oldest capture. */
-  function heldForts(allianceId: number): { x: number; y: number; type: 'fort' | 'fortress'; takenAt: number | null }[] {
+  function heldForts(allianceId: number): { x: number; y: number; type: FortType; takenAt: number | null }[] {
     return store
       .forts()
       .filter((row) => row.allianceId === allianceId)

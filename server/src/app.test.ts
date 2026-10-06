@@ -706,7 +706,8 @@ test('one player attacks another over HTTP: the alarm, the battle, a report for 
   assert.equal(warned.incoming.length, 1);
   assert.equal(warned.incoming[0]!.attackerName, names.a);
   assert.equal(warned.incoming[0]!.soldiers, null, 'no watchtower, no head count');
-  assert.deepEqual(Object.keys(warned.incoming[0]!).sort(), ['arriveAt', 'attackerName', 'departAt', 'fromX', 'fromY', 'kind', 'soldiers']);
+  // ... and the turning points of its road, when it bends round a ridge (Р-128).
+  assert.deepEqual(Object.keys(warned.incoming[0]!).filter((key) => key !== 'via').sort(), ['arriveAt', 'attackerName', 'departAt', 'fromX', 'fromY', 'kind', 'soldiers']);
 
   // The road may be longer than a session: both log in again after the battle.
   clock = march.arriveAt;
@@ -743,7 +744,8 @@ test('one player attacks another over HTTP: the alarm, the battle, a report for 
   const area = `x0=${Math.max(0, p.x - 60)}&y0=${Math.max(0, p.y - 60)}&x1=${Math.min(999, p.x + 60)}&y1=${Math.min(999, p.y + 60)}`;
   const seen = await get<MapMarchesResponse>(b2, `/api/map/marches?${area}`);
   assert.deepEqual(seen.marches.map((m) => `${m.kind}:${m.state}`), ['attack:returning']);
-  assert.deepEqual(Object.keys(seen.marches[0]!).sort(), ['arriveAt', 'departAt', 'fromX', 'fromY', 'kind', 'returnAt', 'state', 'toX', 'toY']);
+  // The turning points of the road are there when it bends round a ridge (Р-128).
+  assert.deepEqual(Object.keys(seen.marches[0]!).filter((key) => key !== 'via').sort(), ['arriveAt', 'departAt', 'fromX', 'fromY', 'kind', 'returnAt', 'state', 'toX', 'toY']);
   assert.deepEqual((await get<MapMarchesResponse>(a2, `/api/map/marches?${area}`)).marches, [], 'not the viewer own');
   assert.equal((await fetch(`${base}/api/map/marches?${area}`)).status, 401);
   for (const bad of ['', 'x0=0&y0=0&x1=10', 'x0=0&y0=0&x1=200&y1=10', 'x0=5&y0=0&x1=4&y1=10', 'x0=0&y0=0&x1=10&y1=1000', 'x0=-1&y0=0&x1=10&y1=10', 'x0=0.5&y0=0&x1=10&y1=10', 'x0=a&y0=0&x1=10&y1=10']) {

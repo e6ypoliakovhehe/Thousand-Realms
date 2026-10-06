@@ -58,18 +58,19 @@ test('a world of the previous version is brought up to date in the copy only', (
   withDir((dir) => {
     const live = join(dir, 'live.db');
     liveWorld(live);
-    // The last migration is undone: this is the world as the previous release left it, before refunds counted VIP purchases.
+    // The last two migrations are undone: the world as it was before refunds counted VIP purchases and before roads through the gates.
     const db = new DatabaseSync(live);
     db.exec(`
       ALTER TABLE crystal_ledger DROP COLUMN refund_claimed;
-      PRAGMA user_version = ${MIGRATIONS.length - 1};
+      DROP TRIGGER march_boxes_insert; DROP TRIGGER march_boxes_update; ALTER TABLE marches DROP COLUMN via;
+      PRAGMA user_version = ${MIGRATIONS.length - 2};
     `);
     db.close();
     const result = checkUpgrade(live, join(dir, 'copy.db'), balance, SEED, NOW);
     assert.equal(result.ok, true, result.problems.join('; '));
-    assert.equal(result.fromVersion, MIGRATIONS.length - 1);
+    assert.equal(result.fromVersion, MIGRATIONS.length - 2);
     assert.equal(result.toVersion, MIGRATIONS.length);
-    assert.equal(versionOf(live), MIGRATIONS.length - 1, 'the live world was not touched');
+    assert.equal(versionOf(live), MIGRATIONS.length - 2, 'the live world was not touched');
   });
 });
 

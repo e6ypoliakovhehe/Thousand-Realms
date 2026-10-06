@@ -188,6 +188,7 @@ test('players from before the analytics count as active on the day they came and
     // The schema as it was before the migration that brought the analytics: those after it are undone above.
     const BEFORE_ANALYTICS = 9;
     db.exec(`
+      DROP TRIGGER march_boxes_insert; DROP TRIGGER march_boxes_update; ALTER TABLE marches DROP COLUMN via;
       DROP TABLE suspects; DROP TABLE transfers; DROP TABLE action_log;
       DROP TABLE player_sources; DROP TABLE source_pending;
       DROP TABLE email_limits; DROP TABLE server_keys;

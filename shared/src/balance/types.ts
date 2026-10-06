@@ -474,6 +474,10 @@ export interface Balance {
   forts: {
     fort: FortDef;
     fortress: FortDef;
+    /** The gates in the ridges (Р-128): of the Midlands, of the Heart, of the Throne lands. */
+    outerGate: FortDef;
+    innerGate: FortDef;
+    throneGate: FortDef;
     /** All the forts an alliance holds raise production of its members by no more than this, in percent. */
     productionCapPct: number;
     /** After a capture nobody may attack the fort for this long: the new holder brings his guards. */
