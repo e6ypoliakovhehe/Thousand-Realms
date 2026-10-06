@@ -2220,6 +2220,11 @@ button.hud-player {
   display: none;
 }
 
+/* A map switch that is off: dimmed, not hidden. */
+#map-bar button.map-bar-off {
+  color: var(--hud-dim);
+}
+
 .hud-quick #map-bar .icon {
   display: block;
 }
