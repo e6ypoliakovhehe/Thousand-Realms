@@ -1,14 +1,16 @@
 import type { BuildingId } from '../../../shared/src/balance/types.ts';
 import { ZOOM_IN, cityToScreen, clampCity, fitCamera, fitZoom, focusTarget, panCity, screenToCity, zoomCity } from '../cityCamera.ts';
 import type { CityCamera } from '../cityCamera.ts';
-import { CITY_WIDTH, FIXED_BUILDINGS, boundsOf, cityCenter, drawOrder, pickSpot, project, scenePicture, spotId, spotOf, spotPolygon, standingOf } from '../cityLayout.ts';
-import type { SpotKey, Standing } from '../cityLayout.ts';
+import { CITY_WIDTH, FILLER_SPOTS, FIXED_BUILDINGS, boundsOf, cityCenter, drawOrder, fillerCount, pickSpot, project, scenePicture, spotId, spotOf, spotPolygon, standingOf } from '../cityLayout.ts';
+import type { Spot, SpotKey, Standing } from '../cityLayout.ts';
 import { el, setText } from '../dom.ts';
 import { icon, setIcon } from '../icons.ts';
 import type { IconId } from '../icons.ts';
 import { attachInput } from '../input.ts';
+import { cartsAt, lifeCounts, smokeAt, walkersAt } from '../render/cityLife.ts';
 import { lookFor, tierOf } from '../render/cityLook.ts';
-import { drawBuilding, drawEmptyPlot, drawGround, drawLockedPlot, drawLockedSite, drawOpenGate, drawRing, drawSite, drawSurroundings, wallPieces } from '../render/citySprites.ts';
+import { chimneysOf, drawBuilding, drawEmptyPlot, drawFiller, drawGround, drawLife, drawLockedPlot, drawLockedSite, drawOpenGate, drawRing, drawSite, drawSurroundings, wallPieces } from '../render/citySprites.ts';
+import type { Biome } from '../render/citySprites.ts';
 
 /**
  * The castle seen from inside, from edge to edge of the screen, in isometry as in League of
@@ -71,14 +73,16 @@ export interface SceneMenu {
 
 export interface CityScene {
   element: HTMLElement;
-  /** Shows the places as they are now; the castle level sets the tier of the whole city. `selected` is the id of the tapped place, '' for none. */
-  update(spots: readonly SceneSpot[], wallLevel: number, castleLevel: number, selected: string): void;
+  /** Shows the places as they are now; the castle level sets the tier of the whole city, the biome the land around. `selected` is the id of the tapped place, '' for none. */
+  update(spots: readonly SceneSpot[], wallLevel: number, castleLevel: number, biome: Biome, selected: string): void;
   /** The menu of the tapped place, or null to close it. */
   setMenu(menu: SceneMenu | null): void;
   /** Moves the picture so the place is well in view. */
   focus(key: SpotKey): void;
-  /** The screen became visible: measure it and draw. */
+  /** The screen became visible: measure it, draw, and keep the city alive. */
   shown(): void;
+  /** The screen was hidden: the city stops moving. */
+  hidden(): void;
 }
 
 interface SpotRefs {
@@ -90,6 +94,8 @@ interface SpotRefs {
 
 /** How long the picture glides to a tapped place. */
 const GLIDE_MS = 260;
+/** How often the living city redraws while the screen is visible. */
+const LIFE_MS = 80;
 /** Units of grass beside the inner city when the screen first shows it. */
 const CITY_MARGIN = 3;
 const SELECT_COLOR = 'rgba(243, 245, 242, 0.95)';
@@ -139,7 +145,8 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
   const cam: CityCamera = { x: picture.width / 2, y: picture.height / 2, zoom: 1, viewW: 0, viewH: 0, insetTop: 0, insetBottom: 0 };
   /** The camera has not been fitted to a screen yet. */
   let fresh = true;
-  let last: { spots: readonly SceneSpot[]; wallLevel: number; castleLevel: number } | null = null;
+  let last: { spots: readonly SceneSpot[]; wallLevel: number; castleLevel: number; biome: Biome } | null = null;
+  let life: ReturnType<typeof setInterval> | null = null;
   let selectedId = '';
   let frame = 0;
   let glide: { from: { x: number; y: number }; to: { x: number; y: number }; start: number } | null = null;
@@ -193,18 +200,25 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
     const u = cam.zoom;
     // The canvas is drawn in units of the picture.
     ctx.setTransform(ratio * u, 0, 0, ratio * u, origin.x * ratio, origin.y * ratio);
-    const { spots, wallLevel, castleLevel } = last;
+    const { spots, wallLevel, castleLevel, biome } = last;
     const tier = tierOf(castleLevel);
     const corner = screenToCity(cam, 0, 0);
     const far = screenToCity(cam, cam.viewW, cam.viewH);
-    drawSurroundings(ctx, { left: corner.x, top: corner.y, right: far.x, bottom: far.y, plots: options.plots }, picture);
+    drawSurroundings(ctx, { left: corner.x, top: corner.y, right: far.x, bottom: far.y, plots: options.plots }, picture, biome);
     drawGround(ctx, picture, tier);
-    // Everything that stands takes its turn: the wall piece by piece among the buildings.
+    // Everything that stands takes its turn: the wall piece by piece among the buildings, the filler houses too.
     const items: { standing: Standing; draw(): void }[] = wallPieces(wallLevel, picture, tier).map((piece) => ({ standing: piece.standing, draw: () => piece.draw(ctx) }));
+    const fillers = FILLER_SPOTS.slice(0, fillerCount(castleLevel));
+    const fillerLook = lookFor(castleLevel, castleLevel);
+    for (const f of fillers) {
+      items.push({ standing: { x0: f.x, y0: f.y, x1: f.x + f.w, y1: f.y + f.d, height: 1 }, draw: () => drawFiller(ctx, f, picture, fillerLook) });
+    }
+    const houses: { spot: Spot; look: ReturnType<typeof lookFor> }[] = [];
     for (const spot of spots) {
       const place = spotOf(spot.key);
       const isGate = spot.key.kind === 'building' && spot.key.building === 'wall';
       const look = lookFor(castleLevel, spot.level);
+      if (spot.art.kind === 'building' && spot.key.kind === 'building' && !['castle', 'wall', 'watchtower', 'range', 'siegeWorkshop'].includes(spot.key.building)) houses.push({ spot: place, look });
       items.push({
         standing: standingOf(place),
         draw: () => {
@@ -218,6 +232,10 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
       });
     }
     for (const i of drawOrder(items.map((item) => item.standing))) items[i]!.draw();
+    // The city lives: walkers on the lanes, carts on the road, smoke over the chimneys.
+    const now = performance.now();
+    const counts = lifeCounts(castleLevel);
+    drawLife(ctx, picture, walkersAt(now, counts.walkers), cartsAt(now, counts.carts), smokeAt(now, chimneysOf(fillers, houses)));
     for (const spot of spots) {
       if (spot.quest) drawRing(ctx, spotOf(spot.key), picture, QUEST_COLOR, true);
       if (spotId(spot.key) === selectedId) drawRing(ctx, spotOf(spot.key), picture, SELECT_COLOR, false);
@@ -283,8 +301,8 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
 
   return {
     element,
-    update(spots, wallLevel, castleLevel, selected) {
-      last = { spots, wallLevel, castleLevel };
+    update(spots, wallLevel, castleLevel, biome, selected) {
+      last = { spots, wallLevel, castleLevel, biome };
       selectedId = selected;
       for (const spot of spots) {
         const ref = refs.get(spotId(spot.key));
@@ -351,6 +369,16 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
     },
     shown() {
       requestDraw();
+      if (!life) {
+        life = setInterval(() => {
+          if (typeof document !== 'undefined' && document.hidden) return;
+          requestDraw();
+        }, LIFE_MS);
+      }
+    },
+    hidden() {
+      if (life) clearInterval(life);
+      life = null;
     },
   };
 }

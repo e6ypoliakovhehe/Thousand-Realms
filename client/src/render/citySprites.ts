@@ -1,7 +1,22 @@
 import type { BuildingId } from '../../../shared/src/balance/types.ts';
-import { CITY, GATE_X, HALF_W, WALL_THICK, project, unproject, spotFootprint, tileExtent } from '../cityLayout.ts';
+import type { ZoneId } from '../../../shared/src/map/zones.ts';
+import { CITY, CITY_CORNERS, CUT, GATE_X, HALF_W, MOAT_FROM, MOAT_TO, WALL_THICK, YARD_FROM, insideCity, project, unproject, spotFootprint, tileExtent } from '../cityLayout.ts';
 import type { Picture, Spot, Standing } from '../cityLayout.ts';
+import type { Cart, Puff, Walker } from './cityLife.ts';
 import type { Look, Tier } from './cityLook.ts';
+
+/** The land around the city, by the zone of the map the castle stands in (Р-131). */
+export type Biome = 'meadow' | 'forest' | 'foothills';
+
+/** How much of a corner the wall cuts, for the pieces that follow the octagon. */
+const CORNER_CUT = CUT;
+void CORNER_CUT;
+
+export function biomeOfZone(zone: ZoneId): Biome {
+  if (zone === 'outskirts') return 'meadow';
+  if (zone === 'midlands') return 'forest';
+  return 'foothills';
+}
 
 /**
  * Art of the castle seen from inside, in isometry (Р-129): the realm of humans. Flat colours, two
@@ -47,9 +62,28 @@ const C = {
   shadow: 'rgba(28,32,20,0.22)',
   shadowSoft: 'rgba(28,32,20,0.14)',
   eave: 'rgba(28,32,20,0.16)',
+  ao: 'rgba(24,26,20,0.16)',
+  mortar: 'rgba(60,45,25,0.12)',
+  roofLine: 'rgba(60,20,10,0.16)',
+  ridgeLight: 'rgba(255,255,255,0.22)',
   sand: '#D6C79C',
   sandDark: '#C4B487',
+  water: '#4C8FBF',
+  waterLight: '#6FB0D9',
+  foam: '#BFDFF2',
+  rock: '#8E8475',
+  rockDark: '#6B6256',
+  rockLight: '#A99F8E',
+  cloak: ['#9C2F27', '#4A6FA5', '#6B8E4E', '#8A6546'],
+  skin: '#E8C39E',
 } as const;
+
+/** Grass and trees of each biome. */
+const BIOMES: Record<Biome, { grass: string; grassDark: string; grassLight: string; tree: string; treeLight: string; treeDark: string; pines: number; density: number; rocks: boolean }> = {
+  meadow: { grass: '#8FB85F', grassDark: '#82AA55', grassLight: '#9DC46B', tree: '#4E914B', treeLight: '#62A95B', treeDark: '#3D7B3D', pines: 0.1, density: 0.35, rocks: false },
+  forest: { grass: '#7AA24E', grassDark: '#6D9346', grassLight: '#86AE58', tree: '#3E7F3B', treeLight: '#4F8E4A', treeDark: '#2E6330', pines: 0.45, density: 0.8, rocks: false },
+  foothills: { grass: '#A3B27A', grassDark: '#95A46E', grassLight: '#B1BF88', tree: '#5E8A4E', treeLight: '#73A05F', treeDark: '#476E3C', pines: 0.8, density: 0.4, rocks: true },
+};
 
 /** Sketch pixels per half tile; the sketch was drawn with 24 of them. */
 const SKETCH = 24;
@@ -195,6 +229,19 @@ function block(p: Painter, x0: number, y0: number, x1: number, y1: number, h: nu
   ]);
   leftFace(p, left, x0, x1, y1, z0, h);
   rightFace(p, right, x1, y0, y1, z0, h);
+  // The ground is darker where the wall meets it.
+  if (h > 0.3) {
+    leftFace(p, C.ao, x0, x1, y1, z0, 0.07);
+    rightFace(p, C.ao, x1, y0, y1, z0, 0.07);
+  }
+}
+
+/** Courses of stone over both faces of a block. */
+function courses(p: Painter, x0: number, y0: number, x1: number, y1: number, h: number, z0 = 0, step = 0.16): void {
+  for (let z = z0 + step; z < z0 + h - 0.05; z += step) {
+    leftFace(p, C.mortar, x0, x1, y1, z, 0.02);
+    rightFace(p, C.mortar, x1, y0, y1, z, 0.02);
+  }
 }
 
 /** The shadow of a block, falling to the +x side. */
@@ -227,8 +274,18 @@ function roofX(p: Painter, x0: number, y0: number, x1: number, y1: number, h: nu
     [x1, y1, h],
     [x1, ym, h + rise],
   ]);
+  for (let k = 0.25; k < 1; k += 0.25) {
+    const yy = y1 + e - (y1 + e - ym) * k;
+    p.face(C.roofLine, [
+      [x0 - e, yy, h + rise * k],
+      [x1 + e, yy, h + rise * k],
+      [x1 + e, yy - 0.015, h + rise * k - 0.008],
+      [x0 - e, yy - 0.015, h + rise * k - 0.008],
+    ]);
+  }
   const [a, b] = [p.at(x0 - e, ym, h + rise), p.at(x1 + e, ym, h + rise)];
   p.line(tier.ridge, 1.2, [a, b]);
+  p.line(C.ridgeLight, 0.6, [a, b]);
 }
 
 /** A gable roof with the ridge along y. */
@@ -251,8 +308,18 @@ function roofY(p: Painter, x0: number, y0: number, x1: number, y1: number, h: nu
     [x1, y1, h],
     [xm, y1, h + rise],
   ]);
+  for (let k = 0.25; k < 1; k += 0.25) {
+    const xx = x1 + e - (x1 + e - xm) * k;
+    p.face(C.roofLine, [
+      [xx, y0 - e, h + rise * k],
+      [xx, y1 + e, h + rise * k],
+      [xx - 0.015, y1 + e, h + rise * k - 0.008],
+      [xx - 0.015, y0 - e, h + rise * k - 0.008],
+    ]);
+  }
   const [a, b] = [p.at(xm, y0 - e, h + rise), p.at(xm, y1 + e, h + rise)];
   p.line(tier.ridge, 1.2, [a, b]);
+  p.line(C.ridgeLight, 0.6, [a, b]);
 }
 
 /** A window in the left face, with a frame from the second step of detail on. */
@@ -305,10 +372,11 @@ function wallTexture(p: Painter, look: Look, x0: number, y0: number, x1: number,
       rightFace(p, tier.base, x1, y0, y1, z, 0.03, 0.7);
     }
   } else if (tier.name === 'capital') {
-    // A light cornice under the eaves.
+    // A light cornice under the eaves, and courses of ashlar.
     leftFace(p, tier.trim, x0, x1, y1, h - 0.1, 0.05);
     rightFace(p, tier.trim, x1, y0, y1, h - 0.1, 0.05);
-  }
+    courses(p, x0, y0, x1, y1, h - 0.12, 0, 0.2);
+  } else courses(p, x0, y0, x1, y1, h, 0, 0.18);
 }
 
 interface HouseOptions {
@@ -423,8 +491,14 @@ function tower(p: Painter, x: number, y: number, r: number, h: number, o: TowerO
   const top = cy - h * HZ;
   p.ellipse(C.shadow, cx + rx * 0.6, cy + ry * 0.2, rx * 1.1, ry * 1.1);
   p.rect(wall, cx - rx, top, rx * 2, h * HZ);
-  p.rect(shade, cx, top, rx, h * HZ);
+  p.rect(shade, cx + rx * 0.2, top, rx * 0.8, h * HZ);
+  p.rect(C.ao, cx + rx * 0.7, top, rx * 0.3, h * HZ);
+  p.rect('rgba(255,255,255,0.12)', cx - rx, top, rx * 0.3, h * HZ);
   p.ellipse(wall, cx, cy, rx, ry);
+  for (let yy = top + 4.5; yy < cy - 1; yy += 4.5) p.rect(C.mortar, cx - rx, yy, rx * 2, 0.9);
+  // The machicolation under the top.
+  p.rect(shade, cx - rx * 1.1, top - 2.5, rx * 2.2, 3);
+  for (let xx = cx - rx * 1.05; xx < cx + rx; xx += 4) p.rect(C.ao, xx, top - 1.6, 2, 1.8);
   if (cone) {
     p.ellipse(roofDark, cx, top, rx * 1.15, ry * 1.15);
     p.poly(roofDark, [
@@ -508,12 +582,13 @@ const B: Record<Exclude<BuildingId, 'castle'>, Draw> = {
   },
   watchtower(p, look, x, y) {
     const { tier, step } = look;
-    tower(p, x + 0.75, y + 0.75, 0.45, 2.4 + step * 0.15, { flag: C.crimson, wall: tier.wall, shade: tier.wallShade, roof: tier.roof, roofDark: tier.roofDark });
+    // The tower stands in the middle of its small footprint (1.2 tiles).
+    tower(p, x + 0.6, y + 0.6, 0.4, 2.6 + step * 0.15, { flag: C.crimson, wall: tier.wall, shade: tier.wallShade, roof: tier.roof, roofDark: tier.roofDark });
     // A timber hoarding near the top.
-    const [cx, cy] = p.at(x + 0.75, y + 0.75);
-    const ring = cy - (2.4 + step * 0.15) * HZ + 10;
-    p.rect(tier.trim, cx - 18, ring, 36, 3.2, 1);
-    for (const dx of [-15, -8, -1, 6, 13]) p.rect(tier.base, cx + dx, ring + 3, 1.4, 4);
+    const [cx, cy] = p.at(x + 0.6, y + 0.6);
+    const ring = cy - (2.6 + step * 0.15) * HZ + 10;
+    p.rect(tier.trim, cx - 16, ring, 32, 3.2, 1);
+    for (const dx of [-13, -7, -1, 5, 11]) p.rect(tier.base, cx + dx, ring + 3, 1.4, 4);
   },
   warehouse(p, look, x, y) {
     house(p, look, x, y, x + 2, y + 2, { h: 0.8, rise: 0.6, along: 'x', doorW: 0.7, doorH: 0.6, windows: [], rightWindows: [y + 1], eave: 0.25, annex: annexSide(x, y) });
@@ -713,12 +788,45 @@ const B: Record<Exclude<BuildingId, 'castle'>, Draw> = {
     p.rect(C.timber, tx - 9, ty - 9, 6, 5);
     p.circle(C.stoneShade, tx + 18, ty - 26, 2.4);
   },
-  // The gate: a barbican in the middle of the front-left face, two towers and an arch with a portcullis.
+  // The gate: a barbican in the middle of the front-left face, two towers, an arch with a portcullis, a bridge over the moat.
   wall(p, look, _x, _y) {
     const { tier } = look;
     const g = GATE_X;
-    const front = CITY + WALL_THICK + 0.2;
+    const front = CITY + WALL_THICK + 0.15;
+    // The bridge first: planks on stone piers across the moat.
+    const bridgeFrom = CITY + WALL_THICK;
+    const bridgeTo = CITY + MOAT_TO + 0.25;
+    for (const py of [bridgeFrom + 0.5, bridgeFrom + 1.2]) {
+      block(p, g - 0.42, py - 0.1, g - 0.3, py + 0.1, 0.2, tier.rampartTop, tier.rampart, tier.rampartShade, -0.1);
+      block(p, g + 0.3, py - 0.1, g + 0.42, py + 0.1, 0.2, tier.rampartTop, tier.rampart, tier.rampartShade, -0.1);
+    }
+    p.face(C.plankDark, [
+      [g - 0.45, bridgeFrom, 0.1],
+      [g + 0.45, bridgeFrom, 0.1],
+      [g + 0.45, bridgeTo, 0.1],
+      [g - 0.45, bridgeTo, 0.1],
+    ]);
+    for (let py = bridgeFrom + 0.08; py < bridgeTo; py += 0.16) {
+      p.face(C.plank, [
+        [g - 0.43, py, 0.11],
+        [g + 0.43, py, 0.11],
+        [g + 0.43, py + 0.09, 0.11],
+        [g - 0.43, py + 0.09, 0.11],
+      ]);
+    }
+    for (const side of [-0.45, 0.45]) {
+      for (let py = bridgeFrom + 0.1; py < bridgeTo; py += 0.3) {
+        const [ax, ay] = p.at(g + side, py, 0.1);
+        p.rect(C.timber, ax - 0.8, ay - 6, 1.6, 6);
+      }
+      const a = p.at(g + side, bridgeFrom, 0.38);
+      const b = p.at(g + side, bridgeTo, 0.38);
+      p.line(C.timber, 1.1, [a, b]);
+    }
+    // The gatehouse.
     block(p, g - 0.6, CITY - 0.4, g + 0.6, front, 1.3, tier.rampartTop, tier.rampart, tier.rampartShade);
+    courses(p, g - 0.6, CITY - 0.4, g + 0.6, front, 1.3, 0, 0.18);
+    leftFace(p, tier.rampartShade, g - 0.65, g + 0.65, front + 0.05, 1.18, 0.12);
     for (let i = 0; i < 4; i++) block(p, g - 0.55 + i * 0.3, front - 0.2, g - 0.4 + i * 0.3, front, 0.2, tier.rampartTop, tier.rampart, tier.rampartShade, 1.3);
     // The arch in the left face with its portcullis, and the shield of the realm over it.
     leftFace(p, C.dark, g - 0.3, g + 0.3, front, 0, 0.75);
@@ -736,8 +844,8 @@ const B: Record<Exclude<BuildingId, 'castle'>, Draw> = {
     ]);
     p.rect(C.gold, sx - 0.6, sy - 1, 1.2, 4.5);
     const towerLook = { flag: tier.banner, wall: tier.rampart, shade: tier.rampartShade, roof: tier.roof, roofDark: tier.roofDark };
-    tower(p, g - 0.85, CITY + 0.3, 0.4, 1.6, towerLook);
-    tower(p, g + 0.85, CITY + 0.3, 0.4, 1.6, towerLook);
+    tower(p, g - 0.85, CITY + 0.3, 0.34, 1.7, towerLook);
+    tower(p, g + 0.85, CITY + 0.3, 0.34, 1.7, towerLook);
   },
   // Yard.
   farm(p, look, x, y) {
@@ -894,9 +1002,10 @@ function field(p: Painter, x: number, y: number): void {
 }
 
 /**
- * The keep: a paved terrace, the curtain with four turrets, the hall and the donjon with the
- * lord's banner. It grows with its own level: the donjon rises, the turrets get roofs, the hall
- * and the banners appear.
+ * The keep: a curtain on a paved terrace with square bastions, a great hall with tall windows and
+ * a donjon with buttresses, machicolations and a hipped roof under the lord's banner; a slender
+ * tower at the front corner. It grows with its own level: the donjon rises, the turrets get roofs,
+ * the hall and the banners appear.
  */
 function drawKeep(p: Painter, look: Look, x: number, y: number): void {
   const { tier, step } = look;
@@ -909,57 +1018,110 @@ function drawKeep(p: Painter, look: Look, x: number, y: number): void {
     [x - 0.4, y1 + 0.4, 0],
   ]);
   shadowOf(p, x, y, x1, y1, 1);
-  block(p, x, y, x1, y1, 1, tier.groundDark, tier.rampart, tier.rampartShade);
+  block(p, x, y, x1, y1, 0.9, tier.groundDark, tier.rampart, tier.rampartShade);
+  courses(p, x, y, x1, y1, 0.9, 0, 0.18);
   leftFace(p, tier.base, x, x1, y1, 0, 0.12);
   rightFace(p, tier.base, x1, y, y1, 0, 0.12);
-  for (let i = 0; i < 8; i++) {
-    const px = x + 0.2 + i * 0.5;
-    leftFace(p, tier.rampart, px, px + 0.25, y1, 1, 0.18);
-    rightFace(p, tier.rampartShade, x1, px, px + 0.25, 1, 0.18);
+  // Machicolation and merlons along the curtain.
+  leftFace(p, tier.rampartShade, x - 0.05, x1 + 0.05, y1 + 0.05, 0.78, 0.12);
+  rightFace(p, tier.rampartShade, x1 + 0.05, y - 0.05, y1 + 0.05, 0.78, 0.12);
+  for (let i = 0; i < 9; i++) {
+    const px = x + 0.1 + i * 0.45;
+    leftFace(p, tier.rampartTop, px, px + 0.22, y1, 0.9, 0.18);
+    rightFace(p, tier.rampartShade, x1, px, px + 0.22, 0.9, 0.18);
   }
   const turret = { cone: step >= 2, flag: null, wall: tier.rampart, shade: tier.rampartShade, roof: tier.roof, roofDark: tier.roofDark };
   const turretH = 1.3 + step * 0.1;
-  tower(p, x + 0.3, y + 0.3, 0.4, turretH, turret);
-  tower(p, x1 - 0.3, y + 0.3, 0.4, turretH, turret);
-  tower(p, x + 0.3, y1 - 0.3, 0.4, turretH, turret);
-  // The hall at the back of the court, from the first step on.
+  tower(p, x + 0.3, y + 0.3, 0.32, turretH, turret);
+  tower(p, x1 - 0.3, y + 0.3, 0.32, turretH, turret);
+  tower(p, x + 0.3, y1 - 0.3, 0.32, turretH, turret);
+  // The great hall at the back of the court, from the first step on.
   if (step >= 1) {
-    block(p, x + 0.6, y + 0.4, x1 - 0.6, y + 1.4, 1.0, tier.wall, tier.wall, tier.wallShade, 1);
-    roofX(p, x + 0.6, y + 0.4, x1 - 0.6, y + 1.4, 2.0, 0.45, tier, tier.wall, 0.1);
-    for (const wx of [x + 1.2, x + 2, x + 2.8]) windowL(p, look, wx, y + 1.4, 1.4, 0.16, 0.3);
+    block(p, x + 0.5, y + 0.4, x1 - 1.3, y + 1.5, 1.3, tier.wall, tier.wall, tier.wallShade, 0.9);
+    courses(p, x + 0.5, y + 0.4, x1 - 1.3, y + 1.5, 1.3, 0.9, 0.2);
+    for (const wx of [x + 0.9, x + 1.4, x + 1.9]) windowL(p, look, wx, y + 1.5, 1.3, 0.14, 0.5);
+    roofX(p, x + 0.5, y + 0.4, x1 - 1.3, y + 1.5, 2.2, 0.5, tier, tier.wall, 0.1);
   }
-  // The donjon.
-  const dh = 1.8 + step * 0.3;
-  const dx0 = x + 1.35;
-  const dy0 = y + 1.6;
-  const dx1 = x + 2.65;
-  const dy1 = y + 2.9;
-  block(p, dx0, dy0, dx1, dy1, dh, tier.wall, tier.wall, tier.wallShade, 1);
-  leftFace(p, C.eave, dx0, dx1, dy1, 1 + dh - 0.08, 0.08);
-  rightFace(p, C.eave, dx1, dy0, dy1, 1 + dh - 0.08, 0.08);
+  // The donjon: tall, with buttresses on both faces and a machicolation under the roof.
+  const dh = 1.9 + step * 0.3;
+  const dx0 = x + 1.5;
+  const dy0 = y + 1.9;
+  const dx1 = x + 2.9;
+  const dy1 = y + 3.3;
+  block(p, dx0, dy0, dx1, dy1, dh, tier.wall, tier.wall, tier.wallShade, 0.9);
+  courses(p, dx0, dy0, dx1, dy1, dh, 0.9, 0.2);
+  for (const bx of [dx0 + 0.05, (dx0 + dx1) / 2 - 0.06, dx1 - 0.17]) leftFace(p, tier.wallShade, bx, bx + 0.12, dy1, 0.9, dh - 0.3);
+  for (const by of [dy0 + 0.05, (dy0 + dy1) / 2 - 0.06, dy1 - 0.17]) rightFace(p, tier.base, dx1, by, by + 0.12, 0.9, dh - 0.3);
+  for (let z = 1.6; z < 0.9 + dh - 0.5; z += 0.8) {
+    windowL(p, look, dx0 + 0.42, dy1, z, 0.1, 0.3);
+    windowL(p, look, dx1 - 0.42, dy1, z, 0.1, 0.3);
+    windowR(p, look, dx1, dy0 + 0.7, z, 0.1, 0.3);
+  }
+  const mz = 0.9 + dh;
+  leftFace(p, tier.wallShade, dx0 - 0.1, dx1 + 0.1, dy1 + 0.1, mz - 0.1, 0.2);
+  rightFace(p, tier.base, dx1 + 0.1, dy0 - 0.1, dy1 + 0.1, mz - 0.1, 0.2);
   for (let i = 0; i < 4; i++) {
-    const px = dx0 + 0.05 + i * 0.35;
-    leftFace(p, tier.wall, px, px + 0.2, dy1, 1 + dh, 0.18);
-    rightFace(p, tier.wallShade, dx1, px - dx0 + dy0, px - dx0 + dy0 + 0.2, 1 + dh, 0.18);
+    const px = dx0 + 0.02 + i * 0.37;
+    leftFace(p, tier.wallShade, px, px + 0.18, dy1 + 0.1, mz + 0.1, 0.16);
+    rightFace(p, tier.base, dx1 + 0.1, px - dx0 + dy0, px - dx0 + dy0 + 0.18, mz + 0.1, 0.16);
   }
-  const [ax, ay] = p.at(x + 2, y + 2.25, 1 + dh);
-  const l0 = p.at(dx0 - 0.15, dy1 + 0.15, 1 + dh);
-  const r0 = p.at(dx1 + 0.15, dy0 - 0.15, 1 + dh);
-  const b0 = p.at(dx1 + 0.15, dy1 + 0.15, 1 + dh);
-  const t0 = p.at(dx0 - 0.15, dy0 - 0.15, 1 + dh);
-  const apex: Pt = [ax, ay - 40 - step * 4];
-  p.poly(tier.roofDark, [l0, t0, apex]);
-  p.poly(tier.roof, [l0, b0, apex]);
-  p.poly(tier.roofDark, [b0, r0, apex], 0.7);
-  p.line(tier.ridge, 1.2, [l0, apex]);
-  p.rect(C.gold, ax - 1, apex[1] - 14, 2, 14);
-  banner(p, ax, apex[1] - 30, 20, C.gold, 1.1);
-  windowL(p, look, x + 1.7, dy1, 1 + dh * 0.62, 0.2, 0.4);
-  windowL(p, look, x + 2.3, dy1, 1 + dh * 0.62, 0.2, 0.4);
-  windowL(p, look, x + 2, dy1, 1 + dh * 0.25, 0.22, 0.45);
-  windowR(p, look, dx1, y + 2.25, 1 + dh * 0.62, 0.2, 0.4);
+  // A hipped roof with a lantern and the lord's banner.
+  const rz = mz + 0.1;
+  const cx = (dx0 + dx1) / 2;
+  const cy = (dy0 + dy1) / 2;
+  const e = 0.18;
+  p.face(tier.roofDark, [
+    [dx0 - e, dy0 - e, rz],
+    [dx1 + e, dy0 - e, rz],
+    [cx + 0.3, cy - 0.3, rz + 0.75],
+    [cx - 0.3, cy - 0.3, rz + 0.75],
+  ]);
+  p.face(
+    tier.roofDark,
+    [
+      [dx1 + e, dy0 - e, rz],
+      [dx1 + e, dy1 + e, rz],
+      [cx + 0.3, cy + 0.3, rz + 0.75],
+      [cx + 0.3, cy - 0.3, rz + 0.75],
+    ],
+    0.85,
+  );
+  p.face(tier.roof, [
+    [dx0 - e, dy1 + e, rz],
+    [dx1 + e, dy1 + e, rz],
+    [cx + 0.3, cy + 0.3, rz + 0.75],
+    [cx - 0.3, cy + 0.3, rz + 0.75],
+  ]);
+  for (let k = 0.3; k < 1; k += 0.3) {
+    p.face(C.roofLine, [
+      [dx0 - e + (dx0 - e - (cx - 0.3)) * -k, dy1 + e - (dy1 + e - (cy + 0.3)) * k, rz + 0.75 * k],
+      [dx1 + e - (dx1 + e - (cx + 0.3)) * k, dy1 + e - (dy1 + e - (cy + 0.3)) * k, rz + 0.75 * k],
+      [dx1 + e - (dx1 + e - (cx + 0.3)) * k, dy1 + e - (dy1 + e - (cy + 0.3)) * k - 0.015, rz + 0.75 * k - 0.01],
+      [dx0 - e + (dx0 - e - (cx - 0.3)) * -k, dy1 + e - (dy1 + e - (cy + 0.3)) * k - 0.015, rz + 0.75 * k - 0.01],
+    ]);
+  }
+  p.face(
+    tier.roofDark,
+    [
+      [dx0 - e, dy0 - e, rz],
+      [dx0 - e, dy1 + e, rz],
+      [cx - 0.3, cy + 0.3, rz + 0.75],
+      [cx - 0.3, cy - 0.3, rz + 0.75],
+    ],
+    0.7,
+  );
+  block(p, cx - 0.14, cy - 0.14, cx + 0.14, cy + 0.14, 0.28, tier.roofDark, tier.wall, tier.wallShade, rz + 0.75);
+  const [ax, ay] = p.at(cx, cy, rz + 1.03);
+  p.poly(tier.roofDark, [
+    [ax - 6, ay],
+    [ax, ay - 9],
+    [ax + 6, ay],
+  ]);
+  p.rect(C.gold, ax - 0.8, ay - 24, 1.6, 15);
+  banner(p, ax, ay - 38, 16, C.gold, 1.0);
+  // The slender tower at the front corner, the gate of the ward and the stair.
+  tower(p, x1 - 0.35, y1 - 0.35, 0.3, 2.3 + step * 0.15, { cone: true, flag: tier.banner, wall: tier.rampart, shade: tier.rampartShade, roof: tier.roof, roofDark: tier.roofDark });
   doorL(p, look, x + 2, y1, 0.5, 0.7);
-  tower(p, x1 - 0.3, y1 - 0.3, 0.4, turretH, turret);
   if (step >= 3) {
     const [p1x, p1y] = p.at(x + 1.2, y1 + 0.05, 1.1);
     banner(p, p1x, p1y - 20, 20, tier.banner);
@@ -970,19 +1132,18 @@ function drawKeep(p: Painter, look: Look, x: number, y: number): void {
     lantern(p, look, x + 1.55, y1 + 0.12);
     lantern(p, look, x + 2.45, y1 + 0.12);
   }
-  // The stair down to the lane.
   p.face(tier.groundLight, [
     [x + 1.8, y1, 0],
     [x + 2.2, y1, 0],
-    [x + 2.2, y1 + 0.7, 0],
-    [x + 1.8, y1 + 0.7, 0],
+    [x + 2.2, y1 + 0.6, 0],
+    [x + 1.8, y1 + 0.6, 0],
   ]);
   for (let i = 0; i < 4; i++) {
     p.face(tier.groundDark, [
-      [x + 1.8, y1 + 0.1 + i * 0.16, 0],
-      [x + 2.2, y1 + 0.1 + i * 0.16, 0],
-      [x + 2.2, y1 + 0.14 + i * 0.16, 0],
-      [x + 1.8, y1 + 0.14 + i * 0.16, 0],
+      [x + 1.8, y1 + 0.08 + i * 0.14, 0],
+      [x + 2.2, y1 + 0.08 + i * 0.14, 0],
+      [x + 2.2, y1 + 0.12 + i * 0.14, 0],
+      [x + 1.8, y1 + 0.12 + i * 0.14, 0],
     ]);
   }
 }
@@ -1092,13 +1253,20 @@ export function drawLockedPlot(ctx: Ctx, spot: Spot, picture: Picture): void {
   });
 }
 
-/** The gate before the wall is built: two posts in the palisade. */
+/** The gate before the wall is built: two posts in the palisade and a plank bridge over the moat. */
 export function drawOpenGate(ctx: Ctx, spot: Spot, picture: Picture): void {
   sketch(ctx, picture, (p) => {
+    const g = spot.x + spot.size / 2;
+    p.face(C.plankDark, [
+      [g - 0.4, CITY + WALL_THICK, 0.08],
+      [g + 0.4, CITY + WALL_THICK, 0.08],
+      [g + 0.4, CITY + MOAT_TO + 0.25, 0.08],
+      [g - 0.4, CITY + MOAT_TO + 0.25, 0.08],
+    ]);
     const front = CITY + WALL_THICK / 2;
     for (const [px, py] of [
-      [spot.x + spot.size / 2 - 0.65, front],
-      [spot.x + spot.size / 2 + 0.65, front],
+      [g - 0.65, front],
+      [g + 0.65, front],
     ] as const) {
       const [ax, ay] = p.at(px, py);
       p.rect(C.plankDark, ax - 2, ay - 22, 4, 22);
@@ -1160,48 +1328,126 @@ function stakeSegment(p: Painter, _tier: Tier, x0: number, y0: number, x1: numbe
   }
 }
 
+/** A piece of wall between two tile points, `t` thick, with merlons on top; diagonal edges too. */
+function rampartRun(p: Painter, tier: Tier, a: readonly [number, number], b: readonly [number, number], t = WALL_THICK, h = 0.8): void {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len = Math.hypot(dx, dy);
+  const nx = (-dy / len) * (t / 2);
+  const ny = (dx / len) * (t / 2);
+  const q = (k: number, side: number, z: number): Pt3 => [a[0] + dx * k + nx * side, a[1] + dy * k + ny * side, z];
+  p.face(tier.rampartTop, [q(0, -1, h), q(1, -1, h), q(1, 1, h), q(0, 1, h)]);
+  p.face(tier.rampart, [q(0, 1, 0), q(1, 1, 0), q(1, 1, h), q(0, 1, h)]);
+  p.face(tier.rampartShade, [q(0, -1, 0), q(1, -1, 0), q(1, -1, h), q(0, -1, h)]);
+  p.face(C.ao, [q(0, 1, 0), q(1, 1, 0), q(1, 1, 0.07), q(0, 1, 0.07)]);
+  for (let z = 0.18; z < h - 0.05; z += 0.18) {
+    p.face(C.mortar, [q(0, 1, z), q(1, 1, z), q(1, 1, z + 0.02), q(0, 1, z + 0.02)]);
+    p.face(C.mortar, [q(0, -1, z), q(1, -1, z), q(1, -1, z + 0.02), q(0, -1, z + 0.02)]);
+  }
+  for (let k = 0.06; k < 0.97; k += 0.5 / len) {
+    const k2 = Math.min(0.98, k + 0.22 / len);
+    p.face(tier.rampartTop, [q(k, -1, h + 0.2), q(k2, -1, h + 0.2), q(k2, 1, h + 0.2), q(k, 1, h + 0.2)]);
+    p.face(tier.rampart, [q(k, 1, h), q(k2, 1, h), q(k2, 1, h + 0.2), q(k, 1, h + 0.2)]);
+    p.face(tier.rampartShade, [q(k, -1, h), q(k2, -1, h), q(k2, -1, h + 0.2), q(k, -1, h + 0.2)]);
+  }
+}
+
+/** A palisade run: a low bank with pointed stakes. */
+function stakeRun(p: Painter, a: readonly [number, number], b: readonly [number, number]): void {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len = Math.hypot(dx, dy);
+  const nx = (-dy / len) * 0.2;
+  const ny = (dx / len) * 0.2;
+  p.face(C.soilDark, [
+    [a[0] + nx, a[1] + ny, 0],
+    [b[0] + nx, b[1] + ny, 0],
+    [b[0] - nx, b[1] - ny, 0],
+    [a[0] - nx, a[1] - ny, 0],
+  ]);
+  for (let k = 0.1 / len; k < 1; k += 0.25 / len) {
+    const [ax, ay] = p.at(a[0] + dx * k, a[1] + dy * k, 0.1);
+    p.rect(C.plankDark, ax - 1.3, ay - 11, 2.6, 11);
+    p.poly(C.plank, [
+      [ax - 1.3, ay - 11],
+      [ax, ay - 14],
+      [ax + 1.3, ay - 11],
+    ]);
+  }
+}
+
+/** The wall line: the octagon pushed out by half the wall's thickness, so the wall stands on the edge of the city. */
+function wallLine(): (readonly [number, number])[] {
+  const c = CITY / 2;
+  return CITY_CORNERS.map(([x, y]) => {
+    const dx = x - c;
+    const dy = y - c;
+    const k = (Math.max(Math.abs(dx), Math.abs(dy)) + WALL_THICK / 2) / Math.max(Math.abs(dx), Math.abs(dy));
+    return [c + dx * k, c + dy * k] as const;
+  });
+}
+
 /**
- * The wall around the city as pieces, one per tile, so each takes its turn among the buildings:
- * the back faces come before what stands inside, the front faces after. Level 0 is a palisade;
- * from level 1 the wall is of the tier's material.
+ * The wall around the city as pieces, one per tile or so, so each takes its turn among the
+ * buildings: the back faces come before what stands inside, the front faces after. Level 0 is a
+ * palisade; from level 1 the wall is of the tier's material. Towers stand on the eight corners.
  */
 export function wallPieces(wallLevel: number, picture: Picture, tier: Tier): WallPiece[] {
   const built = wallLevel > 0;
-  const segment = built ? rampartSegment : stakeSegment;
   const pieces: WallPiece[] = [];
-  const t = WALL_THICK;
-  const piece = (x0: number, y0: number, x1: number, y1: number, height: number, draw: (p: Painter) => void): void => {
-    pieces.push({ standing: { x0, y0, x1, y1, height }, draw: (ctx) => sketch(ctx, picture, draw) });
+  const line = wallLine();
+  const piece = (standing: Standing, draw: (p: Painter) => void): void => {
+    pieces.push({ standing, draw: (ctx) => sketch(ctx, picture, draw) });
   };
-  // The gate takes the middle of the front-left face: that face stops short of it on both sides.
-  const gateFrom = GATE_X - 1.1;
-  const gateTo = GATE_X + 1.1;
-  for (let i = 0; i < CITY; i++) {
-    piece(i, -t, i + 1, 0, 0.9, (p) => segment(p, tier, i, -t, i + 1, 0));
-    piece(-t, i, 0, i + 1, 0.9, (p) => segment(p, tier, -t, i, 0, i + 1));
-    piece(CITY, i, CITY + t, i + 1, 0.9, (p) => segment(p, tier, CITY, i, CITY + t, i + 1));
-    const from = Math.max(i, gateTo);
-    const to = Math.min(i + 1, gateFrom);
-    if (to > i) piece(i, CITY, to, CITY + t, 0.9, (p) => segment(p, tier, i, CITY, to, CITY + t));
-    else if (from < i + 1) piece(from, CITY, i + 1, CITY + t, 0.9, (p) => segment(p, tier, from, CITY, i + 1, CITY + t));
+  const gateFrom = GATE_X - 1.25;
+  const gateTo = GATE_X + 1.25;
+  for (let i = 0; i < line.length; i++) {
+    const a = line[i]!;
+    const b = line[(i + 1) % line.length]!;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const steps = Math.max(1, Math.round(len));
+    for (let k = 0; k < steps; k++) {
+      let from: readonly [number, number] = [a[0] + ((b[0] - a[0]) * k) / steps, a[1] + ((b[1] - a[1]) * k) / steps];
+      let to: readonly [number, number] = [a[0] + ((b[0] - a[0]) * (k + 1)) / steps, a[1] + ((b[1] - a[1]) * (k + 1)) / steps];
+      // The front-left face leaves room for the gate.
+      if (Math.abs(a[1] - b[1]) < 1e-6 && a[1] > CITY) {
+        const lo = Math.min(from[0], to[0]);
+        const hi = Math.max(from[0], to[0]);
+        if (hi <= gateFrom || lo >= gateTo) {
+          // whole piece
+        } else if (lo < gateFrom && hi > gateTo) continue;
+        else if (lo < gateFrom) {
+          from = [gateFrom, a[1]];
+          to = [lo, a[1]];
+        } else if (hi > gateTo) {
+          from = [gateTo, a[1]];
+          to = [hi, a[1]];
+        } else continue;
+      }
+      const x0 = Math.min(from[0], to[0]) - WALL_THICK / 2;
+      const x1 = Math.max(from[0], to[0]) + WALL_THICK / 2;
+      const y0 = Math.min(from[1], to[1]) - WALL_THICK / 2;
+      const y1 = Math.max(from[1], to[1]) + WALL_THICK / 2;
+      const f = from;
+      const t = to;
+      piece({ x0, y0, x1, y1, height: 1 }, (p) => (built ? rampartRun(p, tier, f, t) : stakeRun(p, f, t)));
+    }
   }
-  // Corner towers: a flat one at the top, three with roofs and banners.
-  if (built) {
-    const look = { wall: tier.rampart, shade: tier.rampartShade, roof: tier.roof, roofDark: tier.roofDark };
-    piece(-t, -t, t, t, 1.4, (p) => tower(p, 0, 0, 0.5, 1.2, { ...look, cone: false }));
-    piece(CITY - t, -t, CITY + t, t, 2.6, (p) => tower(p, CITY + 0.25, -0.25, 0.5, 1.2, { ...look, flag: tier.banner }));
-    piece(-t, CITY - t, t, CITY + t, 2.6, (p) => tower(p, -0.25, CITY + 0.25, 0.5, 1.2, { ...look, flag: tier.banner }));
-    piece(CITY - t, CITY - t, CITY + t, CITY + t, 2.6, (p) => tower(p, CITY + 0.25, CITY + 0.25, 0.5, 1.2, { ...look, flag: tier.banner }));
-  } else {
-    const platform = (p: Painter, x: number, y: number): void => {
-      block(p, x - 0.4, y - 0.4, x + 0.4, y + 0.4, 0.7, C.plank, C.plankDark, C.timber);
-      block(p, x - 0.4, y - 0.4, x + 0.4, y + 0.4, 0.12, C.plank, C.plankDark, C.timber, 0.7);
-    };
-    piece(-t, -t, t, t, 1, (p) => platform(p, 0, 0));
-    piece(CITY - t, -t, CITY + t, t, 1, (p) => platform(p, CITY, 0));
-    piece(-t, CITY - t, t, CITY + t, 1, (p) => platform(p, 0, CITY));
-    piece(CITY - t, CITY - t, CITY + t, CITY + t, 1, (p) => platform(p, CITY, CITY));
-  }
+  // Corner towers: flat ones at the back, roofed ones with banners in front.
+  line.forEach(([tx, ty], i) => {
+    const front = tx + ty > CITY;
+    const standing: Standing = { x0: tx - 0.5, y0: ty - 0.5, x1: tx + 0.5, y1: ty + 0.5, height: front ? 2.6 : 1.4 };
+    if (built) {
+      const look = { wall: tier.rampart, shade: tier.rampartShade, roof: tier.roof, roofDark: tier.roofDark };
+      piece(standing, (p) => tower(p, tx, ty, 0.4, 1.2, { ...look, cone: front, flag: front ? tier.banner : null }));
+    } else {
+      piece(standing, (p) => {
+        block(p, tx - 0.35, ty - 0.35, tx + 0.35, ty + 0.35, 0.7, C.plank, C.plankDark, C.timber);
+        block(p, tx - 0.35, ty - 0.35, tx + 0.35, ty + 0.35, 0.12, C.plank, C.plankDark, C.timber, 0.7);
+      });
+    }
+    void i;
+  });
   return pieces;
 }
 
@@ -1210,29 +1456,31 @@ export function wallPieces(wallLevel: number, picture: Picture, tier: Tier): Wal
 /** The ground inside the wall: packed earth in a village, paving later; the lane from the gate to the keep and the ring lane. */
 export function drawGround(ctx: Ctx, picture: Picture, tier: Tier): void {
   sketch(ctx, picture, (p) => {
-    p.face(tier.ground, [
-      [0, 0, 0],
-      [CITY, 0, 0],
-      [CITY, CITY, 0],
-      [0, CITY, 0],
-    ]);
+    p.face(
+      tier.ground,
+      CITY_CORNERS.map(([x, y]) => [x, y, 0] as Pt3),
+    );
     const village = tier.name === 'village';
-    for (let i = 0; i < (village ? 60 : 120); i++) {
-      const [px, py] = p.at(0.3 + cellNoise(i, 1, 11) * (CITY - 0.6), 0.3 + cellNoise(i, 2, 77) * (CITY - 0.6));
+    for (let i = 0; i < (village ? 80 : 170); i++) {
+      const tx = 0.3 + cellNoise(i, 1, 11) * (CITY - 0.6);
+      const ty = 0.3 + cellNoise(i, 2, 77) * (CITY - 0.6);
+      if (!insideCity(tx, ty, 0.3)) continue;
+      const [px, py] = p.at(tx, ty);
       if (village) p.ellipse(i % 3 ? tier.groundDark : C.grassLight, px, py, 4 + cellNoise(i, 3, 5) * 4, 1.6);
       else p.rect(i % 3 ? tier.groundDark : tier.groundLight, px, py, 3 + cellNoise(i, 3, 5) * 4, 2, 1);
     }
+    // Lanes: from the keep to the gate, and a ring around the keep.
     p.face(C.path, [
-      [GATE_X - 0.35, CITY / 2 + 2.2, 0],
-      [GATE_X + 0.35, CITY / 2 + 2.2, 0],
+      [GATE_X - 0.35, 8.2, 0],
+      [GATE_X + 0.35, 8.2, 0],
       [GATE_X + 0.35, CITY + 0.3, 0],
       [GATE_X - 0.35, CITY + 0.3, 0],
     ]);
     for (const [a, b, c, d] of [
-      [2.3, 2.3, 7.7, 2.6],
-      [2.3, 7.4, 7.7, 7.7],
-      [2.3, 2.3, 2.6, 7.7],
-      [7.4, 2.3, 7.7, 7.7],
+      [3.5, 3.5, 8.5, 3.8],
+      [3.5, 8.2, 8.5, 8.5],
+      [3.5, 3.5, 3.8, 8.5],
+      [8.2, 3.5, 8.5, 8.5],
     ] as const) {
       p.face(C.path, [
         [a, b, 0],
@@ -1241,8 +1489,8 @@ export function drawGround(ctx: Ctx, picture: Picture, tier: Tier): void {
         [a, d, 0],
       ]);
     }
-    // A well on the free corner, a flower bed by the gate.
-    const [wx, wy] = p.at(9.1, 9.1);
+    // A well by the gate lane, a flower bed on the other side.
+    const [wx, wy] = p.at(4.6, 9.0);
     p.ellipse(C.shadow, wx + 3, wy + 1, 8, 4);
     p.ellipse(C.stoneShade, wx, wy, 7, 3.5);
     p.rect(C.stone, wx - 7, wy - 7, 14, 7);
@@ -1256,7 +1504,7 @@ export function drawGround(ctx: Ctx, picture: Picture, tier: Tier): void {
       [wx + 9.5, wy - 19],
     ]);
     if (!village) {
-      const [fx, fy] = p.at(3.5, 9.3);
+      const [fx, fy] = p.at(7.6, 9.0);
       p.ellipse(C.grassLight, fx, fy, 12, 6);
       for (let i = 0; i < 7; i++) p.circle(i % 2 ? C.crimson : C.glow, fx - 8 + i * 2.7, fy - 1 + (i % 3) * 1.2, 1.2);
     }
@@ -1275,77 +1523,238 @@ export interface View {
 
 const TREE_CELL = 42;
 
-function tree(p: Painter, x: number, y: number, r: number): void {
+function tree(p: Painter, x: number, y: number, r: number, b: (typeof BIOMES)[Biome]): void {
   p.ellipse(C.shadow, x + r * 0.25, y + r * 0.95, r * 0.95, r * 0.32);
-  p.circle(C.treeDark, x, y + r * 0.1, r);
-  p.circle(C.tree, x - r * 0.08, y - r * 0.05, r * 0.86);
-  p.circle(C.treeLight, x - r * 0.3, y - r * 0.32, r * 0.42);
+  p.rect(C.timber, x - 1, y + r * 0.4, 2, r * 0.6);
+  p.circle(b.treeDark, x, y + r * 0.1, r);
+  p.circle(b.tree, x - r * 0.08, y - r * 0.05, r * 0.86);
+  p.circle(b.treeLight, x - r * 0.3, y - r * 0.32, r * 0.42);
 }
 
 /** A pine: the north woods of the human realm. */
-function pine(p: Painter, x: number, y: number, r: number): void {
+function pine(p: Painter, x: number, y: number, r: number, b: (typeof BIOMES)[Biome]): void {
   p.ellipse(C.shadow, x + r * 0.2, y + r * 0.9, r * 0.8, r * 0.28);
-  p.poly(C.treeDark, [
+  p.poly(b.treeDark, [
     [x - r, y + r * 0.8],
-    [x, y - r * 1.3],
+    [x, y - r * 1.4],
     [x + r, y + r * 0.8],
   ]);
-  p.poly(C.tree, [
+  p.poly(b.tree, [
     [x - r * 0.72, y + r * 0.1],
-    [x, y - r * 1.3],
+    [x, y - r * 1.4],
     [x + r * 0.72, y + r * 0.1],
   ]);
-  p.poly(C.treeLight, [
+  p.poly(b.treeLight, [
     [x - r * 0.42, y - r * 0.5],
-    [x, y - r * 1.3],
+    [x, y - r * 1.4],
     [x + r * 0.42, y - r * 0.5],
   ]);
 }
 
+/** A rock outcrop of the foothills. */
+function rock(p: Painter, x: number, y: number, r: number): void {
+  p.ellipse(C.shadow, x + r * 0.3, y + r * 0.5, r * 1.1, r * 0.4);
+  p.poly(C.rockDark, [
+    [x - r, y + r * 0.4],
+    [x - r * 0.6, y - r * 0.5],
+    [x + r * 0.2, y - r * 0.8],
+    [x + r, y + r * 0.1],
+    [x + r * 0.8, y + r * 0.5],
+  ]);
+  p.poly(C.rock, [
+    [x - r * 0.9, y + r * 0.35],
+    [x - r * 0.55, y - r * 0.4],
+    [x + r * 0.15, y - r * 0.7],
+    [x + r * 0.6, y - r * 0.1],
+    [x + r * 0.3, y + r * 0.45],
+  ]);
+  p.poly(C.rockLight, [
+    [x - r * 0.5, y - r * 0.35],
+    [x + r * 0.1, y - r * 0.62],
+    [x + r * 0.3, y - r * 0.2],
+    [x - r * 0.2, y - r * 0.05],
+  ]);
+}
+
+/** The outline of the city pushed out by `d` tiles: where the moat and the road around it run. */
+function ring(d: number): Pt3[] {
+  const c = CITY / 2;
+  return CITY_CORNERS.map(([x, y]) => {
+    const dx = x - c;
+    const dy = y - c;
+    const m = Math.max(Math.abs(dx), Math.abs(dy));
+    const k = (m + d) / m;
+    return [c + dx * k, c + dy * k, 0] as Pt3;
+  });
+}
+
 /**
- * The land around the city: grass, the road from the gate down the screen, and woods that
- * thicken away from the wall. Drawn under everything, wherever the screen looks.
+ * The land around the city: grass and woods of the biome, the moat around the wall, the road
+ * from the gate between the fields, and roads along the belts of plots. Drawn under everything,
+ * wherever the screen looks.
  */
-export function drawSurroundings(ctx: Ctx, view: View, picture: Picture): void {
+export function drawSurroundings(ctx: Ctx, view: View, picture: Picture, biome: Biome): void {
   const extent = tileExtent(view.plots);
+  const b = BIOMES[biome];
   sketch(ctx, picture, (p) => {
     const left = view.left / K;
     const top = view.top / K;
     const right = view.right / K;
     const bottom = view.bottom / K;
-    p.rect(C.grass, left, top, right - left, bottom - top);
-    // The road: out of the gate and away along the +y axis, as far as the eye reaches.
-    const far = Math.max(CITY + 2, unproject(view.left, view.bottom, picture).y + 2);
+    p.rect(b.grass, left, top, right - left, bottom - top);
+    // The moat: a ring of water with a lighter rim, outside the wall.
+    p.face(C.waterLight, ring(MOAT_TO));
+    p.face(C.water, ring(MOAT_TO - 0.12));
+    p.face(C.waterLight, ring(MOAT_FROM + 0.1), 0.6);
+    p.face(b.grass, ring(MOAT_FROM));
+    for (let i = 0; i < 24; i++) {
+      const corner = CITY_CORNERS[i % 8]!;
+      const next = CITY_CORNERS[(i + 1) % 8]!;
+      const k = ((i * 0.37) % 1) * 0.8 + 0.1;
+      const tx = corner[0] + (next[0] - corner[0]) * k;
+      const ty = corner[1] + (next[1] - corner[1]) * k;
+      const c = CITY / 2;
+      const m = Math.max(Math.abs(tx - c), Math.abs(ty - c));
+      const d = (m + (MOAT_FROM + MOAT_TO) / 2 + ((i * 0.53) % 1 - 0.5) * 0.6) / m;
+      const [px, py] = p.at(c + (tx - c) * d, c + (ty - c) * d);
+      p.rect(C.foam, px, py, 6 + (i % 3) * 3, 1.4, 0.7, 0.8);
+    }
+    // Roads: from the gate across the bridge and on between the fields; along the belts of plots.
+    const far = Math.max(YARD_FROM + 3, unproject(view.left, view.bottom, picture).y + 2);
     p.face(C.path, [
-      [GATE_X - 0.45, CITY + 0.3, 0],
-      [GATE_X + 0.45, CITY + 0.3, 0],
+      [GATE_X - 0.45, CITY + MOAT_TO, 0],
+      [GATE_X + 0.45, CITY + MOAT_TO, 0],
       [GATE_X + 0.5, far, 0],
       [GATE_X - 0.5, far, 0],
     ]);
+    for (let belt = 0; belt * 2.5 + YARD_FROM < extent + 1; belt++) {
+      const yb = YARD_FROM - 0.3 + belt * 2.5;
+      p.face(C.path, [
+        [-0.5, yb, 0],
+        [CITY + 0.5, yb, 0],
+        [CITY + 0.5, yb + 0.25, 0],
+        [-0.5, yb + 0.25, 0],
+      ], 0.85);
+      p.face(C.path, [
+        [yb, -0.5, 0],
+        [yb + 0.25, -0.5, 0],
+        [yb + 0.25, CITY + 0.5, 0],
+        [yb, CITY + 0.5, 0],
+      ], 0.85);
+    }
     const fromX = Math.floor(left / TREE_CELL) - 1;
     const toX = Math.ceil(right / TREE_CELL) + 1;
     const fromY = Math.floor(top / TREE_CELL) - 1;
     const toY = Math.ceil(bottom / TREE_CELL) + 1;
-    const trees: [number, number, number, boolean][] = [];
+    const trees: [number, number, number, number][] = [];
     for (let cy = fromY; cy <= toY; cy++) {
       for (let cx = fromX; cx <= toX; cx++) {
         const x = (cx + 0.5) * TREE_CELL + (cellNoise(cx, cy, 1) - 0.5) * TREE_CELL * 0.8;
         const y = (cy + 0.5) * TREE_CELL + (cellNoise(cx, cy, 2) - 0.5) * TREE_CELL * 0.8;
         const tile = unproject(x * K, y * K, picture);
-        // How far the cell is from the city and its yard, in tiles: grass next to them, woods further off.
-        const inYard = tile.x > -1.2 && tile.y > -1.2 && tile.x < extent + 1 && tile.y < extent + 1;
-        const betweenYards = tile.x > CITY + 1 && tile.y > CITY + 1;
-        if (inYard && !betweenYards) continue;
+        // Nothing grows in the city, the moat, the yard or on the road.
+        if (insideCity(tile.x, tile.y, -MOAT_TO - 0.4)) continue;
+        const inYard = tile.x > -1 && tile.y > -1 && tile.x < extent + 1 && tile.y < extent + 1 && !(tile.x > CITY + 1 && tile.y > CITY + 1);
+        if (inYard) continue;
         if (Math.abs(tile.x - GATE_X) < 1 && tile.y > CITY) continue;
-        const out = inYard ? 0.5 : Math.max(-1.2 - tile.x, -1.2 - tile.y, tile.x - extent - 1, tile.y - extent - 1);
+        const out = Math.max(-1 - tile.x, -1 - tile.y, tile.x - extent - 1, tile.y - extent - 1, 0.3);
         const tuft = cellNoise(cx, cy, 3);
-        if (tuft < 0.5) p.rect(tuft < 0.25 ? C.grassDark : C.grassLight, x - 3, y + 6, 6, 1.8, 0.9);
-        const chance = Math.min(0.85, 0.15 + out / 5);
-        if (cellNoise(cx, cy, 5) < chance) trees.push([x, y, 7 + cellNoise(cx, cy, 6) * 6, tile.x + tile.y < 4 && cellNoise(cx, cy, 7) < 0.6]);
+        if (tuft < 0.5) p.rect(tuft < 0.25 ? b.grassDark : b.grassLight, x - 3, y + 6, 6, 1.8, 0.9);
+        const chance = Math.min(0.9, b.density * 0.4 + out / 6);
+        const roll = cellNoise(cx, cy, 5);
+        if (roll < chance) trees.push([x, y, 7 + cellNoise(cx, cy, 6) * 6, cellNoise(cx, cy, 7) < b.pines ? 1 : 0]);
+        else if (b.rocks && roll > 0.93) trees.push([x, y, 6 + cellNoise(cx, cy, 6) * 5, 2]);
       }
     }
     // Trees further down the screen stand in front of the ones above them.
-    trees.sort((a, b) => a[1] - b[1]);
-    for (const [x, y, r, isPine] of trees) (isPine ? pine : tree)(p, x, y, r);
+    trees.sort((a, c) => a[1] - c[1]);
+    for (const [x, y, r, kind] of trees) {
+      if (kind === 2) rock(p, x, y, r);
+      else if (kind === 1) pine(p, x, y, r, b);
+      else tree(p, x, y, r, b);
+    }
+  });
+}
+
+// ---------- fillers and life ----------
+
+/** A small house that fills a free corner of the city: decoration, in the tier's materials. */
+export function drawFiller(ctx: Ctx, f: { x: number; y: number; w: number; d: number; along: 'x' | 'y' }, picture: Picture, look: Look): void {
+  sketch(ctx, picture, (p) => {
+    const h = 0.5 + ((f.x * 7 + f.y * 3) % 1) * 0.15;
+    house(p, { tier: look.tier, step: Math.min(look.step, 1) }, f.x, f.y, f.x + f.w, f.y + f.d, { h, rise: 0.3, along: f.along, windows: [f.x + f.w / 2], doorW: 0.2, annex: null });
+  });
+}
+
+/** Where the chimneys of the city stand: on the houses the level has given one. */
+export function chimneysOf(fillers: readonly { x: number; y: number; w: number; d: number; along: 'x' | 'y' }[], houses: readonly { spot: Spot; look: Look }[]): { x: number; y: number; z: number }[] {
+  const out: { x: number; y: number; z: number }[] = [];
+  for (const f of fillers) {
+    const h = 0.5 + ((f.x * 7 + f.y * 3) % 1) * 0.15;
+    if (f.along === 'x') out.push({ x: f.x + f.w * 0.75, y: f.y + f.d * 0.22, z: h + 0.15 + 0.3 });
+    else out.push({ x: f.x + f.w * 0.22, y: f.y + f.d * 0.3, z: h + 0.15 + 0.3 });
+  }
+  for (const { spot, look } of houses) {
+    if (look.step < 1) continue;
+    out.push({ x: spot.x + spot.size * 0.75, y: spot.y + spot.size * 0.22, z: 1.6 });
+  }
+  return out;
+}
+
+/** The living things: walkers, carts and smoke, drawn over the city in order of depth. */
+export function drawLife(ctx: Ctx, picture: Picture, walkers: readonly Walker[], carts: readonly Cart[], puffs: readonly Puff[]): void {
+  sketch(ctx, picture, (p) => {
+    const items: { depth: number; draw(): void }[] = [];
+    for (const w of walkers) {
+      items.push({
+        depth: w.x + w.y,
+        draw: () => {
+          const [cx, cy] = p.at(w.x, w.y);
+          p.ellipse(C.shadow, cx + 0.5, cy, 2.4, 1);
+          p.rect(C.cloak[w.tint] ?? C.crimson, cx - 1.4, cy - 6.5, 2.8, 5, 1);
+          p.circle(C.skin, cx, cy - 7.6, 1.5);
+          // A step: the figure leans the way it goes.
+          p.rect(C.dark, cx - 1.2 + (w.dx + w.dy) * 0.4, cy - 1.6, 1, 1.8);
+          p.rect(C.dark, cx + 0.2 - (w.dx + w.dy) * 0.4, cy - 1.6, 1, 1.8);
+        },
+      });
+    }
+    for (const c of carts) {
+      items.push({
+        depth: c.x + c.y,
+        draw: () => {
+          const [cx, cy] = p.at(c.x, c.y);
+          p.ellipse(C.shadow, cx + 2, cy + 1, 7, 2.6);
+          // The horse ahead of the cart, the way it goes.
+          const ahead = c.dy > 0 || c.dx > 0 ? -1 : 1;
+          const hx = cx + ahead * -9 * (c.dy !== 0 ? -1 : 1);
+          p.ellipse(C.plankDark, hx, cy - 5, 4.5, 2.4);
+          p.rect(C.plankDark, hx + (c.dy > 0 ? -4 : 2), cy - 10, 2, 5);
+          for (const lx of [hx - 3, hx + 2]) p.rect(C.plankDark, lx, cy - 3, 1.1, 3.2);
+          p.rect(C.timber, cx - 6, cy - 7, 12, 5, 1);
+          p.circle(C.dark, cx - 4, cy - 2, 2.2);
+          p.circle(C.dark, cx + 4, cy - 2, 2.2);
+          p.circle(C.plank, cx - 4, cy - 2, 0.8);
+          p.circle(C.plank, cx + 4, cy - 2, 0.8);
+          if (c.loaded) {
+            p.ellipse(C.wheatDark, cx, cy - 8, 5.5, 2.6);
+            p.ellipse(C.wheat, cx - 0.5, cy - 8.8, 4.5, 2);
+          }
+        },
+      });
+    }
+    for (const s of puffs) {
+      items.push({
+        depth: s.x + s.y + 100,
+        draw: () => {
+          const [cx, cy] = p.at(s.x, s.y, s.z);
+          p.ctx.globalAlpha *= s.alpha;
+          p.circle('#EEEEE8', cx, cy, s.r * SKETCH * 1.6);
+          p.ctx.globalAlpha /= s.alpha;
+        },
+      });
+    }
+    items.sort((a, c) => a.depth - c.depth);
+    for (const item of items) item.draw();
   });
 }

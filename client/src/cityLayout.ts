@@ -26,48 +26,99 @@ export interface Spot {
   height: number;
 }
 
-/** Half the width and half the height of a tile on the picture, in units; a unit of height. */
+/**
+ * Half the width and half the height of a tile on the picture, in units; a unit of height. The
+ * camera is steeper than in classic isometry (Р-131): roofs show whole, buildings overlap less.
+ */
 export const HALF_W = 5;
-export const HALF_H = 2.5;
+export const HALF_H = 3.4;
 export const Z_UNIT = (20 * HALF_W) / 24;
 
-/** Tiles per side inside the wall, and how thick the wall is. */
-export const CITY = 10;
+/** Tiles per side inside the wall, how much the corners are cut, and how thick the wall is. */
+export const CITY = 12;
+export const CUT = 2;
 export const WALL_THICK = 0.5;
 
-/** The wall runs around the inner city: tiles 0…CITY on both axes. */
+/** The wall runs around the inner city: tiles 0…CITY on both axes, the corners cut off. */
 export const WALL = { left: 0, top: 0, right: CITY, bottom: CITY } as const;
 
-/** The gate: the barbican stands in the middle of the front-left (+y) face of the wall; the road leaves through it. */
+/** The corners of the city, clockwise from the top: an octagon in tiles. */
+export const CITY_CORNERS: readonly (readonly [number, number])[] = [
+  [CUT, 0],
+  [CITY - CUT, 0],
+  [CITY, CUT],
+  [CITY, CITY - CUT],
+  [CITY - CUT, CITY],
+  [CUT, CITY],
+  [0, CITY - CUT],
+  [0, CUT],
+];
+
+/** Is the tile point inside the octagon of the city (the wall line itself counts as inside)? */
+export function insideCity(tx: number, ty: number, margin = 0): boolean {
+  return (
+    tx >= margin &&
+    ty >= margin &&
+    tx <= CITY - margin &&
+    ty <= CITY - margin &&
+    tx + ty >= CUT + margin * 1.414 &&
+    tx - ty <= CITY - CUT - margin * 1.414 &&
+    tx + ty <= 2 * CITY - CUT - margin * 1.414 &&
+    ty - tx <= CITY - CUT - margin * 1.414
+  );
+}
+
+/** The moat: water around the wall, from this far outside the wall line to that far. */
+export const MOAT_FROM = WALL_THICK + 0.4;
+export const MOAT_TO = WALL_THICK + 1.7;
+
+/** The gate: the barbican stands in the middle of the front-left (+y) face of the wall; the bridge and the road leave through it. */
 export const GATE_X = CITY / 2;
-const GATE_SIZE = 1.8;
+const GATE_SIZE = 1.4;
 
 /**
  * Places inside the wall: the castle in the middle, the rest along the wall. The two free corners
  * at the bottom are kept for buildings the game does not have yet.
  */
 export const FIXED_SPOTS: Record<FixedBuilding, Spot> = {
-  castle: { x: 3, y: 3, size: 4, height: 4.6 },
-  academy: { x: 0, y: 0, size: 2, height: 2.1 },
-  embassy: { x: 2.65, y: 0, size: 2, height: 1.6 },
-  heroHall: { x: 5.35, y: 0, size: 2, height: 1.8 },
-  watchtower: { x: 8, y: 0, size: 2, height: 3.6 },
-  warehouse: { x: 0, y: 2.65, size: 2, height: 1.6 },
-  hospital: { x: 0, y: 5.35, size: 2, height: 1.6 },
-  barracks: { x: 8, y: 2.65, size: 2, height: 1.6 },
-  range: { x: 8, y: 5.35, size: 2, height: 1 },
-  stable: { x: 0.4, y: 8, size: 2, height: 1.3 },
-  siegeWorkshop: { x: 6.2, y: 8, size: 2, height: 1.5 },
+  castle: { x: 4, y: 4, size: 4, height: 4.2 },
+  embassy: { x: 3.2, y: 0.4, size: 2, height: 1.6 },
+  heroHall: { x: 6.8, y: 0.4, size: 2, height: 1.8 },
+  academy: { x: 0.4, y: 1.6, size: 2, height: 2.2 },
+  warehouse: { x: 0.4, y: 4.4, size: 2, height: 1.6 },
+  hospital: { x: 0.4, y: 7.2, size: 2, height: 1.6 },
+  watchtower: { x: 10.0, y: 2.2, size: 1.2, height: 3.8 },
+  barracks: { x: 9.6, y: 4.6, size: 2, height: 1.6 },
+  range: { x: 9.6, y: 7.4, size: 2, height: 1 },
+  stable: { x: 3.2, y: 9.9, size: 2, height: 1.3 },
+  siegeWorkshop: { x: 6.8, y: 9.9, size: 2, height: 1.5 },
   wall: { x: GATE_X - GATE_SIZE / 2, y: CITY + WALL_THICK + 0.5 - GATE_SIZE, size: GATE_SIZE, height: 2 },
 };
 
-/** The yard: belts of plots along the two front faces of the wall, from the wall outwards. */
-const YARD_FROM = CITY + 1;
+/** Small houses that fill the free corners of the city: decoration, not places. The first `n` stand at castle level n. */
+export const FILLER_SPOTS: readonly { x: number; y: number; w: number; d: number; along: 'x' | 'y' }[] = [
+  { x: 5.5, y: 0.5, w: 0.9, d: 0.7, along: 'x' },
+  { x: 1.6, y: 0.6, w: 0.8, d: 0.7, along: 'y' },
+  { x: 9.7, y: 0.6, w: 0.9, d: 0.7, along: 'x' },
+  { x: 1.3, y: 10.2, w: 0.9, d: 0.7, along: 'x' },
+  { x: 9.9, y: 10.1, w: 0.9, d: 0.7, along: 'y' },
+  { x: 5.6, y: 1.5, w: 0.8, d: 0.7, along: 'y' },
+  { x: 3.0, y: 2.7, w: 0.8, d: 0.6, along: 'x' },
+  { x: 8.3, y: 2.6, w: 0.8, d: 0.6, along: 'x' },
+];
+
+/** How many filler houses a city of this castle level has. */
+export function fillerCount(castleLevel: number): number {
+  return Math.min(FILLER_SPOTS.length, Math.floor(castleLevel / 3) + 1);
+}
+
+/** The yard: belts of plots along the two front faces of the wall, beyond the moat. */
+export const YARD_FROM = CITY + MOAT_TO + 0.5;
 const YARD_STEP = 2.5;
 const PLOT_SIZE = 2;
 const PLOT_HEIGHT = 0.9;
 /** Where the plots of a belt stand along a face: two on each side of the road from the gate. */
-const SLOTS = [5.9, 2.5, 8.2, 0.2] as const;
+const SLOTS = [7.2, 2.8, 9.6, 0.4] as const;
 const PLOTS_PER_BELT = SLOTS.length * 2;
 
 /**
@@ -260,22 +311,29 @@ export function surfaceHeight(p: Point, spot: Spot, picture: Picture): number | 
   return height <= spot.height + EPS ? height : null;
 }
 
-/** The place the player means by tapping `p`: of the silhouettes under the finger, the one whose surface is lowest. */
+/** A tap in the lower part of a silhouette means that building; higher up it may mean a roof behind it. */
+const BODY_SHARE = 0.7;
+
+/**
+ * The place the player means by tapping `p`. Of the silhouettes under the finger, the nearest one
+ * whose body (the lower part of its silhouette) is under the finger wins: a slim tower in front of
+ * a hall is the tower. When the finger is only in the upper air of every nearer silhouette, the
+ * one whose surface is lowest wins: the roof behind the keep, not the keep.
+ */
 export function pickSpot<T extends { spot: Spot }>(p: Point, places: readonly T[], picture: Picture): T | null {
-  let best: T | null = null;
-  let bestHeight = Infinity;
-  let bestNear = -Infinity;
+  const hits: { place: T; height: number; near: number }[] = [];
   for (const place of places) {
     const height = surfaceHeight(p, place.spot, picture);
     if (height === null) continue;
-    const near = place.spot.x + place.spot.y + place.spot.size * 2;
-    if (height < bestHeight - EPS || (Math.abs(height - bestHeight) <= EPS && near > bestNear)) {
-      best = place;
-      bestHeight = height;
-      bestNear = near;
-    }
+    hits.push({ place, height, near: place.spot.x + place.spot.y + place.spot.size * 2 });
   }
-  return best;
+  if (hits.length === 0) return null;
+  hits.sort((a, b) => b.near - a.near);
+  const body = hits.find((h) => h.height <= h.place.spot.height * BODY_SHARE + EPS);
+  if (body) return body.place;
+  let best = hits[0]!;
+  for (const h of hits) if (h.height < best.height - EPS) best = h;
+  return best.place;
 }
 
 /** A place on the picture as the screen names it: a building with a place of its own, or a plot of the yard. */

@@ -16,6 +16,8 @@ import { el, setText } from '../dom.ts';
 import { icon } from '../icons.ts';
 import type { IconId } from '../icons.ts';
 import type { GameStore } from '../store.ts';
+import { zoneAt } from '../../../shared/src/map/zones.ts';
+import { biomeOfZone } from '../render/citySprites.ts';
 import { createCityScene } from './cityScene.ts';
 import type { SceneAction, SceneMenu, SceneSpot } from './cityScene.ts';
 import { t } from '../../../shared/src/i18n.ts';
@@ -667,7 +669,8 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
       void refresh();
     }
 
-    scene.update(sceneSpots(view, now), buildingLevel(view, 'wall'), castleLevel(view), selected ? spotId(selected) : '');
+    const at = store.view().position;
+    scene.update(sceneSpots(view, now), buildingLevel(view, 'wall'), castleLevel(view), biomeOfZone(zoneAt(at.x, at.y)), selected ? spotId(selected) : '');
     scene.setMenu(sheetKind ? null : menuOf(view, now));
 
     const signature = sheetSignatureOf(view);
@@ -769,6 +772,7 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
     },
     hide() {
       root.hidden = true;
+      scene.hidden();
       // The building's sheet does not wait for the player's return from another tab.
       closeSheet(false);
       document.body.classList.remove('city-sheet-open');

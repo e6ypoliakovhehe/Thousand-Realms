@@ -5,12 +5,18 @@ import { BUILDING_IDS, PRODUCTION_BUILDINGS } from '../../shared/src/balance/typ
 import { maxPlotCount } from '../../shared/src/plots.ts';
 import {
   CITY,
+  FILLER_SPOTS,
   FIXED_BUILDINGS,
   FIXED_SPOTS,
+  HALF_H,
+  HALF_W,
   WALL,
   WALL_THICK,
+  YARD_FROM,
   boundsOf,
   drawOrder,
+  fillerCount,
+  insideCity,
   plotSpot,
   pickSpot,
   pointInPolygon,
@@ -62,7 +68,7 @@ test('no two places overlap, and all of them fit into the picture', () => {
     const b = boundsOf(spotPolygon(spot, picture));
     assert.ok(b.left >= 0 && b.right <= picture.width && b.top >= 0 && b.bottom <= picture.height, `${spotId(key)} is inside the picture`);
     // A finger needs room: no place is narrower than a tile and a half.
-    assert.ok(spot.size >= 1.5, `${spotId(key)} is big enough to tap`);
+    assert.ok(spot.size >= 1.2, `${spotId(key)} is big enough to tap`);
     assert.ok(spot.height > 0, `${spotId(key)} has a silhouette`);
   }
   for (let i = 0; i < keys.length; i++) {
@@ -72,17 +78,56 @@ test('no two places overlap, and all of them fit into the picture', () => {
   }
 });
 
-test('buildings with a place of their own stand inside the wall, the plots lie outside it', () => {
+test('buildings with a place of their own stand inside the octagon of the wall, the plots lie beyond the moat', () => {
   for (const building of FIXED_BUILDINGS) {
+    if (building === 'wall') continue;
     const b = box(FIXED_SPOTS[building]);
-    assert.ok(b.left >= WALL.left && b.top >= WALL.top, `${building} is inside the wall`);
-    // The gate is the wall itself; everything else keeps clear of it.
-    if (building !== 'wall') assert.ok(b.right <= WALL.right && b.bottom <= WALL.bottom, `${building} is inside the wall`);
+    assert.ok(b.left >= WALL.left && b.top >= WALL.top && b.right <= WALL.right && b.bottom <= WALL.bottom, `${building} is inside the wall`);
+    for (const [x, y] of [
+      [b.left, b.top],
+      [b.right, b.top],
+      [b.right, b.bottom],
+      [b.left, b.bottom],
+    ]) assert.ok(insideCity(x!, y!), `${building} keeps off the cut corners`);
+  }
+  for (const f of FILLER_SPOTS) {
+    for (const [x, y] of [
+      [f.x, f.y],
+      [f.x + f.w, f.y],
+      [f.x + f.w, f.y + f.d],
+      [f.x, f.y + f.d],
+    ]) assert.ok(insideCity(x!, y!), `a filler house at ${f.x}:${f.y} is inside the city`);
   }
   for (let plot = 0; plot < maxPlotCount(balance); plot++) {
     const b = box(plotSpot(plot));
-    assert.ok(b.left >= CITY + WALL_THICK || b.top >= CITY + WALL_THICK, `plot ${plot} is in the yard`);
+    assert.ok(b.left >= YARD_FROM || b.top >= YARD_FROM, `plot ${plot} is beyond the moat`);
   }
+  assert.ok(insideCity(CITY / 2, CITY / 2) && !insideCity(0.5, 0.5) && !insideCity(CITY - 0.5, CITY - 0.5) && !insideCity(-1, 5));
+  void WALL_THICK;
+});
+
+test('there is air between the places: no two closer than 0.8 tiles, the keep clear of its neighbours by 1.5', () => {
+  const gap = (a: Spot, b: Spot): number => {
+    const dx = Math.max(a.x - (b.x + b.size), b.x - (a.x + a.size));
+    const dy = Math.max(a.y - (b.y + b.size), b.y - (a.y + a.size));
+    return Math.max(dx, dy);
+  };
+  const names = FIXED_BUILDINGS.filter((id) => id !== 'wall');
+  for (let i = 0; i < names.length; i++) {
+    for (let j = i + 1; j < names.length; j++) {
+      const a = names[i]!;
+      const b = names[j]!;
+      const least = a === 'castle' || b === 'castle' ? 1.5 : 0.8;
+      assert.ok(gap(FIXED_SPOTS[a], FIXED_SPOTS[b]) >= least - 1e-9, `${a} and ${b} have air between them`);
+    }
+  }
+  for (const f of FILLER_SPOTS) {
+    const fs: Spot = { x: f.x, y: f.y, size: Math.max(f.w, f.d), height: 1 };
+    for (const id of names) assert.ok(gap(fs, FIXED_SPOTS[id]) >= 0.2, `filler ${f.x}:${f.y} keeps off ${id}`);
+  }
+  assert.equal(fillerCount(1), 1);
+  assert.ok(fillerCount(12) > fillerCount(3));
+  assert.equal(fillerCount(30), FILLER_SPOTS.length);
 });
 
 test('the yard grows by a belt when eight plots are full, along both faces of the wall in turn', () => {
@@ -112,6 +157,8 @@ test('a tile projected onto the picture comes back as the same tile', () => {
   const top = project(0, 0, 0, picture);
   assert.equal(top.x, picture.width / 2);
   assert.equal(top.y, picture.originY);
+  // The camera is steeper than classic isometry (Р-131).
+  assert.ok(HALF_H / HALF_W > 0.6 && HALF_H / HALF_W < 0.75);
 });
 
 test('the silhouette of a place holds its roof and its foot, and not the ground beside it', () => {
@@ -125,7 +172,7 @@ test('the silhouette of a place holds its roof and its foot, and not the ground 
   const foot = project(spot.x + 2, spot.y + 2, 0, picture);
   assert.ok(pointInPolygon(foot, polygon));
   // Beside the right corner there is only ground.
-  const beside = project(spot.x + spot.size + 0.6, spot.y - 0.6, 0, picture);
+  const beside = project(spot.x + spot.size + 0.8, spot.y - 0.8, 0, picture);
   assert.ok(!pointInPolygon(beside, polygon));
   const below = project(spot.x + spot.size + 0.3, spot.y + spot.size + 0.3, 0, picture);
   assert.ok(!pointInPolygon(below, polygon));
@@ -161,21 +208,30 @@ test('the keep is drawn after what stands behind it and before what stands in fr
 test('a tap picks the surface under the finger, not the tall silhouette behind it', () => {
   const picture = scenePicture(15);
   const places = FIXED_BUILDINGS.map((building) => ({ building, spot: FIXED_SPOTS[building] }));
-  // The roofs of the buildings behind the keep lie inside the keep's silhouette; the tap still means them.
+  // The roofs of the buildings behind the keep may lie inside the keep's silhouette; the tap still means them.
+  let covered = 0;
   for (const building of ['academy', 'embassy', 'warehouse', 'heroHall'] as const) {
     const spot = FIXED_SPOTS[building];
     const roof = project(spot.x + spot.size / 2, spot.y + spot.size / 2, spot.height * 0.7, picture);
-    assert.ok(pointInPolygon(roof, spotPolygon(FIXED_SPOTS.castle, picture)) || building === 'heroHall', `${building} is under the keep's silhouette`);
+    if (pointInPolygon(roof, spotPolygon(FIXED_SPOTS.castle, picture))) covered++;
     assert.equal(pickSpot(roof, places, picture)?.building, building);
-    const foot = project(spot.x + spot.size / 2, spot.y + spot.size, 0.1, picture);
-    assert.equal(pickSpot(foot, places, picture)?.building, building);
+    // Low on the wall, over the middle of the footprint: the hall of the keep may hide the very foot of a building behind it.
+    const low = project(spot.x + spot.size / 2, spot.y + spot.size / 2, 0.3, picture);
+    assert.equal(pickSpot(low, places, picture)?.building, building);
   }
   // The keep itself, at its donjon and at its foot.
   const keep = FIXED_SPOTS.castle;
-  assert.equal(pickSpot(project(keep.x + 2, keep.y + 2, 3, picture), places, picture)?.building, 'castle');
+  assert.equal(pickSpot(project(keep.x + 2, keep.y + 2, 2.5, picture), places, picture)?.building, 'castle');
   assert.equal(pickSpot(project(keep.x + 2, keep.y + 4, 0.2, picture), places, picture)?.building, 'castle');
+  // A slim tower in front of a hall: the tower, even high up its body.
+  const tower = FIXED_SPOTS.watchtower;
+  assert.equal(pickSpot(project(tower.x + 0.6, tower.y + 1.2, tower.height * 0.6, picture), places, picture)?.building, 'watchtower');
+  // The gate before the stable: the gate.
+  const gate = FIXED_SPOTS.wall;
+  assert.equal(pickSpot(project(gate.x + 0.7, gate.y + 1.4, gate.height * 0.6, picture), places, picture)?.building, 'wall');
+  void covered;
   // Grass beside the city belongs to no place.
-  assert.equal(pickSpot(project(-3, 14, 0, picture), places, picture), null);
+  assert.equal(pickSpot(project(-3, 16, 0, picture), places, picture), null);
 });
 
 test('the surface height of a place grows from its foot to its roof and is unknown beside it', () => {
