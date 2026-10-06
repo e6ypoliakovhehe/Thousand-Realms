@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { vipOfferPrice, vipPointsForCrystals } from '../../../shared/src/vip.ts';
 import { createGame } from '../game.ts';
 import { loadBalance } from '../loadBalance.ts';
 import { openStore } from '../store/store.ts';
@@ -196,23 +197,54 @@ test('a refund takes nothing from an account made after the payment', async () =
   assert.equal(store.crystals(501), 500);
 });
 
-test('a refund takes back the VIP points its spent crystals brought, and no more (Р-090)', async () => {
+test('a refund takes back the VIP points its crystals bought, and no more (Р-118)', async () => {
   const { payments, store, game, clock } = shop((method) => ({ ok: true, result: method === 'createInvoiceLink' ? 'link' : true }));
+  // VIP bought before the payment, with other crystals, is not the payment's.
+  store.changeCrystals({ playerId: 501, delta: 100, reason: 'admin', at: clock.now });
+  const offer = 0;
+  const price = vipOfferPrice(balance, balance.vip.offers[offer]!);
+  assert.ok(game.buyVip(501, offer, price).ok);
+  const before = balance.vip.offers[offer]!;
+  clock.now += 1000;
   await payments.invoice(501, 1, PACK.stars);
   payments.paid(paidMessage());
-  // A two-hour build finished with the payment's crystals.
+  // A two-hour build finished and VIP points bought with the payment's crystals.
   const city = store.getCity(501)!.city;
   store.saveCity(501, { ...city, buildQueue: { building: 'castle', toLevel: 2, startedAt: clock.now, finishAt: clock.now + 120 * 60_000 } }, clock.now);
   const sped = game.speedup(501, 'build', PACK.crystals);
   assert.ok(sped.ok, JSON.stringify(sped));
-  const earned = sped.price * balance.vip.pointsPerCrystal;
-  assert.equal(store.getCity(501)!.city.vipPoints, earned);
+  assert.ok(game.buyVip(501, offer, price).ok);
+  const bought = vipPointsForCrystals(balance, price);
+  assert.equal(store.getCity(501)!.city.vipPoints, before + bought, 'the speedup brought no points');
   // Points from coming to the game are his whatever happens to the payment.
   const after = store.getCity(501)!.city;
-  store.saveCity(501, { ...after, vipPoints: earned + 30 }, clock.now);
+  store.saveCity(501, { ...after, vipPoints: before + bought + 30 }, clock.now);
   const back = await payments.refund('ch-1');
   assert.ok(back.ok);
-  assert.equal(back.taken, PACK.crystals - sped.price);
-  assert.equal(back.vipTaken, earned);
-  assert.equal(store.getCity(501)!.city.vipPoints, 30);
+  assert.equal(back.taken, PACK.crystals - sped.price - price);
+  assert.equal(back.vipTaken, bought);
+  assert.equal(store.getCity(501)!.city.vipPoints, before + 30);
+});
+
+test('two refunds never take back the same VIP purchase twice (Р-118)', async () => {
+  const { payments, store, game, clock } = shop((method) => ({ ok: true, result: method === 'createInvoiceLink' ? 'link' : true }));
+  await payments.invoice(501, 1, PACK.stars);
+  payments.paid(paidMessage());
+  clock.now += 1000;
+  await payments.invoice(501, 1, PACK.stars);
+  payments.paid(paidMessage({ invoice_payload: 'order:2', telegram_payment_charge_id: 'ch-2' }));
+  // One VIP purchase; the rest of both payments goes on speedups and to the owner's hand.
+  const price = vipOfferPrice(balance, balance.vip.offers[0]!);
+  assert.ok(game.buyVip(501, 0, price).ok);
+  store.changeCrystals({ playerId: 501, delta: -store.crystals(501), reason: 'admin', at: clock.now });
+  const bought = vipPointsForCrystals(balance, price);
+  const city = store.getCity(501)!.city;
+  store.saveCity(501, { ...city, vipPoints: bought + 30 }, clock.now);
+  const first = await payments.refund('ch-1');
+  assert.ok(first.ok);
+  assert.equal(first.vipTaken, bought);
+  const second = await payments.refund('ch-2');
+  assert.ok(second.ok);
+  assert.equal(second.vipTaken, 0, 'that purchase was already counted');
+  assert.equal(store.getCity(501)!.city.vipPoints, 30, 'points from coming to the game stay');
 });

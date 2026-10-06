@@ -546,10 +546,12 @@ export interface Balance {
     /** Power of each level of each hero who has joined. */
     heroPerLevel: number;
   };
-  /** VIP status: levels grow from points, points come from crystals spent and from coming to the game (see vip.ts). */
+  /** VIP status: levels grow from points, points are bought for crystals and come from coming to the game (see vip.ts). */
   vip: {
-    /** VIP points for each crystal spent in the shop. */
+    /** VIP points one crystal buys in the shop. */
     pointsPerCrystal: number;
+    /** What the shop sells: VIP points per offer, the smallest first. */
+    offers: number[];
     /** VIP points of the reward for coming to the game, by day of the login calendar. */
     loginPointsByDay: number[];
     /** Levels 1..10, the lowest first. */

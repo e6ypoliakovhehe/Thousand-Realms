@@ -75,8 +75,8 @@ test('a week changes the tables for its time and leaves the base ones alone', ()
   assert.deepEqual(balance, loadBalance());
 });
 
-test('only the plague kills, and it kills half', () => {
-  assert.equal(plagueLossPct(balance, 'plague'), 50);
+test('only the plague kills, and it kills a fifth', () => {
+  assert.equal(plagueLossPct(balance, 'plague'), 20);
   for (const id of Object.keys(balance.weeks.list)) if (id !== 'plague') assert.equal(plagueLossPct(balance, id), 0, id);
   assert.equal(weekDef(balance, 'plague').name, 'Неделя чумы');
 });

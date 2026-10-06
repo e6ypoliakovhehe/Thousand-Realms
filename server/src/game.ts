@@ -127,7 +127,8 @@ import type { PlaytimeRow } from './store/statsStore.ts';
 import { buyShield, fundShare, isSpeedupTarget, speedUp } from '../../shared/src/crystals.ts';
 import { addItems, isCrystalPack, isItemTarget, itemDef, monsterDrop, openCrystals, openPacks, useBoost, useSpeedups } from '../../shared/src/items.ts';
 import type { OpenPacksBlock, UseBoostBlock, UseSpeedupsBlock } from '../../shared/src/items.ts';
-import { addVipPoints, vipPointsForCrystals } from '../../shared/src/vip.ts';
+import { buyVipPoints } from '../../shared/src/vip.ts';
+import type { VipBuyBlock } from '../../shared/src/vip.ts';
 import type { ShieldBlock, SpeedupBlock } from '../../shared/src/crystals.ts';
 import type { Lang } from '../../shared/src/i18n.ts';
 import { createRng, hashCoords } from '../../shared/src/rng.ts';
@@ -248,6 +249,7 @@ export type SpeedupOutcome = { ok: true; view: CityView; price: number } | { ok:
 export type ItemOutcome =
   | { ok: true; view: CityView }
   | { ok: false; reason: UseSpeedupsBlock | OpenPacksBlock | UseBoostBlock | 'unknown_order' | 'under_attack' | 'army_out' };
+export type VipOutcome = { ok: true; view: CityView; price: number } | { ok: false; reason: VipBuyBlock | ShopBlock };
 export type ShieldOutcome =
   | { ok: true; view: CityView; price: number }
   | { ok: false; reason: ShieldBlock | 'under_attack' | 'army_out' | ShopBlock };
@@ -364,6 +366,8 @@ export interface Game {
   speedup(playerId: number, target: unknown, maxPrice: unknown): SpeedupOutcome;
   /** Puts up the shield the shop offers at index `offer`, for crystals, at no more than `maxPrice`. */
   buyShield(playerId: number, offer: unknown, maxPrice: unknown): ShieldOutcome;
+  /** Buys the VIP points the shop offers at index `offer`, for crystals, at no more than `maxPrice` (Р-118). */
+  buyVip(playerId: number, offer: unknown, maxPrice: unknown): VipOutcome;
   /** Uses speedups of the inventory on a running order: `uses` is a list of `{ item, count }`. */
   useSpeedups(playerId: number, target: unknown, uses: unknown): ItemOutcome;
   /** Opens `count` resource packs of one kind from the inventory. */
@@ -2071,11 +2075,6 @@ export function createGame(deps: GameDeps): Game {
     return store.changeCrystals({ playerId, delta: -price, reason, at, toFund: fundShare(balance, price) }).ok;
   }
 
-  /** The city with the VIP points for crystals just spent. Saved together with the purchase. */
-  function withVipPoints(city: CityState, spent: number): CityState {
-    return addVipPoints(city, vipPointsForCrystals(balance, spent));
-  }
-
   /** The price the player agreed to: a whole number of crystals, or nothing at all. */
   function agreedPrice(value: unknown): number | null {
     return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
@@ -2328,7 +2327,7 @@ export function createGame(deps: GameDeps): Game {
         if (!spendCrystals(playerId, result.price, 'speedup', view.now)) return { ok: false, reason: 'not_enough_crystals' };
         // Allies are no longer asked to help with an order that is over.
         if (target === 'build' || target === 'research') store.alliances.removeHelpOfOrder(playerId, target, result.startedAt);
-        saveCity(playerId, withVipPoints(result.city, result.price), view.now);
+        saveCity(playerId, result.city, view.now);
         return { ok: true, view: loadView(playerId), price: result.price };
       });
     },
@@ -2396,7 +2395,22 @@ export function createGame(deps: GameDeps): Game {
         if (!result.ok) return { ok: false, reason: result.reason };
         if (result.price > agreed) return { ok: false, reason: 'price_changed' };
         if (!spendCrystals(playerId, result.price, 'shield', view.now)) return { ok: false, reason: 'not_enough_crystals' };
-        saveCity(playerId, withVipPoints(result.city, result.price), view.now);
+        saveCity(playerId, result.city, view.now);
+        return { ok: true, view: loadView(playerId), price: result.price };
+      });
+    },
+
+    buyVip(playerId, offer, maxPrice) {
+      seen(playerId);
+      const agreed = agreedPrice(maxPrice);
+      if (agreed === null) return { ok: false, reason: 'bad_price' };
+      return act(() => {
+        const view = loadView(playerId);
+        const result = buyVipPoints(view.city, balance, typeof offer === 'number' ? offer : NaN);
+        if (!result.ok) return { ok: false, reason: result.reason };
+        if (result.price > agreed) return { ok: false, reason: 'price_changed' };
+        if (!spendCrystals(playerId, result.price, 'vip', view.now)) return { ok: false, reason: 'not_enough_crystals' };
+        saveCity(playerId, result.city, view.now);
         return { ok: true, view: loadView(playerId), price: result.price };
       });
     },

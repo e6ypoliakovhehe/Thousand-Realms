@@ -5,7 +5,7 @@ import { buildSpeedBonus, caravanCapacityBonus, marchSpeedBonus, productionBonus
 import { createCity } from './city.ts';
 import { orderSpeedupPrice, speedUp, speedupPrice } from './crystals.ts';
 import { claimLogin } from './daily.ts';
-import { addVipPoints, vipFreeSpeedupMs, vipLevel, vipPoints, vipPointsForCrystals, vipPointsToNext } from './vip.ts';
+import { addVipPoints, buyVipPoints, vipFreeSpeedupMs, vipLevel, vipOfferPrice, vipPoints, vipPointsForCrystals, vipPointsToNext } from './vip.ts';
 
 const balance = loadBalance();
 const MIN = 60_000;
@@ -77,7 +77,22 @@ test('VIP finishes a build or research near its end for free, never training or 
   assert.equal(built.city.buildings.castle, 4);
 });
 
-test('VIP points come from crystals spent and from the login reward', () => {
+test('the shop sells VIP points by its offers, for crystals (Р-118)', () => {
+  const city = createCity(balance, 0);
+  const result = buyVipPoints(city, balance, 0);
+  assert.ok(result.ok);
+  assert.equal(result.points, balance.vip.offers[0]);
+  assert.equal(result.price, vipOfferPrice(balance, result.points));
+  assert.equal(vipPoints(result.city), result.points);
+  assert.equal(vipPoints(city), 0, 'the input is not changed');
+  assert.equal(balance.vip.levels[0]!.points, 500, 'VIP 1 costs 500 crystals (the owner, 6 October 2026)');
+  assert.equal(vipOfferPrice(balance, balance.vip.levels.at(-1)!.points), 100_000, 'the whole road to VIP 10 costs 100 000 crystals');
+  const top = addVipPoints(city, balance.vip.levels.at(-1)!.points);
+  assert.deepEqual(buyVipPoints(top, balance, 0), { ok: false, reason: 'top_level' }, 'at the top level points buy nothing');
+  for (const bad of [-1, balance.vip.offers.length, 0.5, NaN]) assert.deepEqual(buyVipPoints(city, balance, bad), { ok: false, reason: 'bad_offer' });
+});
+
+test('VIP points come from crystals and from the login reward', () => {
   assert.equal(vipPointsForCrystals(balance, 250), 250 * balance.vip.pointsPerCrystal);
   assert.equal(vipPointsForCrystals(balance, 0), 0);
   let city = createCity(balance, 0);

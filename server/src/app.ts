@@ -859,6 +859,14 @@ export function createApp(deps: AppDeps): Server {
         return sendJson(res, 200, outcome.view satisfies CityResponse);
       }
 
+      if (method === 'POST' && path === '/api/shop/vip') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.buyVip(session.playerId, body.offer, body.price);
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'bad_offer' || outcome.reason === 'bad_price' ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
       if (method === 'GET' && path === '/api/rankings') {
         const session = requireSession(req);
         return sendJson(res, 200, game.rankings(session.playerId) satisfies RankingsResponse);

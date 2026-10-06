@@ -559,7 +559,7 @@ function buildReport(balance: Balance): string {
   lines.push('');
   const loginWeek = balance.vip.loginPointsByDay.reduce((a, b) => a + b, 0);
   lines.push(
-    `Очки VIP: ${balance.vip.pointsPerCrystal} за потраченный кристалл, за вход по дням календаря ${balance.vip.loginPointsByDay.join(', ')} ` +
+    `Очки VIP покупаются: ${balance.vip.pointsPerCrystal} за кристалл, наборами по ${balance.vip.offers.join(', ')}; за вход по дням календаря ${balance.vip.loginPointsByDay.join(', ')} ` +
       `(за 7 дней — ${loginWeek}). Бонусы уровня заменяют бонусы младшего.`,
   );
   lines.push('');

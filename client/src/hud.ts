@@ -245,7 +245,9 @@ export function createHud(options: HudOptions): Hud {
   // ---- The player's sheet: the rules, the privacy policy and leaving the game for good
   const sheet = el('div', 'hud-plate hud-sheet hud-me');
   sheet.hidden = true;
-  const powerPanel = createPowerPanel(balance);
+  const powerPanel = createPowerPanel(balance, () => {
+    if (shop.sheet.hidden) shop.plate.click();
+  });
   const sheetLinks = el('div', 'hud-sheet-row');
   const rulesLink = el('button', 'hud-sheet-button', t('Правила'));
   const privacyLink = el('button', 'hud-sheet-button', t('Конфиденциальность'));

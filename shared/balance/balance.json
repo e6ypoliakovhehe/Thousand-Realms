@@ -10324,6 +10324,12 @@
   },
   "vip": {
     "pointsPerCrystal": 1,
+    "offers": [
+      100,
+      500,
+      2000,
+      10000
+    ],
     "loginPointsByDay": [
       10,
       15,
@@ -10335,7 +10341,7 @@
     ],
     "levels": [
       {
-        "points": 100,
+        "points": 500,
         "productionPct": 2,
         "buildSpeedPct": 2,
         "marchSpeedPct": 0,
@@ -10344,7 +10350,7 @@
         "power": 500
       },
       {
-        "points": 300,
+        "points": 1000,
         "productionPct": 3,
         "buildSpeedPct": 3,
         "marchSpeedPct": 2,
@@ -10353,7 +10359,7 @@
         "power": 1000
       },
       {
-        "points": 700,
+        "points": 2000,
         "productionPct": 4,
         "buildSpeedPct": 4,
         "marchSpeedPct": 3,
@@ -10362,7 +10368,7 @@
         "power": 2000
       },
       {
-        "points": 1500,
+        "points": 4000,
         "productionPct": 5,
         "buildSpeedPct": 5,
         "marchSpeedPct": 4,
@@ -10371,7 +10377,7 @@
         "power": 4000
       },
       {
-        "points": 3000,
+        "points": 7500,
         "productionPct": 6,
         "buildSpeedPct": 6,
         "marchSpeedPct": 5,
@@ -10380,7 +10386,7 @@
         "power": 7000
       },
       {
-        "points": 6000,
+        "points": 12500,
         "productionPct": 8,
         "buildSpeedPct": 8,
         "marchSpeedPct": 6,
@@ -10389,7 +10395,7 @@
         "power": 11000
       },
       {
-        "points": 12000,
+        "points": 20000,
         "productionPct": 10,
         "buildSpeedPct": 10,
         "marchSpeedPct": 7,
@@ -10398,7 +10404,7 @@
         "power": 16000
       },
       {
-        "points": 25000,
+        "points": 35000,
         "productionPct": 12,
         "buildSpeedPct": 12,
         "marchSpeedPct": 8,
@@ -10407,7 +10413,7 @@
         "power": 22000
       },
       {
-        "points": 50000,
+        "points": 60000,
         "productionPct": 14,
         "buildSpeedPct": 14,
         "marchSpeedPct": 9,
@@ -10546,14 +10552,14 @@
       },
       "plague": {
         "name": "Неделя чумы",
-        "description": "В первую минуту недели умирает половина всех воинов мира: дома, в походах и в лазаретах.",
+        "description": "В первую минуту недели умирает пятая часть всех воинов мира: дома, в походах и в лазаретах.",
         "weight": 4,
         "minGapWeeks": 8,
         "notBeforeWeeks": 4,
         "effects": [
           {
             "kind": "plague",
-            "lossPct": 50
+            "lossPct": 20
           }
         ]
       }
