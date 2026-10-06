@@ -9,12 +9,59 @@ import type { ZoneId } from '../../../shared/src/map/zones.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
+/** Grass by zone: the castle scene keeps the Outskirts grass it was drawn with. */
 export const GRASS: Record<ZoneId, readonly [string, string, string]> = {
   outskirts: ['#a6d17a', '#9dca70', '#afd784'],
   midlands: ['#8cc36a', '#84bb61', '#96ca75'],
   heart: ['#c5cd6c', '#bcc563', '#cfd57a'],
   throne: ['#e2d8a4', '#dbd09a', '#e8dfb2'],
 };
+
+/**
+ * The ground of the world map: the fairest land in the middle, duller the further out, a wasteland
+ * at the edge. The colour follows the distance from the centre square by square, like the zones.
+ */
+const GROUND_STOPS: readonly (readonly [number, number, number, number])[] = [
+  // [share of the way from the throne lands to the edge, r, g, b]
+  [0, 0x63, 0xc0, 0x5a],
+  [0.32, 0x86, 0xb8, 0x5e],
+  [0.66, 0xa8, 0xaa, 0x72],
+  [1, 0xbc, 0xac, 0x8e],
+];
+const GROUND_STEPS = 48;
+/** Inner edge of the gradient: the throne lands are all the fairest green. */
+const GROUND_FROM = 60;
+const GROUND_TO = 500;
+
+function groundRgb(share: number, light: number): [number, number, number] {
+  let i = 1;
+  while (i < GROUND_STOPS.length - 1 && share > GROUND_STOPS[i]![0]) i++;
+  const a = GROUND_STOPS[i - 1]!;
+  const b = GROUND_STOPS[i]!;
+  const k = Math.min(1, Math.max(0, (share - a[0]) / (b[0] - a[0])));
+  const mix = (j: number): number => Math.round(Math.min(255, Math.max(0, (a[j]! + (b[j]! - a[j]!) * k) * light)));
+  return [mix(1), mix(2), mix(3)];
+}
+
+const toHex = ([r, g, b]: [number, number, number]): string => `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
+
+/** Per step of the way out: three shades for the tiles of the close view and the overview colour. */
+const GROUND: readonly { shades: readonly [string, string, string]; rgb: [number, number, number] }[] = Array.from(
+  { length: GROUND_STEPS },
+  (_, step) => {
+    const share = step / (GROUND_STEPS - 1);
+    return {
+      shades: [toHex(groundRgb(share, 1)), toHex(groundRgb(share, 0.95)), toHex(groundRgb(share, 1.05))],
+      rgb: groundRgb(share, 1),
+    };
+  },
+);
+
+function groundAt(wx: number, wy: number): (typeof GROUND)[number] {
+  const away = Math.max(Math.abs(wx - 499.5), Math.abs(wy - 499.5));
+  const share = Math.min(1, Math.max(0, (away - GROUND_FROM) / (GROUND_TO - GROUND_FROM)));
+  return GROUND[Math.round(share * (GROUND_STEPS - 1))]!;
+}
 
 export const COLORS = {
   mountain: '#9a9488',
@@ -286,7 +333,7 @@ export function drawTileDetail(
   if (terrain === TERRAIN.mountain) return drawMountain(ctx, x, y, s);
   if (terrain === TERRAIN.water) return drawWater(ctx, x, y, s);
 
-  ctx.fillStyle = GRASS[zone][hashCoords(7, wx, wy) % 3]!;
+  ctx.fillStyle = groundAt(wx, wy).shades[hashCoords(7, wx, wy) % 3]!;
   ctx.fillRect(x, y, s, s);
 
   switch (tileObject(tile)) {
@@ -349,7 +396,7 @@ export function drawTileSimple(
     ctx.fillRect(x, y, s, s);
     return;
   }
-  ctx.fillStyle = GRASS[zone][0];
+  ctx.fillStyle = groundAt(wx, wy).shades[0];
   ctx.fillRect(x, y, s, s);
   const object = tileObject(tile);
   let dot: string | undefined;
@@ -378,19 +425,13 @@ function hexToRgb(hex: string): [number, number, number] {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-const OVERVIEW_GRASS: Record<ZoneId, [number, number, number]> = {
-  outskirts: hexToRgb(GRASS.outskirts[0]),
-  midlands: hexToRgb(GRASS.midlands[0]),
-  heart: hexToRgb(GRASS.heart[0]),
-  throne: hexToRgb(GRASS.throne[0]),
-};
 const OVERVIEW_MOUNTAIN = hexToRgb(COLORS.mountainDark);
 const OVERVIEW_WATER = hexToRgb(COLORS.water);
 
 /** One pixel per tile for the whole-map view. */
-export function overviewColor(tile: number, zone: ZoneId): [number, number, number] {
+export function overviewColor(tile: number, wx: number, wy: number): [number, number, number] {
   const terrain = tileTerrain(tile);
   if (terrain === TERRAIN.mountain) return OVERVIEW_MOUNTAIN;
   if (terrain === TERRAIN.water) return OVERVIEW_WATER;
-  return OVERVIEW_GRASS[zone];
+  return groundAt(wx, wy).rgb;
 }
