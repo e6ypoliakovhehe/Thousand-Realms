@@ -49,6 +49,8 @@ const OPEN_REFRESH_MS = 4000;
 const STRIP_REFRESH_MS = 30_000;
 const LIVE_REFRESH_MS = 120_000;
 const RETRY_MS = 20_000;
+/** Pages that only show the strip of the world chat come for a new word within this time, not all at once. */
+const WORLD_SPREAD_MS = 1500;
 
 interface Feed {
   messages: ChatMessageView[];
@@ -273,9 +275,12 @@ export function createChatSheet(options: ChatSheetOptions): ChatSheet {
     render();
     tick();
   });
+  // Every page hears of a new word in the world chat at once: those that only show the strip come for it
+  // spread over a second and a half, the one reading the world chat at once.
   store.live.on('world', () => {
-    world.nextAt = 0;
-    tick();
+    const reading = open() && tab === 'world';
+    world.nextAt = Math.min(world.nextAt, performance.now() + (reading ? 0 : Math.random() * WORLD_SPREAD_MS));
+    if (reading) tick();
   });
   store.live.on('chat', () => {
     ally.nextAt = 0;
