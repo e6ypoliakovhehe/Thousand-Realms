@@ -322,6 +322,8 @@ export function openCrystals(
   const def = itemDef(balance, id);
   if (!def || !isCrystalPack(def) || typeof count !== 'number' || !Number.isInteger(count) || count < 1) return { ok: false, reason: 'bad_item' };
   if (itemCount(city, id as string) < count) return { ok: false, reason: 'no_item' };
+  // A count only the owner's grant could reach must not overflow the crystals.
+  if (!Number.isSafeInteger(def.crystals * count)) return { ok: false, reason: 'bad_item' };
   return { ok: true, crystals: def.crystals * count, city: takeItem(city, id as string, count) };
 }
 
