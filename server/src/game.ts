@@ -88,6 +88,7 @@ import {
   arriveAsScout,
   arriveAtCastle,
   arriveExploring,
+  exploreReport,
   dropShield,
   isExplorer,
   isHiddenFromScouts,
@@ -415,6 +416,8 @@ const BANNER_COUNT = 5;
 /** A march event that failed is tried again after this pause, so one bad event never blocks the rest. */
 const EVENT_RETRY_MS = 60_000;
 const REPORTS_SHOWN = 20;
+/** Letters of scouts in the fog kept in the mail: the newest ones (Р-106). */
+const EXPLORE_LETTERS_KEPT = 5;
 /** Other players' marches sent to the map in one answer. */
 const PUBLIC_MARCHES_LIMIT = 200;
 /**
@@ -998,6 +1001,17 @@ export function createGame(deps: GameDeps): Game {
     }
   }
 
+  /**
+   * A letter about a scout in the fog: once he is done, or called back (Р-106). Written after his
+   * look is stored, so it counts what the player sees now. Only the newest few stay: scouts are
+   * sent often, and their letters must not push the battles out of the mail.
+   */
+  function writeExploreLetter(march: March, outcome: 'done' | 'recalled', at: number): void {
+    const letters = store.allReportsOf(march.playerId).filter((old) => old.report.kind === 'explore');
+    for (const old of letters.slice(EXPLORE_LETTERS_KEPT - 1)) store.deleteReport(old.id);
+    store.addReport(march.playerId, at, exploreReport(baseBalance, march, outcome, fogOf(march.playerId), roadOf(march)));
+  }
+
   /** A scout event: the look at the castle on arrival, or the return home. */
   function settleScout(march: March): void {
     if (march.state !== 'going') {
@@ -1012,10 +1026,12 @@ export function createGame(deps: GameDeps): Game {
     // A scout who combed an area ends his road at home.
     if (isAreaExplorer(march)) {
       store.deleteMarch(march.id);
+      writeExploreLetter(march, 'done', march.arriveAt);
       return;
     }
     if (isExplorer(march)) {
       store.updateMarch(arriveExploring(march));
+      writeExploreLetter(march, 'done', march.arriveAt);
       return;
     }
     const at = march.arriveAt;
@@ -2262,6 +2278,7 @@ export function createGame(deps: GameDeps): Game {
           }
           if (step.node) store.saveNode(march.toX, march.toY, step.node);
           store.updateMarch(step.march);
+          if (isExplorer(march) && march.state === 'going') writeExploreLetter(march, 'recalled', view.now);
         });
         const marches = view.marches.map((m) => (m.id === marchId ? { ...m, ...toMarchView(step.march) } : m));
         return { ok: true, view: { ...view, marches } };
