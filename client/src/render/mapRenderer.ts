@@ -9,7 +9,7 @@ import type { MarchKind } from '../../../shared/src/march.ts';
 import type { Balance } from '../../../shared/src/balance/types.ts';
 import type { BossOnMap, CastleOnMap, FlagOnMap, FortOnMap, IncomingAttack, MapStateResponse, MarchView, NodeOnMap, PublicMarch } from '../../../shared/src/protocol.ts';
 import { flagRadius, flagReady, territoryOf } from '../../../shared/src/territory.ts';
-import { ZONES, squareStart, zoneAt } from '../../../shared/src/map/zones.ts';
+import { zoneAt } from '../../../shared/src/map/zones.ts';
 import type { Camera } from '../camera.ts';
 import type { ChunkSource } from '../chunkSource.ts';
 import {
@@ -595,24 +595,8 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
       }
     }
 
-    // The fog of war covers the land and everything on it; the borders of the zones show through.
+    // The fog of war covers the land and everything on it.
     fogLayer.draw(ctx, { width: cam.viewW, height: cam.viewH, dpr, left, top, zoom: z });
-
-    // Zone borders: the same three squares at every zoom.
-    ctx.lineWidth = 2;
-    for (const id of ['midlands', 'heart', 'throne'] as const) {
-      const size = ZONES[id].squareSize;
-      const start = squareStart(size);
-      ctx.strokeStyle = id === 'throne' ? 'rgba(212, 160, 23, 0.9)' : 'rgba(255, 255, 255, 0.55)';
-      ctx.strokeRect(sx(start), sy(start), sx(start + size) - sx(start), sy(start + size) - sy(start));
-      if (z < MID_MIN_ZOOM && size * z > 90) {
-        ctx.font = '600 11px sans-serif';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        ctx.fillStyle = 'rgba(20, 28, 22, 0.75)';
-        ctx.fillText(t(ZONES[id].name), sx(start) + 5, sy(start) + 5);
-      }
-    }
 
     // A scout's road bends round mountains and water (Р-106); every other march rides straight.
     type Road = { kind: MarchKind; nodeLevel?: number; fromX: number; fromY: number; toX: number; toY: number };
