@@ -1009,7 +1009,7 @@ export const EN: Record<string, string> = {
   'Неделя мародёров': 'Week of the Marauders',
   'Склады прячут от грабежа вдвое меньше.': 'Warehouses protect only half as much from looting.',
   'Неделя чумы': 'Week of the Plague',
-  'В первую минуту недели умирает половина всех воинов мира: дома, в походах и в лазаретах.': 'In the first minute of the week half of all soldiers in the world die: at home, on the march and in hospitals.',
+  'В первую минуту недели умирает пятая часть всех воинов мира: дома, в походах и в лазаретах.': 'In the first minute of the week a fifth of all soldiers in the world die: at home, on the march and in hospitals.',
   'До конца недели: {0}.': 'The week ends in {0}.',
   'Астрологи провозгласили: {0}. {1} Начнётся через {2}.': 'The astrologers proclaim: {0}. {1} It begins in {2}.',
   'через {0}': 'in {0}',
