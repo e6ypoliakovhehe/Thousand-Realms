@@ -65,8 +65,6 @@ export interface MapScreen {
   hide(): void;
 }
 
-/** Where this device remembers whether the grid of squares is shown. */
-const GRID_KEY = 'thegame.mapGrid';
 /** How often the fog behind a riding scout is redrawn. */
 const FOG_STEP_MS = 1000;
 const HOME_ZOOM = 28;
@@ -1484,32 +1482,6 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
   find('#btn-center').addEventListener('click', () => jump(MAP_SIZE / 2, MAP_SIZE / 2, 24));
   find('#btn-all').addEventListener('click', () => jump(MAP_SIZE / 2, MAP_SIZE / 2, minZoom(cam)));
 
-  // The grid of squares a scout combs (Р-106): on unless the player turned it off on this device.
-  const gridButton = find<HTMLButtonElement>('#btn-grid');
-  let showGrid = true;
-  try {
-    showGrid = localStorage.getItem(GRID_KEY) !== 'off';
-  } catch {
-    // No storage: the grid stays on.
-  }
-  const setGrid = (on: boolean): void => {
-    showGrid = on;
-    renderer.setGrid(on);
-    gridButton.setAttribute('aria-pressed', String(on));
-    gridButton.classList.toggle('map-bar-off', !on);
-    label(gridButton, on ? t('Сетка: вкл') : t('Сетка: выкл'));
-    requestDraw();
-  };
-  gridButton.hidden = !game;
-  setGrid(showGrid);
-  gridButton.addEventListener('click', () => {
-    setGrid(!showGrid);
-    try {
-      localStorage.setItem(GRID_KEY, showGrid ? 'on' : 'off');
-    } catch {
-      // Not remembered: fine for this visit.
-    }
-  });
 
   // The density switch and the smoothness test are tools of the map probe, not of the game.
   const probeMode = !game;
