@@ -307,6 +307,8 @@ export interface IncomingAttack {
   attackerName: string;
   fromX: number;
   fromY: number;
+  /** The turning points of its road through the gates (Р-128); absent when it is straight. */
+  via?: { x: number; y: number }[];
   departAt: number;
   arriveAt: number;
   /** Soldiers in the army. Known only with a watchtower. */
@@ -361,6 +363,11 @@ export interface CityResponse {
   lastReportId: number;
   /** Armies marching on the player's castle right now. */
   incoming: IncomingAttack[];
+  /**
+   * The gates another alliance holds (Р-128): the player's armies and caravans go round them. The
+   * middle of each gate's way. Absent from older servers.
+   */
+  shutGates?: { x: number; y: number }[];
   /** Where the castle stands on the world map. */
   position: { x: number; y: number };
   player: PlayerInfo;
@@ -423,6 +430,8 @@ export interface PublicMarch {
   fromY: number;
   toX: number;
   toY: number;
+  /** The turning points of its road through the gates (Р-128), those in sight; absent when it is straight. */
+  via?: { x: number; y: number }[];
   departAt: number;
   arriveAt: number;
   returnAt: number | null;
@@ -521,6 +530,8 @@ export type TrainError = TrainBlock;
 export type HuntError =
   /** The tile is under the fog of war: a scout must see it first (Р-106). */
   | 'fogged'
+  /** Every road there passes a gate another alliance holds (Р-128). */
+  | 'gates_shut'
   | 'not_a_monster'
   /** A boss is attacked only by a rally of an alliance. */
   | 'boss_rally_only'
@@ -536,6 +547,8 @@ export type HuntError =
 export type AttackError =
   /** The tile is under the fog of war: a scout must see it first (Р-106). */
   | 'fogged'
+  /** Every road there passes a gate another alliance holds (Р-128). */
+  | 'gates_shut'
   | 'not_a_castle'
   | 'own_castle'
   | 'shielded'
@@ -554,6 +567,8 @@ export type AttackError =
 export type ReinforceError =
   /** The tile is under the fog of war: a scout must see it first (Р-106). */
   | 'fogged'
+  /** Every road there passes a gate another alliance holds (Р-128). */
+  | 'gates_shut'
   | 'not_a_castle'
   | 'own_castle'
   /** The owner of the castle is not in the player's alliance. */
@@ -597,6 +612,8 @@ export interface FogResponse {
 export type GatherError =
   /** The tile is under the fog of war: a scout must see it first (Р-106). */
   | 'fogged'
+  /** Every road there passes a gate another alliance holds (Р-128). */
+  | 'gates_shut'
   | 'not_a_node'
   | 'resource_locked'
   | 'no_free_caravan'
@@ -608,6 +625,8 @@ export type GatherError =
 export type ForageError =
   /** The tile is under the fog of war: a scout must see it first (Р-106). */
   | 'fogged'
+  /** Every road there passes a gate another alliance holds (Р-128). */
+  | 'gates_shut'
   | 'not_a_node'
   | 'resource_locked'
   | 'already_sent'
@@ -685,6 +704,8 @@ export type CallRallyError =
 
 /** Error codes of POST /api/rally/join with status 409 (400 for `bad_army`). */
 export type JoinRallyError =
+  /** Every road there passes a gate another alliance holds (Р-128). */
+  | 'gates_shut'
   /** No such rally among those of the player's alliance that still gather. */
   | 'no_rally'
   | 'own_rally'

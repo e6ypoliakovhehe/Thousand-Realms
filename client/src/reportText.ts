@@ -1,7 +1,7 @@
 import { RESOURCE_IDS, TROOP_IDS } from '../../shared/src/balance/types.ts';
 import type { Balance, ItemBag, ResourceId, TroopBag } from '../../shared/src/balance/types.ts';
 import { counted, formatAmount, formatCompact, formatCoords, formatDuration, formatShare } from '../../shared/src/format.ts';
-import { STRONGHOLD_NAMES } from '../../shared/src/map/tiles.ts';
+import { FORT_NAMES } from '../../shared/src/forts.ts';
 import type { Report } from '../../shared/src/protocol.ts';
 import { armyPower, armySize, troopCount } from '../../shared/src/troops.ts';
 import { heroLine, heroNames } from './heroText.ts';
@@ -290,7 +290,7 @@ export function describeReport(balance: Balance, report: Report): { title: strin
     }
 
     if (report.kind === 'fort') {
-      const target = `${t(STRONGHOLD_NAMES[report.fortType])} ${formatCoords(report.x, report.y)}`;
+      const target = `${t(FORT_NAMES[report.fortType])} ${formatCoords(report.x, report.y)}`;
       const together = t`Сбор игрока ${report.rally.leaderName}: ${counted(report.rally.members, PLAYERS)}, ${counted(report.rally.soldiers, SOLDIERS)}.`;
       const own = `${lossesText(report.lost, report.wounded, t('Ваши потери'))}.`;
       const rounds = report.battle && report.battle.rounds.length > 0 ? t`Бой шёл ${counted(report.battle.rounds.length, ROUNDS)}.` : '';

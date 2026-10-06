@@ -6,7 +6,7 @@ import type { Balance } from '../../shared/src/balance/types.ts';
 import { FORT_SITES } from '../../shared/src/forts.ts';
 import { feats } from '../../shared/src/feats.ts';
 import { heroCard } from '../../shared/src/heroes.ts';
-import { CHUNK_SIZE } from '../../shared/src/map/constants.ts';
+import { CHUNK_SIZE, MAP_SIZE } from '../../shared/src/map/constants.ts';
 import { currentQuest, questProgress } from '../../shared/src/quests.ts';
 import { weekIndex, weekStart } from '../../shared/src/weeks.ts';
 import { anticheatRound } from './anticheat.ts';
@@ -131,6 +131,14 @@ export function checkUpgrade(livePath: string, copyPath: string, balance: Balanc
           for (const site of FORT_SITES) game.mapState(Math.floor(site.x / CHUNK_SIZE), Math.floor(site.y / CHUNK_SIZE), first.id);
         } catch (error) {
           note('форты', error);
+        }
+      }
+      // Roads through the gates (Р-128): marches that set out before them have none and ride straight; the map reads them all.
+      if (first) {
+        try {
+          game.mapMarches(first.id, 0, 0, MAP_SIZE - 1, MAP_SIZE - 1);
+        } catch (error) {
+          note('марши на карте', error);
         }
       }
       // The hourly round of the anticheat (Р-101) on the old journal and referrals: it only reads and writes its own tables.

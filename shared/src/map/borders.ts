@@ -145,6 +145,22 @@ export const GATES: readonly Gate[] = [];
 export const GATE_WAYS: Record<RingId, readonly { x: number; y: number }[]> = { midlands: [], heart: [], throne: [] };
 buildGates(GATES as Gate[]);
 
+/** One gate as a place: the middle of its way, and the ring whose edge it opens (Р-128). */
+export interface GateSite {
+  x: number;
+  y: number;
+  zone: RingId;
+}
+
+/** Every gate of the map, ring by ring from the outside in. */
+export const GATE_SITES: readonly GateSite[] = RINGS.flatMap((zone) => GATE_WAYS[zone].map((way) => ({ x: way.x, y: way.y, zone })));
+
+/** The gate a tile of it belongs to (its way, its towers or the middle itself), or null. */
+export function gateNear(x: number, y: number): GateSite | null {
+  for (const site of GATE_SITES) if (Math.abs(site.x - x) <= 4 && Math.abs(site.y - y) <= 4) return site;
+  return null;
+}
+
 function buildGates(list: Gate[]): void {
   const half = MAP_SIZE / 2;
   for (const ring of RINGS) {

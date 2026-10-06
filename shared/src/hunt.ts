@@ -8,7 +8,8 @@ import type { CityState } from './city.ts';
 import { armyGroups, battleXp, heroSkillBonus, sparedOf } from './heroes.ts';
 import type { BattleHero } from './heroes.ts';
 import { splitLosses } from './hospital.ts';
-import { tileDistance, travelMs } from './march.ts';
+import { roadLength, travelMs, withVia } from './march.ts';
+import type { Point } from './march.ts';
 import type { March } from './march.ts';
 import { addTroops, armySize, fighterPower, takeTroops, troopCount } from './troops.ts';
 
@@ -87,9 +88,11 @@ export function planHunt(
     /** The city the army leaves from: its research sets the speed. */
     city: CityState;
     now: number;
+    /** The turning points of the road through the gates (Р-128). */
+    via?: readonly Point[];
   },
 ): Omit<March, 'id'> {
-  const distance = tileDistance(input.from.x, input.from.y, input.to.x, input.to.y);
+  const distance = roadLength(input.from, input.to, input.via);
   const arriveAt = input.now + armyTravelMs(balance, input.city, input.troops, distance, input.hero);
   return {
     playerId: input.playerId,
@@ -106,6 +109,7 @@ export function planHunt(
     troops: input.troops,
     loot: null,
     ...(input.hero ? { hero: input.hero } : {}),
+    ...withVia(input.via),
     departAt: input.now,
     arriveAt,
     gatherUntil: null,

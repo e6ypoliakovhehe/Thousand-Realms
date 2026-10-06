@@ -4,7 +4,8 @@ import { allianceMarchBonus } from '../../../shared/src/bonus.ts';
 import type { Balance } from '../../../shared/src/balance/types.ts';
 import { advance, castleLevel } from '../../../shared/src/city.ts';
 import { counted, formatCoords, formatDuration } from '../../../shared/src/format.ts';
-import { STRONGHOLD_NAMES } from '../../../shared/src/map/tiles.ts';
+import { FORT_NAMES } from '../../../shared/src/forts.ts';
+import { roadBetween } from '../road.ts';
 import { armyTravelMs } from '../../../shared/src/hunt.ts';
 import { isArmyMarch, tileDistance } from '../../../shared/src/march.ts';
 import type { AllianceInfo, AllianceView, ChatMessageView, CityResponse, RallyView } from '../../../shared/src/protocol.ts';
@@ -82,6 +83,7 @@ const ERROR_TEXT: Record<string, string> = {
   no_troops: 'Нет войска',
   march_size: 'Столько воинов в один поход не идёт',
   no_free_march: 'Все походы заняты',
+  gates_shut: 'Дорога закрыта чужими воротами',
   rally_marching: 'Сбор уже выступил: с дороги не возвращаются',
   already_returning: 'Войско уже возвращается',
   no_such_march: 'Этого войска уже нет в сборе',
@@ -552,7 +554,8 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
         const line = el('div', 'caravans-line');
         const text = el('span', '', '');
         text.dataset.ready = '0';
-        text.dataset.text = `${t(STRONGHOLD_NAMES[fort.type])} · ${formatCoords(fort.x, fort.y)} · +${options.balance.forts[fort.type].productionPct} %`;
+        const pct = options.balance.forts[fort.type].productionPct;
+        text.dataset.text = `${t(FORT_NAMES[fort.type])} · ${formatCoords(fort.x, fort.y)}${pct > 0 ? ` · +${pct} %` : ''}`;
         line.append(text);
         landList.append(line);
       }
@@ -652,7 +655,9 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
     const soldiers = armySize(army);
     const busySlots = store.view().marches.filter(isArmyMarch).length;
     const home = store.view().position;
-    const travel = armyTravelMs(balance, city, army, tileDistance(home.x, home.y, rally.fromX, rally.fromY));
+    const road = roadBetween(home, { x: rally.fromX, y: rally.fromY }, store.view().shutGates);
+    const travel = armyTravelMs(balance, city, army, road ?? tileDistance(home.x, home.y, rally.fromX, rally.fromY));
+    if (road === null) return { label: t('Дорога закрыта чужими воротами'), enabled: false, troops: army };
     if (rally.soldiers >= rally.capacity) return { label: t('Сбор полон'), enabled: false, troops: army };
     if (armySize(city.troops) === 0) return { label: t('Нет войска'), enabled: false, troops: army };
     if (busySlots >= armyMarchSlots(balance, city)) return { label: t('Все походы заняты'), enabled: false, troops: army };

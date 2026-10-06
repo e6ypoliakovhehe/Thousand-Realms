@@ -5,7 +5,8 @@ import type { CityState } from './city.ts';
 import type { BattleHero } from './heroes.ts';
 import { splitLosses } from './hospital.ts';
 import { armyLoad, armyTravelMs } from './hunt.ts';
-import { NEVER, tileDistance } from './march.ts';
+import { NEVER, roadLength, withVia } from './march.ts';
+import type { Point } from './march.ts';
 import type { March } from './march.ts';
 import { shareSurvivors } from './reinforce.ts';
 import { addTroops, troopCount } from './troops.ts';
@@ -48,10 +49,12 @@ export function planRally(
     city: CityState;
     now: number;
     waitMs: number;
+    /** The turning points of the road through the gates (Р-128). */
+    via?: readonly Point[];
   },
 ): Omit<March, 'id'> {
   const departAt = input.now + input.waitMs;
-  const distance = tileDistance(input.from.x, input.from.y, input.to.x, input.to.y);
+  const distance = roadLength(input.from, input.to, input.via);
   return {
     playerId: input.playerId,
     kind: 'rally',
@@ -67,6 +70,7 @@ export function planRally(
     troops: input.troops,
     loot: null,
     ...(input.hero ? { hero: input.hero } : {}),
+    ...withVia(input.via),
     departAt,
     // As if the caller went alone: the real arrival is known when the rally sets out.
     arriveAt: departAt + armyTravelMs(balance, input.city, input.troops, distance, input.hero),
@@ -87,9 +91,11 @@ export function planJoin(
     troops: TroopBag;
     city: CityState;
     now: number;
+    /** The turning points of the road to the caller's castle (Р-128). */
+    via?: readonly Point[];
   },
 ): Omit<March, 'id'> {
-  const distance = tileDistance(input.from.x, input.from.y, input.rally.fromX, input.rally.fromY);
+  const distance = roadLength(input.from, { x: input.rally.fromX, y: input.rally.fromY }, input.via);
   const arriveAt = input.now + armyTravelMs(balance, input.city, input.troops, distance);
   return {
     playerId: input.playerId,
@@ -106,6 +112,7 @@ export function planJoin(
     troops: input.troops,
     loot: null,
     rallyId: input.rally.id,
+    ...withVia(input.via),
     departAt: input.now,
     arriveAt,
     gatherUntil: null,
@@ -154,12 +161,13 @@ export function setOut(
   callerCity: CityState,
 ): { rally: March; members: March[] } {
   const at = rally.departAt;
-  const distance = tileDistance(rally.fromX, rally.fromY, rally.toX, rally.toY);
+  const distance = roadLength({ x: rally.fromX, y: rally.fromY }, { x: rally.toX, y: rally.toY }, rally.via);
   const arriveAt = at + armyTravelMs(balance, callerCity, rallyTroops(rally, members), distance, rally.hero);
   return {
     rally: { ...rally, state: 'going', arriveAt, nextEventAt: arriveAt },
-    members: members.map((member) => ({
+    members: members.map(({ via: _own, ...member }) => ({
       ...member,
+      ...withVia(rally.via),
       state: 'going' as const,
       fromX: rally.fromX,
       fromY: rally.fromY,
@@ -175,7 +183,7 @@ export function setOut(
 /**
  * After the battle a march walks from the target to its own castle at `home`, at the pace of its
  * own survivors. Its trip is written so that it seems to have come straight from home: the way
- * back is as long as that one.
+ * back is as long as that one. `via`: the turning points of the road from home to the target (Р-128).
  */
 export function walkHome(
   balance: Balance,
@@ -185,11 +193,14 @@ export function walkHome(
   troops: TroopBag,
   loot: ResourceBag | null,
   at: number,
+  via?: readonly Point[],
 ): March {
-  const distance = tileDistance(home.x, home.y, march.toX, march.toY);
+  const distance = roadLength(home, { x: march.toX, y: march.toY }, via);
   const travel = city ? armyTravelMs(balance, city, troops, distance, march.hero) : 0;
+  const { via: _old, ...rest } = march;
   return {
-    ...march,
+    ...rest,
+    ...withVia(via),
     state: 'returning',
     fromX: home.x,
     fromY: home.y,

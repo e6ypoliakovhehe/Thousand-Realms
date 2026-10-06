@@ -194,6 +194,30 @@ export function landShare(land: Territory, allianceId: number | null, fromX: num
 }
 
 /**
+ * Which share of a road with turning points (Р-128) lies over the land of the alliance: each
+ * straight part counts by its length.
+ */
+export function roadLandShare(
+  land: Territory,
+  allianceId: number | null,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  via: readonly { x: number; y: number }[] = [],
+): number {
+  const stops = [from, ...via, to];
+  let total = 0;
+  let over = 0;
+  for (let i = 1; i < stops.length; i++) {
+    const a = stops[i - 1]!;
+    const b = stops[i]!;
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    total += length;
+    over += length * landShare(land, allianceId, a.x, a.y, b.x, b.y);
+  }
+  return total > 0 ? over / total : 0;
+}
+
+/**
  * The time of a trip of `travelMs` of which `share` lies over the alliance's own land: that part
  * goes faster by the bonus of the balance table. Never below the shortest trip.
  */

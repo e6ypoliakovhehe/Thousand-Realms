@@ -5,22 +5,42 @@ import { armyGroups, battleXp } from './heroes.ts';
 import type { BattleHero } from './heroes.ts';
 import type { TroopBoost } from './bonus.ts';
 import type { ReportHero } from './hunt.ts';
+import { GATE_SITES } from './map/borders.ts';
 import { STRONGHOLDS } from './map/generator.ts';
+import type { RingId } from './map/zones.ts';
 import { shareSurvivors } from './reinforce.ts';
 import type { Flag } from './territory.ts';
 import { addTroops, armySize } from './troops.ts';
 
 /**
- * Forts and fortresses (Б-7, Р-088). They stand on their places from the first day of the world.
+ * Forts and fortresses (Б-7, Р-088), and the gates in the ridges between the zones (Р-128). They stand on their places from the first day of the world.
  * One nobody holds is guarded by monsters; an alliance takes it with a rally that wipes out the
  * garrison, and holds it with reinforcements of its members. While it holds forts, its members
  * produce more, and the forts paint its land like banners. Citadels and the Throne are for seasons.
+ * A gate is taken and held the same way; it gives no production, but the armies and caravans of
+ * other alliances may not pass a gate an alliance holds.
  *
  * Pure rules; the server keeps who holds what (one row per fort that has been fought).
  */
 
-export const FORT_TYPES = ['fort', 'fortress'] as const;
+export const FORT_TYPES = ['fort', 'fortress', 'outerGate', 'innerGate', 'throneGate'] as const;
 export type FortType = (typeof FORT_TYPES)[number];
+
+/** The gates of each ring: of the Midlands, of the Heart, of the Throne lands. */
+export const GATE_TYPES: Record<RingId, FortType> = { midlands: 'outerGate', heart: 'innerGate', throne: 'throneGate' };
+
+export function isGateType(type: FortType): boolean {
+  return type === 'outerGate' || type === 'innerGate' || type === 'throneGate';
+}
+
+/** Names in Russian, as they are written in code; `t` translates them where shown. */
+export const FORT_NAMES: Record<FortType, string> = {
+  fort: 'Форт',
+  fortress: 'Крепость',
+  outerGate: 'Ворота Срединных земель',
+  innerGate: 'Ворота Сердца королевства',
+  throneGate: 'Ворота Тронных земель',
+};
 
 export interface FortSite {
   x: number;
@@ -28,12 +48,16 @@ export interface FortSite {
   type: FortType;
 }
 
-/** The strongholds an alliance can take now: forts and fortresses, not citadels and the Throne. */
-export const FORT_SITES: readonly FortSite[] = STRONGHOLDS.filter(
-  (s): s is FortSite => (FORT_TYPES as readonly string[]).includes(s.type),
-);
+/**
+ * The places an alliance can take now: forts and fortresses, not citadels and the Throne, and then
+ * the gates. The order is kept: the land of a held fort is known by its place in the list.
+ */
+export const FORT_SITES: readonly FortSite[] = [
+  ...STRONGHOLDS.flatMap((s) => (s.type === 'fort' || s.type === 'fortress' ? [{ x: s.x, y: s.y, type: s.type }] : [])),
+  ...GATE_SITES.map((gate) => ({ x: gate.x, y: gate.y, type: GATE_TYPES[gate.zone] })),
+];
 
-/** The fort or fortress standing on the tile, or null. */
+/** The fort, fortress or gate standing on the tile (a gate on the middle of its way), or null. */
 export function fortSiteAt(x: unknown, y: unknown): FortSite | null {
   return FORT_SITES.find((site) => site.x === x && site.y === y) ?? null;
 }

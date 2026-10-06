@@ -3,7 +3,8 @@ import type { Balance, TroopBag } from './balance/types.ts';
 import { buildingLevel } from './city.ts';
 import type { CityState } from './city.ts';
 import { armyTravelMs } from './hunt.ts';
-import { NEVER, tileDistance } from './march.ts';
+import { NEVER, roadLength, withVia } from './march.ts';
+import type { Point } from './march.ts';
 import type { March } from './march.ts';
 import { troopCount } from './troops.ts';
 
@@ -34,9 +35,11 @@ export function planReinforce(
     troops: TroopBag;
     city: CityState;
     now: number;
+    /** The turning points of the road through the gates (Р-128). */
+    via?: readonly Point[];
   },
 ): Omit<March, 'id'> {
-  const distance = tileDistance(input.from.x, input.from.y, input.to.x, input.to.y);
+  const distance = roadLength(input.from, input.to, input.via);
   const arriveAt = input.now + armyTravelMs(balance, input.city, input.troops, distance);
   return {
     playerId: input.playerId,
@@ -52,6 +55,7 @@ export function planReinforce(
     amount: 0,
     troops: input.troops,
     loot: null,
+    ...withVia(input.via),
     departAt: input.now,
     arriveAt,
     gatherUntil: null,

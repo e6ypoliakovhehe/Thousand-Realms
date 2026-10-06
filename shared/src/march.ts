@@ -7,7 +7,9 @@ import { routePoint } from './map/route.ts';
 import type { Route } from './map/route.ts';
 
 /**
- * Marches on the world map as pure rules. A march moves in a straight line through any tile; only a scout keeps to open ground (map/route.ts).
+ * Marches on the world map as pure rules. A march crosses the ridges between the zones only through
+ * their gates (Р-128): its road is a few straight rides between turning points (`via`), and inside
+ * a zone it goes straight through any tile. Only a scout keeps to open ground (map/route.ts).
  * Seven kinds share the same stages: a caravan that gathers resources (this file), an army that
  * gathers them the same way, only slower (forage.ts), an army that hunts monsters (hunt.ts), an army that attacks a castle and a scout who looks at one
  * (siege.ts), an army that goes to stand in an ally's castle (reinforce.ts), and the armies
@@ -77,6 +79,12 @@ export interface March {
    * caller's own march and for every other kind.
    */
   rallyId?: number;
+  /**
+   * The turning points of the road from `from` to `to` (Р-128): round the ridges and through the
+   * middles of the gates, laid when the march set out and kept to its end; the way back is the same
+   * road. Absent when the road is straight, and on marches older than the gates.
+   */
+  via?: Point[];
   departAt: number;
   arriveAt: number;
   gatherUntil: number | null;
@@ -96,9 +104,39 @@ export interface NodeState {
 
 export type NodeAvailability = 'free' | 'busy' | 'depleted';
 
+export interface Point {
+  x: number;
+  y: number;
+}
+
 /** Straight-line distance between the centers of two tiles. */
 export function tileDistance(ax: number, ay: number, bx: number, by: number): number {
   return Math.hypot(ax - bx, ay - by);
+}
+
+/** Length of the road from `from` through the turning points `via` to `to`. */
+export function roadLength(from: Point, to: Point, via?: readonly Point[]): number {
+  let length = 0;
+  let at = from;
+  for (const next of [...(via ?? []), to]) {
+    length += tileDistance(at.x, at.y, next.x, next.y);
+    at = next;
+  }
+  return length;
+}
+
+/** The road of a march with turning points, as a route to draw and to walk; undefined when it is straight. */
+export function viaRoute(march: Pick<March, 'fromX' | 'fromY' | 'toX' | 'toY' | 'via'>): Route | undefined {
+  if (!march.via || march.via.length === 0) return undefined;
+  const points = [march.fromX, march.fromY];
+  for (const p of march.via) points.push(p.x, p.y);
+  points.push(march.toX, march.toY);
+  return { points, length: roadLength({ x: march.fromX, y: march.fromY }, { x: march.toX, y: march.toY }, march.via), reached: true };
+}
+
+/** The turning points to store on a march: none when the road is straight. */
+export function withVia(via: readonly Point[] | undefined): { via?: Point[] } {
+  return via && via.length > 0 ? { via: via.map((p) => ({ x: p.x, y: p.y })) } : {};
 }
 
 /**
@@ -259,9 +297,11 @@ export function planGather(
     /** The city the caravan leaves from: its castle level and research set the load and the speed. */
     city: CityState;
     now: number;
+    /** The turning points of the road through the gates (Р-128). */
+    via?: readonly Point[];
   },
 ): Omit<March, 'id'> {
-  const distance = tileDistance(input.from.x, input.from.y, input.to.x, input.to.y);
+  const distance = roadLength(input.from, input.to, input.via);
   const arriveAt = input.now + cityTravelMs(balance, input.city, distance);
   return {
     playerId: input.playerId,
@@ -277,6 +317,7 @@ export function planGather(
     amount: 0,
     troops: null,
     loot: null,
+    ...withVia(input.via),
     departAt: input.now,
     arriveAt,
     gatherUntil: null,
@@ -287,12 +328,13 @@ export function planGather(
 
 /** Where the caravan is at `now`, as tile coordinates with fractions. For drawing only. */
 export function marchPosition(
-  march: Pick<March, 'state' | 'fromX' | 'fromY' | 'toX' | 'toY' | 'departAt' | 'arriveAt' | 'returnAt'>,
+  march: Pick<March, 'state' | 'fromX' | 'fromY' | 'toX' | 'toY' | 'departAt' | 'arriveAt' | 'returnAt'> & { via?: Point[] },
   now: number,
-  route?: Route,
+  given?: Route,
 ): { x: number; y: number } {
   const lerp = (a: number, b: number, t: number): number => a + (b - a) * Math.min(1, Math.max(0, t));
-  // A scout keeps to his road (Р-106); every other march rides straight.
+  // A scout keeps to his road (Р-106); every other march rides straight from turning point to turning point.
+  const route = given ?? viaRoute(march);
   const along = (t: number): { x: number; y: number } =>
     route ? routePoint(route, t) : { x: lerp(march.fromX, march.toX, t), y: lerp(march.fromY, march.toY, t) };
   if (march.state === 'going') return along((now - march.departAt) / Math.max(1, march.arriveAt - march.departAt));

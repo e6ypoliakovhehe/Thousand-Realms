@@ -343,7 +343,7 @@ export function validateBalance(raw: unknown): Balance {
   asInt(territory.speedBonusPct, 'territory.speedBonusPct', 0);
 
   const forts = asObject(root.forts, 'forts');
-  for (const type of ['fort', 'fortress'] as const) {
+  for (const type of ['fort', 'fortress', 'outerGate', 'innerGate', 'throneGate'] as const) {
     const def = asObject(forts[type], `forts.${type}`);
     const guards = asObject(def.guards, `forts.${type}.guards`);
     for (const [id, count] of Object.entries(guards)) {

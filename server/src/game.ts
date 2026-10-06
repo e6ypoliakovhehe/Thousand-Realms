@@ -8,8 +8,9 @@ import type { CityState, DemolishBlock, UpgradeBlock } from '../../shared/src/ci
 import { CHUNKS_PER_SIDE, CHUNK_SIZE } from '../../shared/src/map/constants.ts';
 import { tileAt } from '../../shared/src/map/generator.ts';
 import { areaRoute, scoutRoute } from '../../shared/src/map/route.ts';
+import { gateWay } from '../../shared/src/map/ways.ts';
 import type { Route } from '../../shared/src/map/route.ts';
-import { OBJECT, RESOURCE_NODE_TYPES, STRONGHOLD_NAMES, tileLevel, tileObject, tileSubtype } from '../../shared/src/map/tiles.ts';
+import { OBJECT, RESOURCE_NODE_TYPES, tileLevel, tileObject, tileSubtype } from '../../shared/src/map/tiles.ts';
 import { checkHero, forgeGear, grantHeroXp, heroComesHome, hireHero, sendHero } from '../../shared/src/heroes.ts';
 import type { BattleHero, ForgeBlock, HeroBlock, HireBlock } from '../../shared/src/heroes.ts';
 import { admitWounded, hospitalFree, splitLosses, startHealing } from '../../shared/src/hospital.ts';
@@ -30,7 +31,7 @@ import {
   planGather,
   recall,
 } from '../../shared/src/march.ts';
-import type { March } from '../../shared/src/march.ts';
+import type { March, Point } from '../../shared/src/march.ts';
 import type {
   AttackError,
   BossOnMap,
@@ -145,11 +146,11 @@ import { PENDING_INVITE_MS } from './store/store.ts';
 import type { InvitedFriend, Store } from './store/store.ts';
 import type { TransferRow } from './store/anticheatStore.ts';
 import { findCastleSpot, findSpotNear } from './world/placement.ts';
-import { landDistance, landShare, landTravelMs, territoryOf } from '../../shared/src/territory.ts';
+import { landDistance, roadLandShare, landTravelMs, territoryOf } from '../../shared/src/territory.ts';
 import type { Flag } from '../../shared/src/territory.ts';
 import { FOG_CELL, FOG_SIDE, addChunkMask, chunkMasks, clipToSight, emptyFog, encodeFog, revealCircle, sees } from '../../shared/src/fog.ts';
 import type { Fog } from '../../shared/src/fog.ts';
-import { FORT_SITES, FORT_TYPES, fightFort, fortDef, fortFlag, fortGuards, fortPeaceUntil, fortSiteAt, holdPct } from '../../shared/src/forts.ts';
+import { FORT_NAMES, FORT_SITES, FORT_TYPES, isGateType, fightFort, fortDef, fortFlag, fortGuards, fortPeaceUntil, fortSiteAt, holdPct } from '../../shared/src/forts.ts';
 import type { FortReport, FortSite } from '../../shared/src/forts.ts';
 
 /**
@@ -211,6 +212,8 @@ export interface CityView {
   marches: MarchView[];
   lastReportId: number;
   incoming: IncomingAttack[];
+  /** The gates another alliance holds (Р-128). */
+  shutGates: Point[];
   position: { x: number; y: number };
   player: PlayerInfo;
   alliance: MyAlliance | null;
@@ -1357,7 +1360,7 @@ export function createGame(deps: GameDeps): Game {
       }
       if (!lives) return store.deleteMarch(march.id);
       const loot = fight?.killed ? share.loot : null;
-      store.updateMarch(overLand(walkHome(balance, march, home ?? { x: march.fromX, y: march.fromY }, home?.city ?? null, share.left, loot, at)));
+      store.updateMarch(overLand(walkHome(balance, march, home ?? { x: march.fromX, y: march.fromY }, home?.city ?? null, share.left, loot, at, homeRoad(march, home))));
     });
   }
 
@@ -1405,7 +1408,7 @@ export function createGame(deps: GameDeps): Game {
         rally: { leaderName, ...came },
       });
       tell(member.playerId, { kind: 'attack', defenderName: target?.name ?? '', outcome, loot: {} }, at);
-      store.updateMarch(overLand(walkHome(balance, member, home ?? { x: member.fromX, y: member.fromY }, home?.city ?? null, member.troops ?? {}, null, at)));
+      store.updateMarch(overLand(walkHome(balance, member, home ?? { x: member.fromX, y: member.fromY }, home?.city ?? null, member.troops ?? {}, null, at, homeRoad(member, home))));
     }
     const marches = [rally, ...riders];
     const owners = marches.map((march) => march.playerId);
@@ -1454,7 +1457,7 @@ export function createGame(deps: GameDeps): Game {
       }
       if (!lives) return store.deleteMarch(march.id);
       const loot = step.march?.loot ? share.loot : null;
-      store.updateMarch(overLand(walkHome(balance, march, home ?? { x: march.fromX, y: march.fromY }, home?.city ?? null, share.left, loot, at)));
+      store.updateMarch(overLand(walkHome(balance, march, home ?? { x: march.fromX, y: march.fromY }, home?.city ?? null, share.left, loot, at, homeRoad(march, home))));
     });
   }
 
@@ -1489,7 +1492,7 @@ export function createGame(deps: GameDeps): Game {
       const home = stored ? { x: stored.x, y: stored.y } : { x: member.fromX, y: member.fromY };
       const troops = member.troops ?? {};
       store.addReport(member.playerId, at, { ...base, side: 'attack', outcome: 'gone', taken: false, battle: null, troops, lost: {}, wounded: {} });
-      store.updateMarch(overLand(walkHome(balance, member, home, stored ? advance(stored.city, balance, at) : null, troops, null, at)));
+      store.updateMarch(overLand(walkHome(balance, member, home, stored ? advance(stored.city, balance, at) : null, troops, null, at, homeRoad(member, home))));
     }
 
     // Nothing to fight: the fort is the rally's own alliance's by now, or under the peace of its new holder.
@@ -1519,7 +1522,7 @@ export function createGame(deps: GameDeps): Game {
       if (armySize(left) > 0) store.updateMarch({ ...guest, troops: left });
       else store.deleteMarch(guest.id);
       store.addReport(guest.playerId, at, { ...base, side: 'defence', outcome: defence, taken, battle: fight?.battle ?? null, troops, lost, wounded });
-      tell(guest.playerId, { kind: 'fort', fort: STRONGHOLD_NAMES[site.type], x: site.x, y: site.y, side: 'defence', outcome: defence, tag: attackerTag }, at);
+      tell(guest.playerId, { kind: 'fort', fort: FORT_NAMES[site.type], x: site.x, y: site.y, side: 'defence', outcome: defence, tag: attackerTag }, at);
     });
 
     const outcome: FortReport['outcome'] = !fight ? 'gone' : taken ? 'won' : nobodyLeft ? 'draw' : 'lost';
@@ -1545,7 +1548,7 @@ export function createGame(deps: GameDeps): Game {
         ...(march.hero && fight ? { hero: { ...march.hero, xp: fight.xp } } : {}),
       };
       store.addReport(march.playerId, at, report);
-      tell(march.playerId, { kind: 'fort', fort: STRONGHOLD_NAMES[site.type], x: site.x, y: site.y, side: 'attack', outcome, tag: holderTag ?? '' }, at);
+      tell(march.playerId, { kind: 'fort', fort: FORT_NAMES[site.type], x: site.x, y: site.y, side: 'attack', outcome, tag: holderTag ?? '' }, at);
       const lives = armySize(share.left) > 0;
       if (home) {
         let city = admitWounded(home.city, share.wounded);
@@ -1553,7 +1556,7 @@ export function createGame(deps: GameDeps): Game {
         if (city !== home.city) saveCity(march.playerId, city, at);
       }
       if (!lives) return store.deleteMarch(march.id);
-      store.updateMarch(overLand(walkHome(balance, march, home ?? { x: march.fromX, y: march.fromY }, home?.city ?? null, share.left, null, at)));
+      store.updateMarch(overLand(walkHome(balance, march, home ?? { x: march.fromX, y: march.fromY }, home?.city ?? null, share.left, null, at, homeRoad(march, home))));
     });
     // The bonus moves with the fort: the new holder's members gain it, the old one's lose it.
     if (taken && allianceId !== null) refreshAllianceForts(allianceId, at);
@@ -1584,7 +1587,7 @@ export function createGame(deps: GameDeps): Game {
       x: rally.toX,
       y: rally.toY,
       // A boss is named by the table, in Russian like every name from it: the client translates it.
-      targetName: bossLevel !== null ? bossOf(balance, bossLevel).name : site ? STRONGHOLD_NAMES[site.type] : (target?.name ?? ''),
+      targetName: bossLevel !== null ? bossOf(balance, bossLevel).name : site ? FORT_NAMES[site.type] : (target?.name ?? ''),
       targetLevel: rally.nodeLevel,
       ...(bossLevel !== null ? { boss: true as const } : {}),
       ...(site ? { fort: site.type } : {}),
@@ -1640,22 +1643,45 @@ export function createGame(deps: GameDeps): Game {
     const forts = fortFlags();
     if (store.alliances.flagsOf(allianceId).length === 0 && !forts.some((flag) => flag.allianceId === allianceId)) return march;
     const r = balance.territory.flagRadius;
-    const flags = [
-      ...store.alliances.flagsIn(
-        Math.min(march.fromX, march.toX) - r,
-        Math.min(march.fromY, march.toY) - r,
-        Math.max(march.fromX, march.toX) + r,
-        Math.max(march.fromY, march.toY) + r,
-      ),
-      ...forts,
-    ];
+    const xs = [march.fromX, march.toX, ...(march.via ?? []).map((p) => p.x)];
+    const ys = [march.fromY, march.toY, ...(march.via ?? []).map((p) => p.y)];
+    const flags = [...store.alliances.flagsIn(Math.min(...xs) - r, Math.min(...ys) - r, Math.max(...xs) + r, Math.max(...ys) + r), ...forts];
     const land = territoryOf(balance, flags, homeward ? march.arriveAt : march.departAt);
-    const share = landShare(land, allianceId, march.fromX, march.fromY, march.toX, march.toY);
+    const share = roadLandShare(land, allianceId, { x: march.fromX, y: march.fromY }, { x: march.toX, y: march.toY }, march.via);
     if (share === 0) return march;
     const travel = landTravelMs(balance, march.arriveAt - march.departAt, share);
     if (homeward) return { ...march, departAt: march.arriveAt - travel, returnAt: march.arriveAt + travel, nextEventAt: march.arriveAt + travel };
     const arriveAt = march.departAt + travel;
     return { ...march, arriveAt, nextEventAt: march.nextEventAt === march.arriveAt ? arriveAt : march.nextEventAt };
+  }
+
+  /**
+   * The road of a march through the gates (Р-128), or null when every way is shut to the player:
+   * a gate another alliance holds lets nobody of his through. Laid when the march sets out.
+   */
+  function roadFor(playerId: number, from: Point, to: Point): Point[] | null {
+    const shut = new Set(shutGatesFor(playerId).map((gate) => `${gate.x}:${gate.y}`));
+    return gateWay(from.x, from.y, to.x, to.y, shut.size > 0 ? (x, y) => shut.has(`${x}:${y}`) : undefined);
+  }
+
+  /** The gates another alliance holds: the player's armies and caravans may not pass them. */
+  function shutGatesFor(playerId: number): Point[] {
+    const allianceId = store.alliances.membership(playerId)?.allianceId ?? null;
+    return store.forts().flatMap((row) => {
+      const site = row.allianceId !== null && row.allianceId !== allianceId ? fortSiteAt(row.x, row.y) : null;
+      return site && isGateType(site.type) ? [{ x: site.x, y: site.y }] : [];
+    });
+  }
+
+  /**
+   * The road home of an army after a battle, from its castle to the target as walkHome writes it.
+   * Home is never shut: an army that got there gets back, whoever holds the gates by now.
+   */
+  function homeRoad(march: March, home: Point | null | undefined): Point[] | undefined {
+    if (!home) return undefined;
+    // The caller of a rally comes back the way he went.
+    if (march.via && march.fromX === home.x && march.fromY === home.y) return march.via;
+    return gateWay(home.x, home.y, march.toX, march.toY) ?? undefined;
   }
 
   /** An army that gathered is home: the soldiers and the hero go back to the castle, the load into the stores, even above the cap. */
@@ -1973,7 +1999,7 @@ export function createGame(deps: GameDeps): Game {
       return {
         ...view,
         // A boss is named by the table, a fort by the map, in Russian: the client translates them.
-        targetName: bossLevel !== null ? bossOf(balance, bossLevel).name : site ? STRONGHOLD_NAMES[site.type] : (store.cityAt(x, y)?.name ?? ''),
+        targetName: bossLevel !== null ? bossOf(balance, bossLevel).name : site ? FORT_NAMES[site.type] : (store.cityAt(x, y)?.name ?? ''),
         ...(bossLevel !== null ? { targetBoss: true as const } : {}),
         ...(site ? { targetFort: true as const } : {}),
         ...(rally ? { rallyLeader: store.getPlayer(rally.playerId)?.name ?? '', rallyX: x, rallyY: y } : {}),
@@ -1988,7 +2014,7 @@ export function createGame(deps: GameDeps): Game {
     // A scout sent into the fog names nobody: whose castle stands there, he learns on arrival (Р-106).
     if (isExplorer(march)) return view;
     const site = march.kind === 'reinforce' ? fortSiteAt(march.toX, march.toY) : null;
-    if (site) return { ...view, targetName: STRONGHOLD_NAMES[site.type], targetFort: true };
+    if (site) return { ...view, targetName: FORT_NAMES[site.type], targetFort: true };
     return { ...view, targetName: store.cityAt(march.toX, march.toY)?.name ?? '' };
   }
 
@@ -2038,6 +2064,7 @@ export function createGame(deps: GameDeps): Game {
         attackerName: store.getPlayer(march.playerId)?.name ?? '',
         fromX: march.fromX,
         fromY: march.fromY,
+        ...(march.via ? { via: march.via } : {}),
         departAt: march.departAt,
         arriveAt: march.arriveAt,
         soldiers: !sees || march.kind === 'scout'
@@ -2058,6 +2085,7 @@ export function createGame(deps: GameDeps): Game {
       marches: store.marchesOf(playerId).map(marchView),
       lastReportId: store.lastReportId(playerId),
       incoming,
+      shutGates: shutGatesFor(playerId),
       position: { x: record.x, y: record.y },
       player: { id: player.id, name: player.name },
       alliance: mine && toJoin > 0 ? { ...mine, rallies: toJoin } : mine,
@@ -2452,6 +2480,9 @@ export function createGame(deps: GameDeps): Game {
         if (!campAlive(x, y, view.now)) return { ok: false, reason: 'monster_dead' };
         const led = leader(view.city, heroId);
         if (!led.ok) return { ok: false, reason: led.reason };
+        // Through the gates only, and not through those another alliance holds (Р-128).
+        const via = roadFor(playerId, view.position, { x, y });
+        if (!via) return { ok: false, reason: 'gates_shut' };
         // The points are spent when the army leaves and are not given back, whatever happens next.
         const rested = spendStamina(view.city, balance, balance.stamina.huntCost, view.now);
         if (!rested) return { ok: false, reason: 'no_stamina' };
@@ -2465,6 +2496,7 @@ export function createGame(deps: GameDeps): Game {
           hero: led.hero,
           city: view.city,
           now: view.now,
+          via,
         }));
         const gone: CityState = { ...rested, troops: left };
         const city = led.hero ? sendHero(gone, led.hero.id) : gone;
@@ -2501,6 +2533,9 @@ export function createGame(deps: GameDeps): Game {
         const led = leader(view.city, heroId);
         if (!led.ok) return { ok: false, reason: led.reason };
 
+        // Through the gates only, and not through those another alliance holds (Р-128).
+        const via = roadFor(playerId, view.position, { x, y });
+        if (!via) return { ok: false, reason: 'gates_shut' };
         const plan = overLand(planAttack(balance, {
           playerId,
           from: view.position,
@@ -2510,6 +2545,7 @@ export function createGame(deps: GameDeps): Game {
           hero: led.hero,
           city: view.city,
           now: view.now,
+          via,
         }));
         // Who attacks is no longer a newcomer under protection.
         const gone: CityState = dropShield({ ...view.city, troops: left });
@@ -2613,6 +2649,9 @@ export function createGame(deps: GameDeps): Game {
         if (coming.some((march) => march.playerId === playerId)) return { ok: false, reason: 'already_there' };
         if (armySize(army) > roomFor(x, y, view.now)) return { ok: false, reason: 'no_room' };
 
+        // Through the gates only, and not through those another alliance holds (Р-128).
+        const via = roadFor(playerId, view.position, { x, y });
+        if (!via) return { ok: false, reason: 'gates_shut' };
         const plan = overLand(planReinforce(balance, {
           playerId,
           from: view.position,
@@ -2621,6 +2660,7 @@ export function createGame(deps: GameDeps): Game {
           troops: army,
           city: view.city,
           now: view.now,
+          via,
         }));
         // Soldiers who fight for somebody are at war: their owner is no longer a newcomer under protection.
         const city: CityState = dropShield({ ...view.city, troops: left });
@@ -2730,6 +2770,9 @@ export function createGame(deps: GameDeps): Game {
         const led = leader(view.city, heroId);
         if (!led.ok) return { ok: false, reason: led.reason };
 
+        // Through the gates only, and not through those another alliance holds (Р-128).
+        const via = roadFor(playerId, view.position, { x, y });
+        if (!via) return { ok: false, reason: 'gates_shut' };
         const plan = planRally(balance, {
           playerId,
           from: view.position,
@@ -2740,6 +2783,7 @@ export function createGame(deps: GameDeps): Game {
           city: view.city,
           now: view.now,
           waitMs: wait * 60_000,
+          via,
         });
         // Who calls a war is no longer a newcomer under protection. A boss, or a fort nobody holds, is no war on players.
         const war = defender !== null || fort?.allianceId != null;
@@ -2781,7 +2825,9 @@ export function createGame(deps: GameDeps): Game {
         const caller = store.getCity(rally.playerId);
         const capacity = caller ? rallyCapacity(balance, advance(caller.city, balance, view.now)) : 0;
         if (armySize(rallyTroops(rally, members)) + armySize(army) > capacity) return { ok: false, reason: 'rally_full' };
-        const plan = overLand(planJoin(balance, { playerId, from: view.position, rally, troops: army, city: view.city, now: view.now }));
+        const via = roadFor(playerId, view.position, { x: rally.fromX, y: rally.fromY });
+        if (!via) return { ok: false, reason: 'gates_shut' };
+        const plan = overLand(planJoin(balance, { playerId, from: view.position, rally, troops: army, city: view.city, now: view.now, via }));
         // An army arriving at the very moment the rally sets out would find it gone.
         if (plan.arriveAt >= rally.departAt) return { ok: false, reason: 'too_late' };
 
@@ -2828,6 +2874,7 @@ export function createGame(deps: GameDeps): Game {
           fromY: march.fromY,
           toX: march.toX,
           toY: march.toY,
+          ...(march.via ? { via: march.via } : {}),
           departAt: march.departAt,
           arriveAt: march.arriveAt,
           returnAt: march.returnAt,
@@ -2885,6 +2932,9 @@ export function createGame(deps: GameDeps): Game {
         if (availability === 'busy') return { ok: false, reason: 'node_busy' };
         if (availability === 'depleted') return { ok: false, reason: 'node_depleted' };
 
+        // Through the gates only, and not through those another alliance holds (Р-128).
+        const via = roadFor(playerId, view.position, { x, y });
+        if (!via) return { ok: false, reason: 'gates_shut' };
         const plan = overLand(planGather(balance, {
           playerId,
           from: view.position,
@@ -2893,6 +2943,7 @@ export function createGame(deps: GameDeps): Game {
           nodeLevel: target.level,
           city: view.city,
           now: view.now,
+          via,
         }));
         const march = store.insertMarch(plan);
         return { ok: true, view: { ...view, marches: [...view.marches, toMarchView(march)] } };
@@ -2929,6 +2980,9 @@ export function createGame(deps: GameDeps): Game {
         const led = leader(view.city, heroId);
         if (!led.ok) return { ok: false, reason: led.reason };
 
+        // Through the gates only, and not through those another alliance holds (Р-128).
+        const via = roadFor(playerId, view.position, { x, y });
+        if (!via) return { ok: false, reason: 'gates_shut' };
         // Gathering costs no action points: they are for battles.
         const plan = overLand(planForage(balance, {
           playerId,
@@ -2940,6 +2994,7 @@ export function createGame(deps: GameDeps): Game {
           hero: led.hero,
           city: view.city,
           now: view.now,
+          via,
         }));
         const gone: CityState = { ...view.city, troops: left };
         const city = led.hero ? sendHero(gone, led.hero.id) : gone;

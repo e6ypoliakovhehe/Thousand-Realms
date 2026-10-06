@@ -11,7 +11,7 @@ import { drawBuilding, drawEmptyPlot, drawGround, drawLockedPlot, drawLockedSite
 
 /**
  * The castle seen from inside, from edge to edge of the screen, in isometry as in League of
- * Kingdoms (Р-128): one finger moves the picture, two fingers or the wheel zoom it. The ground
+ * Kingdoms (Р-129): one finger moves the picture, two fingers or the wheel zoom it. The ground
  * and the buildings are drawn on a canvas in the order `drawOrder` gives, so nothing in front is
  * hidden by what stands behind it; over each place lies a plain button the size of its
  * silhouette, so a screen reader and a test find a place the same way, and a tap is matched to
