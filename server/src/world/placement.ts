@@ -21,8 +21,11 @@ const TRIES_PER_CHUNK = 60;
 function isOutskirtsChunk(cx: number, cy: number): boolean {
   const x0 = cx * CHUNK_SIZE;
   const y0 = cy * CHUNK_SIZE;
-  // Zone borders run along chunk borders on the outer ring, so two corners are enough.
-  return zoneAt(x0, y0) === 'outskirts' && zoneAt(x0 + CHUNK_SIZE - 1, y0 + CHUNK_SIZE - 1) === 'outskirts';
+  // The edge of the Midlands bends (Р-127): every tile of the chunk must lie outside it.
+  for (let y = y0; y < y0 + CHUNK_SIZE; y++) {
+    for (let x = x0; x < x0 + CHUNK_SIZE; x++) if (zoneAt(x, y) !== 'outskirts') return false;
+  }
+  return true;
 }
 
 const OUTSKIRTS_CHUNKS: readonly (readonly [number, number])[] = (() => {

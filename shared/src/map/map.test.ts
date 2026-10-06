@@ -27,25 +27,36 @@ test('the map splits into 1600 chunks of 625 tiles', () => {
   assert.equal(CHUNKS_PER_SIDE * CHUNK_SIZE, MAP_SIZE);
 });
 
-test('zone sizes match the plan exactly', () => {
+test('zone sizes stay near the plan', () => {
   const counts: Record<ZoneId, number> = { outskirts: 0, midlands: 0, heart: 0, throne: 0 };
   for (let y = 0; y < MAP_SIZE; y++) {
     for (let x = 0; x < MAP_SIZE; x++) counts[zoneAt(x, y)]++;
   }
-  assert.deepEqual(counts, { outskirts: 510_000, midlands: 330_000, heart: 145_600, throne: 14_400 });
+  const near = (n: number, plan: number): boolean => Math.abs(n - plan) < plan * 0.05;
+  assert.ok(near(counts.outskirts, 464_000), `outskirts ${counts.outskirts}`);
+  assert.ok(near(counts.midlands, 366_000), `midlands ${counts.midlands}`);
+  assert.ok(near(counts.heart, 153_000), `heart ${counts.heart}`);
+  assert.ok(near(counts.throne, 17_000), `throne ${counts.throne}`);
 });
 
-test('zone borders sit where the plan puts them', () => {
+test('zones are rings round the centre, with no straight edges', () => {
   assert.equal(zoneAt(0, 0), 'outskirts');
-  assert.equal(zoneAt(149, 500), 'outskirts');
-  assert.equal(zoneAt(150, 500), 'midlands');
-  assert.equal(zoneAt(299, 500), 'midlands');
-  assert.equal(zoneAt(300, 500), 'heart');
-  assert.equal(zoneAt(439, 500), 'heart');
-  assert.equal(zoneAt(440, 500), 'throne');
-  assert.equal(zoneAt(559, 559), 'throne');
-  assert.equal(zoneAt(560, 500), 'heart');
   assert.equal(zoneAt(999, 999), 'outskirts');
+  assert.equal(zoneAt(500, 500), 'throne');
+  // Along one row the zones come and go in order, and their edges are not where a square puts them.
+  const row = (y: number): string[] => {
+    const seen: string[] = [];
+    for (let x = 0; x < MAP_SIZE; x++) if (seen.at(-1) !== zoneAt(x, y)) seen.push(zoneAt(x, y));
+    return seen;
+  };
+  assert.deepEqual(row(500), ['outskirts', 'midlands', 'heart', 'throne', 'heart', 'midlands', 'outskirts']);
+  const edgeAt = (y: number): number => {
+    let x = 0;
+    while (zoneAt(x, y) === 'outskirts') x++;
+    return x;
+  };
+  const edges = new Set([400, 450, 500, 550, 600].map(edgeAt));
+  assert.ok(edges.size >= 3, `the western edge of the Midlands bends: ${[...edges].join(', ')}`);
 });
 
 test('tile packing round-trips', () => {
@@ -122,11 +133,12 @@ test('tile budget of the whole map stays within the plan', () => {
       }
     }
   }
-  // Mountains and lakes in the throne lands too, about as many as anywhere (14 400 tiles there).
-  assert.ok(throneRelief > 14_400 * 0.05 && throneRelief < 14_400 * 0.16, `throne relief ${throneRelief}`);
+  // Mountains and lakes in the throne lands too, about as many as anywhere, and the inner side of their ridge.
+  assert.ok(throneRelief > 17_000 * 0.05 && throneRelief < 17_000 * 0.22, `throne relief ${throneRelief}`);
   const total = MAP_SIZE * MAP_SIZE;
   const share = (n: number): number => n / total;
-  assert.ok(share(impassable) > 0.085 && share(impassable) < 0.115, `impassable ${share(impassable)}`);
+  // Noise mountains and water about 10 %, the ridges between the zones about 3 % more (Р-127).
+  assert.ok(share(impassable) > 0.11 && share(impassable) < 0.145, `impassable ${share(impassable)}`);
   assert.ok(share(resources) > 0.055 && share(resources) < 0.065, `resources ${share(resources)}`);
   assert.ok(share(monsters + bosses) > 0.027 && share(monsters + bosses) < 0.033, `monsters ${share(monsters + bosses)}`);
   // Every kind of camp is common, and bosses are rare: a few hundred lairs, weak ones at the edge, strong ones in the heart.
@@ -155,7 +167,7 @@ test('strongholds stand in their zones with clear ground around', () => {
 test('the generator makes the map of its version: a change of the map raises MAP_VERSION', () => {
   // Pages and browsers keep chunks under the version (Р-091). If this fails, the generator now
   // makes another map: raise MAP_VERSION in constants.ts and write the new pair here.
-  const pinned: Record<number, string> = { 1: '23458f52', 2: '300a07f6', 3: 'a44d3cb6', 4: '5273b630', 5: 'a462ce04', 6: '36357619' };
+  const pinned: Record<number, string> = { 1: '23458f52', 2: '300a07f6', 3: 'a44d3cb6', 4: '5273b630', 5: 'a462ce04', 6: '36357619', 7: 'af8ba493' };
   let hash = 0x811c9dc5;
   for (let cy = 0; cy < CHUNKS_PER_SIDE; cy++) {
     for (let cx = 0; cx < CHUNKS_PER_SIDE; cx++) {
