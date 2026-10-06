@@ -919,6 +919,19 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE chat_messages_new RENAME TO alliance_messages;
   CREATE INDEX alliance_messages_of ON alliance_messages (alliance_id, id);
 `,
+  `
+  -- Erasing a player looks for his rows in every table, and the abandoned castles are looked for by
+  -- when their owners were last seen: without these, each is a pass over the whole table.
+  CREATE INDEX IF NOT EXISTS alliance_messages_player ON alliance_messages (player_id);
+  CREATE INDEX IF NOT EXISTS bot_outbox_player ON bot_outbox (player_id);
+  CREATE INDEX IF NOT EXISTS event_points_player ON event_points (player_id);
+  CREATE INDEX IF NOT EXISTS alliance_help_given_helper ON alliance_help_given (helper_id);
+  CREATE INDEX IF NOT EXISTS alliance_bans_player ON alliance_bans (player_id);
+  CREATE INDEX IF NOT EXISTS invite_pending_inviter ON invite_pending (inviter_id);
+  CREATE INDEX IF NOT EXISTS chat_complaints_reporter ON chat_complaints (reporter_id);
+  CREATE INDEX IF NOT EXISTS suspects_receiver ON suspects (receiver_id);
+  CREATE INDEX IF NOT EXISTS players_last_seen ON players (last_seen_at);
+`,
 ];
 
 /** An announcement of the owner, in both languages of the game. */
@@ -954,7 +967,7 @@ export function openStore(path: string): Store {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   // The admin tool may open the file while the server runs: a writer waits for the other one instead of failing.
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000; PRAGMA journal_size_limit = 67108864;');
 
   const version = Number((db.prepare('PRAGMA user_version').get() as Row).user_version);
   if (version > MIGRATIONS.length) {
@@ -2269,6 +2282,8 @@ export function openStore(path: string): Store {
     backupTo(path) {
       // The path goes into the statement as text: a quote in it is doubled, as SQL wants.
       db.exec(`VACUUM INTO '${path.replaceAll("'", "''")}'`);
+      // A copy is a quiet moment to fold the write-ahead log back into the file and give its room back.
+      db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
     },
 
     close() {

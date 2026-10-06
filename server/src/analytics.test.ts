@@ -185,7 +185,8 @@ test('players from before the analytics count as active on the day they came and
     const path = join(dir, 'before.db');
     openStore(path).close();
     const db = new DatabaseSync(path);
-    const version = Number((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
+    // The schema as it was before the migration that brought the analytics: those after it are undone above.
+    const BEFORE_ANALYTICS = 9;
     db.exec(`
       DROP TABLE suspects; DROP TABLE transfers; DROP TABLE action_log;
       DROP TABLE player_sources; DROP TABLE source_pending;
@@ -222,7 +223,7 @@ test('players from before the analytics count as active on the day they came and
       DROP TABLE milestones;
       DROP TABLE activity;
       INSERT INTO players (id, name, created_at, last_seen_at) VALUES (3, 'Вера', ${at(0, 5)}, ${at(6, 1)});
-      PRAGMA user_version = ${version - 22};
+      PRAGMA user_version = ${BEFORE_ANALYTICS};
     `);
     db.close();
     const store = openStore(path);

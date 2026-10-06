@@ -7,7 +7,7 @@ import type { CityState } from '../../../shared/src/city.ts';
 import type { March } from '../../../shared/src/march.ts';
 import { loadBalance } from '../loadBalance.ts';
 import { openStore } from '../store/store.ts';
-import { createLive } from './hub.ts';
+import { WORLD_GAP_MS, createLive } from './hub.ts';
 import type { Live } from './hub.ts';
 import { watchStore } from './watch.ts';
 
@@ -103,6 +103,16 @@ test('a word in the world chat is heard by every open page, once per flush', () 
   assert.deepEqual(b.kinds(), ['hello', 'world']);
   live.flush();
   assert.deepEqual(b.kinds(), ['hello', 'world'], 'nothing new, nothing said');
+  // A lively chat tells the pages at most once in WORLD_GAP_MS; the words in between wait for the tick.
+  clock.now += 500;
+  live.chat(0);
+  live.flush();
+  assert.deepEqual(b.kinds(), ['hello', 'world'], 'too soon');
+  clock.now += WORLD_GAP_MS;
+  live.tick();
+  live.flush();
+  assert.deepEqual(b.kinds(), ['hello', 'world', 'world']);
+  live.closeAll();
 });
 
 test('chunks go to those who looked at them, the latest few per player', () => {

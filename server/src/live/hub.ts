@@ -81,6 +81,11 @@ const WATCHED_CHUNKS = 48;
 const MAX_BUFFERED_BYTES = 64 * 1024;
 /** Sends are joined at least this far apart: a busy second costs a few messages, not hundreds. */
 const MIN_FLUSH_GAP_MS = 200;
+/**
+ * The world chat is heard by every page, and each page asks for it when told: a lively chat tells
+ * everybody at most this often, or a few words a second would bring thousands of requests a second.
+ */
+export const WORLD_GAP_MS = 2000;
 
 interface Stream {
   playerId: number;
@@ -116,6 +121,7 @@ export function createLive(options: LiveOptions): Live {
   const alliances = new Set<number>();
   const chats = new Set<number>();
   let worldSaid = false;
+  let worldToldAt = -Infinity;
   const fogPlayers = new Set<number>();
   const fogAlliances = new Set<number>();
   const chunks = new Set<number>();
@@ -214,7 +220,12 @@ export function createLive(options: LiveOptions): Live {
     }
     for (const allianceId of alliances) for (const member of membersOf(allianceId)) tell(member, 'alliance');
     for (const allianceId of chats) for (const member of membersOf(allianceId)) tell(member, 'chat');
-    if (worldSaid) for (const playerId of streams.keys()) tell(playerId, 'world');
+    // Words said too soon after the last telling wait for it: `tick` brings them out.
+    const worldNow = worldSaid && now() - worldToldAt >= WORLD_GAP_MS;
+    if (worldNow) {
+      worldToldAt = now();
+      for (const playerId of streams.keys()) tell(playerId, 'world');
+    }
     for (const playerId of fogPlayers) tell(playerId, 'fog');
     for (const allianceId of fogAlliances) for (const member of membersOf(allianceId)) tell(member, 'fog');
     const chunksOf = new Map<number, number[]>();
@@ -237,7 +248,7 @@ export function createLive(options: LiveOptions): Live {
     players.clear();
     alliances.clear();
     chats.clear();
-    worldSaid = false;
+    if (worldNow) worldSaid = false;
     fogPlayers.clear();
     fogAlliances.clear();
     chunks.clear();
@@ -354,6 +365,7 @@ export function createLive(options: LiveOptions): Live {
 
     tick() {
       const at = now();
+      if (worldSaid && at - worldToldAt >= WORLD_GAP_MS) soon();
       for (const [playerId, entry] of timed) {
         if (entry.moments[0]! > at) continue;
         if (watchers.has(entry.key)) {
