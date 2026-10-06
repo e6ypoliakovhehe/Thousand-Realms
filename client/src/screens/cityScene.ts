@@ -1,12 +1,13 @@
 import type { BuildingId } from '../../../shared/src/balance/types.ts';
 import { ZOOM_IN, cityToScreen, clampCity, fitCamera, fitZoom, focusTarget, panCity, screenToCity, zoomCity } from '../cityCamera.ts';
 import type { CityCamera } from '../cityCamera.ts';
-import { CITY_WIDTH, FIXED_BUILDINGS, boundsOf, cityCenter, drawOrder, pointInPolygon, project, scenePicture, spotId, spotOf, spotPolygon, standingOf } from '../cityLayout.ts';
+import { CITY_WIDTH, FIXED_BUILDINGS, boundsOf, cityCenter, drawOrder, pickSpot, project, scenePicture, spotId, spotOf, spotPolygon, standingOf } from '../cityLayout.ts';
 import type { SpotKey, Standing } from '../cityLayout.ts';
 import { el, setText } from '../dom.ts';
 import { icon, setIcon } from '../icons.ts';
 import type { IconId } from '../icons.ts';
 import { attachInput } from '../input.ts';
+import { lookFor, tierOf } from '../render/cityLook.ts';
 import { drawBuilding, drawEmptyPlot, drawGround, drawLockedPlot, drawLockedSite, drawOpenGate, drawRing, drawSite, drawSurroundings, wallPieces } from '../render/citySprites.ts';
 
 /**
@@ -35,6 +36,8 @@ export type SpotArt =
 export interface SceneSpot {
   key: SpotKey;
   art: SpotArt;
+  /** The level of what stands here, 0 when nothing does: the look of the building grows with it (Р-130). */
+  level: number;
   /** The small label in the corner: a level, "+" on a place to build on, the castle level that opens it. */
   badge: string;
   badgeKind: 'level' | 'build' | 'locked';
@@ -68,8 +71,8 @@ export interface SceneMenu {
 
 export interface CityScene {
   element: HTMLElement;
-  /** Shows the places as they are now. `selected` is the id of the tapped place, '' for none. */
-  update(spots: readonly SceneSpot[], wallLevel: number, selected: string): void;
+  /** Shows the places as they are now; the castle level sets the tier of the whole city. `selected` is the id of the tapped place, '' for none. */
+  update(spots: readonly SceneSpot[], wallLevel: number, castleLevel: number, selected: string): void;
   /** The menu of the tapped place, or null to close it. */
   setMenu(menu: SceneMenu | null): void;
   /** Moves the picture so the place is well in view. */
@@ -115,6 +118,7 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
     ...FIXED_BUILDINGS.map((building) => ({ kind: 'building' as const, building })),
     ...Array.from({ length: options.plots }, (_, plot) => ({ kind: 'plot' as const, plot })),
   ];
+  const places = keys.map((key) => ({ key, spot: spotOf(key) }));
   const refs = new Map<string, SpotRefs>();
   for (const key of keys) {
     const button = el('button', 'spot');
@@ -135,7 +139,7 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
   const cam: CityCamera = { x: picture.width / 2, y: picture.height / 2, zoom: 1, viewW: 0, viewH: 0, insetTop: 0, insetBottom: 0 };
   /** The camera has not been fitted to a screen yet. */
   let fresh = true;
-  let last: { spots: readonly SceneSpot[]; wallLevel: number } | null = null;
+  let last: { spots: readonly SceneSpot[]; wallLevel: number; castleLevel: number } | null = null;
   let selectedId = '';
   let frame = 0;
   let glide: { from: { x: number; y: number }; to: { x: number; y: number }; start: number } | null = null;
@@ -189,23 +193,25 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
     const u = cam.zoom;
     // The canvas is drawn in units of the picture.
     ctx.setTransform(ratio * u, 0, 0, ratio * u, origin.x * ratio, origin.y * ratio);
-    const { spots, wallLevel } = last;
+    const { spots, wallLevel, castleLevel } = last;
+    const tier = tierOf(castleLevel);
     const corner = screenToCity(cam, 0, 0);
     const far = screenToCity(cam, cam.viewW, cam.viewH);
     drawSurroundings(ctx, { left: corner.x, top: corner.y, right: far.x, bottom: far.y, plots: options.plots }, picture);
-    drawGround(ctx, picture);
+    drawGround(ctx, picture, tier);
     // Everything that stands takes its turn: the wall piece by piece among the buildings.
-    const items: { standing: Standing; draw(): void }[] = wallPieces(wallLevel, picture).map((piece) => ({ standing: piece.standing, draw: () => piece.draw(ctx) }));
+    const items: { standing: Standing; draw(): void }[] = wallPieces(wallLevel, picture, tier).map((piece) => ({ standing: piece.standing, draw: () => piece.draw(ctx) }));
     for (const spot of spots) {
       const place = spotOf(spot.key);
       const isGate = spot.key.kind === 'building' && spot.key.building === 'wall';
+      const look = lookFor(castleLevel, spot.level);
       items.push({
         standing: standingOf(place),
         draw: () => {
-          if (spot.art.kind === 'building') drawBuilding(ctx, spot.art.id, place, picture);
+          if (spot.art.kind === 'building') drawBuilding(ctx, spot.art.id, place, picture, look);
           else if (isGate) drawOpenGate(ctx, place, picture);
-          else if (spot.art.kind === 'site') drawSite(ctx, spot.art.id, place, picture);
-          else if (spot.art.kind === 'lockedSite') drawLockedSite(ctx, spot.art.id, place, picture);
+          else if (spot.art.kind === 'site') drawSite(ctx, spot.art.id, place, picture, look);
+          else if (spot.art.kind === 'lockedSite') drawLockedSite(ctx, spot.art.id, place, picture, look);
           else if (spot.art.kind === 'emptyPlot') drawEmptyPlot(ctx, place, picture);
           else drawLockedPlot(ctx, place, picture);
         },
@@ -259,18 +265,8 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
       },
       onTap: (sx, sy) => {
         const p = screenToCity(cam, sx, sy);
-        // The place whose silhouette is under the finger; of two, the one nearer the viewer.
-        let hit: SpotKey | null = null;
-        let depth = -Infinity;
-        for (const key of keys) {
-          const spot = spotOf(key);
-          const near = spot.x + spot.y + spot.size * 2;
-          if (near > depth && pointInPolygon(p, spotPolygon(spot, picture))) {
-            hit = key;
-            depth = near;
-          }
-        }
-        options.onSelect(hit);
+        // The place whose surface is under the finger: a roof in front, not the tall silhouette behind it.
+        options.onSelect(pickSpot(p, places, picture)?.key ?? null);
       },
     },
     {
@@ -287,8 +283,8 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
 
   return {
     element,
-    update(spots, wallLevel, selected) {
-      last = { spots, wallLevel };
+    update(spots, wallLevel, castleLevel, selected) {
+      last = { spots, wallLevel, castleLevel };
       selectedId = selected;
       for (const spot of spots) {
         const ref = refs.get(spotId(spot.key));

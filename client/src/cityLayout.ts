@@ -38,8 +38,9 @@ export const WALL_THICK = 0.5;
 /** The wall runs around the inner city: tiles 0…CITY on both axes. */
 export const WALL = { left: 0, top: 0, right: CITY, bottom: CITY } as const;
 
-/** The gate: the barbican sits in the bottom corner of the wall, where the road leaves the city. */
-const GATE = 8.6;
+/** The gate: the barbican stands in the middle of the front-left (+y) face of the wall; the road leaves through it. */
+export const GATE_X = CITY / 2;
+const GATE_SIZE = 1.8;
 
 /**
  * Places inside the wall: the castle in the middle, the rest along the wall. The two free corners
@@ -57,7 +58,7 @@ export const FIXED_SPOTS: Record<FixedBuilding, Spot> = {
   range: { x: 8, y: 5.35, size: 2, height: 1 },
   stable: { x: 0.4, y: 8, size: 2, height: 1.3 },
   siegeWorkshop: { x: 6.2, y: 8, size: 2, height: 1.5 },
-  wall: { x: GATE, y: GATE, size: CITY + WALL_THICK + 0.1 - GATE, height: 2 },
+  wall: { x: GATE_X - GATE_SIZE / 2, y: CITY + WALL_THICK + 0.5 - GATE_SIZE, size: GATE_SIZE, height: 2 },
 };
 
 /** The yard: belts of plots along the two front faces of the wall, from the wall outwards. */
@@ -65,18 +66,18 @@ const YARD_FROM = CITY + 1;
 const YARD_STEP = 2.5;
 const PLOT_SIZE = 2;
 const PLOT_HEIGHT = 0.9;
-const SLOTS_PER_FACE = 4;
-const PLOTS_PER_BELT = SLOTS_PER_FACE * 2;
+/** Where the plots of a belt stand along a face: two on each side of the road from the gate. */
+const SLOTS = [5.9, 2.5, 8.2, 0.2] as const;
+const PLOTS_PER_BELT = SLOTS.length * 2;
 
 /**
  * The place of plot `index` (from 0): the belts fill from the wall outwards, each belt from the
- * corner of the gate along both faces in turn, so the yard grows evenly on both sides.
+ * road outwards along both faces in turn, so the yard grows evenly on both sides.
  */
 export function plotSpot(index: number): Spot {
   const belt = Math.floor(index / PLOTS_PER_BELT);
   const inBelt = index % PLOTS_PER_BELT;
-  const slot = SLOTS_PER_FACE - 1 - Math.floor(inBelt / 2);
-  const along = 0.25 + slot * YARD_STEP;
+  const along = SLOTS[Math.floor(inBelt / 2)]!;
   const across = YARD_FROM + belt * YARD_STEP;
   return inBelt % 2 === 0
     ? { x: along, y: across, size: PLOT_SIZE, height: PLOT_HEIGHT }
@@ -241,6 +242,40 @@ export function drawOrder(items: readonly Standing[]): number[] {
   };
   for (const i of base) visit(i);
   return order;
+}
+
+/**
+ * How high over the ground the surface of `spot` is at the point `p` of the picture, in height
+ * units, or null when the point is beside the place. The lowest surface under the finger is the
+ * one the player sees: a roof in front of a taller silhouette, not the silhouette behind it.
+ */
+export function surfaceHeight(p: Point, spot: Spot, picture: Picture): number | null {
+  const ground = unproject(p.x, p.y, picture);
+  // Raising the point by one height unit moves the tile under it by this much on both axes.
+  const perUnit = Z_UNIT / (2 * HALF_H);
+  const from = Math.max(0, spot.x - ground.x, spot.y - ground.y);
+  const to = Math.min(spot.x + spot.size - ground.x, spot.y + spot.size - ground.y);
+  if (from > to + EPS) return null;
+  const height = from / perUnit;
+  return height <= spot.height + EPS ? height : null;
+}
+
+/** The place the player means by tapping `p`: of the silhouettes under the finger, the one whose surface is lowest. */
+export function pickSpot<T extends { spot: Spot }>(p: Point, places: readonly T[], picture: Picture): T | null {
+  let best: T | null = null;
+  let bestHeight = Infinity;
+  let bestNear = -Infinity;
+  for (const place of places) {
+    const height = surfaceHeight(p, place.spot, picture);
+    if (height === null) continue;
+    const near = place.spot.x + place.spot.y + place.spot.size * 2;
+    if (height < bestHeight - EPS || (Math.abs(height - bestHeight) <= EPS && near > bestNear)) {
+      best = place;
+      bestHeight = height;
+      bestNear = near;
+    }
+  }
+  return best;
 }
 
 /** A place on the picture as the screen names it: a building with a place of its own, or a plot of the yard. */
