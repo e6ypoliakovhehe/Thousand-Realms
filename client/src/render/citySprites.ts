@@ -1,6 +1,6 @@
 import type { BuildingId } from '../../../shared/src/balance/types.ts';
 import type { ZoneId } from '../../../shared/src/map/zones.ts';
-import { CITY, CITY_CORNERS, CUT, GATE_Y, HALF_W, MOAT_FROM, MOAT_TO, WALL_THICK, YARD_FROM, insideCity, project, unproject, spotFootprint, tileExtent } from '../cityLayout.ts';
+import { CITY, CITY_CORNERS, CUT, GATE_Y, HALF_W, MOAT_FROM, MOAT_TO, WALL_THICK, YARD_FROM, cityLanes, insideCity, plotSpot, project, unproject, spotFootprint, tileExtent } from '../cityLayout.ts';
 import type { Picture, Spot, Standing } from '../cityLayout.ts';
 import type { Cart, Puff, Walker } from './cityLife.ts';
 import type { Look, Tier } from './cityLook.ts';
@@ -1453,6 +1453,28 @@ export function wallPieces(wallLevel: number, picture: Picture, tier: Tier): Wal
 
 // ---------- the ground ----------
 
+/** A straight piece of lane between two tile points, `w` wide, with worn edges. */
+function lanePiece(p: Painter, a: readonly [number, number], b: readonly [number, number], w: number): void {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-6) return;
+  const nx = (-dy / len) * (w / 2);
+  const ny = (dx / len) * (w / 2);
+  p.face(C.path, [
+    [a[0] + nx, a[1] + ny, 0],
+    [b[0] + nx, b[1] + ny, 0],
+    [b[0] - nx, b[1] - ny, 0],
+    [a[0] - nx, a[1] - ny, 0],
+  ]);
+  p.face('rgba(255,255,255,0.18)', [
+    [a[0] + nx * 0.4, a[1] + ny * 0.4, 0],
+    [b[0] + nx * 0.4, b[1] + ny * 0.4, 0],
+    [b[0] - nx * 0.4, b[1] - ny * 0.4, 0],
+    [a[0] - nx * 0.4, a[1] - ny * 0.4, 0],
+  ]);
+}
+
 /** The ground inside the wall: packed earth in a village, paving later; the lane from the gate to the keep and the ring lane. */
 export function drawGround(ctx: Ctx, picture: Picture, tier: Tier): void {
   sketch(ctx, picture, (p) => {
@@ -1469,26 +1491,17 @@ export function drawGround(ctx: Ctx, picture: Picture, tier: Tier): void {
       if (village) p.ellipse(i % 3 ? tier.groundDark : C.grassLight, px, py, 4 + cellNoise(i, 3, 5) * 4, 1.6);
       else p.rect(i % 3 ? tier.groundDark : tier.groundLight, px, py, 3 + cellNoise(i, 3, 5) * 4, 2, 1);
     }
-    // Lanes: from the keep to the gate on the right, and a ring around the keep.
-    p.face(C.path, [
-      [8.2, GATE_Y - 0.35, 0],
-      [CITY + 0.3, GATE_Y - 0.35, 0],
-      [CITY + 0.3, GATE_Y + 0.35, 0],
-      [8.2, GATE_Y + 0.35, 0],
-    ]);
-    for (const [a, b, c, d] of [
-      [3.5, 3.5, 8.5, 3.8],
-      [3.5, 8.2, 8.5, 8.5],
-      [3.5, 3.5, 3.8, 8.5],
-      [8.2, 3.5, 8.5, 8.5],
-    ] as const) {
-      p.face(C.path, [
-        [a, b, 0],
-        [c, b, 0],
-        [c, d, 0],
-        [a, d, 0],
-      ]);
+    // Lanes: the ring around the keep, the lane to the gate, and a lane from every building to the ring.
+    for (const lane of cityLanes()) {
+      for (let i = 1; i < lane.length; i++) lanePiece(p, lane[i - 1]!, lane[i]!, i === 1 && lane.length === 2 ? 0.26 : 0.32);
     }
+    // A small square before the gate, worn by the carts.
+    p.face(C.path, [
+      [CITY - 1.3, GATE_Y - 0.9, 0],
+      [CITY - 0.2, GATE_Y - 0.9, 0],
+      [CITY - 0.2, GATE_Y + 0.9, 0],
+      [CITY - 1.3, GATE_Y + 0.9, 0],
+    ], 0.9);
     // A well by the gate lane, a flower bed on the other side.
     const [wx, wy] = p.at(9.0, 4.6);
     p.ellipse(C.shadow, wx + 3, wy + 1, 8, 4);
@@ -1619,7 +1632,8 @@ export function drawSurroundings(ctx: Ctx, view: View, picture: Picture, biome: 
       const [px, py] = p.at(c + (tx - c) * d, c + (ty - c) * d);
       p.rect(C.foam, px, py, 6 + (i % 3) * 3, 1.4, 0.7, 0.8);
     }
-    // Roads: from the gate across the bridge and on between the fields; along the belts of plots.
+    // Roads: from the gate across the bridge and on between the fields; a second road along the moat
+    // round the front corner to the fields on the other side; footpaths from the road to every plot.
     const far = Math.max(YARD_FROM + 3, unproject(view.right, view.bottom, picture).x + 2);
     p.face(C.path, [
       [CITY + MOAT_TO, GATE_Y - 0.45, 0],
@@ -1627,20 +1641,33 @@ export function drawSurroundings(ctx: Ctx, view: View, picture: Picture, biome: 
       [far, GATE_Y + 0.5, 0],
       [CITY + MOAT_TO, GATE_Y + 0.45, 0],
     ]);
-    for (let belt = 0; belt * 2.5 + YARD_FROM < extent + 1; belt++) {
-      const yb = YARD_FROM - 0.3 + belt * 2.5;
-      p.face(C.path, [
-        [-0.5, yb, 0],
-        [CITY + 0.5, yb, 0],
-        [CITY + 0.5, yb + 0.25, 0],
-        [-0.5, yb + 0.25, 0],
-      ], 0.85);
-      p.face(C.path, [
-        [yb, -0.5, 0],
-        [yb + 0.25, -0.5, 0],
-        [yb + 0.25, CITY + 0.5, 0],
-        [yb, CITY + 0.5, 0],
-      ], 0.85);
+    const outer = ring(MOAT_TO + 0.55).map(([x, y]) => [x, y] as const);
+    // Corners 3 → 4 → 5 of the octagon: from the +x face down round the corner to the +y face.
+    const branch: (readonly [number, number])[] = [[CITY + MOAT_TO + 0.3, GATE_Y], outer[3]!, outer[4]!, outer[5]!, [GATE_Y, CITY + MOAT_TO + 0.3]];
+    for (let i = 1; i < branch.length; i++) lanePiece(p, branch[i - 1]!, branch[i]!, 0.55);
+    for (let i = 0; i < view.plots; i++) {
+      const s = plotSpot(i);
+      const cx = s.x + s.size / 2;
+      const cy = s.y + s.size / 2;
+      if (s.x >= YARD_FROM) {
+        // A plot by the main road: a footpath down to the road, bending a little.
+        const mid: readonly [number, number] = [cx + 0.35, (cy + GATE_Y) / 2];
+        lanePiece(p, [cx, cy > GATE_Y ? s.y : s.y + s.size], mid, 0.3);
+        lanePiece(p, mid, [cx + 0.5, GATE_Y + (cy > GATE_Y ? 0.5 : -0.5)], 0.3);
+      } else {
+        // A plot beyond the other face: a footpath up to the road along the moat.
+        const mid: readonly [number, number] = [(cx + GATE_Y) / 2 + 0.2, cy - 0.2];
+        lanePiece(p, [s.x + (cx > GATE_Y ? 0 : s.size), cy], mid, 0.3);
+        lanePiece(p, mid, [GATE_Y + (cx > GATE_Y ? 0.5 : -0.5), CITY + MOAT_TO + 0.5], 0.3);
+      }
+    }
+    // Patches of other grass: the meadow is not one colour.
+    for (let i = 0; i < 40; i++) {
+      const x = left + cellNoise(i, 9, 3) * (right - left);
+      const y = top + cellNoise(i, 8, 4) * (bottom - top);
+      const tile = unproject(x * K, y * K, picture);
+      if (insideCity(tile.x, tile.y, -MOAT_TO - 0.3)) continue;
+      p.ellipse(i % 2 ? b.grassDark : b.grassLight, x, y, 18 + cellNoise(i, 7, 5) * 26, 7 + cellNoise(i, 6, 6) * 10);
     }
     const fromX = Math.floor(left / TREE_CELL) - 1;
     const toX = Math.ceil(right / TREE_CELL) + 1;
@@ -1662,8 +1689,14 @@ export function drawSurroundings(ctx: Ctx, view: View, picture: Picture, biome: 
         if (tuft < 0.5) p.rect(tuft < 0.25 ? b.grassDark : b.grassLight, x - 3, y + 6, 6, 1.8, 0.9);
         const chance = Math.min(0.9, b.density * 0.4 + out / 6);
         const roll = cellNoise(cx, cy, 5);
+        const near = out < 2.5;
         if (roll < chance) trees.push([x, y, 7 + cellNoise(cx, cy, 6) * 6, cellNoise(cx, cy, 7) < b.pines ? 1 : 0]);
         else if (b.rocks && roll > 0.93) trees.push([x, y, 6 + cellNoise(cx, cy, 6) * 5, 2]);
+        else if (roll > 0.86) trees.push([x, y, 4 + cellNoise(cx, cy, 6) * 3, 3]); // a bush
+        else if (roll > 0.82 && biome === 'meadow') trees.push([x, y, 6 + cellNoise(cx, cy, 6) * 4, 4]); // flowers
+        else if (roll > 0.8 && biome === 'forest') trees.push([x, y, 4 + cellNoise(cx, cy, 6) * 2, 5]); // a stump
+        else if (roll > 0.79 && near && biome !== 'forest') trees.push([x, y, 5, 6]); // a haystack by the fields
+        else if (roll > 0.785 && !near) trees.push([x, y, 12 + cellNoise(cx, cy, 6) * 8, 7]); // a pond
       }
     }
     // Trees further down the screen stand in front of the ones above them.
@@ -1671,9 +1704,64 @@ export function drawSurroundings(ctx: Ctx, view: View, picture: Picture, biome: 
     for (const [x, y, r, kind] of trees) {
       if (kind === 2) rock(p, x, y, r);
       else if (kind === 1) pine(p, x, y, r, b);
+      else if (kind === 3) bush(p, x, y, r, b);
+      else if (kind === 4) flowers(p, x, y, r, b);
+      else if (kind === 5) stump(p, x, y, r);
+      else if (kind === 6) haystack(p, x, y, r);
+      else if (kind === 7) pond(p, x, y, r, b);
       else tree(p, x, y, r, b);
     }
   });
+}
+
+function bush(p: Painter, x: number, y: number, r: number, b: (typeof BIOMES)[Biome]): void {
+  p.ellipse(C.shadow, x + 1, y + r * 0.6, r * 1.3, r * 0.4);
+  p.circle(b.treeDark, x - r * 0.5, y, r * 0.8);
+  p.circle(b.tree, x + r * 0.4, y - r * 0.1, r * 0.9);
+  p.circle(b.treeLight, x - r * 0.1, y - r * 0.5, r * 0.6);
+}
+
+function flowers(p: Painter, x: number, y: number, r: number, b: (typeof BIOMES)[Biome]): void {
+  p.ellipse(b.grassLight, x, y, r * 1.6, r * 0.8);
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2;
+    p.circle(i % 3 === 0 ? '#F2D06B' : i % 3 === 1 ? '#E8E4EC' : '#D9707C', x + Math.cos(a) * r * 0.9, y + Math.sin(a) * r * 0.4, 1.1);
+  }
+}
+
+function stump(p: Painter, x: number, y: number, r: number): void {
+  p.ellipse(C.shadow, x + 1, y + 2, r * 1.2, r * 0.5);
+  p.rect(C.timber, x - r * 0.6, y - r * 0.8, r * 1.2, r * 0.9);
+  p.ellipse(C.plank, x, y - r * 0.8, r * 0.6, r * 0.3);
+  p.ellipse(C.plankDark, x, y - r * 0.8, r * 0.3, r * 0.14);
+}
+
+function haystack(p: Painter, x: number, y: number, r: number): void {
+  p.ellipse(C.shadow, x + 2, y + 1, r * 1.1, r * 0.45);
+  p.poly(C.wheatDark, [
+    [x - r, y],
+    [x - r * 0.5, y - r * 1.4],
+    [x + r * 0.5, y - r * 1.4],
+    [x + r, y],
+  ]);
+  p.poly(C.wheat, [
+    [x - r, y],
+    [x - r * 0.5, y - r * 1.4],
+    [x + r * 0.1, y - r * 1.4],
+    [x - r * 0.2, y],
+  ]);
+  p.rect(C.timber, x - 0.6, y - r * 1.9, 1.2, r * 0.6);
+}
+
+function pond(p: Painter, x: number, y: number, r: number, b: (typeof BIOMES)[Biome]): void {
+  p.ellipse(b.grassDark, x, y, r * 1.25, r * 0.65);
+  p.ellipse(C.waterLight, x, y, r, r * 0.5);
+  p.ellipse(C.water, x + 1, y + 1, r * 0.8, r * 0.36);
+  p.rect(C.foam, x - r * 0.5, y - r * 0.1, r * 0.5, 1.2, 0.6, 0.8);
+  for (const dx of [-r * 0.9, r * 0.8]) {
+    p.rect(b.treeDark, x + dx, y - 6, 1, 6);
+    p.rect(b.treeDark, x + dx + 2, y - 4.5, 1, 4.5);
+  }
 }
 
 // ---------- fillers and life ----------

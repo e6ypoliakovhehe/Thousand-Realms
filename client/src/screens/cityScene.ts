@@ -97,7 +97,7 @@ const GLIDE_MS = 260;
 /** How often the living city redraws while the screen is visible. */
 const LIFE_MS = 80;
 /** How much of the inner city's width the screen shows at first: closer than the whole, as in Rise of Kingdoms (Р-131). */
-const FIRST_LOOK = 0.74;
+const FIRST_LOOK = 0.86;
 const SELECT_COLOR = 'rgba(243, 245, 242, 0.95)';
 const QUEST_COLOR = '#7BD389';
 

@@ -112,27 +112,68 @@ export function fillerCount(castleLevel: number): number {
   return Math.min(FILLER_SPOTS.length, Math.floor(castleLevel / 3) + 1);
 }
 
-/** The yard: belts of plots along the two front faces of the wall, beyond the moat. */
+/** The yard begins beyond the moat. */
 export const YARD_FROM = CITY + MOAT_TO + 0.5;
-const YARD_STEP = 2.5;
 const PLOT_SIZE = 2;
 const PLOT_HEIGHT = 0.9;
-/** Where the plots of a belt stand along a face: two on each side of the road from the gate (on the +x face). */
-const SLOTS = [7.2, 2.8, 9.6, 0.4] as const;
-const PLOTS_PER_BELT = SLOTS.length * 2;
 
 /**
- * The place of plot `index` (from 0): the belts fill from the wall outwards, each belt from the
- * road outwards along both faces in turn, so the yard grows evenly on both sides.
+ * Where the plots of the yard stand, in the order they open: scattered on both sides of the road
+ * from the gate (the +x face) and beyond the other front face, like fields that grew around a
+ * village rather than a grid. The road's corridor (y 5.4…6.6 on the +x side) stays clear.
  */
+const PLOT_SPOTS: readonly (readonly [number, number])[] = [
+  [14.9, 0.5],
+  [0.6, 14.9],
+  [15.3, 3.0],
+  [3.1, 15.3],
+  [17.5, 1.6],
+  [7.3, 15.1],
+  [15.1, 7.4],
+  [9.8, 15.4],
+  [17.8, 7.0],
+  [1.7, 17.6],
+  [15.4, 9.9],
+  [5.5, 17.8],
+  [17.9, 9.8],
+  [20.1, 3.2],
+  [20.3, 7.6],
+];
+
+/** The place of plot `index` (from 0); plots beyond the list continue outward along the road. */
 export function plotSpot(index: number): Spot {
-  const belt = Math.floor(index / PLOTS_PER_BELT);
-  const inBelt = index % PLOTS_PER_BELT;
-  const along = SLOTS[Math.floor(inBelt / 2)]!;
-  const across = YARD_FROM + belt * YARD_STEP;
-  return inBelt % 2 === 0
-    ? { x: along, y: across, size: PLOT_SIZE, height: PLOT_HEIGHT }
-    : { x: across, y: along, size: PLOT_SIZE, height: PLOT_HEIGHT };
+  const at = PLOT_SPOTS[index];
+  if (at) return { x: at[0], y: at[1], size: PLOT_SIZE, height: PLOT_HEIGHT };
+  const extra = index - PLOT_SPOTS.length;
+  return { x: 22.6 + Math.floor(extra / 2) * 2.5, y: extra % 2 === 0 ? 2.4 : 8.2, size: PLOT_SIZE, height: PLOT_HEIGHT };
+}
+
+/** The lanes inside the city, as polylines in tiles: the ring around the keep, the lane to the gate, and a lane from each building to the ring. */
+export function cityLanes(): (readonly [number, number])[][] {
+  const lanes: (readonly [number, number])[][] = [
+    [
+      [3.65, 3.65],
+      [8.35, 3.65],
+      [8.35, 8.35],
+      [3.65, 8.35],
+      [3.65, 3.65],
+    ],
+    [
+      [8.35, GATE_Y],
+      [CITY + 0.3, GATE_Y],
+    ],
+  ];
+  for (const id of FIXED_BUILDINGS) {
+    if (id === 'castle' || id === 'wall') continue;
+    const s = FIXED_SPOTS[id];
+    const cx = s.x + s.size / 2;
+    const cy = s.y + s.size / 2;
+    if (s.y + s.size <= 3.65) lanes.push([[cx, s.y + s.size], [cx, 3.65]]);
+    else if (s.x + s.size <= 3.65) lanes.push([[s.x + s.size, cy], [3.65, cy]]);
+    else if (s.x >= 8.35) lanes.push([[8.35, cy], [s.x, cy]]);
+    else if (s.y >= 8.35) lanes.push([[cx, 8.35], [cx, s.y]]);
+  }
+  return lanes;
 }
 
 /** The picture: its size in units and where tile (0, 0) lies on it. */

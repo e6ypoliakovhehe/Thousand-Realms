@@ -14,6 +14,7 @@ import {
   WALL_THICK,
   YARD_FROM,
   boundsOf,
+  cityLanes,
   drawOrder,
   fillerCount,
   insideCity,
@@ -130,15 +131,20 @@ test('there is air between the places: no two closer than 0.8 tiles, the keep cl
   assert.equal(fillerCount(30), FILLER_SPOTS.length);
 });
 
-test('the yard grows by a belt when eight plots are full, along both faces of the wall in turn', () => {
-  assert.equal(tileExtent(1), tileExtent(8));
-  assert.ok(tileExtent(9) > tileExtent(8));
-  assert.ok(scenePicture(9).width > scenePicture(8).width);
-  // Plots 0 and 1 mirror each other on the two faces; plot 8 lies behind plot 0.
-  assert.equal(plotSpot(0).y, plotSpot(1).x);
-  assert.equal(plotSpot(0).x, plotSpot(1).y);
-  assert.equal(plotSpot(8).x, plotSpot(0).x);
-  assert.ok(plotSpot(8).y > plotSpot(0).y);
+test('the yard grows outward as plots open, on both sides of the city, and more plots than listed still have a place', () => {
+  assert.ok(tileExtent(15) > tileExtent(5));
+  assert.ok(scenePicture(15).width > scenePicture(5).width);
+  // The first two plots lie on the two faces of the city.
+  assert.ok(plotSpot(0).x >= YARD_FROM && plotSpot(1).y >= YARD_FROM);
+  // Plots past the list keep going along the road without overlapping.
+  const a = plotSpot(15);
+  const b = plotSpot(16);
+  const c = plotSpot(17);
+  assert.ok(a.x >= YARD_FROM && !overlap(a, b) && !overlap(a, c) && !overlap(b, c));
+  for (let i = 0; i < 15; i++) assert.ok(!overlap(plotSpot(i), a), `plot ${i} and plot 15 do not overlap`);
+  // Every lane inside the city stays inside it.
+  for (const lane of cityLanes()) for (const [x, y] of lane) assert.ok(insideCity(x, y, -0.4), `lane point ${x}:${y} is in the city`);
+  assert.ok(cityLanes().length >= 2 + FIXED_BUILDINGS.length - 2);
 });
 
 test('a tile projected onto the picture comes back as the same tile', () => {
@@ -202,7 +208,7 @@ test('the keep is drawn after what stands behind it and before what stands in fr
   assert.ok(at('b:academy') < at('b:castle'));
   assert.ok(at('b:castle') < at('b:siegeWorkshop'));
   assert.ok(at('b:stable') < at('b:wall'));
-  assert.ok(at('b:wall') < at('p:0'));
+  assert.ok(at('b:wall') < at('p:6'));
 });
 
 test('a tap picks the surface under the finger, not the tall silhouette behind it', () => {
