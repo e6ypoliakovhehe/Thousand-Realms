@@ -177,6 +177,11 @@ export interface GameDeps {
   /** Giving out the places of an event failed; it is tried again on the next pass. */
   onPlacesError?: (event: number, error: unknown) => void;
   /**
+   * One city could not take its part of a pass over many (the plague, the places of an event).
+   * It is skipped for good, so that one broken city does not hold up the world.
+   */
+  onCityError?: (playerId: number, what: 'plague' | 'event_place', error: unknown) => void;
+  /**
    * The seed the week is drawn with. Like the battle seed, it must depend on a secret the players
    * do not have: nobody may know the weeks before the astrologers proclaim them. Tests may leave it out.
    */
@@ -1743,36 +1748,56 @@ export function createGame(deps: GameDeps): Game {
     const at = event.endsAt;
     store.transaction(() => {
       for (const row of store.eventTop(event.id, rewardedPlaces(baseBalance))) {
-        const stored = store.getCity(row.playerId);
-        if (!stored) continue;
-        const city = advance(stored.city, baseBalance, Math.max(at, stored.city.resourcesAt));
-        const items = placeReward(city, baseBalance, row.place);
-        saveCity(row.playerId, addItems(city, items), at);
-        store.addReport(row.playerId, at, { kind: 'event', event: event.kind, place: row.place, points: row.points, reward: {}, items });
-        tell(row.playerId, { kind: 'event_place', event: event.def.name, place: row.place }, at);
+        eachCity(row.playerId, 'event_place', () => {
+          const stored = store.getCity(row.playerId);
+          if (!stored) return;
+          const city = advance(stored.city, baseBalance, Math.max(at, stored.city.resourcesAt));
+          const items = placeReward(city, baseBalance, row.place);
+          saveCity(row.playerId, addItems(city, items), at);
+          store.addReport(row.playerId, at, { kind: 'event', event: event.kind, place: row.place, points: row.points, reward: {}, items });
+          tell(row.playerId, { kind: 'event_place', event: event.def.name, place: row.place }, at);
+        });
       }
       store.markEventEnded(event.id, event.kind, now());
     });
   }
 
+  /**
+   * The part of one player in a pass over many. If it fails, only its own writes and messages are
+   * undone and the owner is told; the pass goes on without it.
+   */
+  function eachCity(playerId: number, what: 'plague' | 'event_place', fn: () => void): void {
+    const told = outbox.length;
+    try {
+      store.savepoint(fn);
+    } catch (error) {
+      outbox.length = told;
+      deps.onCityError?.(playerId, what, error);
+    }
+  }
+
   function plague(at: number, lossPct: number): void {
     const lostBy = new Map<number, TroopBag>();
     for (const march of store.armyMarches()) {
-      const { left, lost } = thinOut(march.troops ?? {}, lossPct);
-      if (armySize(lost) === 0) continue;
-      store.updateMarch({ ...march, troops: left });
-      lostBy.set(march.playerId, addTroops(lostBy.get(march.playerId), lost));
+      eachCity(march.playerId, 'plague', () => {
+        const { left, lost } = thinOut(march.troops ?? {}, lossPct);
+        if (armySize(lost) === 0) return;
+        store.updateMarch({ ...march, troops: left });
+        lostBy.set(march.playerId, addTroops(lostBy.get(march.playerId), lost));
+      });
     }
     for (const playerId of store.cityPlayerIds()) {
-      const stored = store.getCity(playerId);
-      if (!stored) continue;
-      const before = advance(stored.city, baseBalance, Math.max(at, stored.city.resourcesAt));
-      const { city, lost } = plagueCity(before, lossPct);
-      if (city !== before) saveCity(playerId, city, at);
-      const total = addTroops(lostBy.get(playerId), lost);
-      if (armySize(total) === 0) continue;
-      store.addReport(playerId, at, { kind: 'plague', lost: total });
-      tell(playerId, { kind: 'plague_struck', lost: armySize(total) }, at);
+      eachCity(playerId, 'plague', () => {
+        const stored = store.getCity(playerId);
+        if (!stored) return;
+        const before = advance(stored.city, baseBalance, Math.max(at, stored.city.resourcesAt));
+        const { city, lost } = plagueCity(before, lossPct);
+        if (city !== before) saveCity(playerId, city, at);
+        const total = addTroops(lostBy.get(playerId), lost);
+        if (armySize(total) === 0) return;
+        store.addReport(playerId, at, { kind: 'plague', lost: total });
+        tell(playerId, { kind: 'plague_struck', lost: armySize(total) }, at);
+      });
     }
   }
 
@@ -1803,6 +1828,9 @@ export function createGame(deps: GameDeps): Game {
     };
   }
 
+  /** Until when a failed beginning of a week or end of an event is not tried again. */
+  let calendarRetryAt = 0;
+
   function processDue(): void {
     const at = now();
     // Whatever a request of a player left to be told goes out first.
@@ -1832,12 +1860,16 @@ export function createGame(deps: GameDeps): Game {
         flushOutbox();
         continue;
       }
+      // A week or an event that failed waits a minute before the next try: retrying it every
+      // second would redo the whole pass over the world each time.
+      if (at < calendarRetryAt) break;
       if (ended && eventBoundary <= weekBoundary) {
         try {
           endEvent(ended);
         } catch (error) {
           // Nothing later may happen before it, as with the beginning of a week.
           outbox = [];
+          calendarRetryAt = at + EVENT_RETRY_MS;
           deps.onPlacesError?.(ended.id, error);
           break;
         }
@@ -1850,6 +1882,7 @@ export function createGame(deps: GameDeps): Game {
         } catch (error) {
           // Nothing later may happen before it: the events after the week's beginning wait for the next try.
           outbox = [];
+          calendarRetryAt = at + EVENT_RETRY_MS;
           deps.onWeekError?.(pending.week, error);
           break;
         }

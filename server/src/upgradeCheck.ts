@@ -82,6 +82,7 @@ export function checkUpgrade(livePath: string, copyPath: string, balance: Balanc
         onEventError: (march, error) => note(`событие марша ${march.id}`, error),
         onWeekError: (week, error) => note(`неделя ${week}`, error),
         onPlacesError: (event, error) => note(`мероприятие ${event}`, error),
+        onCityError: (playerId, what, error) => note(`город игрока ${playerId} (${what})`, error),
       });
       game.processDue();
       for (const player of store.listPlayers(Number.MAX_SAFE_INTEGER)) {
