@@ -767,6 +767,8 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
     },
     hide() {
       root.hidden = true;
+      // The building's sheet does not wait for the player's return from another tab.
+      closeSheet(false);
       document.body.classList.remove('city-sheet-open');
       options.onWanted(null);
       if (timer) clearInterval(timer);

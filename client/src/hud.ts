@@ -151,79 +151,33 @@ export function createHud(options: HudOptions): Hud {
     balance,
     api,
     store,
-    onOpen: () => {
-      sheet.hidden = true;
-      weekSheet.hidden = true;
-      rankings.close();
-      invites.close();
-      events.close();
-      feedback.close();
-      chats.close();
-      player.setAttribute('aria-expanded', 'false');
-    },
+    onOpen: closeSheets,
   });
   // The rankings: their button stands among the city's quick buttons.
   const rankings = createRankings({
     api,
-    onOpen: () => {
-      shop.close();
-      invites.close();
-      events.close();
-      sheet.hidden = true;
-      weekSheet.hidden = true;
-      feedback.close();
-      chats.close();
-      player.setAttribute('aria-expanded', 'false');
-    },
+    onOpen: closeSheets,
   });
   // Invitations: their button stands under the rankings'.
   const invites = createInvites({
     balance,
     api,
     store,
-    onOpen: () => {
-      shop.close();
-      rankings.close();
-      events.close();
-      sheet.hidden = true;
-      weekSheet.hidden = true;
-      feedback.close();
-      chats.close();
-      player.setAttribute('aria-expanded', 'false');
-    },
+    onOpen: closeSheets,
   });
   // The event of the week: its card stands among the queues while it goes on.
   const events = createEventSheet({
     balance,
     api,
     store,
-    onOpen: () => {
-      shop.close();
-      rankings.close();
-      invites.close();
-      events.close();
-      sheet.hidden = true;
-      weekSheet.hidden = true;
-      feedback.close();
-      chats.close();
-      player.setAttribute('aria-expanded', 'false');
-    },
+    onOpen: closeSheets,
   });
   // "Report a bug" (Р-109): opened from the player's sheet; it tells where the player was.
   let center: { x: number; y: number } | null = null;
   const feedback = createFeedback({
     api,
     place: () => (screen === 'map' && center ? { view: screen, x: center.x, y: center.y } : { view: screen }),
-    onOpen: () => {
-      shop.close();
-      rankings.close();
-      invites.close();
-      events.close();
-      sheet.hidden = true;
-      weekSheet.hidden = true;
-      chats.close();
-      player.setAttribute('aria-expanded', 'false');
-    },
+    onOpen: closeSheets,
   });
   row.append(player, shop.plate);
 
@@ -289,14 +243,9 @@ export function createHud(options: HudOptions): Hud {
   });
   player.setAttribute('aria-expanded', 'false');
   player.addEventListener('click', () => {
-    shop.close();
-    rankings.close();
-    invites.close();
-    events.close();
-    feedback.close();
-    chats.close();
-    weekSheet.hidden = true;
-    sheet.hidden = !sheet.hidden;
+    const wasOpen = !sheet.hidden;
+    closeSheets();
+    sheet.hidden = wasOpen;
     player.setAttribute('aria-expanded', String(!sheet.hidden));
     openConfirm(false);
     if (!sheet.hidden) account.refresh();
@@ -313,16 +262,9 @@ export function createHud(options: HudOptions): Hud {
     weekSheet.hidden = true;
   });
   function toggleWeek(): void {
-    weekSheet.hidden = !weekSheet.hidden;
-    if (!weekSheet.hidden) {
-      shop.close();
-      rankings.close();
-      invites.close();
-      feedback.close();
-      chats.close();
-      sheet.hidden = true;
-      player.setAttribute('aria-expanded', 'false');
-    }
+    const wasOpen = !weekSheet.hidden;
+    closeSheets();
+    weekSheet.hidden = wasOpen;
     tick();
   }
   function renderWeek(now: number): void {
@@ -381,20 +323,47 @@ export function createHud(options: HudOptions): Hud {
     api,
     store,
     onChatSeen: options.onChatSeen,
-    onOpen: () => {
-      shop.close();
-      rankings.close();
-      invites.close();
-      events.close();
-      feedback.close();
-      sheet.hidden = true;
-      weekSheet.hidden = true;
-      player.setAttribute('aria-expanded', 'false');
-    },
+    onOpen: closeSheets,
   });
   document.body.classList.add('hud-has-chat');
 
   document.body.append(top, float, coords, chats.strip, chats.sheet);
+
+  // ---- The sheets over the screen: at most one is open, and it never outlives the moment.
+  // Opening one closes the rest; so do another tab, a tap outside the HUD and Escape.
+  function closeSheets(): void {
+    shop.close();
+    rankings.close();
+    invites.close();
+    events.close();
+    feedback.close();
+    chats.close();
+    sheet.hidden = true;
+    weekSheet.hidden = true;
+    player.setAttribute('aria-expanded', 'false');
+  }
+  const anyOpen = (): boolean =>
+    [shop.sheet, rankings.sheet, invites.sheet, events.sheet, feedback.sheet, chats.sheet, sheet, weekSheet].some((part) => !part.hidden);
+  // The HUD's own parts open and close sheets themselves; a tap anywhere else (the city, the map,
+  // a screen's list) closes them. The tap still reaches what it touched.
+  const ownParts = [top, float, chats.strip, chats.sheet];
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (!anyOpen()) return;
+      const target = event.target;
+      if (target instanceof Node && ownParts.some((part) => part.contains(target))) return;
+      if (target instanceof Element && target.closest('#tabs')) return;
+      closeSheets();
+      tick();
+    },
+    true,
+  );
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !anyOpen()) return;
+    closeSheets();
+    tick();
+  });
 
   // ---- The tab bar is written in the page; here it gets its marks and its moves.
   const nav = byId('tabs');
@@ -665,11 +634,9 @@ export function createHud(options: HudOptions): Hud {
       setText(toggleLabel, toCity ? t('Город') : t('Карта'));
       // The columns: over the city and the map, nowhere on the screens of lists.
       quick.textContent = '';
+      // A sheet belongs to the moment it was opened in: another tab closes it.
+      closeSheets();
       if (tab === 'city') quick.append(rankings.button, invites.button);
-      else {
-        rankings.close();
-        invites.close();
-      }
       const buttons = options.quick[tab];
       if (buttons) quick.append(buttons);
       if (tab === 'city' || tab === 'map') float.append(sideBox);
