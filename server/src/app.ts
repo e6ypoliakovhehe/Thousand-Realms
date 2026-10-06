@@ -48,7 +48,7 @@ import { isLang } from '../../shared/src/i18n.ts';
 import { releaseId } from './http/release.ts';
 import { createStaticServer } from './http/static.ts';
 import type { StaticFile } from './http/static.ts';
-import { netKey } from './anticheat.ts';
+import { netKey, networkOf } from './anticheat.ts';
 import type { ActionRow } from './store/anticheatStore.ts';
 import { FEEDBACK_BODY_BYTES } from './feedback.ts';
 import type { Feedback } from './feedback.ts';
@@ -332,6 +332,12 @@ export function createApp(deps: AppDeps): Server {
     return (req.socket as typeof req.socket | null)?.remoteAddress ?? 'unknown';
   }
 
+  /** Whom a limit of requests counts: the caller's network, so that changing the end of an IPv6 address does not help. */
+  function limitKey(req: IncomingMessage): string {
+    const address = callerOf(req);
+    return networkOf(address) ?? address;
+  }
+
   function requireSession(req: IncomingMessage): Session {
     const header = req.headers.authorization ?? '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : '';
@@ -380,7 +386,7 @@ export function createApp(deps: AppDeps): Server {
     }
     const path = url.pathname;
     const method = req.method ?? 'GET';
-    if (ipLimiter && !ipLimiter.take(callerOf(req), now())) throw new HttpError(429, 'rate_limited');
+    if (ipLimiter && !ipLimiter.take(limitKey(req), now())) throw new HttpError(429, 'rate_limited');
 
     if (path.startsWith('/api/')) {
       res.setHeader('x-release', release);
@@ -390,7 +396,7 @@ export function createApp(deps: AppDeps): Server {
 
       // No session: a page may break before it has logged in.
       if (method === 'POST' && path === '/api/client-error') {
-        if (errorLimiter && !errorLimiter.take(callerOf(req), now())) throw new HttpError(429, 'rate_limited');
+        if (errorLimiter && !errorLimiter.take(limitKey(req), now())) throw new HttpError(429, 'rate_limited');
         const body = await readJsonBody(req);
         const message = typeof body.message === 'string' ? body.message.trim().slice(0, CLIENT_ERROR_MESSAGE) : '';
         if (!message) throw new HttpError(400, 'bad_report');
@@ -456,7 +462,7 @@ export function createApp(deps: AppDeps): Server {
       if (method === 'POST' && path === '/api/auth/guest') {
         const body = await readJsonBody(req);
         const fresh = body.secret === undefined || body.secret === null || body.secret === '';
-        if (fresh && guestLimiter && !guestLimiter.take(callerOf(req), now())) throw new HttpError(429, 'rate_limited');
+        if (fresh && guestLimiter && !guestLimiter.take(limitKey(req), now())) throw new HttpError(429, 'rate_limited');
         const entered = accounts.guest(body.secret, body.lang, body.startParam);
         // The device forgot nothing, but the account no longer knows it: the guest login was unlinked.
         if (!entered) throw new HttpError(401, 'unknown_guest');
@@ -464,13 +470,13 @@ export function createApp(deps: AppDeps): Server {
       }
 
       if (method === 'POST' && path === '/api/auth/email/send') {
-        if (emailLimiter && !emailLimiter.take(callerOf(req), now())) throw new HttpError(429, 'rate_limited');
+        if (emailLimiter && !emailLimiter.take(limitKey(req), now())) throw new HttpError(429, 'rate_limited');
         const body = await readJsonBody(req);
         return sentCode(res, await accounts.sendEmailCode(body.email, isLang(body.lang) ? body.lang : 'ru', null));
       }
 
       if (method === 'POST' && path === '/api/auth/email/login') {
-        if (codeLimiter && !codeLimiter.take(callerOf(req), now())) throw new HttpError(429, 'rate_limited');
+        if (codeLimiter && !codeLimiter.take(limitKey(req), now())) throw new HttpError(429, 'rate_limited');
         const body = await readJsonBody(req);
         const entered = accounts.loginByEmail(body.email, body.code, body.lang, body.startParam);
         if ('error' in entered) throw new HttpError(ACCOUNT_STATUS[entered.error] ?? 400, entered.error);
@@ -484,7 +490,7 @@ export function createApp(deps: AppDeps): Server {
 
       if (method === 'POST' && path === '/api/account/email/send') {
         const session = requireSession(req);
-        if (emailLimiter && !emailLimiter.take(callerOf(req), now())) throw new HttpError(429, 'rate_limited');
+        if (emailLimiter && !emailLimiter.take(limitKey(req), now())) throw new HttpError(429, 'rate_limited');
         const body = await readJsonBody(req);
         return sentCode(res, await accounts.sendEmailCode(body.email, game.lang(session.playerId), session.playerId));
       }
@@ -509,12 +515,15 @@ export function createApp(deps: AppDeps): Server {
         const body = await readJsonBody(req);
         const outcome = accounts.unlink(session.playerId, session.via, body.kind);
         if (!outcome.ok) throw new HttpError(ACCOUNT_STATUS[outcome.reason] ?? 400, outcome.reason);
+        // The streams of the sessions that ended stop too; this page comes back with its new token.
+        live?.closePlayer(session.playerId);
         return sendJson(res, 200, { account: accountView(session.playerId, session.via), token: renewed(session) } satisfies AccountResponse);
       }
 
       if (method === 'POST' && path === '/api/account/logout-all') {
         const session = requireSession(req);
         accounts.logoutEverywhere(session.playerId);
+        live?.closePlayer(session.playerId);
         return sendJson(res, 200, { account: accountView(session.playerId, session.via), token: renewed(session) } satisfies AccountResponse);
       }
 
@@ -1014,7 +1023,8 @@ export function createApp(deps: AppDeps): Server {
     sendBody(res, 200, { 'content-type': file.contentType, ...cacheHeaders }, raw, text ? file.gzip : false);
   }
 
-  return createServer((req, res) => {
+  // A request must arrive whole in a minute, its headers in 15 seconds: a slow sender cannot hold connections open.
+  return createServer({ requestTimeout: 60_000, headersTimeout: 15_000 }, (req, res) => {
     if (acceptsGzip(String(req.headers['accept-encoding'] ?? ''))) gzipAccepted.add(res);
     res.on('finish', () => noteAction(req, res));
     handle(req, res).catch((error: unknown) => {

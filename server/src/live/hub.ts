@@ -67,6 +67,8 @@ export interface Live {
   flush(): void;
   /** Ends every stream: the server is stopping. Pages reconnect to the next one. */
   closeAll(): void;
+  /** Ends the player's streams: his sessions are over. A page that still may come in opens a new one. */
+  closePlayer(playerId: number): void;
   stats(): LiveStats;
 }
 
@@ -377,6 +379,13 @@ export function createLive(options: LiveOptions): Live {
           drop(stream);
           stream.res.end();
         }
+      }
+    },
+
+    closePlayer(playerId) {
+      for (const stream of [...(streams.get(playerId) ?? [])]) {
+        drop(stream);
+        stream.res.end();
       }
     },
 

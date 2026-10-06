@@ -289,13 +289,21 @@ export function suspectsMessage(rows: readonly SuspectRow[], nameOf: (id: number
  * whole; an IPv6 one by its first 64 bits, which a home or a phone keeps while the rest changes.
  */
 export function netKey(address: string, secret: string): string | null {
+  const network = networkOf(address);
+  if (network === null) return null;
+  return createHmac('sha256', secret).update(`net:${network}`).digest('base64url').slice(0, 16);
+}
+
+/**
+ * The network of an address: an IPv4 address whole, an IPv6 one by its first 64 bits. The limits
+ * of requests count by it too: one who holds a block of IPv6 addresses is still one network.
+ */
+export function networkOf(address: string): string | null {
   let ip = address.trim();
   if (ip.startsWith('::ffff:') && isIPv4(ip.slice(7))) ip = ip.slice(7);
-  let network: string;
-  if (isIPv4(ip)) network = ip;
-  else if (isIPv6(ip)) network = ipv6Prefix(ip);
-  else return null;
-  return createHmac('sha256', secret).update(`net:${network}`).digest('base64url').slice(0, 16);
+  if (isIPv4(ip)) return ip;
+  if (isIPv6(ip)) return ipv6Prefix(ip);
+  return null;
 }
 
 /** The first four groups of an IPv6 address, written in full. */

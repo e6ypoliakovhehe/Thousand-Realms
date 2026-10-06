@@ -42,6 +42,9 @@ export interface OwnerAlerts {
 /** Telegram takes files from a bot up to 50 MB. */
 export const TELEGRAM_FILE_LIMIT = 50 * 1024 * 1024;
 const QUIET_MS = 3600_000;
+/** Messages and pictures that may wait to be sent; more are dropped. Copies of the database always wait. */
+const MAX_WAITING = 200;
+const MAX_WAITING_PHOTOS = 10;
 /** A Telegram message holds up to 4096 characters. */
 const MAX_TEXT = 3500;
 
@@ -51,12 +54,23 @@ export function createOwnerAlerts(deps: OwnerAlertsDeps): OwnerAlerts {
   const base = `https://api.telegram.org/bot${deps.botToken}`;
   const lastTold = new Map<string, number>();
   let chain: Promise<unknown> = Promise.resolve();
+  /** Requests started and not yet done. Telegram may be slower than a flood of reports. */
+  let waiting = 0;
 
   /** One request at a time, in order: an alert never overtakes the copy it is about. */
   function enqueue<T>(job: () => Promise<T>): Promise<T> {
-    const next = chain.then(job, job);
+    waiting++;
+    const run = (): Promise<T> => job().finally(() => waiting--);
+    const next = chain.then(run, run);
     chain = next.catch(() => undefined);
     return next;
+  }
+
+  /** A message or picture that would wait behind too many others is dropped: memory is not a queue. */
+  function full(limit: number, what: string): boolean {
+    if (waiting < limit) return false;
+    deps.log(`владельцу не отправлено (${what}): очередь полна`);
+    return true;
   }
 
   /** What Telegram answered, or null when the request failed. */
@@ -89,11 +103,14 @@ export function createOwnerAlerts(deps: OwnerAlertsDeps): OwnerAlerts {
     },
 
     say(text) {
+      if (full(MAX_WAITING, 'сообщение')) return;
       const body = JSON.stringify({ chat_id: deps.ownerId, text: text.slice(0, MAX_TEXT), link_preview_options: { is_disabled: true } });
       void enqueue(() => call('sendMessage', body, 'сообщение'));
     },
 
     sendPhoto(bytes, type, name, caption) {
+      // The picture of a report stays in the database (npm run admin -- bugs), so it is the first to go.
+      if (full(MAX_WAITING_PHOTOS, `картинка ${name}`)) return;
       const form = new FormData();
       form.set('chat_id', String(deps.ownerId));
       form.set('caption', caption.slice(0, 1000));

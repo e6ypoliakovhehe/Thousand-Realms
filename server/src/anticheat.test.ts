@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCity } from '../../shared/src/city.ts';
 import type { CityState } from '../../shared/src/city.ts';
-import { OK_RETURN_GAIN, anticheatRound, findFeeders, markChecked, netKey, scanFeeders, twinsOf } from './anticheat.ts';
+import { OK_RETURN_GAIN, anticheatRound, findFeeders, markChecked, netKey, networkOf, scanFeeders, twinsOf } from './anticheat.ts';
 import type { SearchInput } from './anticheat.ts';
 import { createGame } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
@@ -224,4 +224,11 @@ test('the game writes down a battle at a castle and a reinforcement', () => {
   const reinforce = store.anticheat.transfersSince(0).find((t) => t.kind === 'reinforce');
   assert.deepEqual(reinforce && [reinforce.fromId, reinforce.toId, reinforce.amount], [1, 2, 10]);
   store.close();
+});
+
+test('the limits count by network: the whole IPv6 /64 is one, an IPv4 address is itself', () => {
+  assert.equal(networkOf('2001:db8:1:2::1'), networkOf('2001:db8:1:2:ffff:ffff:ffff:ffff'));
+  assert.notEqual(networkOf('2001:db8:1:2::1'), networkOf('2001:db8:1:3::1'));
+  assert.equal(networkOf('::ffff:203.0.113.5'), '203.0.113.5');
+  assert.equal(networkOf('unknown'), null);
 });
