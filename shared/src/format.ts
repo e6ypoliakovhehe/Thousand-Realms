@@ -48,6 +48,12 @@ export function formatAmount(value: number): string {
   return String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, getLang() === 'en' ? ',' : NBSP);
 }
 
+/** A share as a percent with one decimal: 3,2 % (3.2% in English). Never rounded up: 100 % is all of it. */
+export function formatShare(share: number): string {
+  const tenths = Number.isFinite(share) ? Math.floor(Math.min(1, Math.max(0, share)) * 1000 + 1e-9) : 0;
+  return getLang() === 'en' ? `${trimZero(tenths / 10, '.')}%` : `${trimZero(tenths / 10, ',')}${NBSP}%`;
+}
+
 /** Short form for tight places: 950, 12,3 тыс., 1,2 млн (12.3K, 1.2M in English). */
 export function formatCompact(value: number): string {
   const whole = Math.floor(Math.max(0, value));

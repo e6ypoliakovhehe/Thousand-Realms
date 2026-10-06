@@ -30,7 +30,7 @@ const LOAD = caravanCapacity(balance, 1);
 
 /** A report of a battle or of an attack, never one of a scout. */
 function fight(report: Report | undefined): HuntReport | AttackReport | DefenseReport {
-  assert.ok(report && report.kind !== 'scout' && report.kind !== 'scouted' && report.kind !== 'reinforce' && report.kind !== 'plague' && report.kind !== 'event' && report.kind !== 'boss' && report.kind !== 'fort');
+  assert.ok(report && report.kind !== 'scout' && report.kind !== 'scouted' && report.kind !== 'explore' && report.kind !== 'reinforce' && report.kind !== 'plague' && report.kind !== 'event' && report.kind !== 'boss' && report.kind !== 'fort');
   return report;
 }
 

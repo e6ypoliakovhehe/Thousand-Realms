@@ -1,6 +1,6 @@
 import { RESOURCE_IDS, TROOP_IDS } from '../../shared/src/balance/types.ts';
 import type { Balance, ItemBag, ResourceId, TroopBag } from '../../shared/src/balance/types.ts';
-import { counted, formatAmount, formatCompact, formatCoords, formatDuration } from '../../shared/src/format.ts';
+import { counted, formatAmount, formatCompact, formatCoords, formatDuration, formatShare } from '../../shared/src/format.ts';
 import { STRONGHOLD_NAMES } from '../../shared/src/map/tiles.ts';
 import type { Report } from '../../shared/src/protocol.ts';
 import { armyPower, armySize, troopCount } from '../../shared/src/troops.ts';
@@ -15,13 +15,13 @@ export type ReportTone = 'good' | 'bad' | 'plain';
 /** What a report is about: the mail sorts its letters by it. */
 export type ReportGroup = 'battle' | 'scout' | 'system';
 
-const KNOWN_REPORTS: readonly string[] = ['hunt', 'attack', 'defense', 'scout', 'scouted', 'reinforce', 'plague', 'boss', 'fort', 'event'];
+const KNOWN_REPORTS: readonly string[] = ['hunt', 'attack', 'defense', 'scout', 'scouted', 'explore', 'reinforce', 'plague', 'boss', 'fort', 'event'];
 const SOLDIERS = ['воин', 'воина', 'воинов'] as const;
 const ROUNDS = ['раунд', 'раунда', 'раундов'] as const;
 const PLAYERS = ['игрок', 'игрока', 'игроков'] as const;
 
 export function groupOf(report: Report): ReportGroup {
-  if (report.kind === 'scout' || report.kind === 'scouted') return 'scout';
+  if (report.kind === 'scout' || report.kind === 'scouted' || report.kind === 'explore') return 'scout';
   if (report.kind === 'plague' || report.kind === 'event') return 'system';
   return 'battle';
 }
@@ -198,6 +198,35 @@ export function describeReport(balance: Balance, report: Report): { title: strin
           place,
         ],
       };
+    }
+
+    if (report.kind === 'explore') {
+      const left = report.squares - report.squaresOpen;
+      const map = t`Открыто карты: ${formatShare(report.mapOpen)}. Квадратов открыто целиком: ${report.squaresOpen} из ${report.squares}, в тумане ещё ${left}.`;
+      if (report.area && report.square) {
+        const { x0, y0, x1, y1 } = report.square;
+        const square = `${formatCoords(x0, y0)} – ${formatCoords(x1, y1)}`;
+        if (report.outcome === 'done') {
+          return {
+            title: t`Квадрат прочёсан: ${formatCoords(x0, y0)}`,
+            tone: 'good',
+            lines: [t`Разведчик прошёл весь квадрат ${square} и вернулся домой. Квадрат открыт целиком.`, map],
+          };
+        }
+        return {
+          title: t`Прочёсывание прервано: ${formatCoords(x0, y0)}`,
+          tone: 'plain',
+          lines: [t`Разведчика отозвали. Квадрат ${square} открыт на ${formatShare(report.squareOpen ?? 0)}: остальное осталось в тумане.`, map],
+        };
+      }
+      const place = formatCoords(report.x, report.y);
+      if (report.outcome === 'recalled') {
+        return { title: t`Разведчик отозван: ${place}`, tone: 'plain', lines: [t`Разведчика отозвали по дороге к ${place}. Открыто то, что он успел увидеть.`, map] };
+      }
+      const reached = report.near
+        ? t`До ${place} не пройти: кругом вода или горы. Разведчик осмотрелся с ближайшего места, ${formatCoords(report.near.x, report.near.y)}, и возвращается домой.`
+        : t`Разведчик дошёл до ${place}, осмотрелся и возвращается домой.`;
+      return { title: t`Разведка тумана: ${place}`, tone: 'plain', lines: [reached, map] };
     }
 
     if (report.kind === 'scouted') {

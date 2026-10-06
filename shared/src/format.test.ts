@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatAmount, formatCompact, formatCoords, formatDuration, formatHud } from './format.ts';
+import { formatAmount, formatCompact, formatCoords, formatDuration, formatHud, formatShare } from './format.ts';
 import { withLang } from './i18n.ts';
 import { counted, plural } from './format.ts';
 
@@ -85,4 +85,14 @@ test('plural picks the Russian form for the count', () => {
 test('a tile is named by both axes and the pair never breaks across lines', () => {
   assert.equal(formatCoords(512, 204), `X:512${NBSP}Y:204`);
   assert.equal(formatCoords(0, 999), `X:0${NBSP}Y:999`);
+});
+
+test('formatShare: one decimal, never rounded up', () => {
+  const NBSP = String.fromCharCode(0xa0);
+  assert.equal(formatShare(0.032), `3,2${NBSP}%`);
+  assert.equal(formatShare(0.25), `25${NBSP}%`);
+  assert.equal(formatShare(0.99999), `99,9${NBSP}%`);
+  assert.equal(formatShare(1), `100${NBSP}%`);
+  assert.equal(formatShare(0), `0${NBSP}%`);
+  withLang('en', () => assert.equal(formatShare(0.032), '3.2%'));
 });

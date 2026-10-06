@@ -161,7 +161,7 @@ export const EN: Record<string, string> = {
   'Бои': 'Battles',
   'Система': 'System',
   'Писем пока нет. Сюда придут отчёты о боях и разведке.': 'No letters yet. Battle and scouting reports will arrive here.',
-  'Отчётов разведки нет. Разведчика отправляют на замок с карты.': 'No scouting reports. Send a scout to a castle from the map.',
+  'Отчётов разведки нет. Разведчика отправляют с карты: на замок или в туман.': 'No scouting reports. Send a scout from the map: to a castle or into the fog.',
   'Писем от игры пока нет.': 'No letters from the game yet.',
   'Почта: отчёты о боях и разведке, письма игры и объявления.': 'Mail: battle and scouting reports, letters from the game and announcements.',
   'Объявление': 'Announcement',
@@ -1351,6 +1351,16 @@ export const EN: Record<string, string> = {
   'Отправляю…': 'Sending…',
   'Спасибо! Сообщение получено. Ответ появится здесь, а если у вас есть Telegram — придёт и от бота.': 'Thank you! Your message has been received. The answer will appear here, and if you have Telegram, the bot will send it too.',
   'Ответ на ваше сообщение «{0}»:': 'Answer to your message “{0}”:',
+  'Открыто карты: {0}. Квадратов открыто целиком: {1} из {2}, в тумане ещё {3}.': 'Map revealed: {0}. Squares fully revealed: {1} of {2}, {3} still in fog.',
+  'Квадрат прочёсан: {0}': 'Square swept: {0}',
+  'Разведчик прошёл весь квадрат {0} и вернулся домой. Квадрат открыт целиком.': 'The scout swept the whole square {0} and came home. The square is fully revealed.',
+  'Прочёсывание прервано: {0}': 'Sweep cut short: {0}',
+  'Разведчика отозвали. Квадрат {0} открыт на {1}: остальное осталось в тумане.': 'The scout was recalled. Square {0} is {1} revealed; the rest is still in fog.',
+  'Разведчик отозван: {0}': 'Scout recalled: {0}',
+  'Разведчика отозвали по дороге к {0}. Открыто то, что он успел увидеть.': 'The scout was recalled on the way to {0}. What he saw so far stays revealed.',
+  'До {0} не пройти: кругом вода или горы. Разведчик осмотрелся с ближайшего места, {1}, и возвращается домой.': '{0} cannot be reached: water or mountains all around. The scout looked around from the nearest spot, {1}, and is heading home.',
+  'Разведчик дошёл до {0}, осмотрелся и возвращается домой.': 'The scout reached {0}, looked around and is heading home.',
+  'Разведка тумана: {0}': 'Fog scouting: {0}',
 };
 
 /** English nouns for counts, keyed by the first of the three Russian forms: [one, many]. */

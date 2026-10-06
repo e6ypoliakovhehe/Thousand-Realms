@@ -9,7 +9,7 @@ import type { FortReport, FortType } from './forts.ts';
 import type { HuntReport } from './hunt.ts';
 import type { March } from './march.ts';
 import type { ReinforceReport } from './reinforce.ts';
-import type { AttackReport, DefenseReport, ScoutReport, ScoutedReport } from './siege.ts';
+import type { AttackReport, DefenseReport, ExploreReport, ScoutReport, ScoutedReport } from './siege.ts';
 import type { TrainBlock } from './troops.ts';
 import type { ResearchBlock } from './research.ts';
 
@@ -316,7 +316,7 @@ export interface IncomingAttack {
 }
 
 /** Everything a player can find in the reports list. */
-export type Report = HuntReport | AttackReport | DefenseReport | ScoutReport | ScoutedReport | ReinforceReport | PlagueReport | EventReport | BossReport | FortReport;
+export type Report = HuntReport | AttackReport | DefenseReport | ScoutReport | ScoutedReport | ExploreReport | ReinforceReport | PlagueReport | EventReport | BossReport | FortReport;
 
 export interface StoredReport {
   id: number;

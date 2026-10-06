@@ -1,4 +1,4 @@
-import { emptyFog, revealCircle, revealRect } from './fog.ts';
+import { cellSeen, emptyFog, FOG_CELL, FOG_SIDE, revealCircle, revealRect } from './fog.ts';
 import type { Fog } from './fog.ts';
 import { RESOURCE_IDS, TROOP_IDS } from './balance/types.ts';
 import type { Balance, ResourceBag, Resources, TroopBag } from './balance/types.ts';
@@ -16,7 +16,7 @@ import type { ArmyBoost, TroopBoost } from './bonus.ts';
 import { shareSurvivors } from './reinforce.ts';
 import { tileDistance, travelMs } from './march.ts';
 import type { March } from './march.ts';
-import { areaRoute, scoutRoute } from './map/route.ts';
+import { areaRoute, areaSquare, scoutRoute } from './map/route.ts';
 import type { Route } from './map/route.ts';
 import { addTroops, armySize, troopCount } from './troops.ts';
 
@@ -596,6 +596,71 @@ export function revealRidden(
   const length = route?.length ?? tileDistance(march.fromX, march.fromY, march.toX, march.toY);
   const share = Math.min(1, Math.max(0, (now - march.departAt) / Math.max(1, march.arriveAt - march.departAt)));
   revealRoad(fog, road, balance, share * length);
+}
+
+/** The letter of a scout sent into the fog: where he went, what is open now (Р-106). */
+export interface ExploreReport {
+  kind: 'explore';
+  /** He combed a square rather than rode to a tile. */
+  area: boolean;
+  /** `done`: he finished his road. `recalled`: he was called home on the way. */
+  outcome: 'done' | 'recalled';
+  /** The tile he was sent to. */
+  x: number;
+  y: number;
+  /** The square he combed. */
+  square?: { x0: number; y0: number; x1: number; y1: number };
+  /** Where his road ended, when the tile itself could not be reached. */
+  near?: { x: number; y: number };
+  /** The share of the square open now, from 0 to 1. */
+  squareOpen?: number;
+  /** The share of the map the player sees now, from 0 to 1. */
+  mapOpen: number;
+  /** Squares of the grid open to the last cell, and how many there are. */
+  squaresOpen: number;
+  squares: number;
+}
+
+/** The share of the cells of a rectangle of tiles that are seen. */
+function openShare(fog: Fog, x0: number, y0: number, x1: number, y1: number): number {
+  let seen = 0;
+  let all = 0;
+  for (let cy = Math.floor(y0 / FOG_CELL); cy <= Math.floor(y1 / FOG_CELL); cy++) {
+    for (let cx = Math.floor(x0 / FOG_CELL); cx <= Math.floor(x1 / FOG_CELL); cx++) {
+      all++;
+      if (cellSeen(fog, cx, cy)) seen++;
+    }
+  }
+  return all > 0 ? seen / all : 0;
+}
+
+/**
+ * The letter about a scout in the fog, written with `fog`, what the player sees once the scout's
+ * look is counted: the square he combed, the place he got to, and how much of the map is open.
+ */
+export function exploreReport(balance: Balance, march: Pick<March, 'kind' | 'nodeLevel' | 'toX' | 'toY'>, outcome: ExploreReport['outcome'], fog: Fog, route?: Route): ExploreReport {
+  const side = balance.fog.areaSide;
+  const cells = FOG_SIDE * FOG_SIDE;
+  let open = 0;
+  for (let cy = 0; cy < FOG_SIDE; cy++) for (let cx = 0; cx < FOG_SIDE; cx++) if (cellSeen(fog, cx, cy)) open++;
+  let squares = 0;
+  let squaresOpen = 0;
+  for (let y0 = 0; y0 < FOG_SIDE * FOG_CELL; y0 += side) {
+    for (let x0 = 0; x0 < FOG_SIDE * FOG_CELL; x0 += side) {
+      const box = areaSquare(x0, y0, side);
+      squares++;
+      if (openShare(fog, box.x0, box.y0, box.x1, box.y1) === 1) squaresOpen++;
+    }
+  }
+  const report: ExploreReport = { kind: 'explore', area: isAreaExplorer(march), outcome, x: march.toX, y: march.toY, mapOpen: open / cells, squaresOpen, squares };
+  if (report.area) {
+    const box = areaSquare(march.toX, march.toY, side);
+    report.square = box;
+    report.squareOpen = openShare(fog, box.x0, box.y0, box.x1, box.y1);
+  } else if (outcome === 'done' && route && !route.reached) {
+    report.near = { x: route.points[route.points.length - 2]!, y: route.points[route.points.length - 1]! };
+  }
+  return report;
 }
 
 /** What the scout brings back. */

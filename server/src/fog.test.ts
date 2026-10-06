@@ -121,8 +121,8 @@ test('nothing is sent into the fog but a scout; what he saw stays open', () => {
   assert.ok(sees(fog, ...on(0.5)), 'his road');
   assert.ok(!sees(fog, on(0.5)[0], on(0.5)[1] + 60), 'not far off his road');
   assert.equal(castlesSeen(w, 1, HOMES[2]!).length, 1, 'the castle shows on the map now');
-  // He looked at no castle: no report, and he turns home.
-  assert.equal(w.game.reports(1).length, 0);
+  // He looked at no castle: only the letter of his trip into the fog, and he turns home.
+  assert.deepEqual(w.game.reports(1).map((r) => r.report.kind), ['explore']);
   assert.equal(w.game.getCity(1).marches[0]!.state, 'returning');
   w.clock.now = scout.arriveAt * 2;
   w.game.processDue();
@@ -322,6 +322,12 @@ test('a scout sent over an area combs the square around the tile, clearing it as
   w.game.processDue();
   assert.equal(share(fogOf(w, 1)), 1, 'the whole square, even behind water and mountains');
   assert.deepEqual(w.game.getCity(1).marches, []);
+  // A letter says the square is done and how much of the map is open.
+  const letter = w.game.reports(1)[0]!.report;
+  assert.ok(letter.kind === 'explore');
+  assert.deepEqual([letter.area, letter.outcome, letter.squareOpen, letter.square], [true, 'done', 1, square]);
+  assert.equal(letter.squares, 100);
+  assert.ok(letter.squaresOpen >= 1 && letter.mapOpen > 0.01 && letter.mapOpen < 0.05, `${letter.squaresOpen} ${letter.mapOpen}`);
   assert.deepEqual(w.game.sendExplore(1, 10, 10).ok, true, 'the scout is free again');
 });
 
@@ -333,4 +339,40 @@ test('a scout called back keeps what he saw on the road so far', () => {
   ok(w.game.recallMarch(1, scout.id));
   const after = fogOf(w, 1);
   for (let i = 0; i < before.length; i++) assert.equal(before[i]! & ~after[i]!, 0);
+  // The letter says he was called back and how much of the square he opened.
+  const letter = w.game.reports(1)[0]!.report;
+  assert.ok(letter.kind === 'explore' && letter.outcome === 'recalled' && letter.area);
+  assert.ok(letter.squareOpen! > 0 && letter.squareOpen! < 1, `${letter.squareOpen}`);
+  // Home again, no second letter.
+  w.clock.now = w.game.getCity(1).marches[0]!.returnAt!;
+  w.game.processDue();
+  assert.equal(w.game.reports(1).filter((r) => r.report.kind === 'explore').length, 1);
+});
+
+test('a scout sent to a tile writes a letter when he gets there; only the newest letters stay', () => {
+  const w = world();
+  // To a place no road leads to: the letter names where he looked from.
+  const route = scoutRoute(SEED, 50, 50, 13, 0);
+  let scout = ok(w.game.sendExplore(1, 13, 0)).view.marches[0]!;
+  w.clock.now = scout.arriveAt;
+  w.game.processDue();
+  const letter = w.game.reports(1)[0]!.report;
+  assert.ok(letter.kind === 'explore');
+  assert.deepEqual([letter.area, letter.outcome, letter.x, letter.y, letter.near], [false, 'done', 13, 0, { x: route.points.at(-2), y: route.points.at(-1) }]);
+  // Home: no letter for the way back.
+  w.clock.now = w.game.getCity(1).marches[0]!.returnAt!;
+  w.game.processDue();
+  assert.equal(w.game.reports(1).length, 1);
+  // Many trips: the mail keeps five letters of them, the newest.
+  for (let i = 0; i < 7; i++) {
+    scout = ok(w.game.sendExplore(1, 60 + i * 5, 90)).view.marches[0]!;
+    w.clock.now = scout.arriveAt;
+    w.game.processDue();
+    w.clock.now = w.game.getCity(1).marches[0]!.returnAt!;
+    w.game.processDue();
+  }
+  const letters = w.game.reports(1).map((r) => r.report);
+  assert.equal(letters.length, 5);
+  assert.deepEqual(letters.map((r) => (r.kind === 'explore' ? r.x : -1)), [90, 85, 80, 75, 70]);
+  assert.ok(letters.every((r) => r.kind === 'explore' && !r.area && r.outcome === 'done'));
 });
