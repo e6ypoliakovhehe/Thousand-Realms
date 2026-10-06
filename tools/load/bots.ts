@@ -180,7 +180,7 @@ export function inspect(store: Store, game: Game, balance: Balance, now: number,
     const armies = view.marches.filter(isArmyMarch).length;
     const scouts = view.marches.filter((m) => m.kind === 'scout').length;
     if (caravans > caravanSlots(balance, level)) bad(`player ${id}: ${caravans} caravans on the road`);
-    if (armies > armyMarchSlots(balance, level)) bad(`player ${id}: ${armies} armies on the road`);
+    if (armies > armyMarchSlots(balance, city)) bad(`player ${id}: ${armies} armies on the road`);
     if (scouts > balance.pvp.scoutSlots) bad(`player ${id}: ${scouts} scouts on the road`);
     for (const march of view.marches) {
       if (march.nextEventAt < now) bad(`player ${id}: march ${march.id} is stuck`);
@@ -545,13 +545,13 @@ export function runLoad(balance: Balance, input: Partial<LoadOptions> = {}): Loa
     const army = pickArmy(view.city, balance);
     const armies = view.marches.filter(isArmyMarch).length;
     const ally = allies[Math.floor(bot.rng() * allies.length)];
-    if (ally && armySize(army) >= 5 && armies < armyMarchSlots(balance, level) && bot.rng() < 0.12) {
+    if (ally && armySize(army) >= 5 && armies < armyMarchSlots(balance, view.city) && bot.rng() < 0.12) {
       // Half of the army goes to stand in an ally's castle.
       const half: Record<string, number> = {};
       for (const [troop, count] of Object.entries(army)) if (Math.floor((count ?? 0) / 2) > 0) half[troop] = Math.floor((count ?? 0) / 2);
       const sent = call('send reinforcement', () => game.sendReinforce(id, ally.x, ally.y, half));
       if (sent?.ok) view = sent.view;
-    } else if (armySize(army) >= 5 && armies < armyMarchSlots(balance, level)) {
+    } else if (armySize(army) >= 5 && armies < armyMarchSlots(balance, view.city)) {
       // A player looks for a victim around his castle, two chunks every way: castles stand far apart on the outskirts.
       let victim: { x: number; y: number } | undefined;
       if (bot.rng() < 0.3) {

@@ -34,6 +34,7 @@ export function vipPerks(row: VipLevelDef): string {
   if (row.freeSpeedupMin > 0) parts.push(t`стройка и наука за ${row.freeSpeedupMin} мин до конца — бесплатно`);
   if (row.extraBuildQueues > 0) parts.push(t`очередей стройки: ${row.extraBuildQueues + 1}`);
   if (row.extraResearchQueues > 0) parts.push(t`очередей науки: ${row.extraResearchQueues + 1}`);
+  if (row.extraMarches > 0) parts.push(t`походов: +${row.extraMarches}`);
   return parts.join(', ');
 }
 
