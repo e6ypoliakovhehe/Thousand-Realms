@@ -676,7 +676,12 @@ export function createMapRenderer(canvas: HTMLCanvasElement, source: ChunkSource
     const others = options.others?.() ?? [];
     if (others.length > 0) {
       const clock = options.marches?.().now ?? 0;
-      const live = others.filter((m) => (m.state === 'going' ? clock < m.arriveAt + 1000 : m.returnAt !== null && clock < m.returnAt));
+      // A march out of the fog is sent from where it comes into sight (Р-106): before that moment it is not drawn.
+      const live = others.filter((m) =>
+        m.state === 'going'
+          ? clock >= m.departAt && clock < m.arriveAt + 1000
+          : m.returnAt !== null && clock >= m.returnAt - (m.arriveAt - m.departAt) && clock < m.returnAt,
+      );
       ctx.lineWidth = 1;
       ctx.setLineDash([2, 5]);
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';

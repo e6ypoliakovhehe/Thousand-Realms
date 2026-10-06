@@ -8,6 +8,7 @@ import {
   cellSeen,
   chunkMask,
   chunkMasks,
+  clipToSight,
   decodeFog,
   emptyFog,
   encodeFog,
@@ -18,6 +19,8 @@ import {
   seenCount,
 } from './fog.ts';
 import { CHUNKS_PER_SIDE } from './map/constants.ts';
+import { marchPosition } from './march.ts';
+import type { MarchLine } from './fog.ts';
 
 test('a new fog covers the whole map', () => {
   const fog = emptyFog();
@@ -92,4 +95,33 @@ test('the fog goes to the page and back unchanged', () => {
   assert.equal(seenCount(decodeFog('not base64 !')), 0);
   assert.equal(seenCount(decodeFog(btoa('short'))), 0);
   assert.equal(seenCount(decodeFog(42)), 0);
+});
+
+test('a march from a castle in the fog shows only the road in sight, where it really is, never the castle', () => {
+  const fog = emptyFog();
+  revealRect(fog, 60, 0, 149, 49);
+  const going: MarchLine = { state: 'going', fromX: 10, fromY: 10, toX: 110, toY: 30, departAt: 0, arriveAt: 100_000, returnAt: null };
+  const back: MarchLine = { ...going, state: 'returning', returnAt: 300_000 };
+  for (const march of [going, back]) {
+    const shown = clipToSight(fog, march)!;
+    assert.ok(shown.fromX >= 59 && shown.fromX <= 61, `the road starts at the edge of the seen land: ${shown.fromX}`);
+    assert.deepEqual([shown.toX, shown.toY], [110, 30]);
+    const ends = march.state === 'going' ? [shown.departAt, shown.arriveAt] : [shown.returnAt! - (shown.arriveAt - shown.departAt), shown.returnAt!];
+    for (let at = ends[0]!; at <= ends[1]!; at += 1000) {
+      const real = marchPosition(march, at);
+      const seen = marchPosition(shown, at);
+      assert.ok(Math.abs(real.x - seen.x) < 0.05 && Math.abs(real.y - seen.y) < 0.05, `${march.state} at ${at}`);
+    }
+  }
+  // The other way round: going to a castle in the fog.
+  const out: MarchLine = { state: 'going', fromX: 110, fromY: 30, toX: 10, toY: 10, departAt: 0, arriveAt: 100_000, returnAt: null };
+  const shown = clipToSight(fog, out)!;
+  assert.deepEqual([shown.fromX, shown.fromY, shown.departAt], [110, 30, 0]);
+  assert.ok(shown.toX >= 59 && shown.toX <= 61 && shown.arriveAt < 100_000);
+  for (let at = 0; at <= shown.arriveAt; at += 1000) {
+    assert.ok(Math.abs(marchPosition(out, at).x - marchPosition(shown, at).x) < 0.05);
+  }
+  assert.equal(clipToSight(emptyFog(), out), null, 'neither end in sight');
+  revealRect(fog, 0, 0, 59, 49);
+  assert.equal(clipToSight(fog, out), out, 'both ends in sight: the march as it is');
 });

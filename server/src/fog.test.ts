@@ -172,7 +172,12 @@ test('marches of others show where one of their ends is seen', () => {
   explore(w, 1, HOMES[2]!);
   // The caravan is loading at the node by now: called back, it is on the road again.
   ok(w.game.recallMarch(2, caravan.id));
-  assert.equal(w.game.mapMarches(1, 0, 0, 999, 999).length, 1);
+  const seen = w.game.mapMarches(1, 0, 0, 999, 999);
+  assert.equal(seen.length, 1);
+  // Nothing of a march lies in the fog: an end out of sight would be sent where the road leaves the seen land.
+  for (const m of seen) {
+    assert.ok(sees(fogOf(w, 1), Math.round(m.fromX), Math.round(m.fromY)) && sees(fogOf(w, 1), Math.round(m.toX), Math.round(m.toY)));
+  }
   assert.equal(w.game.mapMarches(3, 0, 0, 999, 999).length, 0, 'Vera has seen neither end');
 });
 

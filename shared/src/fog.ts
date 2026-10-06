@@ -156,3 +156,57 @@ export function decodeFog(text: unknown): Fog {
   for (let i = 0; i < raw.length; i++) fog[i] = raw.charCodeAt(i);
   return fog;
 }
+
+/** What of a march the map shows: its two ends and its times. */
+export interface MarchLine {
+  state: 'going' | 'returning';
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  departAt: number;
+  arriveAt: number;
+  returnAt: number | null;
+}
+
+/**
+ * The part of a march's road that can be seen from its seen end, as a march of its own: the end
+ * in the fog moves to where the road leaves the seen land, and the times move with it, so the
+ * march stands where it really is for as long as it is in sight. The tile it came from or goes to
+ * under the fog is never sent (Р-106); only the direction of the road is. Null when neither end is seen.
+ */
+export function clipToSight<T extends MarchLine>(fog: Fog, march: T): T | null {
+  const seesFrom = sees(fog, march.fromX, march.fromY);
+  const seesTo = sees(fog, march.toX, march.toY);
+  if (seesFrom && seesTo) return march;
+  if (!seesFrom && !seesTo) return null;
+  const dx = march.toX - march.fromX;
+  const dy = march.toY - march.fromY;
+  const steps = Math.max(Math.abs(dx), Math.abs(dy), 1);
+  const at = (t: number): { x: number; y: number } => ({ x: march.fromX + dx * t, y: march.fromY + dy * t });
+  const seen = (t: number): boolean => {
+    const p = at(t);
+    return sees(fog, Math.round(p.x), Math.round(p.y));
+  };
+  const travel = march.arriveAt - march.departAt;
+  const round = (n: number): number => Math.round(n * 100) / 100;
+  if (seesTo) {
+    // Walking back from the seen end: s is the last point of the road still in sight.
+    let i = steps;
+    while (i > 0 && seen((i - 1) / steps)) i--;
+    const s = i / steps;
+    const p = at(s);
+    return {
+      ...march,
+      fromX: round(p.x),
+      fromY: round(p.y),
+      departAt: Math.round(march.departAt + s * travel),
+      returnAt: march.returnAt === null ? null : Math.round(march.returnAt - s * travel),
+    };
+  }
+  let i = 0;
+  while (i < steps && seen((i + 1) / steps)) i++;
+  const s = i / steps;
+  const p = at(s);
+  return { ...march, toX: round(p.x), toY: round(p.y), arriveAt: Math.round(march.departAt + s * travel) };
+}
