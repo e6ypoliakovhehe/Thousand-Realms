@@ -270,7 +270,7 @@ export function simulateEconomy(balance: Balance, options: Partial<SimOptions> =
   const startResearchIfFree = (t: number): void => {
     if (!opts.research) return;
     if (city.researchQueue) openSecondQueue('research', t);
-    if (!freeResearchSlot(city)) return;
+    if (!freeResearchSlot(city, balance)) return;
     const pick = RESEARCH_PRIORITY.find((id) => checkResearch(city, balance, id).ok && leavesCastlePrice(id));
     if (!pick) return;
     const result = startResearch(city, balance, pick, t);
@@ -282,7 +282,7 @@ export function simulateEconomy(balance: Balance, options: Partial<SimOptions> =
 
   /** Opens an extra queue of this kind with an item, the shortest first, if none is open. */
   const openSecondQueue = (kind: 'build' | 'research', t: number): void => {
-    if (!opts.useItems || !opts.extraQueues || extraQueueUntil(city, kind, 0, t) !== null || extraQueueUntil(city, kind, 1, t) !== null) return;
+    if (!opts.useItems || !opts.extraQueues || extraQueueUntil(city, balance, kind, 0, t) !== null || extraQueueUntil(city, balance, kind, 1, t) !== null) return;
     const item = boostItems(balance)
       .filter((def) => 'queue' in def && def.queue === kind && itemCount(city, def.id) > 0)
       .sort((a, b) => a.hours - b.hours)[0];
@@ -294,7 +294,7 @@ export function simulateEconomy(balance: Balance, options: Partial<SimOptions> =
   /** With the main build queue busy, a second order in the extra queue, if an item opens it. */
   const startSecondBuild = (t: number): void => {
     openSecondQueue('build', t);
-    const slot = freeBuildSlot(city);
+    const slot = freeBuildSlot(city, balance);
     if (!slot || slot === 'buildQueue') return;
     const pick = chooseUpgrade(city, balance, opts.research);
     if (!pick) return;

@@ -75,8 +75,9 @@ test('caravans, research, daily rewards and VIP make the road shorter, and the p
   assert.ok(at(full, 30) < at(noRewards, 30), 'the reward for coming and the daily chests pay off');
   const vip = simulateEconomy(balance, { vipPoints: balance.vip.levels.at(-1)!.points });
   assert.ok(at(vip, 30) < at(full, 30), 'top VIP is faster');
-  // VIP buys time, not the game: the top level saves weeks, not months.
-  assert.ok(at(full, 30) - at(vip, 30) < 60 * DAY);
+  // VIP buys time, not the game. Since VIP 2 keeps a second build queue open for good (Р-121) it saves
+  // months, not weeks: still, even the top level needs more than half of the free player's year.
+  assert.ok(at(vip, 30) > at(full, 30) * 0.6, `top VIP: castle 30 on day ${(at(vip, 30) / DAY).toFixed(0)}`);
 });
 
 test('quests and feats pay, but do not inflate: the road to castle 30 stays a year', () => {

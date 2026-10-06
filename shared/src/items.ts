@@ -1,6 +1,6 @@
 import { RESOURCE_IDS, TRAINING_BUILDINGS } from './balance/types.ts';
 import type { Balance, ItemBag, ItemDef, QueueKind, ResourceBag, ResourceId, SpeedupKind } from './balance/types.ts';
-import { BUILD_SLOTS, EXTRA_QUEUES, RESEARCH_SLOTS, addBag, advance, extraQueueUntil } from './city.ts';
+import { BUILD_SLOTS, EXTRA_QUEUES, RESEARCH_SLOTS, addBag, advance, extraQueueUntil, itemQueueCount, itemQueueUntil } from './city.ts';
 import type { BuildSlot, CityState, ResearchSlot } from './city.ts';
 import { isSpeedupTarget, speedupOrder } from './crystals.ts';
 import type { SpeedupTarget } from './crystals.ts';
@@ -260,7 +260,7 @@ export function openPacks(
   return { ok: true, got, city: { ...next, resources: addBag(next.resources, got) } };
 }
 
-export type UseBoostBlock = 'bad_item' | 'no_item';
+export type UseBoostBlock = 'bad_item' | 'no_item' | 'queues_full';
 
 /**
  * Uses one shield or extra queue. A shield's hours add to what is left of it, so two of them last twice
@@ -291,22 +291,26 @@ export function useBoost(
     return { ok: true, def, until, city: { ...next, scoutShieldUntil: until } };
   }
   const slots = def.queue === 'build' ? BUILD_SLOTS : RESEARCH_SLOTS;
-  const open = (i: number): boolean => extraQueueUntil(city, def.queue, i, now) !== null;
-  const indexes = Array.from({ length: EXTRA_QUEUES }, (_, i) => i);
+  // VIP's queues come first (Р-121): items open the ones after them.
+  const count = itemQueueCount(city, balance, def.queue);
+  if (count === 0) return { ok: false, reason: 'queues_full' };
+  const vip = EXTRA_QUEUES - count;
+  const untilOf = (j: number): number | null => itemQueueUntil(city, balance, def.queue, j, now);
+  const indexes = Array.from({ length: count }, (_, j) => j);
   // A closed queue with nothing left in it first, then any closed one, else the one that closes first.
   const index =
-    indexes.find((i) => !open(i) && !city[slots[i + 1]!]) ??
-    indexes.find((i) => !open(i)) ??
-    indexes.reduce((a, b) => (extraQueueUntil(city, def.queue, b, now)! < extraQueueUntil(city, def.queue, a, now)! ? b : a));
-  const list = indexes.map((i) => extraQueueUntil(city, def.queue, i, now) ?? 0);
+    indexes.find((j) => untilOf(j) === null && !city[slots[vip + j + 1]!]) ??
+    indexes.find((j) => untilOf(j) === null) ??
+    indexes.reduce((a, b) => (untilOf(b)! < untilOf(a)! ? b : a));
+  const list = indexes.map((j) => untilOf(j) ?? 0);
   const until = Math.max(now, list[index]!) + span;
   list[index] = until;
   return { ok: true, def, until, city: { ...next, extraQueues: { ...city.extraQueues, [def.queue]: list } } };
 }
 
-/** Until when each extra queue of this kind is open, or null for a closed one: [second, third]. */
-export function extraQueuesUntil(city: CityState, kind: QueueKind, now: number): (number | null)[] {
-  return Array.from({ length: EXTRA_QUEUES }, (_, i) => extraQueueUntil(city, kind, i, now));
+/** Until when each extra queue of this kind is open (`FOREVER` for VIP's), or null for a closed one: [second, third]. */
+export function extraQueuesUntil(city: CityState, balance: Balance, kind: QueueKind, now: number): (number | null)[] {
+  return Array.from({ length: EXTRA_QUEUES }, (_, i) => extraQueueUntil(city, balance, kind, i, now));
 }
 
 /**
