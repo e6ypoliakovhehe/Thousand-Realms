@@ -129,7 +129,7 @@ test('the inspection of the world looks into the yard', () => {
   assert.deepEqual(yard([{ building: 'farm', level: 1 }, null]), []);
   assert.match(yard([{ building: 'wall', level: 1 }]).join('\n'), /plot 0 holds "wall"/);
   assert.match(yard([{ building: 'farm', level: 4 }]).join('\n'), /farm on plot 0 is at level 4/);
-  assert.match(yard([null, null, null, { building: 'farm', level: 1 }]).join('\n'), /4 plots in a yard of 2/);
+  assert.match(yard([null, null, null, { building: 'farm', level: 1 }]).join('\n'), /4 plots in a yard of 3/);
   store.close();
 });
 

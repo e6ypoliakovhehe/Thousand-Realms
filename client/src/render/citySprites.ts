@@ -1,6 +1,6 @@
 import type { BuildingId } from '../../../shared/src/balance/types.ts';
 import type { ZoneId } from '../../../shared/src/map/zones.ts';
-import { CITY, CITY_CORNERS, CUT, GATE_Y, HALF_W, MOAT_FROM, MOAT_TO, WALL_THICK, YARD_FROM, cityLanes, insideCity, plotSpot, project, unproject, spotFootprint, tileExtent } from '../cityLayout.ts';
+import { CITY, CITY_CORNERS, CUT, GATE_Y, HALF_W, MOAT_FROM, MOAT_TO, WALL_THICK, YARD_FROM, cityLanes, footpathOf, insideCity, nearestRoad, plotSpot, project, unproject, spotFootprint, tileExtent, yardRoads } from '../cityLayout.ts';
 import type { Filler, Picture, Spot, Standing } from '../cityLayout.ts';
 import type { Cart, Puff, Walker } from './cityLife.ts';
 import type { Look, Tier } from './cityLook.ts';
@@ -1865,35 +1865,27 @@ export function drawSurroundings(ctx: Ctx, view: View, picture: Picture, biome: 
       const [px, py] = p.at(c + (tx - c) * d, c + (ty - c) * d);
       p.rect(C.foam, px, py, 6 + (i % 3) * 3, 1.4, 0.7, 0.8);
     }
-    // Roads: from the gate across the bridge and on between the fields; a second road along the moat
-    // round the front corner to the fields on the other side; footpaths from the road to every plot.
+    // Roads of the yard: the main road from the gate as far as the screen looks, the road along the
+    // moat round the front corner, the cart road from the front corner and its fork; a footpath from
+    // every plot to the nearest road.
     const far = Math.max(YARD_FROM + 3, unproject(view.right, view.bottom, picture).x + 2);
+    const roads = yardRoads(far);
+    const main = roads[0]!;
     p.face(C.path, [
-      [CITY + MOAT_TO, GATE_Y - 0.45, 0],
-      [far, GATE_Y - 0.5, 0],
-      [far, GATE_Y + 0.5, 0],
-      [CITY + MOAT_TO, GATE_Y + 0.45, 0],
+      [main[0]![0], GATE_Y - 0.45, 0],
+      [main[1]![0], GATE_Y - 0.5, 0],
+      [main[1]![0], GATE_Y + 0.5, 0],
+      [main[0]![0], GATE_Y + 0.45, 0],
     ]);
-    const outer = ring(MOAT_TO + 0.55).map(([x, y]) => [x, y] as const);
-    // Corners 3 → 4 → 5 of the octagon: from the +x face down round the corner to the +y face.
-    const branch: (readonly [number, number])[] = [[CITY + MOAT_TO + 0.3, GATE_Y], outer[3]!, outer[4]!, outer[5]!, [GATE_Y, CITY + MOAT_TO + 0.3]];
-    for (let i = 1; i < branch.length; i++) lanePiece(p, branch[i - 1]!, branch[i]!, 0.55);
+    for (const road of roads.slice(1)) for (let i = 1; i < road.length; i++) lanePiece(p, road[i - 1]!, road[i]!, 0.55);
+    const plotBoxes: { x0: number; y0: number; x1: number; y1: number }[] = [];
     for (let i = 0; i < view.plots; i++) {
       const s = plotSpot(i);
-      const cx = s.x + s.size / 2;
-      const cy = s.y + s.size / 2;
-      if (s.x >= YARD_FROM) {
-        // A plot by the main road: a footpath down to the road, bending a little.
-        const mid: readonly [number, number] = [cx + 0.35, (cy + GATE_Y) / 2];
-        lanePiece(p, [cx, cy > GATE_Y ? s.y : s.y + s.size], mid, 0.3);
-        lanePiece(p, mid, [cx + 0.5, GATE_Y + (cy > GATE_Y ? 0.5 : -0.5)], 0.3);
-      } else {
-        // A plot beyond the other face: a footpath up to the road along the moat.
-        const mid: readonly [number, number] = [(cx + GATE_Y) / 2 + 0.2, cy - 0.2];
-        lanePiece(p, [s.x + (cx > GATE_Y ? 0 : s.size), cy], mid, 0.3);
-        lanePiece(p, mid, [GATE_Y + (cx > GATE_Y ? 0.5 : -0.5), CITY + MOAT_TO + 0.5], 0.3);
-      }
+      plotBoxes.push({ x0: s.x, y0: s.y, x1: s.x + s.size, y1: s.y + s.size });
+      const path = footpathOf(s, roads);
+      for (let k = 1; k < path.length; k++) lanePiece(p, path[k - 1]!, path[k]!, 0.3);
     }
+    const nearPlot = (tx: number, ty: number, by: number): boolean => plotBoxes.some((box) => tx > box.x0 - by && tx < box.x1 + by && ty > box.y0 - by && ty < box.y1 + by);
     // Patches of other grass: the meadow is not one colour.
     for (let i = 0; i < 40; i++) {
       const x = left + cellNoise(i, 9, 3) * (right - left);
@@ -1912,11 +1904,10 @@ export function drawSurroundings(ctx: Ctx, view: View, picture: Picture, biome: 
         const x = (cx + 0.5) * TREE_CELL + (cellNoise(cx, cy, 1) - 0.5) * TREE_CELL * 0.8;
         const y = (cy + 0.5) * TREE_CELL + (cellNoise(cx, cy, 2) - 0.5) * TREE_CELL * 0.8;
         const tile = unproject(x * K, y * K, picture);
-        // Nothing grows in the city, the moat, the yard or on the road.
+        // Nothing grows in the city, the moat, on the fields or on the roads.
         if (insideCity(tile.x, tile.y, -MOAT_TO - 0.4)) continue;
-        const inYard = tile.x > -1 && tile.y > -1 && tile.x < extent + 1 && tile.y < extent + 1 && !(tile.x > CITY + 1 && tile.y > CITY + 1);
-        if (inYard) continue;
-        if (Math.abs(tile.y - GATE_Y) < 1 && tile.x > CITY) continue;
+        if (nearPlot(tile.x, tile.y, 0.7)) continue;
+        if (nearestRoad([tile.x, tile.y], roads).d < 0.9) continue;
         const out = Math.max(-1 - tile.x, -1 - tile.y, tile.x - extent - 1, tile.y - extent - 1, 0.3);
         const tuft = cellNoise(cx, cy, 3);
         if (tuft < 0.5) p.rect(tuft < 0.25 ? b.grassDark : b.grassLight, x - 3, y + 6, 6, 1.8, 0.9);

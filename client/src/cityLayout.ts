@@ -146,26 +146,37 @@ const PLOT_SIZE = 2;
 const PLOT_HEIGHT = 0.9;
 
 /**
- * Where the plots of the yard stand, in the order they open: scattered on both sides of the road
- * from the gate (the +x face) and beyond the other front face, like fields that grew around a
- * village rather than a grid. The road's corridor (y 5.4…6.6 on the +x side) stays clear.
+ * Where the plots of the yard stand, in the order they open: scattered round the three fronts of
+ * the city like fields that grew around a village rather than a grid. The first ones lie nearest
+ * the gate and the front corner, where the first look at the city shows them; the yard fills the
+ * front corner (the bottom of the screen) as much as the sides of the road. Every plot keeps off
+ * the roads of `yardRoads` by at least 0.7 tiles and off its neighbours by 0.4 (tests).
  */
 const PLOT_SPOTS: readonly (readonly [number, number])[] = [
-  [14.9, 0.5],
-  [0.6, 14.9],
-  [15.3, 3.0],
-  [3.1, 15.3],
-  [17.5, 1.6],
-  [7.3, 15.1],
-  [15.1, 7.4],
-  [9.8, 15.4],
-  [17.8, 7.0],
-  [1.7, 17.6],
-  [15.4, 9.9],
-  [5.5, 17.8],
-  [17.9, 9.8],
-  [20.1, 3.2],
-  [20.3, 7.6],
+  [15.5, 7.6],
+  [12.2, 15.7],
+  [15.3, 2.9],
+  [15.6, 12.2],
+  [7.1, 15.5],
+  [18.1, 7.4],
+  [18.1, 12.2],
+  [3.1, 15.6],
+  [17.8, 1.0],
+  [13.3, 18.6],
+  [0.5, 15.5],
+  [21.0, 7.7],
+  [19.4, 16.6],
+  [1.6, 18.1],
+  [20.3, 3.1],
+  [19.0, 19.6],
+  [5.3, 18.2],
+  [14.9, 0.3],
+  [23.4, 10.8],
+  [9.7, 15.6],
+  [23.0, 1.8],
+  [22.0, 14.6],
+  [9.4, 18.4],
+  [23.7, 6.9],
 ];
 
 /** The place of plot `index` (from 0); plots beyond the list continue outward along the road. */
@@ -173,7 +184,93 @@ export function plotSpot(index: number): Spot {
   const at = PLOT_SPOTS[index];
   if (at) return { x: at[0], y: at[1], size: PLOT_SIZE, height: PLOT_HEIGHT };
   const extra = index - PLOT_SPOTS.length;
-  return { x: 22.6 + Math.floor(extra / 2) * 2.5, y: extra % 2 === 0 ? 2.4 : 8.2, size: PLOT_SIZE, height: PLOT_HEIGHT };
+  return { x: 25.8 + Math.floor(extra / 2) * 2.5, y: extra % 2 === 0 ? 2.4 : 8.2, size: PLOT_SIZE, height: PLOT_HEIGHT };
+}
+
+export type Polyline = (readonly [number, number])[];
+
+/** A point of the octagon's ring at distance d outside the wall, by corner index. */
+export function ringCorner(index: number, d: number): readonly [number, number] {
+  const c = CITY / 2;
+  const [x, y] = CITY_CORNERS[((index % 8) + 8) % 8]!;
+  const dx = x - c;
+  const dy = y - c;
+  const m = Math.max(Math.abs(dx), Math.abs(dy));
+  const k = (m + d) / m;
+  return [c + dx * k, c + dy * k];
+}
+
+/** How far from the wall the road along the moat runs. */
+export const RING_ROAD = MOAT_TO + 0.55;
+
+/**
+ * The roads of the yard, in tiles: the main road from the gate along +x as far as `far`; the road
+ * along the moat from the gate round the front corner to the fields beyond the +y face; the cart
+ * road from the front corner out between the far fields, and its fork to the fields on the right.
+ * Footpaths lead from every plot to the nearest of them.
+ */
+export function yardRoads(far = YARD_FROM + 12): Polyline[] {
+  const corner3 = ringCorner(3, RING_ROAD);
+  const corner4 = ringCorner(4, RING_ROAD);
+  const corner5 = ringCorner(5, RING_ROAD);
+  const front: readonly [number, number] = [(corner3[0] + corner4[0]) / 2, (corner3[1] + corner4[1]) / 2];
+  return [
+    [
+      [CITY + MOAT_TO, GATE_Y],
+      [far, GATE_Y],
+    ],
+    [[CITY + MOAT_TO + 0.3, GATE_Y], corner3, corner4, corner5],
+    [front, [15.6, 15.9], [16.6, 18.4], [18.4, 22.2]],
+    [
+      [15.6, 15.9],
+      [19.9, 15.6],
+      [21.6, 13.9],
+      [22.5, 10.6],
+    ],
+  ];
+}
+
+/** The nearest point of a polyline to p, and how far it is. */
+function nearestOnPolyline(p: readonly [number, number], line: Polyline): { at: readonly [number, number]; d: number } {
+  let best: { at: readonly [number, number]; d: number } = { at: line[0]!, d: Math.hypot(p[0] - line[0]![0], p[1] - line[0]![1]) };
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1]!;
+    const b = line[i]!;
+    const vx = b[0] - a[0];
+    const vy = b[1] - a[1];
+    const len2 = vx * vx + vy * vy;
+    const t = len2 < 1e-9 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / len2));
+    const at: readonly [number, number] = [a[0] + vx * t, a[1] + vy * t];
+    const d = Math.hypot(p[0] - at[0], p[1] - at[1]);
+    if (d < best.d) best = { at, d };
+  }
+  return best;
+}
+
+/** The nearest point of the yard's roads to p, and how far it is. */
+export function nearestRoad(p: readonly [number, number], roads = yardRoads()): { at: readonly [number, number]; d: number } {
+  let best = nearestOnPolyline(p, roads[0]!);
+  for (const road of roads.slice(1)) {
+    const here = nearestOnPolyline(p, road);
+    if (here.d < best.d) best = here;
+  }
+  return best;
+}
+
+/**
+ * The footpath from a plot to the nearest road: it leaves the middle of the plot's side that
+ * faces the road and bends a little on the way, as a trodden path would.
+ */
+export function footpathOf(spot: Spot, roads = yardRoads()): Polyline {
+  const cx = spot.x + spot.size / 2;
+  const cy = spot.y + spot.size / 2;
+  const { at } = nearestRoad([cx, cy], roads);
+  const dx = at[0] - cx;
+  const dy = at[1] - cy;
+  // Leave through the side that looks towards the road.
+  const start: readonly [number, number] = Math.abs(dx) > Math.abs(dy) ? [cx + Math.sign(dx) * (spot.size / 2), cy] : [cx, cy + Math.sign(dy) * (spot.size / 2)];
+  const mid: readonly [number, number] = [(start[0] + at[0]) / 2 - dy * 0.12, (start[1] + at[1]) / 2 + dx * 0.12];
+  return [start, mid, at];
 }
 
 /** The lanes inside the city, as polylines in tiles: the ring around the keep, the lane to the gate, and a lane from each building to the ring. */

@@ -5,6 +5,8 @@ import { BUILDING_IDS, PRODUCTION_BUILDINGS } from '../../shared/src/balance/typ
 import { maxPlotCount } from '../../shared/src/plots.ts';
 import {
   CITY,
+  GATE_Y,
+  MOAT_TO,
   FILLER_SPOTS,
   FIXED_BUILDINGS,
   FIXED_SPOTS,
@@ -13,6 +15,9 @@ import {
   WALL,
   WALL_THICK,
   YARD_FROM,
+  footpathOf,
+  nearestRoad,
+  yardRoads,
   boundsOf,
   cityLanes,
   drawOrder,
@@ -103,6 +108,12 @@ test('buildings with a place of their own stand inside the octagon of the wall, 
   for (let plot = 0; plot < maxPlotCount(balance); plot++) {
     const b = box(plotSpot(plot));
     assert.ok(b.left >= YARD_FROM || b.top >= YARD_FROM, `plot ${plot} is beyond the moat`);
+    for (const [x, y] of [
+      [b.left, b.top],
+      [b.right, b.top],
+      [b.right, b.bottom],
+      [b.left, b.bottom],
+    ]) assert.ok(!insideCity(x!, y!, -MOAT_TO - 0.3), `plot ${plot} keeps off the moat at its corner ${x}:${y}`);
   }
   assert.ok(insideCity(CITY / 2, CITY / 2) && !insideCity(0.5, 0.5) && !insideCity(CITY - 0.5, CITY - 0.5) && !insideCity(-1, 5));
   void WALL_THICK;
@@ -141,12 +152,24 @@ test('the yard grows outward as plots open, on both sides of the city, and more 
   assert.ok(scenePicture(15).width > scenePicture(5).width);
   // The first two plots lie on the two faces of the city.
   assert.ok(plotSpot(0).x >= YARD_FROM && plotSpot(1).y >= YARD_FROM);
+  // The plots fill the front corner too (the bottom of the screen), not only the sides of the road.
+  const listed = maxPlotCount(balance);
+  assert.ok(Array.from({ length: listed }, (_, i) => plotSpot(i)).filter((s) => s.x > CITY && s.y > CITY).length >= 5, 'several plots lie beyond the front corner');
+  // Plots keep air between them: at least 0.4 tiles.
+  for (let i = 0; i < listed; i++) {
+    for (let j = i + 1; j < listed; j++) {
+      const a = plotSpot(i);
+      const b = plotSpot(j);
+      const gap = Math.max(a.x - (b.x + b.size), b.x - (a.x + a.size), a.y - (b.y + b.size), b.y - (a.y + a.size));
+      assert.ok(gap >= 0.4 - 1e-9, `plots ${i} and ${j} have air between them`);
+    }
+  }
   // Plots past the list keep going along the road without overlapping.
-  const a = plotSpot(15);
-  const b = plotSpot(16);
-  const c = plotSpot(17);
+  const a = plotSpot(listed);
+  const b = plotSpot(listed + 1);
+  const c = plotSpot(listed + 2);
   assert.ok(a.x >= YARD_FROM && !overlap(a, b) && !overlap(a, c) && !overlap(b, c));
-  for (let i = 0; i < 15; i++) assert.ok(!overlap(plotSpot(i), a), `plot ${i} and plot 15 do not overlap`);
+  for (let i = 0; i < listed; i++) assert.ok(!overlap(plotSpot(i), a), `plot ${i} and plot ${listed} do not overlap`);
   // Every lane inside the city stays inside it.
   for (const lane of cityLanes()) for (const [x, y] of lane) assert.ok(insideCity(x, y, -0.4), `lane point ${x}:${y} is in the city`);
   assert.ok(cityLanes().length >= 2 + FIXED_BUILDINGS.length - 2);
@@ -261,9 +284,29 @@ test('the gate stands in the middle of the front-right face, and the road betwee
   const gate = FIXED_SPOTS.wall;
   assert.ok(gate.y < CITY / 2 && gate.y + gate.size > CITY / 2, 'the gate is centred on the face');
   assert.ok(gate.x + gate.size > CITY + WALL_THICK, 'the gate reaches through the wall');
-  for (let plot = 0; plot < 16; plot++) {
+  const roads = yardRoads();
+  for (let plot = 0; plot < maxPlotCount(balance) + 2; plot++) {
     const b = box(plotSpot(plot));
     const onRoadFace = b.left >= CITY + WALL_THICK;
     if (onRoadFace) assert.ok(b.bottom <= CITY / 2 - 0.5 || b.top >= CITY / 2 + 0.4, `plot ${plot} keeps clear of the road`);
+    // No road runs over a plot: its edges keep 0.7 tiles from every road.
+    for (let k = 0; k <= 10; k++) {
+      const t = k / 10;
+      for (const pt of [
+        [b.left + (b.right - b.left) * t, b.top],
+        [b.left + (b.right - b.left) * t, b.bottom],
+        [b.left, b.top + (b.bottom - b.top) * t],
+        [b.right, b.top + (b.bottom - b.top) * t],
+      ] as const) assert.ok(nearestRoad(pt, roads).d >= 0.7 - 1e-9, `plot ${plot} keeps off the roads at ${pt[0]}:${pt[1]}`);
+    }
+    // Its footpath starts at the plot's edge and ends on a road.
+    const path = footpathOf(plotSpot(plot), roads);
+    const [sx, sy] = path[0]!;
+    const near = (u: number, v: number): boolean => Math.abs(u - v) < 1e-9;
+    const onEdge = near(sx, b.left) || near(sx, b.right) || near(sy, b.top) || near(sy, b.bottom);
+    assert.ok(onEdge && sx >= b.left - 1e-9 && sx <= b.right + 1e-9 && sy >= b.top - 1e-9 && sy <= b.bottom + 1e-9, `footpath of plot ${plot} leaves its edge`);
+    assert.ok(nearestRoad(path[path.length - 1]!, roads).d < 1e-6, `footpath of plot ${plot} reaches a road`);
   }
+  // The roads begin at the gate and go round the front corner.
+  assert.ok(roads.length >= 3 && roads[0]![0]![1] === GATE_Y && roads[1]!.some(([x, y]) => x + y > 2 * CITY));
 });
