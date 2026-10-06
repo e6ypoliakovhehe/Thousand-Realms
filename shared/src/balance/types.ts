@@ -260,15 +260,28 @@ export interface BossDef extends MonsterDef {
   items?: ItemBag;
 }
 
-/** What a speedup item can shorten: any order, or only a build, a research or a training. */
-export const SPEEDUP_KINDS = ['any', 'build', 'research', 'train'] as const;
+/** What a speedup item can shorten: any order, or only a build, a research, a training or the healing. */
+export const SPEEDUP_KINDS = ['any', 'build', 'research', 'train', 'heal'] as const;
 export type SpeedupKind = (typeof SPEEDUP_KINDS)[number];
+
+/** What a shield item closes the castle to: attacks (and scouts with them), or scouts only. */
+export const SHIELD_KINDS = ['attack', 'scout'] as const;
+export type ShieldKind = (typeof SHIELD_KINDS)[number];
+
+/** Which queue an item opens a second one of. */
+export const QUEUE_KINDS = ['build', 'research'] as const;
+export type QueueKind = (typeof QUEUE_KINDS)[number];
 
 /**
  * One kind of item the inventory holds (see items.ts): a speedup takes minutes off a running order,
- * a pack gives resources when opened.
+ * a pack gives resources or crystals when opened, a shield closes the castle and a queue opens for some hours.
  */
-export type ItemDef = { speedup: SpeedupKind; minutes: number } | { resource: ResourceId; amount: number };
+export type ItemDef =
+  | { speedup: SpeedupKind; minutes: number }
+  | { resource: ResourceId; amount: number }
+  | { shield: ShieldKind; hours: number }
+  | { queue: QueueKind; hours: number }
+  | { crystals: number };
 
 /** Item id -> how many. */
 export type ItemBag = Record<string, number>;

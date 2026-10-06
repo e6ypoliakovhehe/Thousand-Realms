@@ -46,9 +46,12 @@ test('no castle level is a wall: each takes at most seven weeks, and every five 
 });
 
 test('more visits per day never make progress slower', () => {
-  const rare = simulateEconomy(balance, { sessionHours: [9, 21] });
-  const regular = simulateEconomy(balance);
-  const active = simulateEconomy(balance, { sessionHours: [8, 10, 12, 14, 16, 18, 20, 22] });
+  // Without the extra queues: a day of a second builder lands on whatever the visit at that hour picks,
+  // and adds its own noise to the comparison. With them, the next test checks the road as a whole.
+  const one = { extraQueues: false };
+  const rare = simulateEconomy(balance, { ...one, sessionHours: [9, 21] });
+  const regular = simulateEconomy(balance, one);
+  const active = simulateEconomy(balance, { ...one, sessionHours: [8, 10, 12, 14, 16, 18, 20, 22] });
   // One build queue and a greedy player: a visit at another hour can pick a different order, so a
   // level may come a little later. Five per cent is that noise; a real slowdown is far larger.
   for (const level of [10, 15, 20, 25, 30]) {
@@ -77,8 +80,9 @@ test('caravans, research, daily rewards and VIP make the road shorter, and the p
 });
 
 test('quests and feats pay, but do not inflate: the road to castle 30 stays a year', () => {
-  const full = simulateEconomy(balance);
-  const none = simulateEconomy(balance, { quests: false });
+  // Without the second queues: their first day can move castle 10 by a day either way and hide what quests do.
+  const full = simulateEconomy(balance, { extraQueues: false });
+  const none = simulateEconomy(balance, { quests: false, extraQueues: false });
   assert.ok(full.questRewards.food > 0 && full.questRewards.stone > 0, 'the chain and the feats are taken');
   assert.deepEqual(none.questRewards, { food: 0, wood: 0, stone: 0, gold: 0 });
   // The model takes every quest the moment the chain reaches it, faster than any player: even so a few per cent at most
@@ -86,6 +90,17 @@ test('quests and feats pay, but do not inflate: the road to castle 30 stays a ye
   // (with a VIP 1 start the quests make castle 10 7 % slower), so they only guard against a gross inflation.
   assert.ok(at(full, 30) >= at(none, 30) * 0.97, 'castle 30');
   for (const level of [10, 15]) assert.ok(at(full, level) >= at(none, level) * 0.85, `castle ${level}`);
+});
+
+test('the second queues from rewards save weeks of a year, not months (Р-119)', () => {
+  const full = simulateEconomy(balance);
+  const one = simulateEconomy(balance, { extraQueues: false });
+  assert.ok(at(full, 30) < at(one, 30), 'the second queue is used and pays');
+  assert.ok(at(one, 30) - at(full, 30) < 45 * DAY);
+  assert.ok(at(full, 30) > 300 * DAY, 'castle 30 is still about a year away');
+  const rare = simulateEconomy(balance, { sessionHours: [9, 21] });
+  const active = simulateEconomy(balance, { sessionHours: [8, 10, 12, 14, 16, 18, 20, 22] });
+  for (const level of [20, 25, 30]) assert.ok(at(active, level) <= at(rare, level), `castle ${level}: more visits still pay`);
 });
 
 test('the simulation is deterministic', () => {

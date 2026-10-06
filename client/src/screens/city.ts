@@ -1,8 +1,8 @@
 import { PRODUCTION_BUILDINGS, RESOURCE_IDS, TRAINING_BUILDINGS, isProductionBuilding } from '../../../shared/src/balance/types.ts';
 import type { Balance, BuildingId, ProductionBuilding, ResourceBag, ResourceId, TrainingBuilding } from '../../../shared/src/balance/types.ts';
 import { productionBonus } from '../../../shared/src/bonus.ts';
-import { advance, buildTimeSec, buildingLevel, castleLevel, checkUpgrade } from '../../../shared/src/city.ts';
-import type { CityState, UpgradeCheck } from '../../../shared/src/city.ts';
+import { advance, buildOrders, buildTimeSec, buildingLevel, castleLevel, checkUpgrade, researchOrders } from '../../../shared/src/city.ts';
+import type { BuildOrder, BuildSlot, CityState, UpgradeCheck } from '../../../shared/src/city.ts';
 import { counted, formatAmount, formatCompact, formatCoords, formatDuration } from '../../../shared/src/format.ts';
 import { shieldLeftMs } from '../../../shared/src/siege.ts';
 import { defaultPlot, maxPlotCount, plotCount, plotUnlockLevel, plotsOf } from '../../../shared/src/plots.ts';
@@ -60,8 +60,8 @@ export interface CityScreenOptions {
 export interface CityScreen {
   show(): void;
   hide(): void;
-  /** Opens the menu of the place the builders work on. */
-  focusBuild(): void;
+  /** Opens the menu of the place the builders of this queue work on (the main one by default). */
+  focusBuild(slot?: BuildSlot): void;
   /** Opens the menu of the place the current quest asks for. */
   focusQuest(): void;
 }
@@ -204,8 +204,8 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
     if (key.kind === 'building') return { id: key.building, level: buildingLevel(view, key.building) };
     const standing = plotsOf(view)[key.plot] ?? null;
     if (standing) return { id: standing.building, level: standing.level, plot: key.plot };
-    const order = view.buildQueue;
-    if (order?.plot === key.plot) return { id: order.building, level: 0, plot: key.plot };
+    const order = buildOrders(view).find((o) => o.plot === key.plot);
+    if (order) return { id: order.building, level: 0, plot: key.plot };
     return null;
   }
 
@@ -214,11 +214,10 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
   }
 
   /** The builders work on this place now. */
-  function orderOn(view: CityState, key: SpotKey): CityState['buildQueue'] {
-    const order = view.buildQueue;
-    if (!order) return null;
-    if (key.kind === 'plot') return order.plot === key.plot ? order : null;
-    return order.plot === undefined && order.building === key.building ? order : null;
+  function orderOn(view: CityState, key: SpotKey): BuildOrder | null {
+    const on = (order: BuildOrder): boolean =>
+      key.kind === 'plot' ? order.plot === key.plot : order.plot === undefined && order.building === key.building;
+    return buildOrders(view).find(on) ?? null;
   }
 
   // ---- Selection and the menu under the tapped place
@@ -546,10 +545,13 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
     if (check.ok) return '';
     switch (check.reason) {
       case 'queue_busy': {
-        const order = view.buildQueue;
-        if (order?.building === row.building && order.plot === row.plot) return t('Строится');
-        return order ? t`Очередь занята: ${balance.buildings[order.building].name}` : t('Очередь занята');
+        const orders = buildOrders(view);
+        if (orders.some((order) => order.building === row.building && order.plot === row.plot)) return t('Строится');
+        if (orders.length > 1) return t('Все очереди заняты');
+        return orders[0] ? t`Очередь занята: ${balance.buildings[orders[0].building].name}` : t('Очередь занята');
       }
+      case 'already_building':
+        return t('Строится');
       case 'castle_level':
         return t`Нужен замок ${row.builtLevel + 1} уровня`;
       case 'requirements':
@@ -571,14 +573,15 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
     const building = quest.goal.building;
     if (!isProductionBuilding(building)) return { kind: 'building', building };
     // The builders are on it already: nothing more to tap.
-    if (view.buildQueue?.building === building) return null;
+    if (buildOrders(view).some((order) => order.building === building)) return null;
     return { kind: 'plot', plot: defaultPlot(view, building) };
   }
 
   function sceneSpots(view: CityState, now: number): SceneSpot[] {
     const castle = castleLevel(view);
-    const order = view.buildQueue;
-    const done = order ? (now - order.startedAt) / Math.max(1, order.finishAt - order.startedAt) : 0;
+    const orders = buildOrders(view);
+    const progress = (order: BuildOrder | undefined): number | null =>
+      order ? (now - order.startedAt) / Math.max(1, order.finishAt - order.startedAt) : null;
     const quest = questSpot(view);
     const hint = quest ? spotId(quest) : '';
     const spots: SceneSpot[] = [];
@@ -593,7 +596,7 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
         badge: locked ? t`ур. ${def.unlockCastleLevel}` : level > 0 ? String(level) : '+',
         badgeKind: locked ? 'locked' : level > 0 ? 'level' : 'build',
         ready: !locked && checkUpgrade(view, balance, id).ok,
-        progress: order && order.building === id && order.plot === undefined ? done : null,
+        progress: progress(orders.find((order) => order.building === id && order.plot === undefined)),
         quest: hint === spotId(key),
         title: locked ? t`${def.name} — на уровне замка ${def.unlockCastleLevel}` : level > 0 ? t`${def.name}, ур. ${level}` : t`${def.name} — не построено`,
       });
@@ -603,7 +606,8 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
     for (let plot = 0; plot < scenePlots; plot++) {
       const key: SpotKey = { kind: 'plot', plot };
       const standing = plots[plot] ?? null;
-      const raising = !standing && order?.plot === plot ? order.building : null;
+      const order = orders.find((o) => o.plot === plot);
+      const raising = !standing && order ? order.building : null;
       const locked = !standing && !raising && plot >= open;
       const at = plotUnlockLevel(balance, plot);
       let ready = false;
@@ -615,7 +619,7 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
         badge: standing ? String(standing.level) : locked ? (at === null ? '' : t`ур. ${at}`) : raising ? '' : '+',
         badgeKind: standing ? 'level' : locked ? 'locked' : 'build',
         ready,
-        progress: order?.plot === plot ? done : null,
+        progress: progress(order),
         quest: hint === spotId(key),
         title: standing
           ? t`Участок ${plot + 1}: ${balance.buildings[standing.building].name}, ур. ${standing.level}`
@@ -655,7 +659,7 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
   function tick(): void {
     const now = api.now();
     const view = advance(city, balance, now);
-    if ((city.buildQueue && !view.buildQueue) || (city.researchQueue && !view.researchQueue)) {
+    if (buildOrders(view).length < buildOrders(city).length || researchOrders(view).length < researchOrders(city).length) {
       // A build or a research finished on the local clock: show it now, then confirm with the server.
       city = view;
       void refresh();
@@ -745,8 +749,8 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
   }
 
   return {
-    focusBuild() {
-      const order = advance(city, balance, api.now()).buildQueue;
+    focusBuild(slot: BuildSlot = 'buildQueue') {
+      const order = advance(city, balance, api.now())[slot];
       if (!order) return;
       focusOn(order.plot !== undefined ? { kind: 'plot', plot: order.plot } : { kind: 'building', building: order.building as FixedBuilding });
     },

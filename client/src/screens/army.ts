@@ -1,6 +1,6 @@
 import { GEAR_SLOTS, HERO_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS } from '../../../shared/src/balance/types.ts';
 import type { Balance, ResourceId, TrainingBuilding, TroopId, TroopType } from '../../../shared/src/balance/types.ts';
-import { advance, buildingLevel } from '../../../shared/src/city.ts';
+import { advance, buildOrders, buildingLevel, researchOrders } from '../../../shared/src/city.ts';
 import type { CityState } from '../../../shared/src/city.ts';
 import { counted, formatCompact, formatCoords, formatDuration } from '../../../shared/src/format.ts';
 import { heroCard, heroUnlocked, nextGear } from '../../../shared/src/heroes.ts';
@@ -605,8 +605,8 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
     const now = api.now();
     const view = advance(city, balance, now);
     const finished =
-      (city.buildQueue && !view.buildQueue) ||
-      (city.researchQueue && !view.researchQueue) ||
+      buildOrders(view).length < buildOrders(city).length ||
+      researchOrders(view).length < researchOrders(city).length ||
       (city.healing && !view.healing) ||
       Object.keys(city.training ?? {}).length !== Object.keys(view.training ?? {}).length;
     if (finished) {

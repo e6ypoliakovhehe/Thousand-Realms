@@ -1,7 +1,7 @@
 import { RESEARCH_IDS, RESOURCE_IDS } from '../../../shared/src/balance/types.ts';
 import type { Balance, ResearchBranch, ResearchDef, ResearchId, ResourceId } from '../../../shared/src/balance/types.ts';
 import { researchLevel } from '../../../shared/src/bonus.ts';
-import { advance, buildingLevel } from '../../../shared/src/city.ts';
+import { EXTRA_QUEUES, RESEARCH_SLOTS, advance, buildOrders, buildingLevel, extraQueueUntil, researchOrders } from '../../../shared/src/city.ts';
 import type { CityState } from '../../../shared/src/city.ts';
 import { formatCompact, formatDuration } from '../../../shared/src/format.ts';
 import { checkResearch } from '../../../shared/src/research.ts';
@@ -94,7 +94,15 @@ export function createResearchScreen(options: ResearchScreenOptions): ResearchSc
   const queueHelp = el('button', 'link-button', t('Попросить помощи альянса'));
   queueHelp.type = 'button';
   queueHelp.hidden = true;
-  queueCard.append(queueText, queueTrack, queueHelp);
+  // The extra queues items opened (Р-119): each its own line under the main one.
+  const extraLines = Array.from({ length: EXTRA_QUEUES }, () => {
+    const text = el('div', 'queue-text');
+    const track = el('div', 'queue-track');
+    const fill = el('div', 'queue-fill');
+    track.append(fill);
+    return { text, track, fill };
+  });
+  queueCard.append(queueText, queueTrack, queueHelp, ...extraLines.flatMap((line) => [line.text, line.track]));
 
   // Two tabs of the academy (Р-108): the economy and the art of war.
   const tabs = el('div', 'research-tabs');
@@ -169,7 +177,9 @@ export function createResearchScreen(options: ResearchScreenOptions): ResearchSc
     if (check.ok) return '';
     switch (check.reason) {
       case 'queue_busy':
-        return view.researchQueue?.research === id ? t('Изучается') : t('Академия занята');
+        return researchOrders(view).some((order) => order.research === id) ? t('Изучается') : t('Академия занята');
+      case 'already_researching':
+        return t('Изучается');
       case 'academy_level':
         return t`Нужна академия ${check.needAcademy} уровня`;
       case 'resources':
@@ -184,7 +194,7 @@ export function createResearchScreen(options: ResearchScreenOptions): ResearchSc
   function tick(): void {
     const now = api.now();
     const view = advance(city, balance, now);
-    if ((city.researchQueue && !view.researchQueue) || (city.buildQueue && !view.buildQueue)) {
+    if (researchOrders(view).length < researchOrders(city).length || buildOrders(view).length < buildOrders(city).length) {
       // Finished on the local clock: show it now, then confirm with the server.
       city = view;
       void store.refresh();
@@ -200,7 +210,7 @@ export function createResearchScreen(options: ResearchScreenOptions): ResearchSc
     list.hidden = academy < 1;
     for (const [id, button] of tabButtons) button.classList.toggle('research-tab-on', id === branch);
     if (academy < 1) {
-      const building = view.buildQueue?.building === 'academy';
+      const building = buildOrders(view).some((order) => order.building === 'academy');
       setText(
         emptyMeta,
         building
@@ -229,6 +239,20 @@ export function createResearchScreen(options: ResearchScreenOptions): ResearchSc
       queueFill.style.width = '0%';
       queueCard.classList.remove('queue-busy');
     }
+    extraLines.forEach((line, i) => {
+      const extra = view[RESEARCH_SLOTS[i + 1]!];
+      const until = extraQueueUntil(view, 'research', i, now);
+      line.text.hidden = line.track.hidden = !extra && until === null;
+      if (extra) {
+        const total = Math.max(1, extra.finishAt - extra.startedAt);
+        const left = Math.max(0, extra.finishAt - now);
+        setText(line.text, t`Очередь ${i + 2}: ${balance.research[extra.research].name} → ур. ${extra.toLevel} · осталось ${formatDuration(left)}`);
+        line.fill.style.width = `${Math.min(100, ((total - left) / total) * 100).toFixed(1)}%`;
+      } else if (until !== null) {
+        setText(line.text, t`Очередь ${i + 2} свободна · открыта ещё ${formatDuration(until - now)}`);
+        line.fill.style.width = '0%';
+      }
+    });
     queueHelp.hidden = !order || !!order.help || store.view().alliance === null;
     queueHelp.disabled = busy;
 

@@ -64,6 +64,7 @@ const CRYSTALS: Record<string, string> = {
   speedup: 'ускорения',
   shield: 'щиты',
   admin: 'от владельца',
+  item: 'из предметов',
 };
 
 const numberFormat = new Intl.NumberFormat('ru-RU');

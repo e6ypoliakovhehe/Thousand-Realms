@@ -37,6 +37,14 @@ export function isShielded(city: CityState, balance: Balance, now: number): bool
   return true;
 }
 
+/**
+ * Do scouts see nothing of the castle at `now`? A shield against attacks hides it, and so does a
+ * scout shield (Р-119), which leaves the castle open to attack.
+ */
+export function isHiddenFromScouts(city: CityState, balance: Balance, now: number): boolean {
+  return isShielded(city, balance, now) || (typeof city.scoutShieldUntil === 'number' && now < city.scoutShieldUntil);
+}
+
 /** Milliseconds of shield left; zero when the castle is open to attack. */
 export function shieldLeftMs(city: CityState, balance: Balance, now: number): number {
   return isShielded(city, balance, now) ? (city.shieldUntil ?? now) - now : 0;
@@ -656,7 +664,7 @@ export function arriveAsScout(
   });
   if (!defender) return blind('gone');
   if (info.allied) return blind('allied');
-  if (isShielded(defender, balance, march.arriveAt)) return blind('shielded');
+  if (isHiddenFromScouts(defender, balance, march.arriveAt)) return blind('shielded');
 
   const resources = { ...defender.resources };
   for (const res of RESOURCE_IDS) resources[res] = Math.floor(resources[res]);

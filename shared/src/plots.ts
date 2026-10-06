@@ -88,11 +88,11 @@ export function defaultPlot(city: CityState, building: ProductionBuilding): numb
     if (plot && plot.building === building && (best < 0 || plot.level > plots[best]!.level)) best = i;
   }
   if (best >= 0) return best;
-  // The plot the builders are raising a first level on is taken too, though nothing stands there yet:
-  // it may lie past the end of the list, which grows only when they are done.
-  const busy = city.buildQueue?.plot;
+  // The plots the builders are raising a first level on are taken too, though nothing stands there yet:
+  // they may lie past the end of the list, which grows only when they are done.
+  const busy = [city.buildQueue?.plot, city.buildQueue2?.plot, city.buildQueue3?.plot];
   for (let i = 0; ; i++) {
-    if (i !== busy && !plots[i]) return i;
+    if (!busy.includes(i) && !plots[i]) return i;
   }
 }
 

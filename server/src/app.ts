@@ -843,6 +843,14 @@ export function createApp(deps: AppDeps): Server {
         return sendJson(res, 200, outcome.view satisfies CityResponse);
       }
 
+      if (method === 'POST' && path === '/api/items/use') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.useBoost(session.playerId, body.item);
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'bad_item' ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
       if (method === 'POST' && path === '/api/shop/shield') {
         const session = requireSession(req);
         const body = await readJsonBody(req);

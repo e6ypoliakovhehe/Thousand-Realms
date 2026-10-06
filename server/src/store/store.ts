@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { ResourceBag, ResourceId, TroopBag } from '../../../shared/src/balance/types.ts';
-import { nextOrderEnd } from '../../../shared/src/city.ts';
+import { castleOrder, nextOrderEnd } from '../../../shared/src/city.ts';
 import type { CityState } from '../../../shared/src/city.ts';
 import type { BossRecord } from '../../../shared/src/boss.ts';
 import type { FortRecord } from '../../../shared/src/forts.ts';
@@ -86,7 +86,7 @@ export interface CrystalChange {
   playerId: number;
   /** Positive: crystals come in; negative: they are spent. Never zero. */
   delta: number;
-  /** Why: 'admin', 'speedup', 'shield', 'vip', and later the ways of buying. */
+  /** Why: 'admin', 'speedup', 'shield', 'vip', 'stars', 'item' (a pack of crystals from the inventory, Р-119). */
   reason: string;
   /** What the change is about: an order, a payment. A payment reference is credited once. */
   ref?: string | null;
@@ -1477,10 +1477,8 @@ export function openStore(path: string): Store {
   const castleLevelOf = (city: CityState): number => city.buildings.castle ?? 0;
   // A castle upgrade in the queue is stored next to the level, so the map shows the new
   // level from the moment it is finished, even if the owner is away.
-  const nextLevelOf = (city: CityState): number | null =>
-    city.buildQueue?.building === 'castle' ? city.buildQueue.toLevel : null;
-  const nextAtOf = (city: CityState): number | null =>
-    city.buildQueue?.building === 'castle' ? city.buildQueue.finishAt : null;
+  const nextLevelOf = (city: CityState): number | null => castleOrder(city)?.toLevel ?? null;
+  const nextAtOf = (city: CityState): number | null => castleOrder(city)?.finishAt ?? null;
 
   const store: Store = {
     alliances: createAllianceStore(db),

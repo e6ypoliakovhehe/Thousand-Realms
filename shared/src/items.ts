@@ -1,19 +1,53 @@
 import { RESOURCE_IDS, TRAINING_BUILDINGS } from './balance/types.ts';
-import type { Balance, ItemBag, ItemDef, ResourceBag, ResourceId, SpeedupKind } from './balance/types.ts';
-import { addBag, advance } from './city.ts';
-import type { CityState } from './city.ts';
-import { speedupOrder } from './crystals.ts';
+import type { Balance, ItemBag, ItemDef, QueueKind, ResourceBag, ResourceId, SpeedupKind } from './balance/types.ts';
+import { BUILD_SLOTS, EXTRA_QUEUES, RESEARCH_SLOTS, addBag, advance, extraQueueUntil } from './city.ts';
+import type { BuildSlot, CityState, ResearchSlot } from './city.ts';
+import { isSpeedupTarget, speedupOrder } from './crystals.ts';
 import type { SpeedupTarget } from './crystals.ts';
+import { shieldLeftMs } from './siege.ts';
 
 /**
  * The inventory: items the city keeps until the player uses them (Р-113). A speedup takes minutes off
- * a running order, a pack of resources pours into the stores when opened. Items come only from the
- * game's rewards (the reward for coming, the day's chests, events, monsters, bosses, quests); crystals
- * buy none. They lie apart from the stores: a raid never takes them. Pure rules.
+ * a running order, a pack of resources pours into the stores when opened; a boost (Р-119) puts up a
+ * shield against attacks or against scouts, or opens one more build or research queue, for some hours;
+ * a pack of crystals adds to the player's crystals.
+ * Items come only from the game's rewards (the reward for coming, the day's chests, events, monsters,
+ * bosses, quests); crystals buy none. They lie apart from the stores: a raid never takes them. Pure rules.
  */
 
 export type SpeedupItem = { id: string; speedup: SpeedupKind; minutes: number };
 export type PackItem = { id: string; resource: ResourceId; amount: number };
+export type BoostDef = Extract<ItemDef, { hours: number }>;
+export type BoostItem = { id: string } & BoostDef;
+
+/**
+ * An order an item speedup can shorten: one the shop finishes for crystals, or one in an extra queue
+ * (`build2`, `build3`, `research2`, `research3`), which only items speed up.
+ */
+export type ItemTarget = SpeedupTarget | ExtraTarget;
+export type ExtraTarget = 'build2' | 'build3' | 'research2' | 'research3';
+
+/** The field of the city behind each extra target. */
+export const EXTRA_TARGETS: Record<ExtraTarget, BuildSlot | ResearchSlot> = {
+  build2: 'buildQueue2',
+  build3: 'buildQueue3',
+  research2: 'researchQueue2',
+  research3: 'researchQueue3',
+};
+
+function isExtraTarget(value: unknown): value is ExtraTarget {
+  return typeof value === 'string' && Object.hasOwn(EXTRA_TARGETS, value);
+}
+
+export function isItemTarget(value: unknown): value is ItemTarget {
+  return isExtraTarget(value) || isSpeedupTarget(value);
+}
+
+/** The running order behind the target, or null. */
+function itemOrder(city: CityState, target: ItemTarget): { startedAt: number; finishAt: number } | null {
+  if (isExtraTarget(target)) return city[EXTRA_TARGETS[target]] ?? null;
+  return speedupOrder(city, target);
+}
 
 export function itemDef(balance: Balance, id: unknown): ItemDef | null {
   return typeof id === 'string' && Object.hasOwn(balance.items, id) ? balance.items[id]! : null;
@@ -23,6 +57,25 @@ export function isSpeedup(def: ItemDef): def is Extract<ItemDef, { speedup: Spee
   return 'speedup' in def;
 }
 
+export function isPack(def: ItemDef): def is Extract<ItemDef, { resource: ResourceId }> {
+  return 'resource' in def;
+}
+
+/** A pack of crystals: opened into the player's crystals, which the server keeps beside the city. */
+export function isCrystalPack(def: ItemDef): def is Extract<ItemDef, { crystals: number }> {
+  return 'crystals' in def;
+}
+
+/** Packs of crystals of the table, in its order. */
+export function crystalItems(balance: Balance): { id: string; crystals: number }[] {
+  return Object.entries(balance.items).flatMap(([id, def]) => (isCrystalPack(def) ? [{ id, ...def }] : []));
+}
+
+/** A shield or an extra queue: used whole, for its hours. */
+export function isBoost(def: ItemDef): def is BoostDef {
+  return 'shield' in def || 'queue' in def;
+}
+
 /** Speedups of the table, in its order. */
 export function speedupItems(balance: Balance): SpeedupItem[] {
   return Object.entries(balance.items).flatMap(([id, def]) => (isSpeedup(def) ? [{ id, ...def }] : []));
@@ -30,7 +83,12 @@ export function speedupItems(balance: Balance): SpeedupItem[] {
 
 /** Resource packs of the table, in its order. */
 export function packItems(balance: Balance): PackItem[] {
-  return Object.entries(balance.items).flatMap(([id, def]) => (isSpeedup(def) ? [] : [{ id, ...def }]));
+  return Object.entries(balance.items).flatMap(([id, def]) => (isPack(def) ? [{ id, ...def }] : []));
+}
+
+/** Shields and extra queues of the table, in its order. */
+export function boostItems(balance: Balance): BoostItem[] {
+  return Object.entries(balance.items).flatMap(([id, def]) => (isBoost(def) ? [{ id, ...def }] : []));
 }
 
 /** How many of the item the city has. A broken count (hand-edited data) is none. */
@@ -89,16 +147,18 @@ export function packsWorth(balance: Balance, bag: ItemBag): ResourceBag {
   const out: ResourceBag = {};
   for (const [id, count] of Object.entries(bag)) {
     const def = itemDef(balance, id);
-    if (def && !isSpeedup(def)) out[def.resource] = (out[def.resource] ?? 0) + def.amount * count;
+    if (def && isPack(def)) out[def.resource] = (out[def.resource] ?? 0) + def.amount * count;
   }
   return out;
 }
 
-/** Whether a speedup of this kind shortens this order. Healing is sped up only by universal ones. */
-export function speedupFits(kind: SpeedupKind, target: SpeedupTarget): boolean {
+/** Whether a speedup of this kind shortens this order: a universal one any, the others their own kind. */
+export function speedupFits(kind: SpeedupKind, target: ItemTarget): boolean {
   if (kind === 'any') return true;
   if (kind === 'train') return (TRAINING_BUILDINGS as readonly string[]).includes(target);
-  return kind === target;
+  if (kind === 'heal') return target === 'heal';
+  if (kind === 'build') return target === 'build' || target === 'build2' || target === 'build3';
+  return target === 'research' || target === 'research2' || target === 'research3';
 }
 
 export interface ItemUse {
@@ -116,7 +176,7 @@ export type UseSpeedupsBlock = 'bad_item' | 'no_item' | 'no_order' | 'wrong_orde
 export function useSpeedups(
   city: CityState,
   balance: Balance,
-  target: SpeedupTarget,
+  target: ItemTarget,
   uses: unknown,
   now: number,
 ): { ok: true; city: CityState; minutes: number; finished: boolean; startedAt: number } | { ok: false; reason: UseSpeedupsBlock } {
@@ -132,7 +192,7 @@ export function useSpeedups(
     minutes += def.minutes * count;
   }
   for (const [id, count] of wanted) if (itemCount(city, id) < count) return { ok: false, reason: 'no_item' };
-  const order = speedupOrder(city, target);
+  const order = itemOrder(city, target);
   if (!order || order.finishAt <= now) return { ok: false, reason: 'no_order' };
   let next = city;
   for (const [id, count] of wanted) next = takeItem(next, id, count);
@@ -140,6 +200,7 @@ export function useSpeedups(
   const sooner = { ...order, finishAt };
   if (target === 'build') next = { ...next, buildQueue: sooner as CityState['buildQueue'] };
   else if (target === 'research') next = { ...next, researchQueue: sooner as CityState['researchQueue'] };
+  else if (isExtraTarget(target)) next = { ...next, [EXTRA_TARGETS[target]]: sooner };
   else if (target === 'heal') next = { ...next, healing: sooner as CityState['healing'] };
   else next = { ...next, training: { ...next.training, [target]: sooner } };
   return { ok: true, city: advance(next, balance, now), minutes, finished: finishAt <= now, startedAt: order.startedAt };
@@ -151,7 +212,7 @@ export function useSpeedups(
  * small ones it has. When one item alone covers the whole order and wastes less, that one. Nothing
  * when the city has no speedup for this order.
  */
-export function speedupPlan(city: CityState, balance: Balance, target: SpeedupTarget, leftMs: number): ItemUse[] {
+export function speedupPlan(city: CityState, balance: Balance, target: ItemTarget, leftMs: number): ItemUse[] {
   // Of equal length, the narrow kind goes first: universal speedups are kept for orders nothing else fits.
   const narrowFirst = (a: SpeedupItem, b: SpeedupItem): number => (a.speedup === 'any' ? 1 : 0) - (b.speedup === 'any' ? 1 : 0);
   const owned = speedupItems(balance)
@@ -192,11 +253,78 @@ export function openPacks(
   count: unknown,
 ): { ok: true; city: CityState; got: ResourceBag } | { ok: false; reason: OpenPacksBlock } {
   const def = itemDef(balance, id);
-  if (!def || isSpeedup(def) || typeof count !== 'number' || !Number.isInteger(count) || count < 1) return { ok: false, reason: 'bad_item' };
+  if (!def || !isPack(def) || typeof count !== 'number' || !Number.isInteger(count) || count < 1) return { ok: false, reason: 'bad_item' };
   if (itemCount(city, id as string) < count) return { ok: false, reason: 'no_item' };
   const got: ResourceBag = { [def.resource]: def.amount * count };
   const next = takeItem(city, id as string, count);
   return { ok: true, got, city: { ...next, resources: addBag(next.resources, got) } };
+}
+
+export type UseBoostBlock = 'bad_item' | 'no_item';
+
+/**
+ * Uses one shield or extra queue. A shield's hours add to what is left of it, so two of them last twice
+ * as long. A queue item opens one more queue of its kind: the second, or the third when the second is
+ * open already; with both open, it adds its hours to the one that closes first. An attack shield also becomes a lasting one: the newcomer's shield it lengthens
+ * no longer ends when the castle grows. Whether the castle may put up a shield against attacks right
+ * now (no army on its way, none of its own out at war) is the server's to check: it sees the marches.
+ * Call on a city advanced to now.
+ */
+export function useBoost(
+  city: CityState,
+  balance: Balance,
+  id: unknown,
+  now: number,
+): { ok: true; city: CityState; def: BoostDef; until: number } | { ok: false; reason: UseBoostBlock } {
+  const def = itemDef(balance, id);
+  if (!def || !isBoost(def)) return { ok: false, reason: 'bad_item' };
+  if (itemCount(city, id as string) < 1) return { ok: false, reason: 'no_item' };
+  const next = takeItem(city, id as string, 1);
+  const span = def.hours * 3_600_000;
+  if ('shield' in def) {
+    if (def.shield === 'attack') {
+      const until = now + shieldLeftMs(city, balance, now) + span;
+      const { shieldNewbie: _newbie, ...rest } = next;
+      return { ok: true, def, until, city: { ...rest, shieldUntil: until } };
+    }
+    const until = Math.max(now, city.scoutShieldUntil ?? 0) + span;
+    return { ok: true, def, until, city: { ...next, scoutShieldUntil: until } };
+  }
+  const slots = def.queue === 'build' ? BUILD_SLOTS : RESEARCH_SLOTS;
+  const open = (i: number): boolean => extraQueueUntil(city, def.queue, i, now) !== null;
+  const indexes = Array.from({ length: EXTRA_QUEUES }, (_, i) => i);
+  // A closed queue with nothing left in it first, then any closed one, else the one that closes first.
+  const index =
+    indexes.find((i) => !open(i) && !city[slots[i + 1]!]) ??
+    indexes.find((i) => !open(i)) ??
+    indexes.reduce((a, b) => (extraQueueUntil(city, def.queue, b, now)! < extraQueueUntil(city, def.queue, a, now)! ? b : a));
+  const list = indexes.map((i) => extraQueueUntil(city, def.queue, i, now) ?? 0);
+  const until = Math.max(now, list[index]!) + span;
+  list[index] = until;
+  return { ok: true, def, until, city: { ...next, extraQueues: { ...city.extraQueues, [def.queue]: list } } };
+}
+
+/** Until when each extra queue of this kind is open, or null for a closed one: [second, third]. */
+export function extraQueuesUntil(city: CityState, kind: QueueKind, now: number): (number | null)[] {
+  return Array.from({ length: EXTRA_QUEUES }, (_, i) => extraQueueUntil(city, kind, i, now));
+}
+
+/**
+ * Opens `count` packs of crystals of one kind: the items leave the city, and the caller credits the
+ * crystals in the same step (they live beside the city, in the ledger).
+ */
+export function openCrystals(
+  city: CityState,
+  balance: Balance,
+  id: unknown,
+  count: unknown,
+): { ok: true; city: CityState; crystals: number } | { ok: false; reason: OpenPacksBlock } {
+  const def = itemDef(balance, id);
+  if (!def || !isCrystalPack(def) || typeof count !== 'number' || !Number.isInteger(count) || count < 1) return { ok: false, reason: 'bad_item' };
+  if (itemCount(city, id as string) < count) return { ok: false, reason: 'no_item' };
+  // A count only the owner's grant could reach must not overflow the crystals.
+  if (!Number.isSafeInteger(def.crystals * count)) return { ok: false, reason: 'bad_item' };
+  return { ok: true, crystals: def.crystals * count, city: takeItem(city, id as string, count) };
 }
 
 /** Items a destroyed monster camp of this level gives. */

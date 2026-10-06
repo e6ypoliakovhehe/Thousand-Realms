@@ -1,6 +1,6 @@
-import { addBag, advance, castleLevel, checkUpgrade, createCity, startUpgrade, storageCap } from '../../shared/src/city.ts';
+import { addBag, advance, castleLevel, castleOrder, checkUpgrade, createCity, extraQueueUntil, freeBuildSlot, freeResearchSlot, startUpgrade, storageCap } from '../../shared/src/city.ts';
 import { claimLogin, productionReward } from '../../shared/src/daily.ts';
-import { addItems, speedupPlan, useSpeedups } from '../../shared/src/items.ts';
+import { addItems, boostItems, itemCount, speedupPlan, useBoost, useSpeedups } from '../../shared/src/items.ts';
 import { addVipPoints } from '../../shared/src/vip.ts';
 import type { CityState } from '../../shared/src/city.ts';
 import { PRODUCTION_BUILDINGS, RESEARCH_IDS, RESOURCE_IDS, isProductionBuilding } from '../../shared/src/balance/types.ts';
@@ -50,6 +50,11 @@ export interface SimOptions {
    */
   useItems: boolean;
   /**
+   * With `useItems`, the player also opens the second build or research queue his items give when the
+   * first one is busy (Р-119), and keeps half the price of the next castle level when he fills it.
+   */
+  extraQueues: boolean;
+  /**
    * The player takes the rewards of the newcomer's chain and of the feats at his first visit of the day.
    * The model builds no army, hospital or hall of heroes, so every quest but the castle ones counts as
    * done the moment the chain reaches it: the chain pays as fast as it ever could. Feats are taken for
@@ -71,6 +76,7 @@ export const DEFAULT_SIM_OPTIONS: SimOptions = {
   dailyRewards: true,
   vipPoints: 0,
   useItems: true,
+  extraQueues: true,
   quests: true,
 };
 
@@ -206,7 +212,7 @@ export function simulateEconomy(balance: Balance, options: Partial<SimOptions> =
   let caravansSent = 0;
 
   const advanceTo = (to: number): void => {
-    const order = city.buildQueue;
+    const order = castleOrder(city);
     const before = castleLevel(city);
     city = advance(city, balance, to);
     if (order && castleLevel(city) > before) {
@@ -246,6 +252,12 @@ export function simulateEconomy(balance: Balance, options: Partial<SimOptions> =
     }
   };
 
+  /** True when the city keeps at least half of every resource the next castle level costs. */
+  const leavesCastlePriceAfter = (next: CityState): boolean => {
+    const castle = balance.buildings.castle.levels[castleLevel(next)];
+    return !castle || RESOURCE_IDS.every((r) => next.resources[r] >= (castle.cost[r] ?? 0) / 2);
+  };
+
   /** True when the research leaves at least half of every resource the next castle level costs. */
   const leavesCastlePrice = (id: ResearchId): boolean => {
     const level = balance.research[id].levels[city.research?.[id] ?? 0];
@@ -256,7 +268,9 @@ export function simulateEconomy(balance: Balance, options: Partial<SimOptions> =
 
   /** Keeps the academy busy, but never eats into the price of the next castle level. */
   const startResearchIfFree = (t: number): void => {
-    if (!opts.research || city.researchQueue) return;
+    if (!opts.research) return;
+    if (city.researchQueue) openSecondQueue('research', t);
+    if (!freeResearchSlot(city)) return;
     const pick = RESEARCH_PRIORITY.find((id) => checkResearch(city, balance, id).ok && leavesCastlePrice(id));
     if (!pick) return;
     const result = startResearch(city, balance, pick, t);
@@ -264,6 +278,32 @@ export function simulateEconomy(balance: Balance, options: Partial<SimOptions> =
     city = result.city;
     count('researchStarted');
     researchOrders.push({ research: pick, toLevel: result.order.toLevel, startedAtMs: t });
+  };
+
+  /** Opens an extra queue of this kind with an item, the shortest first, if none is open. */
+  const openSecondQueue = (kind: 'build' | 'research', t: number): void => {
+    if (!opts.useItems || !opts.extraQueues || extraQueueUntil(city, kind, 0, t) !== null || extraQueueUntil(city, kind, 1, t) !== null) return;
+    const item = boostItems(balance)
+      .filter((def) => 'queue' in def && def.queue === kind && itemCount(city, def.id) > 0)
+      .sort((a, b) => a.hours - b.hours)[0];
+    if (!item) return;
+    const used = useBoost(city, balance, item.id, t);
+    if (used.ok) city = used.city;
+  };
+
+  /** With the main build queue busy, a second order in the extra queue, if an item opens it. */
+  const startSecondBuild = (t: number): void => {
+    openSecondQueue('build', t);
+    const slot = freeBuildSlot(city);
+    if (!slot || slot === 'buildQueue') return;
+    const pick = chooseUpgrade(city, balance, opts.research);
+    if (!pick) return;
+    // Like the academy, the second builders never eat into the price of the next castle level.
+    const result = startUpgrade(city, balance, pick.building, t, pick.plot);
+    if (!result.ok || !leavesCastlePriceAfter(result.city)) return;
+    city = result.city;
+    count('buildsStarted');
+    orders.push({ ...pick, toLevel: result.order.toLevel, startedAtMs: t });
   };
 
   /** The day's chests, opened at the last visit: rewards follow the production of that moment. */
@@ -277,9 +317,9 @@ export function simulateEconomy(balance: Balance, options: Partial<SimOptions> =
   /** Spends the speedups that fit the castle's build or the research, if it would not end before the visit does. */
   const speedUp = (t: number, end: number): void => {
     if (!opts.useItems) return;
-    for (const target of ['build', 'research'] as const) {
-      const order = target === 'build' ? city.buildQueue : city.researchQueue;
-      if (!order || order.finishAt <= end || (target === 'build' && city.buildQueue?.building !== 'castle')) continue;
+    for (const target of ['build', 'build2', 'research'] as const) {
+      const order = target === 'build' ? city.buildQueue : target === 'build2' ? city.buildQueue2 : city.researchQueue;
+      if (!order || order.finishAt <= end || ('building' in order && order.building !== 'castle')) continue;
       const plan = speedupPlan(city, balance, target, order.finishAt - t);
       if (plan.length === 0) continue;
       const used = useSpeedups(city, balance, target, plan, t);
@@ -332,7 +372,8 @@ export function simulateEconomy(balance: Balance, options: Partial<SimOptions> =
         if (castleLevel(city) > before) milestones.push({ castleLevel: castleLevel(city), atMs: t });
         const order = city.buildQueue;
         if (order) {
-          // The build queue is busy: the academy may take what is left.
+          // The build queue is busy: the extra queue and the academy may take what is left.
+          startSecondBuild(t);
           startResearchIfFree(t);
           if (order.finishAt > end) break;
           t = order.finishAt;
