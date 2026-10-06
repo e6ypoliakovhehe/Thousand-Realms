@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { areaRoute, areaSquare, findRoute, routeBehind, routePoint, scoutRoute, isOpenGround } from './route.ts';
+import { createRng } from '../rng.ts';
 import { DEFAULT_WORLD_SEED } from './constants.ts';
 import { STRONGHOLDS } from './generator.ts';
 import { zoneAt } from './zones.ts';
@@ -164,5 +165,23 @@ test('the strongholds of the throne lands stay reachable among their mountains a
       const route = scoutRoute(DEFAULT_WORLD_SEED, from.x, from.y, s.x, s.y);
       assert.ok(route.reached, `${s.type} at ${s.x}:${s.y} from ${from.x}:${from.y}`);
     }
+  }
+});
+
+test('a scout reaches any open tile from any other across the zones: round the ridges and through the gates', () => {
+  const rng = createRng(5);
+  const pick = (): [number, number] => {
+    for (;;) {
+      const x = Math.floor(rng() * 1000);
+      const y = Math.floor(rng() * 1000);
+      if (isOpenGround(DEFAULT_WORLD_SEED, x, y)) return [x, y];
+    }
+  };
+  for (let i = 0; i < 60; i++) {
+    const [a, b] = pick();
+    const [c, d] = pick();
+    const route = scoutRoute(DEFAULT_WORLD_SEED, a, b, c, d);
+    assert.ok(route.reached, `${a}:${b} to ${c}:${d}`);
+    for (const [x, y] of crossed(route)) assert.ok(isOpenGround(DEFAULT_WORLD_SEED, x, y), `${x}:${y} on the road from ${a}:${b} to ${c}:${d}`);
   }
 });

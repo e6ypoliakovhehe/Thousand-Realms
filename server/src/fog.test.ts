@@ -333,7 +333,7 @@ test('a scout sent over an area combs the square around the tile, clearing it as
 
 test('a scout called back keeps what he saw on the road so far', () => {
   const w = world();
-  const scout = ok(w.game.sendExplore(1, 200, 200, true)).view.marches[0]!;
+  const scout = ok(w.game.sendExplore(1, 150, 50, true)).view.marches[0]!;
   w.clock.now = scout.departAt + (scout.arriveAt - scout.departAt) / 2;
   const before = fogOf(w, 1);
   ok(w.game.recallMarch(1, scout.id));

@@ -1,5 +1,6 @@
 import { hashCoords, hashUnit } from '../../../shared/src/rng.ts';
 import { OBJECT, TERRAIN, tileLevel, tileObject, tileSubtype, tileTerrain } from '../../../shared/src/map/tiles.ts';
+import { landShare } from '../../../shared/src/map/zones.ts';
 import type { ZoneId } from '../../../shared/src/map/zones.ts';
 
 /**
@@ -19,7 +20,7 @@ export const GRASS: Record<ZoneId, readonly [string, string, string]> = {
 
 /**
  * The ground of the world map: the fairest land in the middle, duller the further out, a wasteland
- * at the edge. The colour follows the distance from the centre square by square, like the zones.
+ * at the edge. The colour follows the bends of the zone edges (`landShare`).
  */
 const GROUND_STOPS: readonly (readonly [number, number, number, number])[] = [
   // [share of the way from the throne lands to the edge, r, g, b]
@@ -29,9 +30,6 @@ const GROUND_STOPS: readonly (readonly [number, number, number, number])[] = [
   [1, 0xbc, 0xac, 0x8e],
 ];
 const GROUND_STEPS = 48;
-/** Inner edge of the gradient: the throne lands are all the fairest green. */
-const GROUND_FROM = 60;
-const GROUND_TO = 500;
 
 function groundRgb(share: number, light: number): [number, number, number] {
   let i = 1;
@@ -58,9 +56,7 @@ const GROUND: readonly { shades: readonly [string, string, string]; rgb: [number
 );
 
 function groundAt(wx: number, wy: number): (typeof GROUND)[number] {
-  const away = Math.max(Math.abs(wx - 499.5), Math.abs(wy - 499.5));
-  const share = Math.min(1, Math.max(0, (away - GROUND_FROM) / (GROUND_TO - GROUND_FROM)));
-  return GROUND[Math.round(share * (GROUND_STEPS - 1))]!;
+  return GROUND[Math.round(landShare(wx, wy) * (GROUND_STEPS - 1))]!;
 }
 
 export const COLORS = {

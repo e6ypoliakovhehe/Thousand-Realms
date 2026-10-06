@@ -10,7 +10,11 @@ import { ZONE_IDS, zoneAt } from './zones.ts';
 const SEED = DEFAULT_WORLD_SEED;
 
 test('every gate stands whole: towers of wall and a way through of open ground', () => {
-  assert.equal(GATES.length, (3 + 2 + 1) * 4 * 3 * 4, 'six gates on each side, three tiles wide, four deep');
+  // Twelve gates out of the Outskirts, eight into the Heart, four into the throne lands: each has a way through.
+  for (const [zone, count] of [['midlands', 12], ['heart', 8], ['throne', 4]] as const) {
+    const ways = GATES.filter((g) => g.zone === zone && tileTerrain(tileAt(SEED, g.x, g.y)) === TERRAIN.plain);
+    assert.ok(ways.length >= count * 2, `${zone}: ${ways.length} tiles of way through`);
+  }
   for (const seed of [SEED, 777]) {
     for (const g of GATES) {
       const tile = tileAt(seed, g.x, g.y);

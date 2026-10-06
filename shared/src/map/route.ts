@@ -1,6 +1,7 @@
 import { MAP_SIZE } from './constants.ts';
 import { tileAt } from './generator.ts';
 import { TERRAIN, tileTerrain } from './tiles.ts';
+import { waypoints } from './ways.ts';
 
 /**
  * The road of a scout (Р-106). A scout does not ride through mountains and water, and he does not
@@ -243,14 +244,35 @@ export function isOpenGround(seed: number, x: number, y: number): boolean {
 }
 
 /**
- * The road of a scout over the world of `seed`. A ride of n tiles walks at most 3n + 300 tiles
- * looking for the way.
+ * The road of a scout over the world of `seed`: through the gates and round the ridges by turning
+ * points (`waypoints`, Р-127), and between them as `findRoute` finds it, each leg of n tiles walking
+ * at most 3n + LEG_SLACK tiles looking for the way.
  */
 export function scoutRoute(seed: number, fromX: number, fromY: number, toX: number, toY: number): Route {
-  return remembered(`${seed}:${fromX}:${fromY}:${toX}:${toY}`, () => {
-    const open = openOf(seed);
-    return findRoute(open, fromX, fromY, toX, toY, 3 * (Math.abs(toX - fromX) + Math.abs(toY - fromY)) + 300);
-  });
+  return remembered(`${seed}:${fromX}:${fromY}:${toX}:${toY}`, () => throughGates(openOf(seed), fromX, fromY, toX, toY));
+}
+
+/** Steps a scout may spend going round rock on one leg beyond three times its length: foothills
+ * crowd the ridges, and he may take the long way round one before he finds the short one. */
+const LEG_SLACK = 1500;
+
+/** A ride over open ground that crosses the ridges between the zones only at their gates. */
+function throughGates(open: (x: number, y: number) => boolean, fromX: number, fromY: number, toX: number, toY: number): Route {
+  const stops = [...waypoints(fromX, fromY, toX, toY), { x: toX, y: toY }];
+  const points = [fromX, fromY];
+  let length = 0;
+  let x = fromX;
+  let y = fromY;
+  for (const stop of stops) {
+    const road = findRoute(open, x, y, stop.x, stop.y, 3 * (Math.abs(stop.x - x) + Math.abs(stop.y - y)) + LEG_SLACK);
+    points.push(...road.points.slice(2));
+    length += road.length;
+    if (!road.reached && stop.x === toX && stop.y === toY) return { points, length, reached: false };
+    // A turning point on rock is passed beside it: ride on from where the road ended.
+    x = road.points[road.points.length - 2]!;
+    y = road.points[road.points.length - 1]!;
+  }
+  return { points, length, reached: true };
 }
 
 /**
@@ -292,8 +314,7 @@ export function areaRoute(seed: number, fromX: number, fromY: number, x: number,
     let sweepFrom = 0;
     let at: [number, number] = [fromX, fromY];
     const leg = (to: [number, number]): void => {
-      const cap = 3 * (Math.abs(to[0] - at[0]) + Math.abs(to[1] - at[1])) + 300;
-      const road = findRoute(open, at[0], at[1], to[0], to[1], cap);
+      const road = throughGates(open, at[0], at[1], to[0], to[1]);
       points.push(...road.points.slice(2));
       length += road.length;
       at = [road.points[road.points.length - 2]!, road.points[road.points.length - 1]!];

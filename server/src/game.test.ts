@@ -1868,11 +1868,15 @@ test('the map shows other players on the road: no owners, no cargo, no scouts, n
   assert.deepEqual(game.mapMarches(3, 900, 900, 950, 950), []);
   assert.deepEqual(game.mapMarches(3, 0.5, 0, 10, 10), []);
 
-  // A caravan standing on its node is not on the road; a returning army is.
+  // A returning army is on the road; a caravan standing on its node is not.
   const caravan = game.getCity(1).marches.find((m) => m.kind === 'gather')!;
-  clock.now = Math.max(caravan.arriveAt, attack.view.marches[0]!.arriveAt) + 1;
-  const later = around(3);
+  clock.now = attack.view.marches[0]!.arriveAt + 1;
+  game.processDue();
+  const later = around(3).filter((m) => m.kind === 'attack');
   assert.deepEqual(later.map((m) => `${m.kind}:${m.state}`), ['attack:returning']);
+  clock.now = Math.max(clock.now, caravan.arriveAt + 1);
+  game.processDue();
+  assert.equal(around(3).some((m) => m.kind === 'gather'), false, 'the caravan stands on its node');
   assert.equal(typeof later[0]!.returnAt, 'number');
   store.close();
 });
