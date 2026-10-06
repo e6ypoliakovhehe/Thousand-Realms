@@ -10377,7 +10377,7 @@
         "power": 4000,
         "extraBuildQueues": 1,
         "extraResearchQueues": 1,
-        "extraMarches": 1
+        "extraMarches": 2
       },
       {
         "points": 7500,
@@ -10389,7 +10389,7 @@
         "power": 7000,
         "extraBuildQueues": 1,
         "extraResearchQueues": 1,
-        "extraMarches": 1
+        "extraMarches": 2
       },
       {
         "points": 12500,
@@ -10401,7 +10401,7 @@
         "power": 11000,
         "extraBuildQueues": 1,
         "extraResearchQueues": 1,
-        "extraMarches": 1
+        "extraMarches": 2
       },
       {
         "points": 20000,
@@ -10413,7 +10413,7 @@
         "power": 16000,
         "extraBuildQueues": 1,
         "extraResearchQueues": 1,
-        "extraMarches": 1
+        "extraMarches": 2
       },
       {
         "points": 35000,
@@ -10425,7 +10425,7 @@
         "power": 22000,
         "extraBuildQueues": 1,
         "extraResearchQueues": 1,
-        "extraMarches": 1
+        "extraMarches": 2
       },
       {
         "points": 60000,
@@ -10437,7 +10437,7 @@
         "power": 30000,
         "extraBuildQueues": 1,
         "extraResearchQueues": 1,
-        "extraMarches": 1
+        "extraMarches": 2
       },
       {
         "points": 100000,
@@ -10449,7 +10449,7 @@
         "power": 40000,
         "extraBuildQueues": 1,
         "extraResearchQueues": 1,
-        "extraMarches": 1
+        "extraMarches": 2
       }
     ]
   },
