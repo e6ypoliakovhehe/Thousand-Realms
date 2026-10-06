@@ -154,12 +154,12 @@ export function tileAt(seed: number, x: number, y: number): number {
   }
   if (CLEARED_KEYS.has(key)) return packTile(TERRAIN.plain);
 
-  const zone = zoneAt(x, y);
-  // Throne lands are open ground: only marches and the strongholds themselves.
-  if (zone === 'throne') return packTile(TERRAIN.plain);
-
   if (terrainNoise(seed, x, y, SALT.mountain) > MOUNTAIN_THRESHOLD) return packTile(TERRAIN.mountain);
   if (terrainNoise(seed, x, y, SALT.water) > WATER_THRESHOLD) return packTile(TERRAIN.water);
+
+  const zone = zoneAt(x, y);
+  // Throne lands have mountains and water like the rest of the map, but nothing to gather or hunt.
+  if (zone === 'throne') return packTile(TERRAIN.plain);
 
   if (zone === 'heart' && hashUnit(seed, x, y, SALT.crystal) < CRYSTAL_MINE_CHANCE) {
     return packTile(TERRAIN.plain, OBJECT.crystalMine, 0, pickLevel(seed, x, y, 1, 5));
