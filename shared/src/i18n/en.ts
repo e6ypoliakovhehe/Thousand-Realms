@@ -165,6 +165,8 @@ export const EN: Record<string, string> = {
   'Писем от игры пока нет.': 'No letters from the game yet.',
   'Почта: отчёты о боях и разведке, письма игры и объявления.': 'Mail: battle and scouting reports, letters from the game and announcements.',
   'Объявление': 'Announcement',
+  'Прочитать все': 'Mark all read',
+  '‹ Все письма': '‹ All letters',
   'Атака {0} · защита {1} · здоровье {2} · сильнее против {3}': 'Attack {0} · defense {1} · health {2} · strong against {3}',
   'макс': 'max',
   '{0} занята': '{0} is busy',

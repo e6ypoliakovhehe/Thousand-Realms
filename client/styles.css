@@ -320,8 +320,72 @@ body.probe .screen {
   border-color: rgba(224, 138, 91, 0.6);
 }
 
-/* A letter of the mail the player has not opened before: the same red dot as on the tab. */
-.report-new .b-head h3::before {
+/* The mail's list: one line per letter, the subject and its age; the text opens on a tap (Р-121). */
+.mail-list {
+  gap: 6px;
+}
+
+.mail-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 7px 12px 7px 7px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mail-row-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink-dim);
+}
+
+.mail-row-icon .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.mail-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mail-row-subject {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14.5px;
+  color: var(--ink-dim);
+}
+
+.mail-row-age {
+  font-size: 12px;
+  color: var(--ink-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Not opened yet: the subject is bright and bold, a red dot stands before it. */
+.mail-unread .mail-row-subject {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.mail-unread .mail-row-subject::before {
   content: '';
   display: inline-block;
   width: 7px;
@@ -332,26 +396,21 @@ body.probe .screen {
   vertical-align: middle;
 }
 
-.settings-card {
+.mail-read-all {
+  align-self: flex-end;
+  min-height: 30px;
+  font-size: 13px;
+}
+
+.mail-letter {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
-.settings-card .b-effect {
-  margin: 0;
-}
-
-.settings-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-
-.settings-button .icon {
-  width: 18px;
-  height: 18px;
+.mail-back {
+  align-self: flex-start;
+  margin-bottom: 4px;
 }
 
 .research-tabs.mail-tabs {
