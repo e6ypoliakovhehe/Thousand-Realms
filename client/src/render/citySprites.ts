@@ -3,7 +3,7 @@ import { CITY, HALF_W, WALL_THICK, project, unproject, spotFootprint, tileExtent
 import type { Picture, Spot, Standing } from '../cityLayout.ts';
 
 /**
- * Art of the castle seen from inside, in isometry (Р-126): the realm of humans. Limestone and
+ * Art of the castle seen from inside, in isometry (Р-128): the realm of humans. Limestone and
  * timber-framed plaster, slate roofs on the civic buildings, tile on the military ones, thatch
  * on the farm buildings, crimson and gold banners. Flat colours, two or three tones a surface,
  * no outlines.

@@ -88,7 +88,7 @@ test('the map shows a castle upgrade from the moment it finishes, even if the ow
 });
 
 test('new castles land on free buildable outskirts tiles and spread out', () => {
-  assert.equal(OUTSKIRTS_CHUNK_COUNT, 1600 - 28 * 28);
+  assert.equal(OUTSKIRTS_CHUNK_COUNT, 682, "chunks wholly outside the bending edge of the Midlands");
   const store = openStore(':memory:');
   const game = createGame({ store, balance, worldSeed: SEED, now: () => 0 });
   const seen = new Set<string>();

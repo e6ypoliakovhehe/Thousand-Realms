@@ -1,5 +1,6 @@
 import { hashCoords, hashUnit } from '../../../shared/src/rng.ts';
 import { OBJECT, TERRAIN, tileLevel, tileObject, tileSubtype, tileTerrain } from '../../../shared/src/map/tiles.ts';
+import { landShare } from '../../../shared/src/map/zones.ts';
 import type { ZoneId } from '../../../shared/src/map/zones.ts';
 
 /**
@@ -19,7 +20,7 @@ export const GRASS: Record<ZoneId, readonly [string, string, string]> = {
 
 /**
  * The ground of the world map: the fairest land in the middle, duller the further out, a wasteland
- * at the edge. The colour follows the distance from the centre square by square, like the zones.
+ * at the edge. The colour follows the bends of the zone edges (`landShare`).
  */
 const GROUND_STOPS: readonly (readonly [number, number, number, number])[] = [
   // [share of the way from the throne lands to the edge, r, g, b]
@@ -29,9 +30,6 @@ const GROUND_STOPS: readonly (readonly [number, number, number, number])[] = [
   [1, 0xbc, 0xac, 0x8e],
 ];
 const GROUND_STEPS = 48;
-/** Inner edge of the gradient: the throne lands are all the fairest green. */
-const GROUND_FROM = 60;
-const GROUND_TO = 500;
 
 function groundRgb(share: number, light: number): [number, number, number] {
   let i = 1;
@@ -58,9 +56,7 @@ const GROUND: readonly { shades: readonly [string, string, string]; rgb: [number
 );
 
 function groundAt(wx: number, wy: number): (typeof GROUND)[number] {
-  const away = Math.max(Math.abs(wx - 499.5), Math.abs(wy - 499.5));
-  const share = Math.min(1, Math.max(0, (away - GROUND_FROM) / (GROUND_TO - GROUND_FROM)));
-  return GROUND[Math.round(share * (GROUND_STEPS - 1))]!;
+  return GROUND[Math.round(landShare(wx, wy) * (GROUND_STEPS - 1))]!;
 }
 
 export const COLORS = {
@@ -90,6 +86,7 @@ export const COLORS = {
   scout: '#8ec5ff',
   wall: '#b9b3a6',
   wallDark: '#8f897c',
+  road: '#d8cdb4',
   roof: '#5b4636',
   outline: 'rgba(40, 32, 20, 0.35)',
 } as const;
@@ -135,6 +132,42 @@ function drawMountain(ctx: Ctx, x: number, y: number, s: number): void {
   poly(ctx, COLORS.mountainDark, [x + s * 0.05, y + s * 0.92, x + s * 0.38, y + s * 0.22, x + s * 0.7, y + s * 0.92]);
   poly(ctx, COLORS.snow, [x + s * 0.3, y + s * 0.4, x + s * 0.38, y + s * 0.22, x + s * 0.46, y + s * 0.4]);
   poly(ctx, '#6c665c', [x + s * 0.45, y + s * 0.92, x + s * 0.72, y + s * 0.42, x + s * 0.97, y + s * 0.92]);
+}
+
+/** A stretch of the border wall: dressed stone in courses. */
+function drawWall(ctx: Ctx, x: number, y: number, s: number): void {
+  ctx.fillStyle = COLORS.wall;
+  ctx.fillRect(x, y, s, s);
+  ctx.fillStyle = COLORS.wallDark;
+  for (let row = 0; row < 3; row++) {
+    const top = y + (s * row) / 3;
+    ctx.fillRect(x, top, s, Math.max(1, s * 0.04));
+    const shift = row % 2 === 0 ? 0.25 : 0.75;
+    ctx.fillRect(x + s * shift, top, Math.max(1, s * 0.04), s / 3);
+  }
+}
+
+/** A gate in the border wall: towers on its sides, a paved way with an open gate between them. */
+function drawGate(ctx: Ctx, x: number, y: number, s: number, subtype: number): void {
+  const part = subtype >> 1;
+  if (part !== 0) {
+    ctx.fillStyle = COLORS.wallDark;
+    ctx.fillRect(x, y, s, s);
+    ctx.fillStyle = COLORS.wall;
+    ctx.fillRect(x + s * 0.18, y + s * 0.18, s * 0.64, s * 0.64);
+    return;
+  }
+  ctx.fillStyle = COLORS.road;
+  ctx.fillRect(x, y, s, s);
+  ctx.fillStyle = COLORS.trunk;
+  // The gate leaves stand open along the way through.
+  if ((subtype & 1) === 0) {
+    ctx.fillRect(x, y + s * 0.1, s * 0.08, s * 0.8);
+    ctx.fillRect(x + s * 0.92, y + s * 0.1, s * 0.08, s * 0.8);
+  } else {
+    ctx.fillRect(x + s * 0.1, y, s * 0.8, s * 0.08);
+    ctx.fillRect(x + s * 0.1, y + s * 0.92, s * 0.8, s * 0.08);
+  }
 }
 
 function drawWater(ctx: Ctx, x: number, y: number, s: number): void {
@@ -330,8 +363,10 @@ export function drawTileDetail(
   showCastles: boolean,
 ): void {
   const terrain = tileTerrain(tile);
+  if (tileObject(tile) === OBJECT.gate) return drawGate(ctx, x, y, s, tileSubtype(tile));
   if (terrain === TERRAIN.mountain) return drawMountain(ctx, x, y, s);
   if (terrain === TERRAIN.water) return drawWater(ctx, x, y, s);
+  if (terrain === TERRAIN.wall) return drawWall(ctx, x, y, s);
 
   ctx.fillStyle = groundAt(wx, wy).shades[hashCoords(7, wx, wy) % 3]!;
   ctx.fillRect(x, y, s, s);
@@ -391,8 +426,13 @@ export function drawTileSimple(
   showCastles: boolean,
 ): void {
   const terrain = tileTerrain(tile);
+  if (tileObject(tile) === OBJECT.gate) {
+    ctx.fillStyle = tileSubtype(tile) >> 1 === 0 ? COLORS.road : COLORS.wallDark;
+    ctx.fillRect(x, y, s, s);
+    return;
+  }
   if (terrain !== TERRAIN.plain) {
-    ctx.fillStyle = terrain === TERRAIN.mountain ? COLORS.mountainDark : COLORS.water;
+    ctx.fillStyle = terrain === TERRAIN.mountain ? COLORS.mountainDark : terrain === TERRAIN.wall ? COLORS.wall : COLORS.water;
     ctx.fillRect(x, y, s, s);
     return;
   }
@@ -427,11 +467,16 @@ function hexToRgb(hex: string): [number, number, number] {
 
 const OVERVIEW_MOUNTAIN = hexToRgb(COLORS.mountainDark);
 const OVERVIEW_WATER = hexToRgb(COLORS.water);
+const OVERVIEW_WALL = hexToRgb(COLORS.wall);
+const OVERVIEW_GATE = hexToRgb(COLORS.road);
+const OVERVIEW_TOWER = hexToRgb(COLORS.wallDark);
 
 /** One pixel per tile for the whole-map view. */
 export function overviewColor(tile: number, wx: number, wy: number): [number, number, number] {
   const terrain = tileTerrain(tile);
+  if (tileObject(tile) === OBJECT.gate) return tileSubtype(tile) >> 1 === 0 ? OVERVIEW_GATE : OVERVIEW_TOWER;
   if (terrain === TERRAIN.mountain) return OVERVIEW_MOUNTAIN;
   if (terrain === TERRAIN.water) return OVERVIEW_WATER;
+  if (terrain === TERRAIN.wall) return OVERVIEW_WALL;
   return groundAt(wx, wy).rgb;
 }

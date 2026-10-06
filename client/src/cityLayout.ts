@@ -2,7 +2,7 @@ import { BUILDING_IDS, isProductionBuilding } from '../../shared/src/balance/typ
 import type { BuildingId, ProductionBuilding } from '../../shared/src/balance/types.ts';
 
 /**
- * Where everything stands inside the castle (Р-126). The city is a diamond of tiles seen in
+ * Where everything stands inside the castle (Р-128). The city is a diamond of tiles seen in
  * isometry, as in League of Kingdoms: tile (0, 0) is the top corner of the picture, x grows to
  * the lower right, y to the lower left. Every place is a square of tiles; the picture is measured
  * in units of its own, and `project` turns tiles into units.

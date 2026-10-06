@@ -1062,7 +1062,7 @@ textarea.text-input {
   outline: 2px solid var(--hud-fg);
 }
 
-/* The tapped place and the quest's place are marked on the canvas with a ring on the ground (Р-126). */
+/* The tapped place and the quest's place are marked on the canvas with a ring on the ground (Р-128). */
 .spot-selected {
   background: none;
 }
