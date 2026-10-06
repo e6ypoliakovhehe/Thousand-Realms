@@ -158,8 +158,7 @@ export function createQuestsScreen(options: QuestsScreenOptions): QuestsScreen {
     const ready = canClaimLogin(city, day);
     const login = card(t('Награда за вход'), t`День ${step + 1} из ${days}`);
     const reward = rewardText(productionReward(city, balance, balance.login.hoursByDay[step] ?? 0), balance.login.itemsByDay[step]);
-    const vip = balance.vip.loginPointsByDay[step] ?? 0;
-    login.append(el('p', 'b-effect', reward + (vip > 0 ? `, +${vip} VIP` : '')));
+    login.append(el('p', 'b-effect', reward));
     const loginAction = el('div', 'b-action');
     if (ready) loginAction.append(claimButton(t('Забрать'), () => api.claimLogin()));
     else loginAction.append(el('span', 'b-note', t`Взято сегодня. Завтра — день ${step + 1} из ${days}.`));

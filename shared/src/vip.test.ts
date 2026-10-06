@@ -92,16 +92,15 @@ test('the shop sells VIP points by its offers, for crystals (Р-118)', () => {
   for (const bad of [-1, balance.vip.offers.length, 0.5, NaN]) assert.deepEqual(buyVipPoints(city, balance, bad), { ok: false, reason: 'bad_offer' });
 });
 
-test('VIP points come from crystals and from the login reward', () => {
+test('VIP points come only from crystals: the login reward brings none (Р-120)', () => {
   assert.equal(vipPointsForCrystals(balance, 250), 250 * balance.vip.pointsPerCrystal);
   assert.equal(vipPointsForCrystals(balance, 0), 0);
   let city = createCity(balance, 0);
   for (let day = 0; day < balance.login.hoursByDay.length; day++) {
     const result = claimLogin(city, balance, 100 + day);
     assert.ok(result.ok);
-    assert.equal(result.vipPoints, balance.vip.loginPointsByDay[day]);
     city = result.city;
   }
-  assert.equal(vipPoints(city), balance.vip.loginPointsByDay.reduce((a, b) => a + b, 0));
+  assert.equal(vipPoints(city), 0);
   assert.equal(claimLogin(city, balance, 100 + balance.login.hoursByDay.length - 1).ok, false);
 });
