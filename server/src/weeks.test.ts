@@ -235,3 +235,61 @@ test('a week the server missed is drawn without the plague', () => {
   }
   store.close();
 });
+
+test('a city the plague cannot touch is skipped with its own writes undone; the rest of the world goes on', () => {
+  const real = openStore(':memory:');
+  const clock = { now: WEDNESDAY };
+  const told: { playerId: number; event: NotifyEvent }[] = [];
+  const skipped: [number, string][] = [];
+  // The report of player 2 cannot be written: his part of the plague fails after his city was saved.
+  const store = { ...real, addReport: (...args: Parameters<typeof real.addReport>) => {
+    if (args[0] === 2) throw new Error('broken city');
+    return real.addReport(...args);
+  } };
+  const game = createGame({
+    store,
+    balance,
+    worldSeed: 777,
+    now: () => clock.now,
+    notify: (playerId, event) => told.push({ playerId, event }),
+    onCityError: (playerId, what) => skipped.push([playerId, what]),
+  });
+  game.ensurePlayer(1, 'Жертва');
+  game.ensurePlayer(2, 'Сломанный');
+  real.setWeek(WEEK + 1, 'plague', clock.now, true, false);
+  for (const id of [1, 2]) setCity(real, id, (city) => ({ ...city, troops: { inf1: 10 } }), clock.now);
+  const back = armyHome(real, 1, { inf1: 10 }, NEXT + 30_000);
+  clock.now = NEXT + 60_000;
+  game.processDue();
+  assert.ok(real.getWeek(WEEK + 1)!.startedAt !== null, 'the week has begun');
+  assert.deepEqual(skipped, [[2, 'plague']]);
+  assert.deepEqual(real.getCity(2)!.city.troops, { inf1: 10 }, 'nothing of his part stayed');
+  assert.ok((real.getCity(1)!.city.troops?.inf1 ?? 0) < 20, 'the others fell ill');
+  assert.equal(real.getMarch(back.id), null, 'the marches after the week\'s beginning went on');
+  assert.deepEqual(told.filter((m) => m.event.kind === 'plague_struck').map((m) => m.playerId), [1]);
+  real.close();
+});
+
+test('a week that cannot begin is tried again a minute later, not on every pass', () => {
+  const real = openStore(':memory:');
+  const clock = { now: WEDNESDAY };
+  let fail = true;
+  const errors: number[] = [];
+  const store = { ...real, markWeekStarted: (...args: Parameters<typeof real.markWeekStarted>) => {
+    if (fail) throw new Error('disk');
+    return real.markWeekStarted(...args);
+  } };
+  const game = createGame({ store, balance, worldSeed: 777, now: () => clock.now, onWeekError: (week) => errors.push(week) });
+  game.ensurePlayer(1, 'Игрок');
+  clock.now = NEXT + 1000;
+  for (let i = 0; i < 30; i++) {
+    clock.now += 1000;
+    game.processDue();
+  }
+  assert.deepEqual(errors, [WEEK + 1], 'one try in half a minute');
+  fail = false;
+  clock.now += 60_000;
+  game.processDue();
+  assert.ok(real.getWeek(WEEK + 1)!.startedAt !== null);
+  real.close();
+});

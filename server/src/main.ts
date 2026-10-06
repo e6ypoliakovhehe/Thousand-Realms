@@ -195,8 +195,18 @@ const game = createGame({
       .readUInt32BE(0),
   // Nobody outside the server knows the weeks before the astrologers proclaim them.
   weekSeed: (week) => createHmac('sha256', config.sessionSecret).update(`week:${week}`).digest().readUInt32BE(0),
-  onWeekError: (week, error) => console.error(`week ${week} could not be drawn or begun and will be tried again:`, error),
-  onPlacesError: (event, error) => console.error(`places of event ${event} could not be given out and will be tried again:`, error),
+  onWeekError: (week, error) => {
+    console.error(`week ${week} could not be drawn or begun and will be tried again:`, error);
+    owner?.alert('week', `Неделя ${week} не началась, марши после её начала ждут; сервер пробует снова раз в минуту: ${firstLine(error)}. Подробности — в журнале сервера.`);
+  },
+  onPlacesError: (event, error) => {
+    console.error(`places of event ${event} could not be given out and will be tried again:`, error);
+    owner?.alert('event_places', `Награды мероприятия ${event} не выданы, марши после его конца ждут; сервер пробует снова раз в минуту: ${firstLine(error)}. Подробности — в журнале сервера.`);
+  },
+  onCityError: (playerId, what, error) => {
+    console.error(`player ${playerId} was skipped in ${what}:`, error);
+    owner?.alert(`city_${what}`, `Игрок ${playerId} пропущен (${what === 'plague' ? 'чума' : 'награда мероприятия'}): его город не прочитался. Остальной мир продолжил. ${firstLine(error)}`);
+  },
   // The bot writes to each player in the language he plays in, if his account has Telegram;
   // the browsers he turned notifications on in hear the same.
   notify: (playerId, event) => {

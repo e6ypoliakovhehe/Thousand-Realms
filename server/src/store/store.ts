@@ -228,6 +228,11 @@ export interface Store {
   feedback: FeedbackStore;
   /** Runs the function as one transaction: everything it writes is saved together or not at all. */
   transaction<T>(fn: () => T): T;
+  /**
+   * Like `transaction`, but inside another one it undoes only its own writes when `fn` throws:
+   * one broken city in a pass over all of them is skipped, the rest of the pass is kept.
+   */
+  savepoint<T>(fn: () => T): T;
   getPlayer(id: number): PlayerRow | null;
   /** Creates the player and the city in one transaction. Throws if the tile or the id is taken. */
   createPlayerWithCity(id: number, name: string, city: CityState, x: number, y: number, now: number): void;
@@ -1406,6 +1411,21 @@ export function openStore(path: string): Store {
     }
   }
 
+  let savepoints = 0;
+  function savepoint<T>(fn: () => T): T {
+    if (transactionDepth === 0) return transaction(fn);
+    const name = `part_${++savepoints}`;
+    db.exec(`SAVEPOINT ${name}`);
+    try {
+      const result = fn();
+      db.exec(`RELEASE ${name}`);
+      return result;
+    } catch (error) {
+      db.exec(`ROLLBACK TO ${name}; RELEASE ${name}`);
+      throw error;
+    }
+  }
+
   const castleLevelOf = (city: CityState): number => city.buildings.castle ?? 0;
   // A castle upgrade in the queue is stored next to the level, so the map shows the new
   // level from the moment it is finished, even if the owner is away.
@@ -1420,6 +1440,7 @@ export function openStore(path: string): Store {
     anticheat: createAnticheatStore(db),
     feedback: createFeedbackStore(db),
     transaction,
+    savepoint,
 
     getPlayer(id) {
       const row = selectPlayer.get(id) as Row | undefined;
