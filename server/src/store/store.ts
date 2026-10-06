@@ -936,6 +936,27 @@ export const MIGRATIONS: readonly string[] = [
   CREATE INDEX IF NOT EXISTS suspects_receiver ON suspects (receiver_id);
   CREATE INDEX IF NOT EXISTS players_last_seen ON players (last_seen_at);
 `,
+  `
+  -- The marches others see on the map are found by the rectangle of their road. An R-tree keeps
+  -- those rectangles; the triggers keep it equal to the marches, whatever writes them. A migration
+  -- that ever rebuilds the marches table must make these triggers again.
+  CREATE VIRTUAL TABLE IF NOT EXISTS march_boxes USING rtree(id, x0, x1, y0, y1);
+  DELETE FROM march_boxes;
+  INSERT INTO march_boxes (id, x0, x1, y0, y1)
+    SELECT id, MIN(from_x, to_x), MAX(from_x, to_x), MIN(from_y, to_y), MAX(from_y, to_y) FROM marches;
+  CREATE TRIGGER IF NOT EXISTS march_boxes_insert AFTER INSERT ON marches BEGIN
+    INSERT INTO march_boxes (id, x0, x1, y0, y1)
+      VALUES (new.id, MIN(new.from_x, new.to_x), MAX(new.from_x, new.to_x), MIN(new.from_y, new.to_y), MAX(new.from_y, new.to_y));
+  END;
+  CREATE TRIGGER IF NOT EXISTS march_boxes_update AFTER UPDATE OF from_x, from_y, to_x, to_y ON marches
+    WHEN old.from_x <> new.from_x OR old.from_y <> new.from_y OR old.to_x <> new.to_x OR old.to_y <> new.to_y BEGIN
+    UPDATE march_boxes SET x0 = MIN(new.from_x, new.to_x), x1 = MAX(new.from_x, new.to_x),
+      y0 = MIN(new.from_y, new.to_y), y1 = MAX(new.from_y, new.to_y) WHERE id = new.id;
+  END;
+  CREATE TRIGGER IF NOT EXISTS march_boxes_delete AFTER DELETE ON marches BEGIN
+    DELETE FROM march_boxes WHERE id = old.id;
+  END;
+`,
   STATS_SCHEMA,
 ];
 
@@ -1259,8 +1280,7 @@ export function openStore(path: string): Store {
     `SELECT ${MARCH_COLUMNS} FROM marches
       WHERE state NOT IN ('gathering', 'stationed', 'waiting') AND kind <> 'scout' AND player_id <> ?
         AND NOT (rally_id IS NOT NULL AND state = 'going' AND next_event_at >= ${NEVER})
-        AND MIN(from_x, to_x) <= ? AND MAX(from_x, to_x) >= ?
-        AND MIN(from_y, to_y) <= ? AND MAX(from_y, to_y) >= ?
+        AND id IN (SELECT id FROM march_boxes WHERE x0 <= ? AND x1 >= ? AND y0 <= ? AND y1 >= ?)
       ORDER BY id DESC LIMIT ?`,
   );
   const selectRallyMembers = db.prepare(`SELECT ${MARCH_COLUMNS} FROM marches WHERE rally_id = ? ORDER BY id`);
