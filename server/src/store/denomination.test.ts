@@ -46,7 +46,7 @@ test('a world saved before the denomination holds the same worth in the new numb
     // The world as the release before the denomination left it.
     const db = new DatabaseSync(path);
     // Migrations after it are undone too: they add tables, and the denomination is found by its place.
-    db.exec(`ALTER TABLE activity DROP COLUMN sessions; ALTER TABLE activity DROP COLUMN seconds; ALTER TABLE crystal_ledger DROP COLUMN refund_claimed; DROP TABLE feedback; DROP TABLE fog; DROP TABLE forts; PRAGMA user_version = ${MIGRATIONS.findIndex((sql) => sql.includes('Denomination (Р-103)'))}`);
+    db.exec(`DROP TRIGGER march_boxes_insert; DROP TRIGGER march_boxes_update; ALTER TABLE marches DROP COLUMN via; ALTER TABLE activity DROP COLUMN sessions; ALTER TABLE activity DROP COLUMN seconds; ALTER TABLE crystal_ledger DROP COLUMN refund_claimed; DROP TABLE feedback; DROP TABLE fog; DROP TABLE forts; PRAGMA user_version = ${MIGRATIONS.findIndex((sql) => sql.includes('Denomination (Р-103)'))}`);
     db.close();
 
     store = openStore(path);

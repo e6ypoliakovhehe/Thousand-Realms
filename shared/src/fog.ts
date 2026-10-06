@@ -1,4 +1,5 @@
 import { CHUNK_SIZE, CHUNKS_PER_SIDE, MAP_SIZE } from './map/constants.ts';
+import { routePoint } from './map/route.ts';
 
 /**
  * The fog of war (Р-106). The map is covered until the player has seen it: the land around his
@@ -157,13 +158,15 @@ export function decodeFog(text: unknown): Fog {
   return fog;
 }
 
-/** What of a march the map shows: its two ends and its times. */
+/** What of a march the map shows: its two ends, the turning points of its road between them, and its times. */
 export interface MarchLine {
   state: 'going' | 'returning';
   fromX: number;
   fromY: number;
   toX: number;
   toY: number;
+  /** The turning points of the road (Р-128); absent when it is straight. */
+  via?: { x: number; y: number }[];
   departAt: number;
   arriveAt: number;
   returnAt: number | null;
@@ -173,23 +176,35 @@ export interface MarchLine {
  * The part of a march's road that can be seen from its seen end, as a march of its own: the end
  * in the fog moves to where the road leaves the seen land, and the times move with it, so the
  * march stands where it really is for as long as it is in sight. The tile it came from or goes to
- * under the fog is never sent (Р-106); only the direction of the road is. Null when neither end is seen.
+ * under the fog is never sent (Р-106), nor the turning points of the road there; only the direction
+ * of the road is. Null when neither end is seen.
  */
 export function clipToSight<T extends MarchLine>(fog: Fog, march: T): T | null {
   const seesFrom = sees(fog, march.fromX, march.fromY);
   const seesTo = sees(fog, march.toX, march.toY);
   if (seesFrom && seesTo) return march;
   if (!seesFrom && !seesTo) return null;
-  const dx = march.toX - march.fromX;
-  const dy = march.toY - march.fromY;
-  const steps = Math.max(Math.abs(dx), Math.abs(dy), 1);
-  const at = (t: number): { x: number; y: number } => ({ x: march.fromX + dx * t, y: march.fromY + dy * t });
+  const via = march.via ?? [];
+  const points = [march.fromX, march.fromY, ...via.flatMap((p) => [p.x, p.y]), march.toX, march.toY];
+  // How far along the road each turning point stands, as a share of its length.
+  const along: number[] = [];
+  let length = 0;
+  for (let j = 2; j < points.length; j += 2) {
+    length += Math.hypot(points[j]! - points[j - 2]!, points[j + 1]! - points[j - 1]!);
+    along.push(length);
+  }
+  const route = { points, length, reached: true };
+  const shareOf = (i: number): number => (length > 0 ? along[i]! / length : 0);
+  const steps = Math.max(1, Math.ceil(length));
+  const at = (t: number): { x: number; y: number } => routePoint(route, t);
   const seen = (t: number): boolean => {
     const p = at(t);
     return sees(fog, Math.round(p.x), Math.round(p.y));
   };
   const travel = march.arriveAt - march.departAt;
   const round = (n: number): number => Math.round(n * 100) / 100;
+  const { via: _all, ...rest } = march;
+  const keep = (kept: { x: number; y: number }[]): { via?: { x: number; y: number }[] } => (kept.length > 0 ? { via: kept } : {});
   if (seesTo) {
     // Walking back from the seen end: s is the last point of the road still in sight.
     let i = steps;
@@ -197,16 +212,17 @@ export function clipToSight<T extends MarchLine>(fog: Fog, march: T): T | null {
     const s = i / steps;
     const p = at(s);
     return {
-      ...march,
+      ...rest,
+      ...keep(via.filter((_, k) => shareOf(k) > s)),
       fromX: round(p.x),
       fromY: round(p.y),
       departAt: Math.round(march.departAt + s * travel),
       returnAt: march.returnAt === null ? null : Math.round(march.returnAt - s * travel),
-    };
+    } as T;
   }
   let i = 0;
   while (i < steps && seen((i + 1) / steps)) i++;
   const s = i / steps;
   const p = at(s);
-  return { ...march, toX: round(p.x), toY: round(p.y), arriveAt: Math.round(march.departAt + s * travel) };
+  return { ...rest, ...keep(via.filter((_, k) => shareOf(k) < s)), toX: round(p.x), toY: round(p.y), arriveAt: Math.round(march.departAt + s * travel) } as T;
 }

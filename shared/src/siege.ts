@@ -14,7 +14,8 @@ import type { HuntForecast, ReportHero } from './hunt.ts';
 import { armyBoost, marchSpeedBonus } from './bonus.ts';
 import type { ArmyBoost, TroopBoost } from './bonus.ts';
 import { shareSurvivors } from './reinforce.ts';
-import { tileDistance, travelMs } from './march.ts';
+import { roadLength, tileDistance, travelMs, withVia } from './march.ts';
+import type { Point } from './march.ts';
 import type { March } from './march.ts';
 import { areaRoute, areaSquare, scoutRoute } from './map/route.ts';
 import type { Route } from './map/route.ts';
@@ -168,9 +169,11 @@ export function planAttack(
     hero?: BattleHero | null;
     city: CityState;
     now: number;
+    /** The turning points of the road through the gates (Р-128). */
+    via?: readonly Point[];
   },
 ): Omit<March, 'id'> {
-  const distance = tileDistance(input.from.x, input.from.y, input.to.x, input.to.y);
+  const distance = roadLength(input.from, input.to, input.via);
   const arriveAt = input.now + armyTravelMs(balance, input.city, input.troops, distance, input.hero);
   return {
     playerId: input.playerId,
@@ -187,6 +190,7 @@ export function planAttack(
     troops: input.troops,
     loot: null,
     ...(input.hero ? { hero: input.hero } : {}),
+    ...withVia(input.via),
     departAt: input.now,
     arriveAt,
     gatherUntil: null,

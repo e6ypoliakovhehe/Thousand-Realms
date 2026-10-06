@@ -50,6 +50,7 @@ const SHIPPED = [
   '14ef159722ad293c',
   '42ad69ebb671cff4',
   'c737a2af4fbad5e0',
+  '8802e7080216b577',
 ];
 
 const fingerprint = (sql: string): string => createHash('sha256').update(sql).digest('hex').slice(0, 16);
@@ -105,5 +106,24 @@ test('the boxes of the marches follow every write of the marches: made, moved, d
   store.deleteMarch(b.id);
   assert.deepEqual(near(250, 250, 260, 260), [a.id], 'the deleted march is gone, the moved one is there');
   assert.deepEqual(near(0, 0, 50, 50), []);
+  store.close();
+});
+
+test('the box of a march takes in the turning points of its road (Р-128)', () => {
+  const store = openStore(':memory:');
+  store.createPlayerWithCity(1, 'Анна', createCity(loadBalance(), 0), 100, 100, 0);
+  const base = {
+    playerId: 1, kind: 'hunt' as const, state: 'going' as const, fromX: 100, fromY: 100, toX: 140, toY: 90,
+    resource: 'food' as const, nodeLevel: 1, capacity: 0, amount: 0, troops: { inf1: 5 }, loot: null,
+    departAt: 0, arriveAt: 1000, gatherUntil: null, returnAt: null, nextEventAt: 1000,
+  };
+  const a = store.insertMarch({ ...base, via: [{ x: 120, y: 200 }] });
+  const near = (x0: number, y0: number, x1: number, y1: number): number[] => store.marchesNear(2, x0, y0, x1, y1, 10).map((m) => m.id);
+  assert.deepEqual(near(115, 190, 125, 210), [a.id], 'the bend of the road is in the box');
+  assert.deepEqual(store.getMarch(a.id)?.via, [{ x: 120, y: 200 }]);
+  const { via: _via, ...straight } = store.getMarch(a.id)!;
+  store.updateMarch(straight);
+  assert.deepEqual(near(115, 190, 125, 210), [], 'a straight road again: the box shrinks');
+  assert.equal(store.getMarch(a.id)?.via, undefined);
   store.close();
 });

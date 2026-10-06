@@ -498,6 +498,21 @@ export const EN: Record<string, string> = {
   'Горы': 'Mountains',
   'Вода': 'Water',
   'Ворота': 'Gate',
+  'Ворота Срединных земель': 'Midlands Gate',
+  'Ворота Сердца королевства': 'Heart Gate',
+  'Ворота Тронных земель': 'Throne Gate',
+  'Дорога закрыта чужими воротами': 'The road is shut by a foreign gate',
+  'Все дороги туда закрыты: ворота на пути держит другой альянс': 'Every road there is shut: another alliance holds a gate on the way',
+  'Все дороги туда закрыты: ворота на пути держит другой альянс. Возьмите их сбором своего альянса':
+    'Every road there is shut: another alliance holds a gate on the way. Take it with a rally of your alliance',
+  'Через ворота идут войска и обозы: хребет между землями иначе не перейти': 'Armies and caravans pass through the gates: there is no other way across the ridge between the lands',
+  'Ворота, которые держит альянс, закрыты для войск и обозов других альянсов, а земля вокруг — {0}×{1} клеток — становится землёй альянса':
+    'A gate an alliance holds is shut to the armies and caravans of other alliances, and the land around it, {0}×{1} tiles, becomes the alliance\'s land',
+  'Держит ваш альянс: ворота открыты только для своих': 'Held by your alliance: the gate is open to your own only',
+  'Ворота закрыты: их держит альянс [{0}]': 'The gate is shut: alliance [{0}] holds it',
+  'Ворота берут сбором альянса с подступов: не дальше {0} клеток от земли альянса': 'A gate is taken by an alliance rally from the approaches: no farther than {0} tiles from the alliance\'s land',
+  'Воины встанут в воротах и будут биться за них с чужими сборами. Поход занят, пока вы не вернёте войско':
+    'The soldiers will stand in the gate and fight for it against other rallies. The march slot stays busy until you call them back',
   'Чудовище, ур. {0}': 'Monster, lvl {0}',
   'Кристальная шахта, ур. {0}': 'Crystal Mine, lvl {0}',
   'Свободная земля': 'Free land',

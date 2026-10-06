@@ -3,7 +3,8 @@ import type { CityState } from './city.ts';
 import type { BattleHero } from './heroes.ts';
 import { armyLoadBonus } from './bonus.ts';
 import { armyLoad, armyTravelMs } from './hunt.ts';
-import { cityCaravanCapacity, cityTravelMs, gatherMs, tileDistance } from './march.ts';
+import { cityCaravanCapacity, cityTravelMs, gatherMs, roadLength, withVia } from './march.ts';
+import type { Point } from './march.ts';
 import type { March } from './march.ts';
 
 /**
@@ -38,9 +39,11 @@ export function planForage(
     /** The city the army leaves from: its research and VIP set the speed. */
     city: CityState;
     now: number;
+    /** The turning points of the road through the gates (Р-128). */
+    via?: readonly Point[];
   },
 ): Omit<March, 'id'> {
-  const distance = tileDistance(input.from.x, input.from.y, input.to.x, input.to.y);
+  const distance = roadLength(input.from, input.to, input.via);
   const arriveAt = input.now + armyTravelMs(balance, input.city, input.troops, distance, input.hero);
   return {
     playerId: input.playerId,
@@ -57,6 +60,7 @@ export function planForage(
     troops: input.troops,
     loot: null,
     ...(input.hero ? { hero: input.hero } : {}),
+    ...withVia(input.via),
     departAt: input.now,
     arriveAt,
     gatherUntil: null,
