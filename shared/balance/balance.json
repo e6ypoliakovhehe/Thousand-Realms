@@ -10255,6 +10255,12 @@
   },
   "vip": {
     "pointsPerCrystal": 1,
+    "offers": [
+      100,
+      500,
+      2000,
+      10000
+    ],
     "loginPointsByDay": [
       10,
       15,

@@ -86,7 +86,7 @@ export interface CrystalChange {
   playerId: number;
   /** Positive: crystals come in; negative: they are spent. Never zero. */
   delta: number;
-  /** Why: 'admin', 'speedup', 'shield', and later the ways of buying. */
+  /** Why: 'admin', 'speedup', 'shield', 'vip', and later the ways of buying. */
   reason: string;
   /** What the change is about: an order, a payment. A payment reference is credited once. */
   ref?: string | null;
@@ -329,8 +329,9 @@ export interface Store {
   /**
    * Marks a payment refunded and takes back its crystals: as many as are left, up to what it gave,
    * and none from an account made after the payment (the one that paid was deleted). Its crystals
-   * already spent have brought VIP points: `pointsPerCrystal` of them for each such crystal are
-   * taken back too, in the same transaction. Null when the payment is unknown or refunded already.
+   * already spent may have bought VIP points (Р-117): of the missing crystals, as many as the account
+   * spent on VIP since the payment are counted, and `pointsPerCrystal` points for each are taken back
+   * too, in the same transaction. Null when the payment is unknown or refunded already.
    */
   refundStarPayment(chargeId: string, at: number, pointsPerCrystal: number): { taken: number; vipTaken: number; payment: StarPayment } | null;
   /** Erases the player and everything that is his. His marches must be dealt with first. */
@@ -1049,6 +1050,7 @@ export function openStore(path: string): Store {
   });
   const selectCrystals = db.prepare('SELECT crystals FROM players WHERE id = ?');
   const updateCrystals = db.prepare('UPDATE players SET crystals = ? WHERE id = ?');
+  const selectVipSpentSince = db.prepare("SELECT COALESCE(SUM(-delta), 0) AS spent FROM crystal_ledger WHERE player_id = ? AND reason = 'vip' AND at >= ?");
   const selectLedgerRef = db.prepare('SELECT 1 AS hit FROM crystal_ledger WHERE reason = ? AND ref = ?');
   const insertLedger = db.prepare('INSERT INTO crystal_ledger (player_id, delta, balance, reason, ref, note, at) VALUES (?, ?, ?, ?, ?, ?, ?)');
   const selectLedger = db.prepare('SELECT id, delta, balance, reason, ref, note, at FROM crystal_ledger WHERE player_id = ? ORDER BY id DESC LIMIT ?');
@@ -1779,12 +1781,13 @@ export function openStore(path: string): Store {
         const same = player !== null && player.createdAt <= payment.paidAt;
         const taken = same ? Math.min(payment.credited, store.crystals(accountId)) : 0;
         if (taken > 0) store.changeCrystals({ playerId: accountId, delta: -taken, reason: 'stars_refund', ref: chargeId, note: payment.orderId === null ? null : `заказ ${payment.orderId}`, at });
-        // The crystals not found on the balance were spent, and spending brought VIP points (Р-090).
+        // The crystals not found on the balance were spent; those spent on VIP since bought points (Р-117).
         let vipTaken = 0;
         const record = same ? store.getCity(accountId) : null;
         if (record) {
+          const onVip = Number((selectVipSpentSince.get(accountId, payment.paidAt) as Row).spent);
           const before = vipPoints(record.city);
-          const city = removeVipPoints(record.city, (payment.credited - taken) * pointsPerCrystal);
+          const city = removeVipPoints(record.city, Math.min(payment.credited - taken, onVip) * pointsPerCrystal);
           vipTaken = before - vipPoints(city);
           if (vipTaken > 0) store.saveCity(accountId, city, at);
         }

@@ -5,7 +5,7 @@ import { buildSpeedBonus, caravanCapacityBonus, marchSpeedBonus, productionBonus
 import { createCity } from './city.ts';
 import { orderSpeedupPrice, speedUp, speedupPrice } from './crystals.ts';
 import { claimLogin } from './daily.ts';
-import { addVipPoints, vipFreeSpeedupMs, vipLevel, vipPoints, vipPointsForCrystals, vipPointsToNext } from './vip.ts';
+import { addVipPoints, buyVipPoints, vipFreeSpeedupMs, vipLevel, vipOfferPrice, vipPoints, vipPointsForCrystals, vipPointsToNext } from './vip.ts';
 
 const balance = loadBalance();
 const MIN = 60_000;
@@ -77,7 +77,19 @@ test('VIP finishes a build or research near its end for free, never training or 
   assert.equal(built.city.buildings.castle, 4);
 });
 
-test('VIP points come from crystals spent and from the login reward', () => {
+test('the shop sells VIP points by its offers, for crystals (Р-117)', () => {
+  const city = createCity(balance, 0);
+  const result = buyVipPoints(city, balance, 0);
+  assert.ok(result.ok);
+  assert.equal(result.points, balance.vip.offers[0]);
+  assert.equal(result.price, vipOfferPrice(balance, result.points));
+  assert.equal(vipPoints(result.city), result.points);
+  assert.equal(vipPoints(city), 0, 'the input is not changed');
+  assert.equal(vipLevel(result.city, balance), 1, 'the smallest offer reaches VIP 1');
+  for (const bad of [-1, balance.vip.offers.length, 0.5, NaN]) assert.deepEqual(buyVipPoints(city, balance, bad), { ok: false, reason: 'bad_offer' });
+});
+
+test('VIP points come from crystals and from the login reward', () => {
   assert.equal(vipPointsForCrystals(balance, 250), 250 * balance.vip.pointsPerCrystal);
   assert.equal(vipPointsForCrystals(balance, 0), 0);
   let city = createCity(balance, 0);
