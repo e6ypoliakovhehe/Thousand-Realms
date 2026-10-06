@@ -5,6 +5,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { createCity } from '../../../shared/src/city.ts';
+import { loadBalance } from '../loadBalance.ts';
 import { MIGRATIONS, openStore } from './store.ts';
 
 /**
@@ -45,6 +47,7 @@ const SHIPPED = [
   'ee522d2835889a4d',
   'afaf6abaeb37ec9f',
   '03664695075b2a3a',
+  '14ef159722ad293c',
 ];
 
 const fingerprint = (sql: string): string => createHash('sha256').update(sql).digest('hex').slice(0, 16);
@@ -80,4 +83,25 @@ test('a migration that fails leaves the file as it was and lets it go', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('the boxes of the marches follow every write of the marches: made, moved, deleted', () => {
+  const store = openStore(':memory:');
+  store.createPlayerWithCity(1, 'Анна', createCity(loadBalance(), 0), 100, 100, 0);
+  const base = {
+    playerId: 1, kind: 'hunt' as const, state: 'going' as const, fromX: 100, fromY: 100, toX: 140, toY: 90,
+    resource: 'food' as const, nodeLevel: 1, capacity: 0, amount: 0, troops: { inf1: 5 }, loot: null,
+    departAt: 0, arriveAt: 1000, gatherUntil: null, returnAt: null, nextEventAt: 1000,
+  };
+  const a = store.insertMarch(base);
+  const b = store.insertMarch({ ...base, toX: 300, toY: 300 });
+  const near = (x0: number, y0: number, x1: number, y1: number): number[] => store.marchesNear(2, x0, y0, x1, y1, 10).map((m) => m.id).sort();
+  assert.deepEqual(near(120, 95, 125, 105), [a.id, b.id].sort());
+  assert.deepEqual(near(250, 250, 260, 260), [b.id]);
+  store.updateMarch({ ...a, toX: 500, toY: 500 });
+  assert.deepEqual(near(450, 450, 460, 460), [a.id]);
+  store.deleteMarch(b.id);
+  assert.deepEqual(near(250, 250, 260, 260), [a.id], 'the deleted march is gone, the moved one is there');
+  assert.deepEqual(near(0, 0, 50, 50), []);
+  store.close();
 });
