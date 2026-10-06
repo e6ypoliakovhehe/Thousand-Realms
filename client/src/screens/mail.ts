@@ -3,6 +3,8 @@ import { formatDuration } from '../../../shared/src/format.ts';
 import type { StoredReport } from '../../../shared/src/protocol.ts';
 import type { Api } from '../api.ts';
 import { el, setText } from '../dom.ts';
+import { icon } from '../icons.ts';
+import type { IconId } from '../icons.ts';
 import { describeReport, groupOf } from '../reportText.ts';
 import type { ReportGroup } from '../reportText.ts';
 import type { GameStore } from '../store.ts';
@@ -10,8 +12,9 @@ import { t } from '../../../shared/src/i18n.ts';
 
 /**
  * The mail: reports of battles and scouting, the game's own letters (plague, event places) and
- * the owner's announcement. Letters the player has not opened yet carry a mark here and a count
- * on the tab; what was read is remembered on this device.
+ * the owner's announcement. The list shows the subjects; a tap opens the letter with its text
+ * (Р-122). A letter not yet opened carries a dot here and counts on the tab; what was read is
+ * remembered on this device.
  */
 
 export interface MailScreenOptions {
@@ -46,25 +49,32 @@ const EMPTY_TEXT: Record<Filter, string> = {
   system: 'Писем от игры пока нет.',
 };
 
+const GROUP_ICONS: Record<ReportGroup, IconId> = { battle: 'i-troops', scout: 'i-eye', system: 'i-bell' };
+
 const RETRY_MS = 5000;
 const SEEN_KEY = 'thegame.mailSeen';
 
 interface Seen {
-  /** The newest report the player has seen. */
+  /** Every report up to this one is read. */
   report: number;
-  /** The announcement the player has seen. */
+  /** Newer reports the player has opened. */
+  read: number[];
+  /** The announcement the player has read. */
   notice: number;
 }
 
 function loadSeen(lastReportId: number): Seen {
   try {
-    const saved = JSON.parse(localStorage.getItem(SEEN_KEY) ?? 'null') as { report?: unknown; notice?: unknown } | null;
-    if (saved && typeof saved.report === 'number' && typeof saved.notice === 'number') return { report: saved.report, notice: saved.notice };
+    const saved = JSON.parse(localStorage.getItem(SEEN_KEY) ?? 'null') as { report?: unknown; notice?: unknown; read?: unknown } | null;
+    if (saved && typeof saved.report === 'number' && typeof saved.notice === 'number') {
+      const read = Array.isArray(saved.read) ? saved.read.filter((id): id is number => typeof id === 'number') : [];
+      return { report: saved.report, notice: saved.notice, read };
+    }
   } catch {
     // No storage, or something else in it: start from what the server has now.
   }
   // The first time on this device: old reports are not news, a running announcement is.
-  const seen = { report: lastReportId, notice: 0 };
+  const seen = { report: lastReportId, notice: 0, read: [] };
   saveSeen(seen);
   return seen;
 }
@@ -87,9 +97,8 @@ export function createMailScreen(options: MailScreenOptions): MailScreen {
   let loading = false;
   let failedAt = -Infinity;
   let seen = loadSeen(store.view().lastReportId);
-  /** Reports newer than this are marked as new while the mail stays open. */
-  let newFrom = seen.report;
-  let noticeNew = false;
+  /** The open letter: a report's id, or 'notice' for the announcement; null shows the list. */
+  let opened: number | 'notice' | null = null;
 
   root.textContent = '';
   root.classList.add('screen-column');
@@ -107,19 +116,55 @@ export function createMailScreen(options: MailScreenOptions): MailScreen {
     tabButtons.set(id, button);
     tabs.append(button);
   }
-  const list = el('section', 'b-list');
-  scroll.append(title, tabs, list);
+  const readAll = el('button', 'link-button mail-read-all', t('Прочитать все'));
+  readAll.type = 'button';
+  readAll.addEventListener('click', () => {
+    const notice = store.view().announcement?.id ?? seen.notice;
+    seen = { report: Math.max(seen.report, loadedReportId, ...reports.map((r) => r.id)), notice: Math.max(seen.notice, notice), read: [] };
+    saveSeen(seen);
+    render();
+    options.onUnread();
+  });
+  const list = el('section', 'b-list mail-list');
+  // The open letter takes the place of the list; «Назад» brings the list back.
+  const letter = el('article', 'b-row report mail-letter');
+  letter.hidden = true;
+  scroll.append(title, tabs, readAll, list, letter);
   root.append(scroll);
 
-  /** While the mail is open, everything in it counts as read. */
-  function markRead(): void {
-    if (!visible) return;
-    const newest = Math.max(seen.report, loadedReportId, ...reports.map((r) => r.id));
-    const notice = store.view().announcement?.id ?? seen.notice;
-    if (newest === seen.report && notice === seen.notice) return;
-    seen = { report: newest, notice: Math.max(seen.notice, notice) };
+  const isUnread = (id: number): boolean => id > seen.report && !seen.read.includes(id);
+  const noticeUnread = (): boolean => {
+    const announcement = store.view().announcement;
+    return announcement ? announcement.id > seen.notice : false;
+  };
+
+  /** The letter was opened: it is read from now on. */
+  function markRead(which: number | 'notice'): void {
+    if (which === 'notice') {
+      const id = store.view().announcement?.id;
+      if (id === undefined || id <= seen.notice) return;
+      seen = { ...seen, notice: id };
+    } else {
+      if (!isUnread(which)) return;
+      seen = { ...seen, read: [...seen.read, which] };
+    }
+    compact();
     saveSeen(seen);
     options.onUnread();
+  }
+
+  /** Read reports in a row move into `report`; ids the server no longer lists are dropped. */
+  function compact(): void {
+    if (loadedReportId < 0) return;
+    let report = seen.report;
+    const ids = reports.map((r) => r.id).filter((id) => id > report).sort((a, b) => a - b);
+    for (const id of ids) {
+      if (!seen.read.includes(id)) break;
+      report = id;
+    }
+    // Every report the server lists is read: the newest it knows of is read too.
+    if (ids.every((id) => id <= report)) report = Math.max(report, loadedReportId);
+    seen = { ...seen, report, read: seen.read.filter((id) => id > report && ids.includes(id)) };
   }
 
   async function load(): Promise<void> {
@@ -130,7 +175,6 @@ export function createMailScreen(options: MailScreenOptions): MailScreen {
     try {
       reports = await api.reports();
       loadedReportId = upTo;
-      markRead();
       render();
       options.onUnread();
     } catch {
@@ -152,59 +196,98 @@ export function createMailScreen(options: MailScreenOptions): MailScreen {
 
   function render(): void {
     if (!visible) return;
+    const announcement = store.view().announcement ?? null;
+    if (opened === 'notice' && !announcement) opened = null;
+    const report = typeof opened === 'number' ? reports.find((r) => r.id === opened) : undefined;
+    if (typeof opened === 'number' && !report) opened = null;
+    const reading = opened !== null;
+    for (const part of [title, tabs, readAll, list]) part.hidden = reading;
+    letter.hidden = !reading;
+    if (reading) return renderLetter(report ?? null);
+
     for (const [id, button] of tabButtons) button.classList.toggle('research-tab-on', id === filter);
     list.textContent = '';
-    const announcement = store.view().announcement ?? null;
-    if (announcement && (filter === 'all' || filter === 'system')) {
-      const card = el('article', `b-row report report-plain${noticeNew ? ' report-new' : ''}`);
-      const head = el('div', 'b-head');
-      head.append(el('h3', '', t('Объявление')));
-      card.append(head, el('p', 'b-effect', announcement.text));
-      list.append(card);
-    }
+    const withNotice = announcement !== null && (filter === 'all' || filter === 'system');
+    if (withNotice) list.append(row('notice', 'i-info', t('Объявление'), 'plain', null, noticeUnread()));
     const shown = reports.filter((stored) => filter === 'all' || groupOf(stored.report) === filter);
-    if (shown.length === 0 && !(announcement && (filter === 'all' || filter === 'system'))) {
+    readAll.hidden = !(noticeUnread() || reports.some((r) => isUnread(r.id)));
+    if (shown.length === 0 && !withNotice) {
       list.append(el('div', 'locked-row', t(EMPTY_TEXT[filter])));
       return;
     }
-    for (const { id, at, report } of shown) {
-      const text = describeReport(balance, report);
-      const card = el('article', `b-row report report-${text.tone}${id > newFrom ? ' report-new' : ''}`);
-      const head = el('div', 'b-head');
-      const age = el('span', 'b-level report-age', ageText(at));
-      age.dataset.at = String(at);
-      head.append(el('h3', '', text.title), age);
-      card.append(head);
-      for (const line of text.lines) card.append(el('p', 'b-effect', line));
-      list.append(card);
+    for (const { id, at, report: body } of shown) {
+      const text = describeReport(balance, body);
+      list.append(row(id, GROUP_ICONS[groupOf(body)], text.title, text.tone, at, isUnread(id)));
     }
   }
 
+  /** One line of the list: the subject and how long ago; a tap opens the letter. */
+  function row(which: number | 'notice', iconId: IconId, subject: string, tone: string, at: number | null, unread: boolean): HTMLElement {
+    const button = el('button', `mail-row report-${tone}${unread ? ' mail-unread' : ''}`);
+    button.type = 'button';
+    const square = el('span', 'mail-row-icon');
+    square.append(icon(iconId));
+    const text = el('span', 'mail-row-text');
+    text.append(el('span', 'mail-row-subject', subject));
+    if (at !== null) {
+      const age = el('span', 'mail-row-age report-age', ageText(at));
+      age.dataset.at = String(at);
+      text.append(age);
+    }
+    button.append(square, text);
+    button.addEventListener('click', () => {
+      opened = which;
+      markRead(which);
+      render();
+      scroll.scrollTop = 0;
+    });
+    return button;
+  }
+
+  function renderLetter(stored: StoredReport | null): void {
+    letter.textContent = '';
+    const back = el('button', 'link-button mail-back', t('‹ Все письма'));
+    back.type = 'button';
+    back.addEventListener('click', () => {
+      opened = null;
+      render();
+    });
+    const head = el('div', 'b-head');
+    letter.append(back, head);
+    if (!stored) {
+      letter.className = 'b-row report mail-letter report-plain';
+      head.append(el('h3', '', t('Объявление')));
+      letter.append(el('p', 'b-effect', store.view().announcement?.text ?? ''));
+      return;
+    }
+    const text = describeReport(balance, stored.report);
+    letter.className = `b-row report mail-letter report-${text.tone}`;
+    const age = el('span', 'b-level report-age', ageText(stored.at));
+    age.dataset.at = String(stored.at);
+    head.append(el('h3', '', text.title), age);
+    for (const line of text.lines) letter.append(el('p', 'b-effect', line));
+  }
+
   function tick(): void {
-    for (const age of list.querySelectorAll<HTMLElement>('.report-age')) setText(age, ageText(Number(age.dataset.at)));
+    for (const age of scroll.querySelectorAll<HTMLElement>('.report-age')) setText(age, ageText(Number(age.dataset.at)));
     maybeLoad();
     store.poll();
   }
 
   store.subscribe(() => {
     maybeLoad();
-    if (visible) {
-      markRead();
-      render();
-    }
+    if (visible && opened === null) render();
     options.onUnread();
   });
   maybeLoad();
 
   return {
     show() {
-      newFrom = seen.report;
-      const announcement = store.view().announcement;
-      noticeNew = announcement ? announcement.id > seen.notice : false;
+      // The tab always opens on the list.
+      opened = null;
       visible = true;
       root.hidden = false;
       render();
-      markRead();
       void store.refresh();
       maybeLoad();
       if (!timer) timer = setInterval(tick, 1000);
@@ -222,7 +305,7 @@ export function createMailScreen(options: MailScreenOptions): MailScreen {
         // Something new came and the list is not here yet.
         return notice > 0 ? notice : true;
       }
-      return reports.filter((r) => r.id > seen.report).length + notice;
+      return reports.filter((r) => isUnread(r.id)).length + notice;
     },
   };
 }
