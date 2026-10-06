@@ -1,7 +1,7 @@
 import type { BuildingId } from '../../../shared/src/balance/types.ts';
 import { ZOOM_IN, cityToScreen, clampCity, fitCamera, fitZoom, focusTarget, panCity, screenToCity, zoomCity } from '../cityCamera.ts';
 import type { CityCamera } from '../cityCamera.ts';
-import { CITY_WIDTH, FILLER_SPOTS, FIXED_BUILDINGS, boundsOf, cityCenter, drawOrder, fillerCount, pickSpot, project, scenePicture, spotId, spotOf, spotPolygon, standingOf } from '../cityLayout.ts';
+import { CITY_WIDTH, FILLER_SPOTS, FIXED_BUILDINGS, boundsOf, cityCenter, drawOrder, fillerCount, fillerHeight, pickSpot, project, scenePicture, spotId, spotOf, spotPolygon, standingOf } from '../cityLayout.ts';
 import type { Spot, SpotKey, Standing } from '../cityLayout.ts';
 import { el, setText } from '../dom.ts';
 import { icon, setIcon } from '../icons.ts';
@@ -211,14 +211,14 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
     const fillers = FILLER_SPOTS.slice(0, fillerCount(castleLevel));
     const fillerLook = lookFor(castleLevel, castleLevel);
     for (const f of fillers) {
-      items.push({ standing: { x0: f.x, y0: f.y, x1: f.x + f.w, y1: f.y + f.d, height: 1 }, draw: () => drawFiller(ctx, f, picture, fillerLook) });
+      items.push({ standing: { x0: f.x, y0: f.y, x1: f.x + f.w, y1: f.y + f.d, height: fillerHeight(f) }, draw: () => drawFiller(ctx, f, picture, fillerLook) });
     }
-    const houses: { spot: Spot; look: ReturnType<typeof lookFor> }[] = [];
+    const houses: { id: BuildingId; spot: Spot; look: ReturnType<typeof lookFor> }[] = [];
     for (const spot of spots) {
       const place = spotOf(spot.key);
       const isGate = spot.key.kind === 'building' && spot.key.building === 'wall';
       const look = lookFor(castleLevel, spot.level);
-      if (spot.art.kind === 'building' && spot.key.kind === 'building' && !['castle', 'wall', 'watchtower', 'range', 'siegeWorkshop'].includes(spot.key.building)) houses.push({ spot: place, look });
+      if (spot.art.kind === 'building' && spot.key.kind === 'building' && !['castle', 'wall', 'watchtower', 'range', 'siegeWorkshop'].includes(spot.key.building)) houses.push({ id: spot.key.building, spot: place, look });
       items.push({
         standing: standingOf(place),
         draw: () => {

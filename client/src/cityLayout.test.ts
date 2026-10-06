@@ -17,6 +17,7 @@ import {
   cityLanes,
   drawOrder,
   fillerCount,
+  fillerHeight,
   insideCity,
   plotSpot,
   pickSpot,
@@ -129,6 +130,10 @@ test('there is air between the places: no two closer than 0.8 tiles, the keep cl
   assert.equal(fillerCount(1), 1);
   assert.ok(fillerCount(12) > fillerCount(3));
   assert.equal(fillerCount(30), FILLER_SPOTS.length);
+  // The fillers are of several kinds, and every kind has a height for the order of drawing.
+  assert.ok(new Set(FILLER_SPOTS.map((f) => f.kind)).size >= 4);
+  for (const f of FILLER_SPOTS) assert.ok(fillerHeight(f) > 0.5 && fillerHeight(f) < 3, `filler ${f.kind} has a sensible height`);
+  assert.ok(fillerHeight({ x: 0, y: 0, w: 0.8, d: 0.7, along: 'x', kind: 'tall' }) > fillerHeight({ x: 0, y: 0, w: 0.8, d: 0.7, along: 'x', kind: 'stall' }));
 });
 
 test('the yard grows outward as plots open, on both sides of the city, and more plots than listed still have a place', () => {

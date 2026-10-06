@@ -1,7 +1,7 @@
 import type { BuildingId } from '../../../shared/src/balance/types.ts';
 import type { ZoneId } from '../../../shared/src/map/zones.ts';
 import { CITY, CITY_CORNERS, CUT, GATE_Y, HALF_W, MOAT_FROM, MOAT_TO, WALL_THICK, YARD_FROM, cityLanes, insideCity, plotSpot, project, unproject, spotFootprint, tileExtent } from '../cityLayout.ts';
-import type { Picture, Spot, Standing } from '../cityLayout.ts';
+import type { Filler, Picture, Spot, Standing } from '../cityLayout.ts';
 import type { Cart, Puff, Walker } from './cityLife.ts';
 import type { Look, Tier } from './cityLook.ts';
 
@@ -387,13 +387,19 @@ interface HouseOptions {
   door?: number | null;
   doorW?: number;
   doorH?: number;
-  /** Windows on the left face at these tiles. */
+  /** Windows on the left face at these tiles; left out, the house sets its own rows out evenly. */
   windows?: readonly number[];
-  /** Windows on the right face at these tiles (from the first step of detail on). */
+  /** Windows on the right face at these tiles; left out, set out evenly like the left ones. */
   rightWindows?: readonly number[];
+  /** The ground row of the left face, when it differs from the rows above (an arcade, a hatch): `[]` for none. */
+  lower?: readonly number[];
   eave?: number;
   /** The annex of the third step may stand on the +x side (when the city has room there) or the +y side. */
   annex?: 'x' | 'y' | null;
+  /** How many rows of windows; by default two when the walls are tall enough. */
+  storeys?: number;
+  /** A shed or a hut: no pilasters at the corners, no string course, no dormers. */
+  plain?: boolean;
 }
 
 /** The chimney of the first step: a short stack on the back slope with a puff of smoke. */
@@ -412,35 +418,140 @@ function lantern(p: Painter, look: Look, x: number, y: number): void {
   p.rect(C.glow, ax - 1.6, ay - 16.2, 3.2, 3);
 }
 
+/** The height of the rows of windows on a wall of height h: one row on a low wall, two on a tall one. */
+function windowRows(h: number, storeys: number): number[] {
+  const wh = WINDOW_H;
+  if (storeys <= 1) return [Math.max(0.2, h * 0.5 - wh / 2)];
+  return [0.2, Math.max(0.2 + wh + 0.14, h - wh - 0.16)];
+}
+
+const WINDOW_W = 0.14;
+const WINDOW_H = 0.26;
+
+/** Evenly set windows along a face of this width, about one to every half tile. */
+function evenAlong(from: number, to: number): number[] {
+  const n = Math.max(1, Math.round((to - from) / 0.55));
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) out.push(from + ((to - from) * (i + 0.5)) / n);
+  return out;
+}
+
+/** A dormer on the lit slope of a roof with the ridge along x, at tile x: a small gable looking +y. */
+function dormerX(p: Painter, look: Look, x: number, y1: number, ym: number, h: number, rise: number, e: number): void {
+  const k = 0.42;
+  const yd = y1 + e - (y1 + e - ym) * k;
+  const zd = h + rise * k - 0.02;
+  const w = 0.2;
+  const dh = 0.2;
+  leftFace(p, look.tier.wallShade, x - w / 2 - 0.03, x + w / 2 + 0.03, yd + 0.08, zd, dh, 0.6);
+  leftFace(p, look.tier.wall, x - w / 2, x + w / 2, yd + 0.08, zd, dh);
+  leftFace(p, C.window, x - 0.05, x + 0.05, yd + 0.08, zd + 0.04, dh - 0.07);
+  p.face(look.tier.roofDark, [
+    [x - w / 2 - 0.05, yd + 0.11, zd + dh],
+    [x + w / 2 + 0.05, yd + 0.11, zd + dh],
+    [x + w / 2 + 0.05, yd - 0.16, zd + dh + 0.14],
+    [x - w / 2 - 0.05, yd - 0.16, zd + dh + 0.14],
+  ]);
+  const [gx, gy] = p.at(x, yd + 0.08, zd + dh);
+  p.poly(look.tier.wall, [
+    [gx - w * SKETCH * 0.72, gy],
+    [gx, gy - 0.14 * HZ],
+    [gx + w * SKETCH * 0.72, gy],
+  ]);
+}
+
+/** A dormer on the lit slope of a roof with the ridge along y, at tile y: a small gable looking +x. */
+function dormerY(p: Painter, look: Look, y: number, x1: number, xm: number, h: number, rise: number, e: number): void {
+  const k = 0.42;
+  const xd = x1 + e - (x1 + e - xm) * k;
+  const zd = h + rise * k - 0.02;
+  const w = 0.2;
+  const dh = 0.2;
+  rightFace(p, look.tier.base, xd + 0.08, y - w / 2 - 0.03, y + w / 2 + 0.03, zd, dh, 0.6);
+  rightFace(p, look.tier.wallShade, xd + 0.08, y - w / 2, y + w / 2, zd, dh);
+  rightFace(p, C.window, xd + 0.08, y - 0.05, y + 0.05, zd + 0.04, dh - 0.07);
+  p.face(look.tier.roofDark, [
+    [xd + 0.11, y - w / 2 - 0.05, zd + dh],
+    [xd + 0.11, y + w / 2 + 0.05, zd + dh],
+    [xd - 0.16, y + w / 2 + 0.05, zd + dh + 0.14],
+    [xd - 0.16, y - w / 2 - 0.05, zd + dh + 0.14],
+  ]);
+  const [gx, gy] = p.at(xd + 0.08, y, zd + dh);
+  p.poly(look.tier.wallShade, [
+    [gx - w * SKETCH * 0.72, gy],
+    [gx, gy - 0.14 * HZ],
+    [gx + w * SKETCH * 0.72, gy],
+  ]);
+}
+
 /**
- * A house: the block, its roof, its door and windows, and the steps of detail its level earned.
+ * A house, as strict as the keep: a plinth, pilasters at the corners, rows of windows set out
+ * evenly with sills, a string course between the storeys, the roof with its tile lines, and the
+ * steps of detail its level earned (chimney, frames and lantern, dormers, annex, banner).
  * The things that say what the house is for are drawn by the caller on top.
  */
 function house(p: Painter, look: Look, x0: number, y0: number, x1: number, y1: number, o: HouseOptions): void {
   const { tier, step } = look;
-  const { h, rise, along, eave = 0.15 } = o;
+  const { h, rise, along, eave = 0.15, plain = false } = o;
+  const storeys = o.storeys ?? (h >= 0.95 ? 2 : 1);
+  const stone = tier.name !== 'village';
   shadowOf(p, x0, y0, x1, y1, h);
   block(p, x0, y0, x1, y1, h, tier.roofDark, tier.wall, tier.wallShade);
   wallTexture(p, look, x0, y0, x1, y1, h);
-  // The lower course of the second step; a shadow under the eaves always.
-  if (step >= 2) {
-    leftFace(p, tier.base, x0, x1, y1, 0, 0.12);
-    rightFace(p, tier.base, x1, y0, y1, 0, 0.12);
+  // The plinth, and the pilasters at the corners (timber posts in a village).
+  leftFace(p, tier.base, x0, x1, y1, 0, 0.1);
+  rightFace(p, tier.base, x1, y0, y1, 0, 0.1);
+  if (!plain) {
+    const pw = 0.09;
+    const pc = stone ? tier.wallShade : tier.trim;
+    const pr = stone ? tier.base : tier.trim;
+    leftFace(p, pc, x0, x0 + pw, y1, 0, h - 0.04);
+    leftFace(p, pc, x1 - pw, x1, y1, 0, h - 0.04);
+    rightFace(p, pr, x1, y0, y0 + pw, 0, h - 0.04);
+    rightFace(p, pr, x1, y1 - pw, y1, 0, h - 0.04);
+    if (storeys >= 2) {
+      const zc = windowRows(h, storeys)[1]! - 0.1;
+      leftFace(p, stone ? tier.wallShade : tier.trim, x0, x1, y1, zc, 0.04);
+      rightFace(p, stone ? tier.base : tier.trim, x1, y0, y1, zc, 0.04);
+    }
   }
   leftFace(p, C.eave, x0, x1, y1, h - 0.07, 0.07);
   rightFace(p, C.eave, x1, y0, y1, h - 0.07, 0.07);
-  for (const wx of o.windows ?? []) windowL(p, look, wx, y1, h * 0.5);
-  if (step >= 1) for (const wy of o.rightWindows ?? []) windowR(p, look, x1, wy, h * 0.5);
-  if (o.door !== null) {
-    const door = o.door ?? (x0 + x1) / 2;
-    doorL(p, look, door, y1, o.doorW ?? 0.3, o.doorH ?? Math.min(0.5, h * 0.6));
-    if (step >= 2) lantern(p, look, door + (o.doorW ?? 0.3) / 2 + 0.22, y1 + 0.12);
+  // The windows: in rows, with a sill under each.
+  const door = o.door === null ? null : (o.door ?? (x0 + x1) / 2);
+  const doorW = o.doorW ?? 0.3;
+  const doorH = o.doorH ?? Math.min(0.5, h * 0.6);
+  const rows = windowRows(h, storeys);
+  const leftXs = o.windows ?? evenAlong(x0 + 0.12, x1 - 0.12);
+  const rightYs = o.rightWindows ?? evenAlong(y0 + 0.12, y1 - 0.12);
+  rows.forEach((z, row) => {
+    for (const wx of row === 0 && o.lower ? o.lower : leftXs) {
+      if (row === 0 && door !== null && Math.abs(wx - door) < doorW / 2 + WINDOW_W / 2 + 0.08) continue;
+      leftFace(p, tier.base, wx - WINDOW_W / 2 - 0.03, wx + WINDOW_W / 2 + 0.03, y1, z - 0.03, 0.03);
+      windowL(p, look, wx, y1, z, WINDOW_W, WINDOW_H);
+    }
+    for (const wy of rightYs) {
+      rightFace(p, tier.base, x1, wy - WINDOW_W / 2 - 0.03, wy + WINDOW_W / 2 + 0.03, z - 0.03, 0.03);
+      windowR(p, look, x1, wy, z, WINDOW_W, WINDOW_H);
+    }
+  });
+  if (door !== null) {
+    doorL(p, look, door, y1, doorW, doorH);
+    // A step before the door.
+    p.face(tier.base, [
+      [door - doorW / 2 - 0.04, y1, 0.02],
+      [door + doorW / 2 + 0.04, y1, 0.02],
+      [door + doorW / 2 + 0.04, y1 + 0.1, 0.02],
+      [door - doorW / 2 - 0.04, y1 + 0.1, 0.02],
+    ]);
+    if (step >= 2) lantern(p, look, door + doorW / 2 + 0.22, y1 + 0.12);
   }
   // The annex of the third step: a lean-to with a single slope.
   if (step >= 3 && o.annex) {
     const ah = h * 0.55;
     if (o.annex === 'x') {
       block(p, x1, y0 + 0.3, x1 + 0.45, y1 - 0.15, ah, tier.roofDark, tier.wall, tier.wallShade);
+      rightFace(p, tier.base, x1 + 0.45, y0 + 0.3, y1 - 0.15, 0, 0.1);
       p.face(tier.roof, [
         [x1 - 0.05, y0 + 0.25, ah + 0.22],
         [x1 + 0.5, y0 + 0.25, ah],
@@ -450,6 +561,7 @@ function house(p: Painter, look: Look, x0: number, y0: number, x1: number, y1: n
       windowR(p, look, x1 + 0.45, (y0 + y1) / 2, ah * 0.4);
     } else {
       block(p, x0 + 0.3, y1, x1 - 0.15, y1 + 0.45, ah, tier.roofDark, tier.wall, tier.wallShade);
+      leftFace(p, tier.base, x0 + 0.3, x1 - 0.15, y1 + 0.45, 0, 0.1);
       p.face(tier.roof, [
         [x0 + 0.25, y1 - 0.05, ah + 0.22],
         [x1 - 0.1, y1 - 0.05, ah + 0.22],
@@ -461,6 +573,24 @@ function house(p: Painter, look: Look, x0: number, y0: number, x1: number, y1: n
   }
   if (along === 'x') roofX(p, x0, y0, x1, y1, h, rise, tier, tier.wall, eave);
   else roofY(p, x0, y0, x1, y1, h, rise, tier, tier.wall, eave);
+  // Dormers on the lit slope from the second step on, where the roof is long enough.
+  if (step >= 2 && !plain && rise >= 0.4) {
+    if (along === 'x') {
+      const ym = (y0 + y1) / 2;
+      for (const dx of x1 - x0 >= 1.6 ? [0.3, 0.7] : [0.5]) dormerX(p, look, x0 + (x1 - x0) * dx, y1, ym, h, rise, eave);
+    } else {
+      const xm = (x0 + x1) / 2;
+      for (const dy of y1 - y0 >= 1.6 ? [0.3, 0.7] : [0.5]) dormerY(p, look, y0 + (y1 - y0) * dy, x1, xm, h, rise, eave);
+    }
+  }
+  // Finials on the ridge in a city and a capital.
+  if (stone && tier.name !== 'town' && !plain) {
+    const ends = along === 'x' ? [p.at(x0 - eave, (y0 + y1) / 2, h + rise), p.at(x1 + eave, (y0 + y1) / 2, h + rise)] : [p.at((x0 + x1) / 2, y0 - eave, h + rise), p.at((x0 + x1) / 2, y1 + eave, h + rise)];
+    for (const [fx, fy] of ends) {
+      p.rect(tier.ridge, fx - 0.5, fy - 3, 1, 3);
+      p.circle(C.gold, fx, fy - 3.6, 1.2);
+    }
+  }
   if (step >= 1) {
     // The chimney stands on the back slope, away from the ridge.
     if (along === 'x') chimney(p, look, x0 + (x1 - x0) * 0.75, y0 + (y1 - y0) * 0.22, h + rise * 0.5);
@@ -470,6 +600,61 @@ function house(p: Painter, look: Look, x0: number, y0: number, x1: number, y1: n
     const top = along === 'x' ? p.at(x0, (y0 + y1) / 2, h + rise) : p.at((x0 + x1) / 2, y1, h + rise);
     banner(p, top[0], top[1] - 16, 16, tier.banner, 0.8);
   }
+}
+
+/** Where the chimney of a house stands, for the smoke: the same place `house` puts it. */
+function chimneyOf(x0: number, y0: number, x1: number, y1: number, h: number, rise: number, along: 'x' | 'y'): { x: number; y: number; z: number } {
+  if (along === 'x') return { x: x0 + (x1 - x0) * 0.75, y: y0 + (y1 - y0) * 0.22, z: h + rise * 0.5 + 0.3 };
+  return { x: x0 + (x1 - x0) * 0.22, y: y0 + (y1 - y0) * 0.3, z: h + rise * 0.5 + 0.3 };
+}
+
+/** A pyramid roof over a square stage from z0 up by `rise`: the lit slope towards +y, the dark one towards +x. */
+function pyramid(p: Painter, tier: Tier, x0: number, y0: number, x1: number, y1: number, z0: number, rise: number): void {
+  const e = 0.05;
+  const cx = (x0 + x1) / 2;
+  const cy = (y0 + y1) / 2;
+  p.face(tier.roofDark, [
+    [x1 + e, y0 - e, z0],
+    [x1 + e, y1 + e, z0],
+    [cx, cy, z0 + rise],
+  ]);
+  p.face(tier.roof, [
+    [x0 - e, y1 + e, z0],
+    [x1 + e, y1 + e, z0],
+    [cx, cy, z0 + rise],
+  ]);
+  const [a, b, t] = [p.at(x0 - e, y1 + e, z0), p.at(x1 + e, y1 + e, z0), p.at(cx, cy, z0 + rise)];
+  p.line(tier.ridge, 0.8, [a, t]);
+  p.line(tier.ridge, 0.8, [b, t]);
+}
+
+interface HouseShape {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  h: number;
+  rise: number;
+  along: 'x' | 'y';
+}
+
+/**
+ * The body of each house among the buildings, in tiles from its spot: the walls are tall enough for
+ * two rows of windows, the roof keeps the height of the spot. The smoke of the chimneys asks here too.
+ */
+const HOUSE_SHAPE: Partial<Record<BuildingId, HouseShape>> = {
+  academy: { x0: 0, y0: 0, x1: 2, y1: 2, h: 1.3, rise: 0.9, along: 'y' },
+  embassy: { x0: 0, y0: 0, x1: 2, y1: 2, h: 1.1, rise: 0.5, along: 'x' },
+  heroHall: { x0: 0, y0: 0, x1: 2, y1: 2, h: 1.2, rise: 0.6, along: 'x' },
+  warehouse: { x0: 0, y0: 0, x1: 2, y1: 2, h: 1.0, rise: 0.6, along: 'x' },
+  hospital: { x0: 0, y0: 0, x1: 2, y1: 1.4, h: 1.1, rise: 0.5, along: 'x' },
+  barracks: { x0: 0, y0: 0, x1: 2, y1: 2, h: 1.05, rise: 0.55, along: 'x' },
+  stable: { x0: 0, y0: 0, x1: 1.3, y1: 2, h: 0.7, rise: 0.4, along: 'x' },
+};
+
+function shapeAt(id: BuildingId, x: number, y: number): HouseShape {
+  const s = HOUSE_SHAPE[id] ?? HOUSE_SHAPE.warehouse!;
+  return { ...s, x0: x + s.x0, y0: y + s.y0, x1: x + s.x1, y1: y + s.y1 };
 }
 
 interface TowerOptions {
@@ -537,35 +722,62 @@ function annexSide(x: number, y: number): 'x' | 'y' | null {
 
 const B: Record<Exclude<BuildingId, 'castle'>, Draw> = {
   academy(p, look, x, y) {
-    house(p, look, x, y, x + 2, y + 2, { h: 1, rise: 0.9, along: 'y', windows: [x + 0.45, x + 1.55], rightWindows: [y + 0.6, y + 1.4], annex: annexSide(x, y) });
-    // Bell turret on the ridge.
-    const [bx, by] = p.at(x + 1, y + 1, 1.9);
-    p.rect(look.tier.wall, bx - 3, by - 8, 6, 8);
-    p.rect(look.tier.wallShade, bx, by - 8, 3, 8);
-    p.poly(look.tier.roofDark, [
-      [bx - 5, by - 8],
-      [bx, by - 15],
-      [bx + 5, by - 8],
-    ]);
-    p.circle(C.gold, bx, by - 4, 1.4);
-    // A round window in the gable.
-    const [gx, gy] = p.at(x + 1, y + 2, 1.35);
-    p.circle(look.tier.trim, gx, gy, 2.6);
-    p.circle(C.glow, gx, gy, 1.7);
+    const { tier } = look;
+    const s = shapeAt('academy', x, y);
+    house(p, look, s.x0, s.y0, s.x1, s.y1, { h: s.h, rise: s.rise, along: s.along, annex: annexSide(x, y) });
+    // The bell tower astride the ridge: a square stage with an open arch and a pyramid roof, the bell inside.
+    const bz = s.h + s.rise - 0.25;
+    const bx0 = x + 0.78;
+    const by0 = y + 0.78;
+    const bx1 = x + 1.22;
+    const by1 = y + 1.22;
+    block(p, bx0, by0, bx1, by1, 0.6, tier.wall, tier.wall, tier.wallShade, bz);
+    leftFace(p, tier.wallShade, bx0, bx0 + 0.06, by1, bz, 0.56);
+    leftFace(p, tier.wallShade, bx1 - 0.06, bx1, by1, bz, 0.56);
+    leftFace(p, C.window, bx0 + 0.13, bx1 - 0.13, by1, bz + 0.12, 0.34);
+    rightFace(p, C.window, bx1, by0 + 0.13, by1 - 0.13, bz + 0.12, 0.34);
+    const [bellX, bellY] = p.at(x + 1, by1, bz + 0.3);
+    p.circle(C.gold, bellX, bellY, 1.8);
+    p.rect(C.gold, bellX - 0.6, bellY - 3.5, 1.2, 2);
+    pyramid(p, tier, bx0, by0, bx1, by1, bz + 0.6, 0.45);
+    const [ax, ay] = p.at(x + 1, y + 1, bz + 1.05);
+    p.rect(tier.ridge, ax - 0.5, ay - 4, 1, 4);
+    p.circle(C.gold, ax, ay - 4.6, 1.3);
+    // A round window in the gable, over the door.
+    const [gx, gy] = p.at(x + 1, s.y1, s.h + 0.45);
+    p.circle(tier.trim, gx, gy, 3);
+    p.circle(C.glow, gx, gy, 2);
+    p.rect(tier.trim, gx - 0.4, gy - 2, 0.8, 4);
+    p.rect(tier.trim, gx - 2, gy - 0.4, 4, 0.8);
   },
   embassy(p, look, x, y) {
-    house(p, look, x, y, x + 2, y + 2, { h: 0.9, rise: 0.5, along: 'x', doorW: 0.4, doorH: 0.55, windows: [x + 0.4, x + 1.6], rightWindows: [y + 1], annex: annexSide(x, y) });
-    // Two banners before the door: the realm and the alliance.
-    const [p1x, p1y] = p.at(x + 0.15, y + 2.05, 0.9);
-    banner(p, p1x, p1y - 22, 22, look.tier.banner);
-    const [p2x, p2y] = p.at(x + 1.85, y + 2.05, 0.9);
-    banner(p, p2x, p2y - 22, 22, C.gold);
+    const { tier } = look;
+    const s = shapeAt('embassy', x, y);
+    house(p, look, s.x0, s.y0, s.x1, s.y1, { h: s.h, rise: s.rise, along: s.along, doorW: 0.4, doorH: 0.6, annex: annexSide(x, y) });
+    // A portico before the door: two columns under a flat entablature.
+    const stone = tier.name === 'village' ? tier.trim : tier.wallShade;
+    for (const cx of [x + 0.66, x + 1.34]) {
+      const [ax, ay] = p.at(cx, y + 2.3);
+      p.rect(stone, ax - 1.3, ay - 0.72 * HZ, 2.6, 0.72 * HZ);
+      p.rect(tier.base, ax - 1.8, ay - 0.72 * HZ - 1.2, 3.6, 1.6);
+      p.rect(tier.base, ax - 1.8, ay - 1.4, 3.6, 1.4);
+    }
+    block(p, x + 0.55, y + 2.0, x + 1.45, y + 2.36, 0.1, tier.roofDark, tier.wall, tier.wallShade, 0.72);
+    leftFace(p, tier.base, x + 0.55, x + 1.45, y + 2.36, 0.72, 0.03);
+    // Two banners before the portico: the realm and the alliance.
+    const [p1x, p1y] = p.at(x + 0.15, y + 2.1, 0);
+    banner(p, p1x, p1y - 28, 24, tier.banner);
+    const [p2x, p2y] = p.at(x + 1.85, y + 2.1, 0);
+    banner(p, p2x, p2y - 28, 24, C.gold);
   },
   heroHall(p, look, x, y) {
-    house(p, look, x, y, x + 2, y + 2, { h: 1, rise: 0.55, along: 'x', door: null, rightWindows: [y + 0.7, y + 1.3], annex: null });
-    // A loggia of three arches, the shield of the realm over it.
-    for (const dx of [0.4, 1, 1.6]) doorL(p, look, x + dx, y + 2, 0.34, 0.5);
-    const [sx, sy] = p.at(x + 1, y + 2, 0.75);
+    const { tier } = look;
+    const s = shapeAt('heroHall', x, y);
+    house(p, look, s.x0, s.y0, s.x1, s.y1, { h: s.h, rise: s.rise, along: s.along, door: null, lower: [], annex: null });
+    // A loggia of three arches on the ground floor, pilasters between them, the shield of the realm over the middle one.
+    for (const dx of [0.4, 1, 1.6]) doorL(p, look, x + dx, y + 2, 0.36, 0.5);
+    for (const dx of [0.7, 1.3]) leftFace(p, tier.name === 'village' ? tier.trim : tier.wallShade, x + dx - 0.04, x + dx + 0.04, y + 2, 0.1, 0.5);
+    const [sx, sy] = p.at(x + 1, y + 2, s.h - 0.2);
     p.poly(C.crimson, [
       [sx - 4, sy - 2],
       [sx + 4, sy - 2],
@@ -575,8 +787,9 @@ const B: Record<Exclude<BuildingId, 'castle'>, Draw> = {
     ]);
     p.rect(C.gold, sx - 0.7, sy - 1, 1.4, 5);
     p.rect(C.gold, sx - 2.5, sy + 0.5, 5, 1.4);
+    // Banners on the back corners of the ridge.
     for (const dx of [0.15, 1.85]) {
-      const [px, py] = p.at(x + dx, y + 0.2, 1.55);
+      const [px, py] = p.at(x + dx, y + 0.2, s.h + s.rise - 0.1);
       banner(p, px, py - 18, 18, C.gold);
     }
   },
@@ -591,7 +804,23 @@ const B: Record<Exclude<BuildingId, 'castle'>, Draw> = {
     for (const dx of [-13, -7, -1, 5, 11]) p.rect(tier.base, cx + dx, ring + 3, 1.4, 4);
   },
   warehouse(p, look, x, y) {
-    house(p, look, x, y, x + 2, y + 2, { h: 0.8, rise: 0.6, along: 'x', doorW: 0.7, doorH: 0.6, windows: [], rightWindows: [y + 1], eave: 0.25, annex: annexSide(x, y) });
+    const { tier } = look;
+    const s = shapeAt('warehouse', x, y);
+    house(p, look, s.x0, s.y0, s.x1, s.y1, { h: s.h, rise: s.rise, along: s.along, doorW: 0.7, doorH: 0.65, lower: [], eave: 0.25, annex: annexSide(x, y) });
+    // A loading hatch under the gable and a hoist beam over it.
+    leftFace(p, tier.trim, x + 0.84, x + 1.16, y + 2, s.h - 0.4, 0.3);
+    leftFace(p, C.window, x + 0.87, x + 1.13, y + 2, s.h - 0.38, 0.26);
+    const [hx, hy] = p.at(x + 1, y + 2.25, s.h - 0.05);
+    const [h0x, h0y] = p.at(x + 1, y + 2, s.h - 0.05);
+    p.line(tier.trim, 1.6, [
+      [h0x, h0y],
+      [hx, hy],
+    ]);
+    p.line(C.dark, 0.7, [
+      [hx, hy],
+      [hx, hy + 7],
+    ]);
+    p.circle(C.timber, hx, hy, 1.3);
     // Barrels and a sack by the door.
     const [bx, by] = p.at(x + 0.3, y + 2.3);
     p.rect(C.plank, bx - 3, by - 7, 6, 7);
@@ -604,14 +833,16 @@ const B: Record<Exclude<BuildingId, 'castle'>, Draw> = {
     p.ellipse(C.wheat, sx - 0.6, sy - 3, 3, 2);
   },
   hospital(p, look, x, y) {
-    house(p, look, x, y, x + 2, y + 1.4, { h: 0.9, rise: 0.5, along: 'x', windows: [x + 0.4, x + 1.6], rightWindows: [y + 0.7], annex: null });
-    const [bx, by] = p.at(x + 1, y + 0.7, 1.4);
-    p.rect(C.cream, bx - 2.5, by - 6, 5, 6);
-    p.poly(look.tier.roofDark, [
-      [bx - 4, by - 6],
-      [bx, by - 11],
-      [bx + 4, by - 6],
-    ]);
+    const { tier } = look;
+    const s = shapeAt('hospital', x, y);
+    house(p, look, s.x0, s.y0, s.x1, s.y1, { h: s.h, rise: s.rise, along: s.along, annex: null });
+    // A bell-cote on the ridge with the bell of the infirmary.
+    const bz = s.h + s.rise - 0.12;
+    block(p, x + 0.86, y + 0.56, x + 1.14, y + 0.84, 0.3, tier.wall, tier.wall, tier.wallShade, bz);
+    leftFace(p, C.window, x + 0.93, x + 1.07, y + 0.84, bz + 0.06, 0.18);
+    const [bellX, bellY] = p.at(x + 1, y + 0.84, bz + 0.15);
+    p.circle(C.gold, bellX, bellY, 1.3);
+    pyramid(p, tier, x + 0.86, y + 0.56, x + 1.14, y + 0.84, bz + 0.3, 0.22);
     // A canvas awning on posts, where the wounded lie.
     for (const [px, py] of [
       [x + 0.2, y + 1.9],
@@ -621,8 +852,8 @@ const B: Record<Exclude<BuildingId, 'castle'>, Draw> = {
       p.rect(C.timber, ax - 0.8, ay - 11, 1.6, 11);
     }
     p.face(C.cream, [
-      [x + 0.05, y + 1.5, 0.62],
-      [x + 1.95, y + 1.5, 0.62],
+      [x + 0.05, y + 1.45, 0.62],
+      [x + 1.95, y + 1.45, 0.62],
       [x + 1.95, y + 2.0, 0.62],
       [x + 0.05, y + 2.0, 0.62],
     ]);
@@ -644,10 +875,11 @@ const B: Record<Exclude<BuildingId, 'castle'>, Draw> = {
     }
   },
   barracks(p, look, x, y) {
-    house(p, look, x, y, x + 2, y + 2, { h: 0.9, rise: 0.55, along: 'x', doorW: 0.34, doorH: 0.45, windows: [], rightWindows: [y + 0.6, y + 1.4], annex: annexSide(x, y) });
-    // Round shields hung on the wall; a rack of spears by the corner.
-    for (const dx of [0.3, 0.65, 1.35, 1.7]) {
-      const [sx, sy] = p.at(x + dx, y + 2.02, 0.62);
+    const s = shapeAt('barracks', x, y);
+    house(p, look, s.x0, s.y0, s.x1, s.y1, { h: s.h, rise: s.rise, along: s.along, doorW: 0.34, doorH: 0.5, lower: [], annex: annexSide(x, y) });
+    // Round shields hung on the ground floor; a rack of spears by the corner.
+    for (const dx of [0.3, 0.6, 1.4, 1.7]) {
+      const [sx, sy] = p.at(x + dx, y + 2.02, 0.3);
       p.circle(C.crimson, sx, sy, 2.8);
       p.circle(C.gold, sx, sy, 1);
     }
@@ -671,7 +903,7 @@ const B: Record<Exclude<BuildingId, 'castle'>, Draw> = {
       [x + 2, y + 2, 0],
       [x, y + 2, 0],
     ]);
-    house(p, look, x + 1.2, y, x + 2, y + 0.8, { h: 0.6, rise: 0.3, along: 'x', door: null, windows: [x + 1.6], annex: null });
+    house(p, look, x + 1.2, y, x + 2, y + 0.8, { h: 0.6, rise: 0.3, along: 'x', door: null, windows: [x + 1.6], plain: true, annex: null });
     // Straw butts on stands, a fence along the front.
     for (const [tx, ty] of [
       [x + 0.4, y + 0.5],
@@ -699,7 +931,8 @@ const B: Record<Exclude<BuildingId, 'castle'>, Draw> = {
     ]);
   },
   stable(p, look, x, y) {
-    house(p, look, x, y, x + 1.3, y + 2, { h: 0.7, rise: 0.4, along: 'x', door: null, windows: [], rightWindows: [y + 1], eave: 0.2, annex: null });
+    const s = shapeAt('stable', x, y);
+    house(p, look, s.x0, s.y0, s.x1, s.y1, { h: s.h, rise: s.rise, along: s.along, door: null, windows: [], eave: 0.2, plain: true, annex: null });
     // Two half-doors.
     for (const dx of [0.4, 0.95]) {
       doorL(p, look, x + dx, y + 2, 0.4, 0.5);
@@ -883,7 +1116,7 @@ const B: Record<Exclude<BuildingId, 'castle'>, Draw> = {
     p.circle(C.gold, mx, my - 19, 1.3);
   },
   sawmill(p, look, x, y) {
-    house(p, look, x, y + 0.6, x + 1.2, y + 2, { h: 0.6, rise: 0.3, along: 'x', doorW: 0.4, doorH: 0.45, windows: [], annex: null });
+    house(p, look, x, y + 0.6, x + 1.2, y + 2, { h: 0.6, rise: 0.3, along: 'x', doorW: 0.4, doorH: 0.45, windows: [], plain: true, annex: null });
     const [bx, by] = p.at(x + 1.25, y + 1.0, 0.5);
     p.circle(C.stoneShade, bx, by, 5);
     for (let i = 0; i < 8; i++) {
@@ -1767,24 +2000,120 @@ function pond(p: Painter, x: number, y: number, r: number, b: (typeof BIOMES)[Bi
 // ---------- fillers and life ----------
 
 /** A small house that fills a free corner of the city: decoration, in the tier's materials. */
-export function drawFiller(ctx: Ctx, f: { x: number; y: number; w: number; d: number; along: 'x' | 'y' }, picture: Picture, look: Look): void {
+/** The height of a filler house's walls: a little different from house to house. */
+function fillerWall(f: Filler): number {
+  return 0.5 + ((f.x * 7 + f.y * 3) % 1) * 0.15;
+}
+
+/**
+ * A filler house of its kind: a plain house, a tall two-storey one, an L-shaped one with a wing,
+ * a market stall under a striped awning, or a square turret-house with a pyramid roof.
+ */
+export function drawFiller(ctx: Ctx, f: Filler, picture: Picture, look: Look): void {
   sketch(ctx, picture, (p) => {
-    const h = 0.5 + ((f.x * 7 + f.y * 3) % 1) * 0.15;
-    house(p, { tier: look.tier, step: Math.min(look.step, 1) }, f.x, f.y, f.x + f.w, f.y + f.d, { h, rise: 0.3, along: f.along, windows: [f.x + f.w / 2], doorW: 0.2, annex: null });
+    const { tier } = look;
+    const fl = { tier, step: Math.min(look.step, 1) };
+    const h = fillerWall(f);
+    const x1 = f.x + f.w;
+    const y1 = f.y + f.d;
+    switch (f.kind) {
+      case 'house':
+        house(p, fl, f.x, f.y, x1, y1, { h, rise: 0.3, along: f.along, storeys: 1, doorW: 0.2, annex: null });
+        break;
+      case 'tall':
+        house(p, { tier, step: Math.min(look.step, 2) }, f.x, f.y, x1, y1, { h: h + 0.45, rise: 0.32, along: f.along, storeys: 2, doorW: 0.2, annex: null });
+        break;
+      case 'ell': {
+        // The main block along x at the back, the wing along y before it.
+        const ym = f.y + f.d * 0.55;
+        const xw = f.x + f.w * 0.45;
+        house(p, fl, f.x, f.y, x1, ym, { h, rise: 0.28, along: 'x', door: null, storeys: 1, annex: null });
+        house(p, { tier, step: 0 }, f.x, ym - 0.05, xw, y1, { h: h - 0.06, rise: 0.24, along: 'y', storeys: 1, doorW: 0.18, eave: 0.1, annex: null });
+        break;
+      }
+      case 'stall': {
+        // Four posts, a striped awning sloping to +y, goods under it.
+        const ah = 0.45;
+        for (const [px, py] of [
+          [f.x + 0.08, f.y + 0.08],
+          [x1 - 0.08, f.y + 0.08],
+          [x1 - 0.08, y1 - 0.08],
+          [f.x + 0.08, y1 - 0.08],
+        ] as const) {
+          const [ax, ay] = p.at(px, py);
+          p.rect(tier.trim, ax - 0.9, ay - ah * HZ, 1.8, ah * HZ);
+        }
+        block(p, f.x + 0.1, f.y + 0.2, x1 - 0.1, f.y + 0.5, 0.2, C.plank, C.plankDark, C.timber);
+        const [c1x, c1y] = p.at(f.x + 0.3, y1 - 0.25);
+        p.rect(C.plank, c1x - 3, c1y - 6, 6, 6);
+        p.ellipse(C.plankDark, c1x, c1y - 6, 3, 1.4);
+        const [c2x, c2y] = p.at(x1 - 0.3, y1 - 0.25);
+        p.ellipse(C.wheatDark, c2x, c2y - 2, 3.5, 2.6);
+        p.ellipse(C.wheat, c2x - 0.5, c2y - 3, 2.6, 1.8);
+        const stripes = 6;
+        for (let i = 0; i < stripes; i++) {
+          const xa = f.x - 0.08 + ((f.w + 0.16) * i) / stripes;
+          const xb = f.x - 0.08 + ((f.w + 0.16) * (i + 1)) / stripes;
+          p.face(i % 2 ? C.cream : tier.banner, [
+            [xa, f.y - 0.08, ah + 0.16],
+            [xb, f.y - 0.08, ah + 0.16],
+            [xb, y1 + 0.12, ah - 0.02],
+            [xa, y1 + 0.12, ah - 0.02],
+          ]);
+        }
+        leftFace(p, C.eave, f.x - 0.08, x1 + 0.08, y1 + 0.12, ah - 0.06, 0.04);
+        break;
+      }
+      case 'turret': {
+        // A square turret-house under a steep pyramid roof.
+        const side = Math.min(f.w, f.d);
+        const cx = f.x + f.w / 2;
+        const cy = f.y + f.d / 2;
+        const x0 = cx - side / 2;
+        const y0 = cy - side / 2;
+        const tx1 = cx + side / 2;
+        const ty1 = cy + side / 2;
+        const th = h + 0.4;
+        shadowOf(p, x0, y0, tx1, ty1, th);
+        block(p, x0, y0, tx1, ty1, th, tier.wall, tier.wall, tier.wallShade);
+        wallTexture(p, look, x0, y0, tx1, ty1, th);
+        leftFace(p, tier.base, x0, tx1, ty1, 0, 0.1);
+        rightFace(p, tier.base, tx1, y0, ty1, 0, 0.1);
+        leftFace(p, tier.wallShade, x0, x0 + 0.07, ty1, 0, th - 0.04);
+        leftFace(p, tier.wallShade, tx1 - 0.07, tx1, ty1, 0, th - 0.04);
+        rightFace(p, tier.base, tx1, y0, y0 + 0.07, 0, th - 0.04);
+        rightFace(p, tier.base, tx1, ty1 - 0.07, ty1, 0, th - 0.04);
+        for (const z of windowRows(th, 2)) {
+          windowL(p, fl, cx, ty1, z, WINDOW_W, WINDOW_H);
+          windowR(p, fl, tx1, cy, z, WINDOW_W, WINDOW_H);
+        }
+        doorL(p, fl, cx, ty1, 0.2, 0.36);
+        leftFace(p, C.eave, x0, tx1, ty1, th - 0.06, 0.06);
+        rightFace(p, C.eave, tx1, y0, ty1, th - 0.06, 0.06);
+        pyramid(p, tier, x0 - 0.06, y0 - 0.06, tx1 + 0.06, ty1 + 0.06, th, side * 0.9);
+        const [ax, ay] = p.at(cx, cy, th + side * 0.9);
+        p.circle(C.gold, ax, ay - 1.5, 1.2);
+        break;
+      }
+    }
   });
 }
 
-/** Where the chimneys of the city stand: on the houses the level has given one. */
-export function chimneysOf(fillers: readonly { x: number; y: number; w: number; d: number; along: 'x' | 'y' }[], houses: readonly { spot: Spot; look: Look }[]): { x: number; y: number; z: number }[] {
+/** Where the chimneys of the city stand: on the houses the level has given one; stalls and turrets have none. */
+export function chimneysOf(fillers: readonly Filler[], houses: readonly { id: BuildingId; spot: Spot; look: Look }[]): { x: number; y: number; z: number }[] {
   const out: { x: number; y: number; z: number }[] = [];
   for (const f of fillers) {
-    const h = 0.5 + ((f.x * 7 + f.y * 3) % 1) * 0.15;
-    if (f.along === 'x') out.push({ x: f.x + f.w * 0.75, y: f.y + f.d * 0.22, z: h + 0.15 + 0.3 });
-    else out.push({ x: f.x + f.w * 0.22, y: f.y + f.d * 0.3, z: h + 0.15 + 0.3 });
+    const h = fillerWall(f);
+    const x1 = f.x + f.w;
+    const y1 = f.y + f.d;
+    if (f.kind === 'house') out.push(chimneyOf(f.x, f.y, x1, y1, h, 0.3, f.along));
+    else if (f.kind === 'tall') out.push(chimneyOf(f.x, f.y, x1, y1, h + 0.45, 0.32, f.along));
+    else if (f.kind === 'ell') out.push(chimneyOf(f.x, f.y, x1, f.y + f.d * 0.55, h, 0.28, 'x'));
   }
-  for (const { spot, look } of houses) {
+  for (const { id, spot, look } of houses) {
     if (look.step < 1) continue;
-    out.push({ x: spot.x + spot.size * 0.75, y: spot.y + spot.size * 0.22, z: 1.6 });
+    const s = shapeAt(id, spot.x, spot.y);
+    out.push(chimneyOf(s.x0, s.y0, s.x1, s.y1, s.h, s.rise, s.along));
   }
   return out;
 }

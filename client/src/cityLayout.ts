@@ -95,17 +95,45 @@ export const FIXED_SPOTS: Record<FixedBuilding, Spot> = {
   wall: { x: CITY + WALL_THICK + 0.5 - GATE_SIZE, y: GATE_Y - GATE_SIZE / 2, size: GATE_SIZE, height: 2 },
 };
 
+/** What a filler house is: a plain house, a tall one, an L-shaped one, a market stall or a turret-house. */
+export type FillerKind = 'house' | 'tall' | 'ell' | 'stall' | 'turret';
+
+export interface Filler {
+  x: number;
+  y: number;
+  /** Footprint along x and along y, in tiles. */
+  w: number;
+  d: number;
+  /** The way the ridge runs. */
+  along: 'x' | 'y';
+  kind: FillerKind;
+}
+
 /** Small houses that fill the free corners of the city: decoration, not places. The first `n` stand at castle level n. */
-export const FILLER_SPOTS: readonly { x: number; y: number; w: number; d: number; along: 'x' | 'y' }[] = [
-  { x: 5.5, y: 0.5, w: 0.9, d: 0.7, along: 'x' },
-  { x: 1.6, y: 0.6, w: 0.8, d: 0.7, along: 'y' },
-  { x: 9.7, y: 0.6, w: 0.9, d: 0.7, along: 'x' },
-  { x: 1.3, y: 10.2, w: 0.9, d: 0.7, along: 'x' },
-  { x: 9.9, y: 10.1, w: 0.9, d: 0.7, along: 'y' },
-  { x: 5.6, y: 1.5, w: 0.8, d: 0.7, along: 'y' },
-  { x: 3.0, y: 2.7, w: 0.8, d: 0.6, along: 'x' },
-  { x: 8.3, y: 2.6, w: 0.8, d: 0.6, along: 'x' },
+export const FILLER_SPOTS: readonly Filler[] = [
+  { x: 5.5, y: 0.5, w: 0.9, d: 0.7, along: 'x', kind: 'house' },
+  { x: 1.6, y: 0.6, w: 0.8, d: 0.7, along: 'y', kind: 'tall' },
+  { x: 9.7, y: 0.6, w: 0.9, d: 0.7, along: 'x', kind: 'ell' },
+  { x: 1.3, y: 10.2, w: 0.9, d: 0.7, along: 'x', kind: 'stall' },
+  { x: 9.9, y: 10.1, w: 0.9, d: 0.7, along: 'y', kind: 'turret' },
+  { x: 5.6, y: 1.5, w: 0.8, d: 0.7, along: 'y', kind: 'house' },
+  { x: 3.0, y: 2.7, w: 0.8, d: 0.6, along: 'x', kind: 'tall' },
+  { x: 8.3, y: 2.6, w: 0.8, d: 0.6, along: 'x', kind: 'ell' },
 ];
+
+/** How tall a filler house stands, roof included, for the order of drawing. */
+export function fillerHeight(f: Filler): number {
+  switch (f.kind) {
+    case 'tall':
+      return 1.45;
+    case 'turret':
+      return 1.05 + Math.min(f.w, f.d) * 0.9;
+    case 'stall':
+      return 0.65;
+    default:
+      return 1;
+  }
+}
 
 /** How many filler houses a city of this castle level has. */
 export function fillerCount(castleLevel: number): number {
