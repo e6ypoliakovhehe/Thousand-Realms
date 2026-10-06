@@ -6,6 +6,7 @@ import { createCity } from './city.ts';
 import { orderSpeedupPrice, speedUp, speedupPrice } from './crystals.ts';
 import { claimLogin } from './daily.ts';
 import { addVipPoints, buyVipPoints, vipFreeSpeedupMs, vipLevel, vipOfferPrice, vipPoints, vipPointsForCrystals, vipPointsToNext } from './vip.ts';
+import { armyMarchSlots } from './troops.ts';
 
 const balance = loadBalance();
 const MIN = 60_000;
@@ -103,4 +104,18 @@ test('VIP points come only from crystals: the login reward brings none (Р-120)'
   }
   assert.equal(vipPoints(city), 0);
   assert.equal(claimLogin(city, balance, 100 + balance.login.hoursByDay.length - 1).ok, false);
+});
+
+test('VIP 1 lets one more army out at once, on top of what the castle allows (Р-123)', () => {
+  const city = createCity(balance, 0);
+  const castle10 = { ...city, buildings: { ...city.buildings, castle: 10 } };
+  const base = balance.army.marchSlotsByCastleLevel;
+  assert.equal(armyMarchSlots(balance, city), base[0]);
+  assert.equal(armyMarchSlots(balance, castle10), base[9]);
+  assert.ok(base[9]! > base[8]!, 'castle 10 adds a march');
+  const vip1 = addVipPoints(castle10, balance.vip.levels[0]!.points);
+  assert.equal(armyMarchSlots(balance, vip1), base[9]! + 1);
+  assert.equal(armyMarchSlots(balance, addVipPoints(city, balance.vip.levels[2]!.points)), base[0]! + 1, 'VIP 3: still one');
+  assert.equal(armyMarchSlots(balance, addVipPoints(city, balance.vip.levels[3]!.points)), base[0]! + 2, 'VIP 4: a second one (Р-124)');
+  assert.equal(armyMarchSlots(balance, addVipPoints(city, balance.vip.levels.at(-1)!.points)), base[0]! + 2, 'and no more above');
 });

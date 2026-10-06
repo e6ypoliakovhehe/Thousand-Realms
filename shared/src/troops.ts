@@ -3,6 +3,7 @@ import type { Balance, ResearchId, ResourceBag, TrainingBuilding, TroopBag, Troo
 import { allianceMarchBonus, marchSizeBonus, tierOpen, tierResearch, trainSpeedBonus } from './bonus.ts';
 import { advance, buildingLevel, castleLevel } from './city.ts';
 import type { CityState, TrainOrder } from './city.ts';
+import { vipRow } from './vip.ts';
 
 /**
  * Troops: training in the barracks, the range and the stable, and the army as a whole.
@@ -47,8 +48,9 @@ export function maxBatch(city: CityState, balance: Balance, building: TrainingBu
   return level < 1 ? 0 : byLevel(balance.army.batchByBuildingLevel, level);
 }
 
-export function armyMarchSlots(balance: Balance, castle: number): number {
-  return byLevel(balance.army.marchSlotsByCastleLevel, castle);
+/** How many armies the city may have out at once: the castle decides, VIP adds (Р-123). */
+export function armyMarchSlots(balance: Balance, city: CityState): number {
+  return byLevel(balance.army.marchSlotsByCastleLevel, castleLevel(city)) + (vipRow(city, balance)?.extraMarches ?? 0);
 }
 
 /**

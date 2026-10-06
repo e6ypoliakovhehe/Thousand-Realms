@@ -2446,7 +2446,7 @@ export function createGame(deps: GameDeps): Game {
         if (armySize(army) > marchSizeOf(view.city, balance, view.alliance?.centerLevel ?? 0)) return { ok: false, reason: 'march_size' };
         const left = takeTroops(view.city.troops, army);
         if (!left) return { ok: false, reason: 'no_troops' };
-        if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, castleLevel(view.city))) {
+        if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, view.city)) {
           return { ok: false, reason: 'no_free_march' };
         }
         if (!campAlive(x, y, view.now)) return { ok: false, reason: 'monster_dead' };
@@ -2495,7 +2495,7 @@ export function createGame(deps: GameDeps): Game {
         if (armySize(army) > marchSizeOf(view.city, balance, view.alliance?.centerLevel ?? 0)) return { ok: false, reason: 'march_size' };
         const left = takeTroops(view.city.troops, army);
         if (!left) return { ok: false, reason: 'no_troops' };
-        if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, castleLevel(view.city))) {
+        if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, view.city)) {
           return { ok: false, reason: 'no_free_march' };
         }
         const led = leader(view.city, heroId);
@@ -2604,7 +2604,7 @@ export function createGame(deps: GameDeps): Game {
         if (armySize(army) > marchSizeOf(view.city, balance, view.alliance?.centerLevel ?? 0)) return { ok: false, reason: 'march_size' };
         const left = takeTroops(view.city.troops, army);
         if (!left) return { ok: false, reason: 'no_troops' };
-        if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, castleLevel(view.city))) {
+        if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, view.city)) {
           return { ok: false, reason: 'no_free_march' };
         }
         // Room is counted with the armies already on their way there: nobody walks to a full castle.
@@ -2724,7 +2724,7 @@ export function createGame(deps: GameDeps): Game {
         if (armySize(army) > Math.min(marchSizeOf(view.city, balance, view.alliance?.centerLevel ?? 0), capacity)) return { ok: false, reason: 'march_size' };
         const left = takeTroops(view.city.troops, army);
         if (!left) return { ok: false, reason: 'no_troops' };
-        if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, castleLevel(view.city))) {
+        if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, view.city)) {
           return { ok: false, reason: 'no_free_march' };
         }
         const led = leader(view.city, heroId);
@@ -2774,7 +2774,7 @@ export function createGame(deps: GameDeps): Game {
         if (armySize(army) > marchSizeOf(view.city, balance, view.alliance?.centerLevel ?? 0)) return { ok: false, reason: 'march_size' };
         const left = takeTroops(view.city.troops, army);
         if (!left) return { ok: false, reason: 'no_troops' };
-        if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, castleLevel(view.city))) {
+        if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, view.city)) {
           return { ok: false, reason: 'no_free_march' };
         }
         // Room is counted with the armies still on their way: nobody walks to a full rally.
@@ -2916,7 +2916,7 @@ export function createGame(deps: GameDeps): Game {
         if (armySize(army) > marchSizeOf(view.city, balance, center)) return { ok: false, reason: 'march_size' };
         const left = takeTroops(view.city.troops, army);
         if (!left) return { ok: false, reason: 'no_troops' };
-        if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, castleLevel(view.city))) {
+        if (store.countMarches(playerId, 'army') >= armyMarchSlots(balance, view.city)) {
           return { ok: false, reason: 'no_free_march' };
         }
         // A caravan or another army of the same player would find the node taken by the first one.

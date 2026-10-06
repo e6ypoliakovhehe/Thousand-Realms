@@ -683,6 +683,8 @@ export interface VipLevelDef {
   extraBuildQueues: number;
   /** Extra research queues the level keeps open for good. */
   extraResearchQueues: number;
+  /** Extra armies the city may have out at once (Р-123). */
+  extraMarches: number;
 }
 
 export interface DailyTaskDef {

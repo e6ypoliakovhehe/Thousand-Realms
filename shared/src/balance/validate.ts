@@ -745,7 +745,7 @@ function checkVip(raw: unknown): void {
     smaller = points;
   });
   if (!Array.isArray(vip.levels) || vip.levels.length === 0) throw new Error('vip.levels: expected at least one level');
-  const keys = ['productionPct', 'buildSpeedPct', 'marchSpeedPct', 'caravanCapacityPct', 'freeSpeedupMin', 'power', 'extraBuildQueues', 'extraResearchQueues'] as const;
+  const keys = ['productionPct', 'buildSpeedPct', 'marchSpeedPct', 'caravanCapacityPct', 'freeSpeedupMin', 'power', 'extraBuildQueues', 'extraResearchQueues', 'extraMarches'] as const;
   let before: Record<string, number> | null = null;
   (vip.levels as unknown[]).forEach((item, i) => {
     const path = `vip.levels[${i}]`;

@@ -655,7 +655,7 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
     const travel = armyTravelMs(balance, city, army, tileDistance(home.x, home.y, rally.fromX, rally.fromY));
     if (rally.soldiers >= rally.capacity) return { label: t('Сбор полон'), enabled: false, troops: army };
     if (armySize(city.troops) === 0) return { label: t('Нет войска'), enabled: false, troops: army };
-    if (busySlots >= armyMarchSlots(balance, castleLevel(city))) return { label: t('Все походы заняты'), enabled: false, troops: army };
+    if (busySlots >= armyMarchSlots(balance, city)) return { label: t('Все походы заняты'), enabled: false, troops: army };
     if (now + travel >= rally.departAt) return { label: t`Не успеть: дорога ${formatDuration(travel)}`, enabled: false, troops: army };
     return { label: t`Присоединиться: ${counted(soldiers, SOLDIERS)} · дорога ${formatDuration(travel)}`, enabled: soldiers > 0, troops: army };
   }

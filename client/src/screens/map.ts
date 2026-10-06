@@ -566,7 +566,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       let forageEnabled = false;
       if (armySize(city.troops) === 0) {
         forageLabel = view.marches.some(isArmyMarch) ? t('Войско в походе') : t('Нет войска: обучите воинов');
-      } else if (view.marches.filter(isArmyMarch).length >= armyMarchSlots(balance, castle)) {
+      } else if (view.marches.filter(isArmyMarch).length >= armyMarchSlots(balance, city)) {
         forageLabel = t('Войско уже в походе');
       } else if (soldiers === 0) {
         canPick = true;
@@ -768,7 +768,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     let heroesHome = 0;
     if (inCastle === 0) {
       label = onTheWay.length > 0 ? t('Войско в походе') : t('Нет войска: обучите воинов');
-    } else if (onTheWay.length >= armyMarchSlots(balance, castleLevel(city))) {
+    } else if (onTheWay.length >= armyMarchSlots(balance, city)) {
       label = t('Войско уже в походе');
     } else if (points < cost) {
       const wait = formatDuration(staminaWaitMs(city, balance, cost, store.now()));
@@ -901,7 +901,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       label = t('Сбор объявляют из посольства: постройте его');
     } else if (armySize(city.troops) === 0) {
       label = onTheWay.length > 0 ? t('Войско в походе') : t('Нет войска: обучите воинов');
-    } else if (onTheWay.length >= armyMarchSlots(balance, castleLevel(city))) {
+    } else if (onTheWay.length >= armyMarchSlots(balance, city)) {
       label = t('Войско уже в походе');
     } else if (soldiers === 0) {
       canPick = true;
@@ -1038,7 +1038,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     lines.push(t`В гарнизоне есть место: ещё ${counted(room, SOLDIERS)}`);
     if (armySize(city.troops) === 0) {
       label = onTheWay.length > 0 ? t('Войско в походе') : t('Нет войска: обучите воинов');
-    } else if (onTheWay.length >= armyMarchSlots(balance, castleLevel(city))) {
+    } else if (onTheWay.length >= armyMarchSlots(balance, city)) {
       label = t('Войско уже в походе');
     } else if (soldiers === 0) {
       canPick = true;
@@ -1115,7 +1115,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     lines.push(t`Замок примет подкрепление: до ${counted(room, SOLDIERS)}`);
     if (armySize(city.troops) === 0) {
       label = onTheWay.length > 0 ? t('Войско в походе') : t('Нет войска: обучите воинов');
-    } else if (onTheWay.length >= armyMarchSlots(balance, castleLevel(city))) {
+    } else if (onTheWay.length >= armyMarchSlots(balance, city)) {
       label = t('Войско уже в походе');
     } else if (soldiers === 0) {
       canPick = true;
@@ -1301,7 +1301,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     let heroesHome = 0;
     if (armySize(city.troops) === 0) {
       label = onTheWay.length > 0 ? t('Войско в походе') : t('Нет войска: обучите воинов');
-    } else if (onTheWay.length >= armyMarchSlots(balance, castleLevel(city))) {
+    } else if (onTheWay.length >= armyMarchSlots(balance, city)) {
       label = t('Войско уже в походе');
     } else if (soldiers === 0) {
       canPick = true;
