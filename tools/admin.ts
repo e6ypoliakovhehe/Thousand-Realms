@@ -126,7 +126,10 @@ async function main(args: string[]): Promise<void> {
   }
   if (command === 'panel') {
     // The same settings the server reads: the key is ADMIN_KEY or the one made from SESSION_SECRET.
-    const config = configFromEnv(process.env);
+    // With no secret at all the server runs in local development mode (server/src/main.ts): so does the link.
+    const env = { ...process.env };
+    if (!env.SESSION_SECRET && !env.BOT_TOKEN && env.DEV_AUTH === undefined) env.DEV_AUTH = '1';
+    const config = configFromEnv(env);
     console.log(panelLink(config.appUrl || `http://localhost:${config.port}`, config.adminKey));
     console.log('Ссылка с ключом: не пересылайте её. Сменить ключ — ADMIN_KEY в .env и перезапуск сервера.');
     return;
