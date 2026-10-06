@@ -79,6 +79,7 @@ test('chunk bytes round-trip', () => {
 
 test('tile budget of the whole map stays within the plan', () => {
   let impassable = 0;
+  let throneRelief = 0;
   let resources = 0;
   let monsters = 0;
   let crystalMines = 0;
@@ -115,10 +116,13 @@ test('tile budget of the whole map stays within the plan', () => {
         strongholds++;
       }
       if (zone === 'throne' && object !== OBJECT.stronghold) {
-        assert.equal(tile, packTile(TERRAIN.plain), 'throne lands are open ground');
+        assert.equal(object, OBJECT.none, 'nothing to gather or hunt in the throne lands');
+        if (tileTerrain(tile) !== TERRAIN.plain) throneRelief++;
       }
     }
   }
+  // Mountains and lakes in the throne lands too, about as many as anywhere (14 400 tiles there).
+  assert.ok(throneRelief > 14_400 * 0.05 && throneRelief < 14_400 * 0.16, `throne relief ${throneRelief}`);
   const total = MAP_SIZE * MAP_SIZE;
   const share = (n: number): number => n / total;
   assert.ok(share(impassable) > 0.085 && share(impassable) < 0.115, `impassable ${share(impassable)}`);
@@ -150,7 +154,7 @@ test('strongholds stand in their zones with clear ground around', () => {
 test('the generator makes the map of its version: a change of the map raises MAP_VERSION', () => {
   // Pages and browsers keep chunks under the version (Р-091). If this fails, the generator now
   // makes another map: raise MAP_VERSION in constants.ts and write the new pair here.
-  const pinned: Record<number, string> = { 1: '23458f52', 2: '300a07f6', 3: 'a44d3cb6' };
+  const pinned: Record<number, string> = { 1: '23458f52', 2: '300a07f6', 3: 'a44d3cb6', 4: '5273b630' };
   let hash = 0x811c9dc5;
   for (let cy = 0; cy < CHUNKS_PER_SIDE; cy++) {
     for (let cx = 0; cx < CHUNKS_PER_SIDE; cx++) {
