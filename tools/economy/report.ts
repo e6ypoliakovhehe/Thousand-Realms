@@ -557,18 +557,16 @@ function buildReport(balance: Balance): string {
 
   lines.push('## VIP-статус и могущество');
   lines.push('');
-  const loginWeek = balance.vip.loginPointsByDay.reduce((a, b) => a + b, 0);
   lines.push(
-    `Очки VIP покупаются: ${balance.vip.pointsPerCrystal} за кристалл, наборами по ${balance.vip.offers.join(', ')}; за вход по дням календаря ${balance.vip.loginPointsByDay.join(', ')} ` +
-      `(за 7 дней — ${loginWeek}). Бонусы уровня заменяют бонусы младшего.`,
+    `Очки VIP только покупаются: ${balance.vip.pointsPerCrystal} за кристалл, наборами по ${balance.vip.offers.join(', ')}. ` +
+      `Бонусы уровня заменяют бонусы младшего.`,
   );
   lines.push('');
-  lines.push('| VIP | Очков | Дней входа | Добыча | Стройка | Марш | Груз обозов | Бесплатно, мин | Могущество |');
-  lines.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+  lines.push('| VIP | Очков | Добыча | Стройка | Марш | Груз обозов | Бесплатно, мин | Могущество |');
+  lines.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
   balance.vip.levels.forEach((row, i) => {
-    const days = Math.ceil((row.points / loginWeek) * 7);
     lines.push(
-      `| ${i + 1} | ${fmt(row.points)} | ${fmt(days)} | +${row.productionPct} % | +${row.buildSpeedPct} % | +${row.marchSpeedPct} % | ` +
+      `| ${i + 1} | ${fmt(row.points)} | +${row.productionPct} % | +${row.buildSpeedPct} % | +${row.marchSpeedPct} % | ` +
         `+${row.caravanCapacityPct} % | ${row.freeSpeedupMin} | ${fmt(row.power)} |`,
     );
   });

@@ -1229,7 +1229,7 @@ export const EN: Record<string, string> = {
   'Могущество': 'Power',
   'Постройки': 'Buildings',
   'VIP-статус': 'VIP status',
-  'Очки VIP покупаются за кристаллы и даются за награду за вход: {0}–{1} в день. Очки не сгорают.': 'VIP points are bought for crystals and come with the login reward: {0}–{1} a day. Points never expire.',
+  'Очки VIP покупаются за кристаллы и не сгорают.': 'VIP points are bought for crystals and never expire.',
   'Купить очки VIP': 'Buy VIP points',
   'У вас уже высший уровень VIP.': 'You already have the top VIP level.',
   'У вас VIP {0}, очков: {1}.': 'You have VIP {0}, points: {1}.',

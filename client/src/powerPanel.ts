@@ -66,12 +66,7 @@ export function createPowerPanel(balance: Balance, onBuy: () => void): PowerPane
   const barFill = el('div', 'tasks-bar-fill');
   bar.append(barFill);
   const vipNow = el('p', 'hud-sheet-text');
-  const days = balance.vip.loginPointsByDay;
-  const howTo = el(
-    'p',
-    'hud-sheet-text power-note',
-    t`Очки VIP покупаются за кристаллы и даются за награду за вход: ${Math.min(...days)}–${Math.max(...days)} в день. Очки не сгорают.`,
-  );
+  const howTo = el('p', 'hud-sheet-text power-note', t('Очки VIP покупаются за кристаллы и не сгорают.'));
   const buyButton = el('button', 'hud-sheet-button', t('Купить очки VIP'));
   buyButton.type = 'button';
   buyButton.addEventListener('click', onBuy);

@@ -254,7 +254,7 @@ export function validateBalance(raw: unknown): Balance {
   const power = asObject(root.power, 'power');
   asPositive(power.resourcesPerPoint, 'power.resourcesPerPoint');
   asInt(power.heroPerLevel, 'power.heroPerLevel', 0);
-  checkVip(root.vip, root.login);
+  checkVip(root.vip);
 
   const heroes = asObject(root.heroes, 'heroes');
   asPositive(heroes.xpPerKill, 'heroes.xpPerKill');
@@ -734,7 +734,7 @@ function checkEvents(raw: unknown): void {
   });
 }
 
-function checkVip(raw: unknown, rawLogin: unknown): void {
+function checkVip(raw: unknown): void {
   const vip = asObject(raw, 'vip');
   asInt(vip.pointsPerCrystal, 'vip.pointsPerCrystal', 1);
   if (!Array.isArray(vip.offers) || vip.offers.length === 0) throw new Error('vip.offers: expected at least one offer');
@@ -744,12 +744,6 @@ function checkVip(raw: unknown, rawLogin: unknown): void {
     if (points <= smaller) throw new Error(`vip.offers[${i}]: must grow`);
     smaller = points;
   });
-  const days = asObject(rawLogin, 'login').hoursByDay;
-  const points = vip.loginPointsByDay;
-  if (!Array.isArray(points) || !Array.isArray(days) || points.length !== days.length) {
-    throw new Error('vip.loginPointsByDay: expected one entry for each day of login.hoursByDay');
-  }
-  points.forEach((value: unknown, i: number) => asInt(value, `vip.loginPointsByDay[${i}]`, 0));
   if (!Array.isArray(vip.levels) || vip.levels.length === 0) throw new Error('vip.levels: expected at least one level');
   const keys = ['productionPct', 'buildSpeedPct', 'marchSpeedPct', 'caravanCapacityPct', 'freeSpeedupMin', 'power'] as const;
   let before: Record<string, number> | null = null;

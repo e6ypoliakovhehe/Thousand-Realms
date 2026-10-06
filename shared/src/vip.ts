@@ -2,8 +2,8 @@ import type { Balance, VipLevelDef } from './balance/types.ts';
 import type { CityState } from './city.ts';
 
 /**
- * VIP status. Points are bought for crystals in the shop (Р-118) and come with the reward for coming
- * to the game; spending crystals on anything else brings none. Only a refunded payment takes back
+ * VIP status. Points are only bought for crystals in the shop (Р-118, Р-120); spending crystals on
+ * anything else and the reward for coming to the game bring none. Only a refunded payment takes back
  * the points its crystals bought. The level is the highest row of the table the points reach,
  * 0 below the first. A level's bonuses replace the lower level's, they do not add up.
  * The bonuses themselves are read through bonus.ts, like every other bonus of a city.
