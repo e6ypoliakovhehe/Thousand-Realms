@@ -115,5 +115,7 @@ test('VIP 1 lets one more army out at once, on top of what the castle allows (Р
   assert.ok(base[9]! > base[8]!, 'castle 10 adds a march');
   const vip1 = addVipPoints(castle10, balance.vip.levels[0]!.points);
   assert.equal(armyMarchSlots(balance, vip1), base[9]! + 1);
-  assert.equal(armyMarchSlots(balance, addVipPoints(city, balance.vip.levels.at(-1)!.points)), base[0]! + 1, 'one, whatever the VIP level');
+  assert.equal(armyMarchSlots(balance, addVipPoints(city, balance.vip.levels[2]!.points)), base[0]! + 1, 'VIP 3: still one');
+  assert.equal(armyMarchSlots(balance, addVipPoints(city, balance.vip.levels[3]!.points)), base[0]! + 2, 'VIP 4: a second one (Р-124)');
+  assert.equal(armyMarchSlots(balance, addVipPoints(city, balance.vip.levels.at(-1)!.points)), base[0]! + 2, 'and no more above');
 });
