@@ -13,7 +13,7 @@ import { t } from '../../../shared/src/i18n.ts';
 /**
  * The mail: reports of battles and scouting, the game's own letters (plague, event places) and
  * the owner's announcement. The list shows the subjects; a tap opens the letter with its text
- * (Р-121). A letter not yet opened carries a dot here and counts on the tab; what was read is
+ * (Р-122). A letter not yet opened carries a dot here and counts on the tab; what was read is
  * remembered on this device.
  */
 

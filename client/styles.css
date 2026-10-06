@@ -320,7 +320,7 @@ body.probe .screen {
   border-color: rgba(224, 138, 91, 0.6);
 }
 
-/* The mail's list: one line per letter, the subject and its age; the text opens on a tap (Р-121). */
+/* The mail's list: one line per letter, the subject and its age; the text opens on a tap (Р-122). */
 .mail-list {
   gap: 6px;
 }
