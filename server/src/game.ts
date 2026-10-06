@@ -142,7 +142,7 @@ import type { TransferRow } from './store/anticheatStore.ts';
 import { findCastleSpot, findSpotNear } from './world/placement.ts';
 import { landDistance, landShare, landTravelMs, territoryOf } from '../../shared/src/territory.ts';
 import type { Flag } from '../../shared/src/territory.ts';
-import { FOG_CELL, FOG_SIDE, addChunkMask, chunkMasks, emptyFog, encodeFog, revealCircle, sees } from '../../shared/src/fog.ts';
+import { FOG_CELL, FOG_SIDE, addChunkMask, chunkMasks, clipToSight, emptyFog, encodeFog, revealCircle, sees } from '../../shared/src/fog.ts';
 import type { Fog } from '../../shared/src/fog.ts';
 import { FORT_SITES, FORT_TYPES, fightFort, fortDef, fortFlag, fortGuards, fortPeaceUntil, fortSiteAt, holdPct } from '../../shared/src/forts.ts';
 import type { FortReport, FortSite } from '../../shared/src/forts.ts';
@@ -2719,8 +2719,8 @@ export function createGame(deps: GameDeps): Game {
         if (march.kind === 'scout' || march.state !== 'going' && march.state !== 'returning') continue;
         // The allies' armies ride with the rally: the caller's march stands for all of them.
         if (ridesWithRally(march)) continue;
-        if (!sees(fog, march.fromX, march.fromY) && !sees(fog, march.toX, march.toY)) continue;
-        marches.push({
+        // The end in the fog is not sent: only the part of the road in sight, with its times (Р-106).
+        const seen = clipToSight(fog, {
           kind: publicKind(march),
           state: march.state,
           fromX: march.fromX,
@@ -2731,6 +2731,7 @@ export function createGame(deps: GameDeps): Game {
           arriveAt: march.arriveAt,
           returnAt: march.returnAt,
         });
+        if (seen) marches.push(seen);
       }
       return marches;
     },
