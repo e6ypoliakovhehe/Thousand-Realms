@@ -184,6 +184,7 @@ function recorder(): Live & { calls: string[] } {
     tick: () => undefined,
     flush: () => undefined,
     closeAll: () => undefined,
+    closePlayer: () => undefined,
     stats: () => ({ streams: 0, players: 0, sent: { city: 0, alliance: 0, chat: 0, world: 0, map: 0, marches: 0, fog: 0 } }),
   };
 }
@@ -258,4 +259,17 @@ test('the watched store names the chunk only when the castle looks different on 
   store.saveNode(31, 41, { remaining: 5, busyBy: null, depletedAt: null });
   store.markMonsterKilled(32, 42, 5);
   assert.deepEqual(live.calls, ['tile:31,41', 'tile:32,42']);
+});
+
+test('the streams of a player whose sessions ended are closed; the others stay', () => {
+  const clock = { now: 0 };
+  const live = hub(clock);
+  const phone = open(live, 1);
+  const laptop = open(live, 1);
+  const other = open(live, 2);
+  live.closePlayer(1);
+  assert.ok(phone.ended && laptop.ended);
+  assert.ok(!other.ended);
+  assert.deepEqual(live.stats().streams, 1);
+  live.closeAll();
 });

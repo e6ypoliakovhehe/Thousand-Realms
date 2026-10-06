@@ -241,6 +241,15 @@ export function watchStore(store: Store, live: Live): Store {
       store.markMonsterKilled(x, y, at);
       live.tile(x, y);
     },
+    // The health of a boss and the holder of a fort are drawn on the map: those looking at it see them change.
+    saveBoss(x, y, record) {
+      store.saveBoss(x, y, record);
+      live.tile(x, y);
+    },
+    saveFort(x, y, record) {
+      store.saveFort(x, y, record);
+      live.tile(x, y);
+    },
     addReport(playerId, at, report) {
       const id = store.addReport(playerId, at, report);
       live.player(playerId);

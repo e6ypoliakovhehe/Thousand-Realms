@@ -175,3 +175,19 @@ test('a payment problem reads with the command that gives the Stars back', () =>
   assert.match(paymentProblemText({ kind: 'crashed', payerId: 42, payment: { telegram_payment_charge_id: 'c' }, error: 'locked' }), /от 42 .*ошибки сервера: .*"c".* — locked\. Вернуть Stars: npm run admin -- refund c 42$/);
   assert.match(paymentProblemText({ kind: 'unrecognized', payerId: 9, payment: { x: 1 } }), /от 9: \{"x":1\}/);
 });
+
+test('a flood of reports while Telegram is slow is cut: pictures first, then words, never the copies', async () => {
+  const { alerts, sent, logs } = fakeTelegram();
+  for (let i = 0; i < 300; i++) {
+    alerts.say(`сообщение ${i}`);
+    alerts.sendPhoto(new Uint8Array([0xff, 0xd8, 0xff, 1]), 'image/jpeg', `r${i}.jpg`, '');
+  }
+  await alerts.idle();
+  assert.equal(sent.length, 200, 'no more than 200 wait at once');
+  assert.ok(sent.filter((s) => s.method === 'sendPhoto').length <= 10, 'pictures stop first');
+  assert.ok(logs.some((line) => line.endsWith('очередь полна')));
+  // Once the queue has drained, everything is sent again.
+  alerts.sendPhoto(new Uint8Array([0xff, 0xd8, 0xff, 1]), 'image/jpeg', 'after.jpg', '');
+  await alerts.idle();
+  assert.equal(sent.at(-1)!.method, 'sendPhoto');
+});
