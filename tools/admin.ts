@@ -25,6 +25,8 @@ import {
 import { createGame } from '../server/src/game.ts';
 import { createPayments, telegramCall } from '../server/src/notify/payments.ts';
 import { buildReport, dayOf, formatReport } from '../server/src/analytics.ts';
+import { configFromEnv } from '../server/src/config.ts';
+import { panelLink } from '../server/src/stats.ts';
 import { contextLine } from '../server/src/feedback.ts';
 import { markChecked, scanFeeders, suspectLines, twinsOf } from '../server/src/anticheat.ts';
 import { listBackups, makeBackup } from '../server/src/backup.ts';
@@ -50,6 +52,7 @@ import { troopCount } from '../shared/src/troops.ts';
  *   npm run admin -- crystals <номер> <+N|-N> <причина>   выдать или забрать кристаллы
  *   npm run admin -- stats                    сколько всего в базе
  *   npm run admin -- report [дней]            удержание и первые шаги новичков (за последние N дней прихода)
+ *   npm run admin -- panel                    ссылка на панель владельца в браузере: удержание, деньги, поведение (Р-116)
  *   npm run admin -- support [all]            сообщения игроков в поддержку (/support и /paysupport в боте)
  *   npm run admin -- answer <номер> <текст>   ответить на сообщение: ответ придёт игроку от бота
  *   npm run admin -- bugs [all]               сообщения об ошибках и идеи из игры (кнопка «Сообщить о баге»)
@@ -118,7 +121,14 @@ function cityLines(balance: Balance, city: CityState): string[] {
 async function main(args: string[]): Promise<void> {
   const [command, ...rest] = args;
   if (!command || command === 'help') {
-    console.log('Команды: players [сколько] · player <номер> · grant <номер> food=1000 inf1=20 · shield <номер> <часы|off> · crystals <номер> [+N|-N причина] · stats · report [дней] · support [all] · answer <номер> <текст> · bugs [all] · bug <номер> · bug-answer <номер> <текст> · delete <номер> yes · ban · mute · rename · alliance-rename · complaints · chat · delmsg · dismiss · week [неделя] · announce · broadcast · backup · sales · refund · errors [clear] · suspects [scan] · suspect-ok · log <номер> [часы] · twins <номер>. Подробно — в начале tools/admin.ts');
+    console.log('Команды: players [сколько] · player <номер> · grant <номер> food=1000 inf1=20 · shield <номер> <часы|off> · crystals <номер> [+N|-N причина] · stats · report [дней] · panel · support [all] · answer <номер> <текст> · bugs [all] · bug <номер> · bug-answer <номер> <текст> · delete <номер> yes · ban · mute · rename · alliance-rename · complaints · chat · delmsg · dismiss · week [неделя] · announce · broadcast · backup · sales · refund · errors [clear] · suspects [scan] · suspect-ok · log <номер> [часы] · twins <номер>. Подробно — в начале tools/admin.ts');
+    return;
+  }
+  if (command === 'panel') {
+    // The same settings the server reads: the key is ADMIN_KEY or the one made from SESSION_SECRET.
+    const config = configFromEnv(process.env);
+    console.log(panelLink(config.appUrl || `http://localhost:${config.port}`, config.adminKey));
+    console.log('Ссылка с ключом: не пересылайте её. Сменить ключ — ADMIN_KEY в .env и перезапуск сервера.');
     return;
   }
   const dbPath = resolve(rootDir, process.env.DB_PATH || 'data/thegame.db');

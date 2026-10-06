@@ -29,6 +29,10 @@ export const SOURCE_NONE = 'без метки';
 /** Milestones of sharing the game: a story with the invitation, a ready message to a friend. */
 export const SHARE_STORY = 'share:story';
 export const SHARE_MESSAGE = 'share:message';
+/** The player opened the shop of crystals. */
+export const SHOP_OPENED = 'shop';
+/** The first payment: not kept as a milestone, the owner's panel takes it from the payments (stats.ts). */
+export const FIRST_PAYMENT = 'pay';
 
 /** Milestones a city shows by itself. Marches and alliances are written where they happen. */
 export function cityMilestones(city: CityState): string[] {
@@ -112,6 +116,8 @@ const FUNNEL: { key: string; label: string }[] = [
   { key: 'castle>=10', label: 'замок 10' },
   { key: SHARE_MESSAGE, label: 'позвал друга сообщением' },
   { key: SHARE_STORY, label: 'выложил историю' },
+  { key: SHOP_OPENED, label: 'открыл магазин' },
+  { key: FIRST_PAYMENT, label: 'первая покупка' },
 ];
 
 function median(values: number[]): number | null {

@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { DEFAULT_WORLD_SEED } from '../../shared/src/map/constants.ts';
 import type { RateLimit } from './http/rateLimit.ts';
 import { smtpFromEnv } from './notify/mail.ts';
@@ -27,6 +28,11 @@ export interface Config {
   channelUrl: string;
   /** Secret for signing sessions. */
   sessionSecret: string;
+  /**
+   * The key of the owner's panel (/admin, Р-116): ADMIN_KEY, or one made from the session secret when
+   * it is not set. The admin tool (`panel`) and the bot's /admin give the owner a link with it.
+   */
+  adminKey: string;
   /** Allows login without Telegram. Local development only. */
   devAuth: boolean;
   /** Path of the SQLite database file. */
@@ -75,6 +81,12 @@ function ownerTelegramId(value: string | undefined): number {
   return id;
 }
 
+function adminKey(value: string | undefined, sessionSecret: string): string {
+  const key = (value ?? '').trim();
+  if (key && key.length < 24) throw new Error('ADMIN_KEY must be at least 24 characters long');
+  return key || createHmac('sha256', sessionSecret).update('owner-panel').digest('base64url');
+}
+
 /** The owner's channel for game news (Р-095). CHANNEL_URL replaces it; an empty one hides the button. */
 export const DEFAULT_CHANNEL_URL = 'https://t.me/ThousandRealms';
 
@@ -105,6 +117,7 @@ export function configFromEnv(env: Record<string, string | undefined> = process.
     appUrl,
     channelUrl,
     sessionSecret: sessionSecret || 'dev-only-session-secret',
+    adminKey: adminKey(env.ADMIN_KEY, sessionSecret || 'dev-only-session-secret'),
     devAuth,
     dbPath: env.DB_PATH || 'data/thegame.db',
     balancePath: env.BALANCE_PATH ?? '',

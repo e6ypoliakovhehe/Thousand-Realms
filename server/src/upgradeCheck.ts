@@ -12,6 +12,8 @@ import { weekIndex, weekStart } from '../../shared/src/weeks.ts';
 import { anticheatRound } from './anticheat.ts';
 import { createGame } from './game.ts';
 import { openStore } from './store/store.ts';
+import { dayOf } from './analytics.ts';
+import { PANEL_DAYS, buildDashboard } from './stats.ts';
 
 /**
  * The rehearsal of an update on the live world (decision Р-069). Before the running game is
@@ -136,6 +138,13 @@ export function checkUpgrade(livePath: string, copyPath: string, balance: Balanc
         anticheatRound(store, now, null);
       } catch (error) {
         note('поиск вторых аккаунтов', error);
+      }
+      // The owner's panel (Р-116) over the whole old world: activity, payments, crystals, castles, journal.
+      try {
+        game.flushPlaytime();
+        for (const days of PANEL_DAYS) buildDashboard(store.analyticsRows(), store.stats.rows(dayOf(now) - days + 1), now, days);
+      } catch (error) {
+        note('панель владельца', error);
       }
       // The beginning of the next week, the plague included, as the new code would carry it out on this world.
       clock.now = weekStart(weekIndex(now) + 1);

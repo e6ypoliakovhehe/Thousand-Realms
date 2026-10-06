@@ -120,7 +120,9 @@ import {
 import type { TrainBlock } from '../../shared/src/troops.ts';
 import { NO_BOOST, armyBoost } from '../../shared/src/bonus.ts';
 import { isLang, langFromCode } from '../../shared/src/i18n.ts';
-import { DAY_MS, SHARE_MESSAGE, SHARE_STORY, dayOf, sourceOf } from './analytics.ts';
+import { DAY_MS, SHARE_MESSAGE, SHARE_STORY, SHOP_OPENED, dayOf, sourceOf } from './analytics.ts';
+import { SITTING_GAP_MS } from './stats.ts';
+import type { PlaytimeRow } from './store/statsStore.ts';
 import { buyShield, fundShare, isSpeedupTarget, speedUp } from '../../shared/src/crystals.ts';
 import { addItems, monsterDrop, openPacks, useSpeedups } from '../../shared/src/items.ts';
 import type { OpenPacksBlock, UseSpeedupsBlock } from '../../shared/src/items.ts';
@@ -384,6 +386,10 @@ export interface Game {
   mapState(cx: number, cy: number, viewerId: number): MapStateResponse;
   /** Settles every march event whose time has come. Safe to call as often as needed. */
   processDue(): void;
+  /** Writes down the play time counted in memory since the last call (stats.ts). The server calls it every minute and on stop. */
+  flushPlaytime(): void;
+  /** The player opened the shop of crystals: the first time is a step of the panel's funnel. */
+  shopOpened(playerId: number): void;
   /** The player has the game open (the live channel holds his page): he is in the game, not away. */
   here(playerId: number): void;
   /** The strongest players and alliances, and where the player and his alliance stand. */
@@ -491,10 +497,24 @@ export function createGame(deps: GameDeps): Game {
 
   /** player → the last day his activity was written down (analytics.ts). Saves a write per request. */
   const activeDay = new Map<number, number>();
+  /** Play time not yet written down, by player and day (stats.ts); `seconds` holds milliseconds here. */
+  const playtime = new Map<string, PlaytimeRow>();
+
+  /** A request after a pause longer than SITTING_GAP_MS starts a new sitting; the time between close requests is play. */
+  function notePlaytime(playerId: number, before: number | undefined, at: number): void {
+    const day = dayOf(at);
+    const key = `${playerId}:${day}`;
+    let row = playtime.get(key);
+    if (!row) playtime.set(key, (row = { playerId, day, sessions: 0, seconds: 0 }));
+    const gap = before === undefined ? Infinity : at - before;
+    if (gap > SITTING_GAP_MS) row.sessions++;
+    else row.seconds += Math.max(0, gap);
+  }
 
   /** The player is here right now. */
   function seen(playerId: number): void {
     const at = now();
+    notePlaytime(playerId, lastSeen.get(playerId), at);
     lastSeen.set(playerId, at);
     alarms.delete(playerId);
     const day = dayOf(at);
@@ -2082,6 +2102,17 @@ export function createGame(deps: GameDeps): Game {
     accounts,
     processDue,
     here: seen,
+
+    flushPlaytime() {
+      if (playtime.size === 0) return;
+      const rows = [...playtime.values()].map((r) => ({ ...r, seconds: Math.round(r.seconds / 1000) }));
+      playtime.clear();
+      store.stats.addPlaytime(rows);
+    },
+
+    shopOpened(playerId) {
+      store.markMilestone(playerId, SHOP_OPENED, now());
+    },
 
     lang(playerId) {
       const stored = store.playerLang(playerId);

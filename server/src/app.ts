@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { gzipSync } from 'node:zlib';
 import { posix } from 'node:path';
@@ -52,6 +53,8 @@ import { netKey, networkOf } from './anticheat.ts';
 import type { ActionRow } from './store/anticheatStore.ts';
 import { FEEDBACK_BODY_BYTES } from './feedback.ts';
 import type { Feedback } from './feedback.ts';
+import { PANEL_DAYS } from './stats.ts';
+import type { Dashboard } from './stats.ts';
 
 export interface AppDeps {
   config: Config;
@@ -81,6 +84,8 @@ export interface AppDeps {
   journal?: (row: ActionRow) => void;
   /** Reports players send from the game (Р-109). Absent = `/api/feedback` answers 404. */
   feedback?: Feedback;
+  /** The owner's panel (Р-116): its numbers for the last `days` days. Absent = `/api/admin/…` answers 404. */
+  stats?: (days: number) => Dashboard;
 }
 
 export interface ClientErrorReport {
@@ -101,6 +106,8 @@ const GUEST_LIMIT: RateLimit = { burst: 10, perSec: 1 / 120 };
 const EMAIL_LIMIT: RateLimit = { burst: 5, perSec: 1 / 60 };
 /** Codes tried from one address: a person mistypes a few, a guesser needs thousands. */
 const CODE_LIMIT: RateLimit = { burst: 10, perSec: 1 / 30 };
+/** The owner's panel: a few looks a minute are plenty, and guessing its key gets nowhere. */
+const ADMIN_LIMIT: RateLimit = { burst: 20, perSec: 1 / 3 };
 /** Statuses of the refusals of accounts. */
 const ACCOUNT_STATUS: Record<string, number> = {
   bad_email: 400,
@@ -125,6 +132,14 @@ const MAX_BODY_BYTES = 64 * 1024;
 const MAX_MARCHES_SPAN = 150;
 /** Refusals that mean the request itself is malformed, not that the rules forbid it right now. */
 const BAD_INPUT = new Set<string>(['bad_army', 'unknown_hero', 'bad_wait']);
+
+/** The key of the owner's panel, compared in constant time. */
+function adminKeyMatches(header: string | string[] | undefined, key: string): boolean {
+  if (typeof header !== 'string' || !key) return false;
+  const given = Buffer.from(header);
+  const wanted = Buffer.from(key);
+  return given.length === wanted.length && timingSafeEqual(given, wanted);
+}
 
 class HttpError extends Error {
   status: number;
@@ -271,6 +286,7 @@ export function createApp(deps: AppDeps): Server {
   const guestLimiter = config.limits.ip.burst > 0 ? createRateLimiter(GUEST_LIMIT) : null;
   const emailLimiter = config.limits.ip.burst > 0 ? createRateLimiter(EMAIL_LIMIT) : null;
   const codeLimiter = config.limits.ip.burst > 0 ? createRateLimiter(CODE_LIMIT) : null;
+  const adminLimiter = config.limits.ip.burst > 0 ? createRateLimiter(ADMIN_LIMIT) : null;
   const accounts = game.accounts;
 
   /** What a player may ask of his alliance, by the last part of the address. A Map: no name finds anything but these. */
@@ -392,6 +408,19 @@ export function createApp(deps: AppDeps): Server {
       res.setHeader('x-release', release);
       if (method === 'GET' && path === '/api/health') {
         return sendJson(res, 200, { ok: true, time: now() });
+      }
+
+      // The owner's panel: no session, its own key in a header (the page keeps it from the link's #fragment).
+      if (path.startsWith('/api/admin/') && deps.stats) {
+        if (adminLimiter && !adminLimiter.take(limitKey(req), now())) throw new HttpError(429, 'rate_limited');
+        if (!adminKeyMatches(req.headers['x-admin-key'], config.adminKey)) throw new HttpError(401, 'unauthorized');
+        if (method === 'GET' && path === '/api/admin/stats') {
+          const days = Number(url.searchParams.get('days') ?? 30);
+          if (!PANEL_DAYS.includes(days)) throw new HttpError(400, 'bad_days');
+          res.setHeader('cache-control', 'no-store');
+          return sendJson(res, 200, deps.stats(days));
+        }
+        throw new HttpError(404, 'not_found');
       }
 
       // No session: a page may break before it has logged in.
@@ -829,6 +858,7 @@ export function createApp(deps: AppDeps): Server {
 
       if (method === 'GET' && path === '/api/shop/status') {
         const session = requireSession(req);
+        game.shopOpened(session.playerId);
         return sendJson(res, 200, { payments: deps.payments !== undefined, telegram: accounts.hasTelegram(session.playerId) } satisfies ShopStatusResponse);
       }
 
@@ -998,6 +1028,13 @@ export function createApp(deps: AppDeps): Server {
         return;
       }
       return sendBody(res, 200, headers, method === 'HEAD' ? '' : worker.body);
+    }
+    // The owner's panel is a page like any other: its numbers come only with the key.
+    if (path === '/admin' || path === '/admin/') {
+      const panel = await statics.resolve('/client/admin/index.html');
+      if (!panel) throw new HttpError(404, 'not_found');
+      const headers = { 'content-type': panel.contentType, 'cache-control': 'no-cache', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex' };
+      return sendBody(res, 200, headers, method === 'HEAD' ? '' : panel.body);
     }
     const isPage = path === '/' || path === '/client/index.html';
     // A module of the current release never changes: the browser keeps it without asking again.

@@ -69,6 +69,7 @@ test('the upgrade writes a Telegram login for every player made before accounts'
       DROP TABLE player_sources; DROP TABLE source_pending;
       DROP TABLE email_limits; DROP TABLE server_keys; DROP TABLE push_subs; DROP TABLE link_codes; DROP TABLE email_codes; DROP TABLE logins;
       ALTER TABLE players DROP COLUMN sessions_from;
+      ALTER TABLE activity DROP COLUMN sessions; ALTER TABLE activity DROP COLUMN seconds;
       DROP TABLE feedback; DROP TABLE fog; DROP TABLE forts; DROP TABLE bosses; ALTER TABLE alliances DROP COLUMN center_level; ALTER TABLE alliances DROP COLUMN trophies;
       PRAGMA user_version = ${MIGRATIONS.indexOf(ACCOUNT_SCHEMA)};
     `);
@@ -387,6 +388,7 @@ const config: Config = {
   appUrl: '',
   channelUrl: '',
   sessionSecret: 'test-secret',
+  adminKey: 'test-admin-key-0123456789abcdef',
   devAuth: false,
   dbPath: ':memory:',
   balancePath: '',

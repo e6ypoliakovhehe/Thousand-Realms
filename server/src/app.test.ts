@@ -28,6 +28,9 @@ import { createGame } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
 import { openStore } from './store/store.ts';
 import { clearSky } from './clearSky.ts';
+import { dayOf } from './analytics.ts';
+import { buildDashboard } from './stats.ts';
+import type { Dashboard } from './stats.ts';
 import { createFeedback } from './feedback.ts';
 import type { FeedbackRow } from './store/feedbackStore.ts';
 
@@ -44,6 +47,7 @@ const config: Config = {
   appUrl: '',
   channelUrl: '',
   sessionSecret: 'test-secret',
+  adminKey: 'test-admin-key-0123456789abcdef',
   devAuth: false,
   dbPath: ':memory:',
   balancePath: '',
@@ -1340,4 +1344,42 @@ test('a pinned module is kept under one spelling only: other spellings of its pa
   const release = (await fetch(`${base}/api/health`)).headers.get('x-release')!;
   const res = await fetch(`${base}/client//src/main.ts?r=${release}`);
   assert.equal(res.status, 404);
+});
+
+test('the owner\'s panel opens with its key only, and the shop counts who opened it', async () => {
+  const page = await fetch(`${base}/admin`);
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /admin\.ts/);
+
+  const panel = createApp({
+    config,
+    game,
+    balance,
+    now,
+    rootDir,
+    stats: (days) => buildDashboard(store.analyticsRows(), store.stats.rows(dayOf(now()) - days + 1), now(), days),
+  });
+  await new Promise<void>((done) => panel.listen(0, '127.0.0.1', done));
+  const url = `http://127.0.0.1:${(panel.address() as AddressInfo).port}`;
+  try {
+    const token = await loginAs(7575, 'Зритель');
+    await fetch(`${base}/api/shop/status`, { headers: authed(token) });
+    assert.ok(store.analyticsRows().milestones.some((m) => m.playerId === 7575 && m.key === 'shop'));
+
+    assert.equal((await fetch(`${url}/api/admin/stats?days=7`)).status, 401);
+    assert.equal((await fetch(`${url}/api/admin/stats?days=7`, { headers: { 'x-admin-key': 'test-admin-key-0123456789abcdeX' } })).status, 401);
+    assert.equal((await fetch(`${url}/api/admin/stats?days=5`, { headers: { 'x-admin-key': config.adminKey } })).status, 400);
+    const res = await fetch(`${url}/api/admin/stats?days=7`, { headers: { 'x-admin-key': config.adminKey } });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+    const data = (await res.json()) as Dashboard;
+    assert.equal(data.days, 7);
+    assert.equal(data.daily.length, 7);
+    assert.ok(data.summary.players > 0);
+    assert.ok(data.funnel.some((step) => step.key === 'shop' && step.players >= 1));
+    // The game's own server has no panel: its numbers are not there for anybody.
+    assert.equal((await fetch(`${base}/api/admin/stats?days=7`, { headers: { 'x-admin-key': config.adminKey } })).status, 404);
+  } finally {
+    await new Promise<void>((resolve) => panel.close(() => resolve()));
+  }
 });
