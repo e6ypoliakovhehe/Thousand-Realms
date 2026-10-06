@@ -58,11 +58,10 @@ test('a world of the previous version is brought up to date in the copy only', (
   withDir((dir) => {
     const live = join(dir, 'live.db');
     liveWorld(live);
-    // The last migration is undone: this is the world as the previous release left it, before play time was counted.
+    // The last migration is undone: this is the world as the previous release left it, before refunds counted VIP purchases.
     const db = new DatabaseSync(live);
     db.exec(`
-      ALTER TABLE activity DROP COLUMN sessions;
-      ALTER TABLE activity DROP COLUMN seconds;
+      ALTER TABLE crystal_ledger DROP COLUMN refund_claimed;
       PRAGMA user_version = ${MIGRATIONS.length - 1};
     `);
     db.close();

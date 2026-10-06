@@ -35,7 +35,8 @@ export function vipPerks(row: VipLevelDef): string {
   return parts.join(', ');
 }
 
-export function createPowerPanel(balance: Balance): PowerPanel {
+/** `onBuy` opens the shop, where VIP points are sold for crystals. */
+export function createPowerPanel(balance: Balance, onBuy: () => void): PowerPanel {
   const element = el('div', 'power');
 
   const powerTitle = el('h3', 'shop-title', t('Могущество'));
@@ -69,8 +70,11 @@ export function createPowerPanel(balance: Balance): PowerPanel {
   const howTo = el(
     'p',
     'hud-sheet-text power-note',
-    t`Очки VIP: ${balance.vip.pointsPerCrystal} за каждый потраченный кристалл и ${Math.min(...days)}–${Math.max(...days)} за награду за вход. Очки не сгорают.`,
+    t`Очки VIP покупаются за кристаллы и даются за награду за вход: ${Math.min(...days)}–${Math.max(...days)} в день. Очки не сгорают.`,
   );
+  const buyButton = el('button', 'hud-sheet-button', t('Купить очки VIP'));
+  buyButton.type = 'button';
+  buyButton.addEventListener('click', onBuy);
   const levelsButton = el('button', 'hud-sheet-button', t('Все уровни VIP'));
   levelsButton.type = 'button';
   const levels = el('ol', 'rank-list power-levels');
@@ -87,7 +91,9 @@ export function createPowerPanel(balance: Balance): PowerPanel {
     return item;
   });
 
-  element.append(powerTitle, total, parts, vipTitle, vipHead, bar, vipNow, howTo, levelsButton, levels);
+  const buttons = el('div', 'hud-sheet-row');
+  buttons.append(buyButton, levelsButton);
+  element.append(powerTitle, total, parts, vipTitle, vipHead, bar, vipNow, howTo, buttons, levels);
 
   return {
     element,

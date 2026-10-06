@@ -7,6 +7,7 @@ import type { SpeedupTarget } from '../../shared/src/crystals.ts';
 import { formatAmount, formatDuration, formatHud, plural } from '../../shared/src/format.ts';
 import { t } from '../../shared/src/i18n.ts';
 import { shieldLeftMs } from '../../shared/src/siege.ts';
+import { vipLevel, vipOfferPrice, vipPoints, vipPointsToNext } from '../../shared/src/vip.ts';
 import type { Api } from './api.ts';
 import { ApiError } from './api.ts';
 import { el, setText } from './dom.ts';
@@ -15,7 +16,7 @@ import type { IconId } from './icons.ts';
 import type { GameStore } from './store.ts';
 
 /**
- * The crystal plate at the top and the shop it opens: finishing orders at once and shields.
+ * The crystal plate at the top and the shop it opens: finishing orders at once, shields and VIP points.
  * Every price is the server's to take; the page shows the price of the moment and asks twice.
  */
 
@@ -41,6 +42,7 @@ const CONFIRM_MS = 4000;
 /** After a payment the crystals come with Telegram's word to the bot: the page asks again a few times. */
 const AFTER_PAYMENT_MS = [1500, 4000, 10_000];
 const CRYSTAL = ['кристалл', 'кристалла', 'кристаллов'] as const;
+const VIP_POINTS = ['очко VIP', 'очка VIP', 'очков VIP'] as const;
 
 type InvoiceStatus = 'paid' | 'cancelled' | 'failed' | 'pending';
 interface TelegramPay {
@@ -55,6 +57,7 @@ const REFUSALS: Record<string, string> = {
   under_attack: 'На замок идёт войско: щит сейчас поставить нельзя.',
   army_out: 'Ваше войско в походе или стоит у союзника: щит можно, когда оно повернёт домой.',
   shield_longer: 'Уже стоит щит не короче этого.',
+  top_level: 'У вас уже высший уровень VIP.',
   price_changed: 'Цена изменилась. Посмотрите новую и нажмите ещё раз.',
   too_many: 'Открыто много неоплаченных счетов. Попробуйте через час.',
   payments_off: 'Покупка кристаллов сейчас выключена.',
@@ -110,9 +113,12 @@ export function createShop(options: ShopOptions): Shop {
   const shieldState = el('p', 'hud-sheet-text shop-shield-state');
   const shieldNote = el('p', 'hud-sheet-text shop-note');
   const shieldList = el('div', 'shop-list');
+  const vipTitle = el('h3', 'shop-title');
+  const vipState = el('p', 'hud-sheet-text');
+  const vipList = el('div', 'shop-list');
   const message = el('p', 'hud-sheet-text shop-message');
   message.hidden = true;
-  sheet.append(head, message, buyNote, packList, speedTitle, speedList, speedEmpty, shieldTitle, shieldState, shieldNote, shieldList);
+  sheet.append(head, message, buyNote, packList, vipTitle, vipState, vipList, speedTitle, speedList, speedEmpty, shieldTitle, shieldState, shieldNote, shieldList);
 
   let pending: { key: string; until: number } | null = null;
   let busy = false;
@@ -196,6 +202,23 @@ export function createShop(options: ShopOptions): Shop {
         blocked,
         currency: 'gem' as const,
         buy: () => store.run(() => api.buyShield(index, shield.price)),
+      };
+    });
+  }
+
+  function vipOffers(city: CityState, crystals: number): Offer[] {
+    const top = vipPointsToNext(city, balance) === null;
+    return balance.vip.offers.map((points, index) => {
+      const price = vipOfferPrice(balance, points);
+      return {
+        key: `vip:${index}`,
+        icon: 'i-crown' as const,
+        name: `${formatAmount(points)} ${plural(points, VIP_POINTS)}`,
+        detail: '',
+        price,
+        blocked: top ? t('Высший уровень') : crystals < price ? t('Не хватает') : null,
+        currency: 'gem' as const,
+        buy: () => store.run(() => api.buyVip(index, price)),
       };
     });
   }
@@ -343,6 +366,16 @@ export function createShop(options: ShopOptions): Shop {
     speedEmpty.hidden = speed.length > 0;
     setText(speedEmpty, t('Сейчас ничего не строится, не изучается и не обучается.'));
     renderList(shieldList, shieldOffers(city, now, crystals), now);
+    setText(vipTitle, t('VIP-статус'));
+    const level = vipLevel(city, balance);
+    const toNext = vipPointsToNext(city, balance);
+    setText(
+      vipState,
+      (level > 0 ? t`У вас VIP ${level}, очков: ${formatAmount(vipPoints(city))}.` : t('VIP-статуса пока нет.')) +
+        ' ' +
+        (toNext === null ? t('Это высший уровень.') : t`До VIP ${level + 1}: ${formatAmount(toNext)}.`),
+    );
+    renderList(vipList, vipOffers(city, crystals), now);
   }
 
   return {

@@ -728,7 +728,14 @@ function checkEvents(raw: unknown): void {
 
 function checkVip(raw: unknown, rawLogin: unknown): void {
   const vip = asObject(raw, 'vip');
-  asPositive(vip.pointsPerCrystal, 'vip.pointsPerCrystal');
+  asInt(vip.pointsPerCrystal, 'vip.pointsPerCrystal', 1);
+  if (!Array.isArray(vip.offers) || vip.offers.length === 0) throw new Error('vip.offers: expected at least one offer');
+  let smaller = 0;
+  (vip.offers as unknown[]).forEach((value, i) => {
+    const points = asInt(value, `vip.offers[${i}]`, 1);
+    if (points <= smaller) throw new Error(`vip.offers[${i}]: must grow`);
+    smaller = points;
+  });
   const days = asObject(rawLogin, 'login').hoursByDay;
   const points = vip.loginPointsByDay;
   if (!Array.isArray(points) || !Array.isArray(days) || points.length !== days.length) {

@@ -140,6 +140,8 @@ export interface Api {
   openPacks(item: string, count: number): Promise<CityResponse>;
   /** Puts up the shield the shop offers at this index, for crystals. `price` is the most the player agreed to pay. */
   buyShield(offer: number, price: number): Promise<CityResponse>;
+  /** Buys the VIP points the shop offers at this index, for crystals. `price` is the most the player agreed to pay. */
+  buyVip(offer: number, price: number): Promise<CityResponse>;
   /** Whether this server sells crystals for Stars. */
   shopStatus(): Promise<ShopStatusResponse>;
   /** A link to pay for the pack at this index. `price` is the number of Stars the player saw. */
@@ -510,6 +512,9 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     },
     async buyShield(offer, price) {
       return track(await authed<CityResponse>('/api/shop/shield', { method: 'POST', body: JSON.stringify({ offer, price }) }));
+    },
+    async buyVip(offer, price) {
+      return track(await authed<CityResponse>('/api/shop/vip', { method: 'POST', body: JSON.stringify({ offer, price }) }));
     },
     async rankings() {
       return authed<RankingsResponse>('/api/rankings', { method: 'GET' });

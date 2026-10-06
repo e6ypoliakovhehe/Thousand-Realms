@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createCity } from '../../shared/src/city.ts';
 import type { CityState } from '../../shared/src/city.ts';
 import { fundShare, speedupPrice } from '../../shared/src/crystals.ts';
-import { vipPoints } from '../../shared/src/vip.ts';
+import { vipOfferPrice, vipPoints } from '../../shared/src/vip.ts';
 import { AdminError, grantCrystals } from './admin.ts';
 import { createGame } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
@@ -179,16 +179,32 @@ test('the owner gives and takes crystals with a reason; a deleted account keeps 
   assert.equal(game.getCity(2).crystals, 0);
 });
 
-test('crystals spent bring VIP points; with VIP a build near its end is finished for free', () => {
+test('VIP points are bought for crystals, other spending brings none; with VIP a build near its end is finished for free (Р-118)', () => {
   const { store, clock, game } = world();
   store.changeCrystals({ playerId: 3, delta: 10_000, reason: 'admin', at: clock.now });
   assert.ok(game.train(3, 'inf1', 20).ok);
-  const trained = game.speedup(3, 'barracks', 10_000);
-  assert.ok(trained.ok);
-  assert.equal(vipPoints(store.getCity(3)!.city), trained.price * balance.vip.pointsPerCrystal);
-  const shield = game.buyShield(3, 0, balance.crystals.shields[0]!.price);
-  assert.ok(shield.ok);
-  assert.equal(vipPoints(store.getCity(3)!.city), (trained.price + shield.price) * balance.vip.pointsPerCrystal);
+  assert.ok(game.speedup(3, 'barracks', 10_000).ok);
+  assert.ok(game.buyShield(3, 0, balance.crystals.shields[0]!.price).ok);
+  assert.equal(vipPoints(store.getCity(3)!.city), 0, 'speedups and shields bring no VIP points');
+
+  const points = balance.vip.offers[1]!;
+  const price = vipOfferPrice(balance, points);
+  assert.deepEqual(game.buyVip(3, 1, price - 1), { ok: false, reason: 'price_changed' });
+  assert.deepEqual(game.buyVip(3, 99, price), { ok: false, reason: 'bad_offer' });
+  assert.deepEqual(game.buyVip(3, 1, 'много'), { ok: false, reason: 'bad_price' });
+  const crystals = store.crystals(3);
+  const fund = store.crystalFund();
+  const bought = game.buyVip(3, 1, price);
+  assert.ok(bought.ok);
+  assert.equal(bought.price, price);
+  assert.equal(vipPoints(store.getCity(3)!.city), points);
+  assert.equal(store.crystals(3), crystals - price);
+  assert.equal(store.crystalFund(), fund + fundShare(balance, price), 'VIP feeds the reward fund like any purchase');
+  assert.equal(store.crystalLedger(3, 1)[0]!.reason, 'vip');
+  store.changeCrystals({ playerId: 3, delta: -store.crystals(3), reason: 'admin', at: clock.now });
+  assert.deepEqual(game.buyVip(3, 0, vipOfferPrice(balance, balance.vip.offers[0]!)), { ok: false, reason: 'not_enough_crystals' });
+  assert.equal(vipPoints(store.getCity(3)!.city), points);
+  store.changeCrystals({ playerId: 3, delta: 10_000, reason: 'admin', at: clock.now });
 
   // VIP 1: a build with a few minutes left costs nothing and brings no points.
   const city = store.getCity(3)!.city;
