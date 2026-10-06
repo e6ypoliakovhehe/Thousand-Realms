@@ -9,8 +9,10 @@ import { t } from '../i18n.ts';
  * they live in the world service and are layered on top.
  */
 
-export const TERRAIN = { plain: 0, mountain: 1, water: 2 } as const;
-export const OBJECT = { none: 0, resource: 1, monster: 2, crystalMine: 3, stronghold: 4, boss: 5 } as const;
+/** A wall stands on the borders between the zones (borders.ts); the way through a gate is open ground. */
+export const TERRAIN = { plain: 0, mountain: 1, water: 2, wall: 3 } as const;
+/** A gate's subtype: bit 0 is the way its wall runs (0 east to west), bits 1-2 the part of the gate (borders.ts). */
+export const OBJECT = { none: 0, resource: 1, monster: 2, crystalMine: 3, stronghold: 4, boss: 5, gate: 6 } as const;
 
 /** Kinds of monster camps: the subtype of a monster tile is one of 0..MONSTER_KINDS-1 (see `monsters.kinds`). */
 export const MONSTER_KINDS = 3;
@@ -63,8 +65,10 @@ export const STRONGHOLD_NAMES: Record<StrongholdType, string> = {
 /** Human-readable tile name for the UI (Russian is the launch language). */
 export function describeTile(tile: number): string {
   const terrain = tileTerrain(tile);
+  if (tileObject(tile) === OBJECT.gate) return t('Ворота');
   if (terrain === TERRAIN.mountain) return t('Горы');
   if (terrain === TERRAIN.water) return t('Вода');
+  if (terrain === TERRAIN.wall) return t('Стена');
   const level = tileLevel(tile);
   switch (tileObject(tile)) {
     case OBJECT.resource: {
