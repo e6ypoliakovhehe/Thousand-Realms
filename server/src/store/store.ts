@@ -329,7 +329,7 @@ export interface Store {
   /**
    * Marks a payment refunded and takes back its crystals: as many as are left, up to what it gave,
    * and none from an account made after the payment (the one that paid was deleted). Its crystals
-   * already spent may have bought VIP points (Р-117): of the missing crystals, as many as the account
+   * already spent may have bought VIP points (Р-118): of the missing crystals, as many as the account
    * spent on VIP since the payment, and no other refund has counted yet, are counted, and
    * `pointsPerCrystal` points for each are taken back too, in the same transaction. Null when the payment is unknown or refunded already.
    */
@@ -960,7 +960,7 @@ export const MIGRATIONS: readonly string[] = [
 `,
   STATS_SCHEMA,
   `
-  -- VIP points are bought for crystals (Р-117): of each VIP purchase, the crystals a Stars refund has
+  -- VIP points are bought for crystals (Р-118): of each VIP purchase, the crystals a Stars refund has
   -- already counted, so that a second refund does not take back the same points again.
   ALTER TABLE crystal_ledger ADD COLUMN refund_claimed INTEGER NOT NULL DEFAULT 0;
 `,
@@ -1789,7 +1789,7 @@ export function openStore(path: string): Store {
         const same = player !== null && player.createdAt <= payment.paidAt;
         const taken = same ? Math.min(payment.credited, store.crystals(accountId)) : 0;
         if (taken > 0) store.changeCrystals({ playerId: accountId, delta: -taken, reason: 'stars_refund', ref: chargeId, note: payment.orderId === null ? null : `заказ ${payment.orderId}`, at });
-        // The crystals not found on the balance were spent; those spent on VIP since bought points (Р-117).
+        // The crystals not found on the balance were spent; those spent on VIP since bought points (Р-118).
         let vipTaken = 0;
         const record = same ? store.getCity(accountId) : null;
         if (record) {

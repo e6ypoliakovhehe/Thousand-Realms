@@ -197,7 +197,7 @@ test('a refund takes nothing from an account made after the payment', async () =
   assert.equal(store.crystals(501), 500);
 });
 
-test('a refund takes back the VIP points its crystals bought, and no more (Р-117)', async () => {
+test('a refund takes back the VIP points its crystals bought, and no more (Р-118)', async () => {
   const { payments, store, game, clock } = shop((method) => ({ ok: true, result: method === 'createInvoiceLink' ? 'link' : true }));
   // VIP bought before the payment, with other crystals, is not the payment's.
   store.changeCrystals({ playerId: 501, delta: 100, reason: 'admin', at: clock.now });
@@ -226,7 +226,7 @@ test('a refund takes back the VIP points its crystals bought, and no more (Р-11
   assert.equal(store.getCity(501)!.city.vipPoints, before + 30);
 });
 
-test('two refunds never take back the same VIP purchase twice (Р-117)', async () => {
+test('two refunds never take back the same VIP purchase twice (Р-118)', async () => {
   const { payments, store, game, clock } = shop((method) => ({ ok: true, result: method === 'createInvoiceLink' ? 'link' : true }));
   await payments.invoice(501, 1, PACK.stars);
   payments.paid(paidMessage());

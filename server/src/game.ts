@@ -363,7 +363,7 @@ export interface Game {
   speedup(playerId: number, target: unknown, maxPrice: unknown): SpeedupOutcome;
   /** Puts up the shield the shop offers at index `offer`, for crystals, at no more than `maxPrice`. */
   buyShield(playerId: number, offer: unknown, maxPrice: unknown): ShieldOutcome;
-  /** Buys the VIP points the shop offers at index `offer`, for crystals, at no more than `maxPrice` (Р-117). */
+  /** Buys the VIP points the shop offers at index `offer`, for crystals, at no more than `maxPrice` (Р-118). */
   buyVip(playerId: number, offer: unknown, maxPrice: unknown): VipOutcome;
   /** Uses speedups of the inventory on a running order: `uses` is a list of `{ item, count }`. */
   useSpeedups(playerId: number, target: unknown, uses: unknown): ItemOutcome;

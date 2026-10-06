@@ -77,7 +77,7 @@ test('VIP finishes a build or research near its end for free, never training or 
   assert.equal(built.city.buildings.castle, 4);
 });
 
-test('the shop sells VIP points by its offers, for crystals (Р-117)', () => {
+test('the shop sells VIP points by its offers, for crystals (Р-118)', () => {
   const city = createCity(balance, 0);
   const result = buyVipPoints(city, balance, 0);
   assert.ok(result.ok);

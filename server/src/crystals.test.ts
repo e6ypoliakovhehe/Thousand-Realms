@@ -179,7 +179,7 @@ test('the owner gives and takes crystals with a reason; a deleted account keeps 
   assert.equal(game.getCity(2).crystals, 0);
 });
 
-test('VIP points are bought for crystals, other spending brings none; with VIP a build near its end is finished for free (Р-117)', () => {
+test('VIP points are bought for crystals, other spending brings none; with VIP a build near its end is finished for free (Р-118)', () => {
   const { store, clock, game } = world();
   store.changeCrystals({ playerId: 3, delta: 10_000, reason: 'admin', at: clock.now });
   assert.ok(game.train(3, 'inf1', 20).ok);

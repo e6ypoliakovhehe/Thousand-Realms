@@ -137,7 +137,7 @@ test('a week changes the rules of what is done in it', () => {
   store.close();
 });
 
-test('the plague: half of every army dies at the moment the week begins, in order with the marches', () => {
+test('the plague: a fifth of every army dies at the moment the week begins, in order with the marches', () => {
   const { store, clock, game, told } = world();
   game.ensurePlayer(1, 'Жертва');
   game.ensurePlayer(2, 'Сосед');
@@ -161,21 +161,21 @@ test('the plague: half of every army dies at the moment the week begins, in orde
   // The server was asleep through the night: everything is settled in its order when it wakes.
   clock.now = NEXT + 2 * HOUR;
   const view = game.getCity(1);
-  assert.deepEqual(view.city.troops, { inf1: 70, arc1: 4, cav1: 15 });
-  assert.deepEqual(view.city.wounded, { inf1: 10 });
+  assert.deepEqual(view.city.troops, { inf1: 112, arc1: 6, cav1: 24 });
+  assert.deepEqual(view.city.wounded, { inf1: 16 });
   const [report] = game.reports(1);
   assert.equal(report!.at, NEXT);
-  assert.deepEqual(report!.report, { kind: 'plague', lost: { inf1: 80, arc1: 3, cav1: 15 } });
+  assert.deepEqual(report!.report, { kind: 'plague', lost: { inf1: 32, arc1: 1, cav1: 6 } });
   assert.equal(store.getMarch(late.id), null, 'the late army came home with the survivors');
-  // The army standing with an ally lost half too, and its owner was told by a report.
-  assert.deepEqual(store.getMarch(stationed.id)!.troops, { inf1: 5 });
-  assert.deepEqual(game.reports(2)[0]!.report, { kind: 'plague', lost: { inf1: 4 } });
+  // The army standing with an ally lost a fifth too, and its owner was told by a report.
+  assert.deepEqual(store.getMarch(stationed.id)!.troops, { inf1: 8 });
+  assert.deepEqual(game.reports(2)[0]!.report, { kind: 'plague', lost: { inf1: 1 } });
   // The bot keeps quiet about news this old: the reports tell it.
   assert.equal(told.length, 0);
 
   // The plague strikes once.
   clock.now += 24 * HOUR;
-  assert.deepEqual(game.getCity(1).city.troops, { inf1: 70, arc1: 4, cav1: 15 });
+  assert.deepEqual(game.getCity(1).city.troops, { inf1: 112, arc1: 6, cav1: 24 });
   assert.equal(game.reports(1).length, 1);
   store.close();
 });
@@ -188,7 +188,7 @@ test('when the plague strikes, the bot tells each player what he lost', () => {
   setCity(store, 1, (city) => ({ ...city, troops: { inf1: 10, arc1: 3 } }), clock.now);
   clock.now = NEXT + 60_000;
   game.processDue();
-  assert.deepEqual(told.map((m) => [m.playerId, m.event]), [[1, { kind: 'plague_struck', lost: 6 }]]);
+  assert.deepEqual(told.map((m) => [m.playerId, m.event]), [[1, { kind: 'plague_struck', lost: 2 }]]);
   store.close();
 });
 
