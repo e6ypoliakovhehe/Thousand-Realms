@@ -7,7 +7,7 @@ import { buildingLevel } from '../../shared/src/city.ts';
 import { MAP_VERSION, TILES_PER_CHUNK } from '../../shared/src/map/constants.ts';
 import { chunkFromBytes, chunkToBytes, generateChunk, tileAt } from '../../shared/src/map/generator.ts';
 import { OBJECT, tileLevel, tileObject } from '../../shared/src/map/tiles.ts';
-import { acceptsGzip, createApp, etagMatches } from './app.ts';
+import { acceptsGzip, createApp, etagMatches, isCanonical } from './app.ts';
 import type { ClientErrorReport } from './app.ts';
 import { signInitData } from './auth/telegram.ts';
 import type {
@@ -1330,4 +1330,14 @@ test('a bug report from the game: kept with its context and picture, forwarded, 
   assert.ok(own.reports.every((report) => report.text !== 'Чужое сообщение'));
   const first = await (await fetch(`${base}/api/feedback`, { headers: authed(token) })).text();
   assert.doesNotMatch(first, /playerId|context/);
+});
+
+test('a pinned module is kept under one spelling only: other spellings of its path are not stored', async () => {
+  assert.ok(isCanonical('/client/src/main.ts'));
+  assert.ok(!isCanonical('/client//src/main.ts'));
+  assert.ok(!isCanonical('/client/./src/main.ts'));
+  assert.ok(!isCanonical('/shared/src/i18n/%65n.ts'));
+  const release = (await fetch(`${base}/api/health`)).headers.get('x-release')!;
+  const res = await fetch(`${base}/client//src/main.ts?r=${release}`);
+  assert.equal(res.status, 404);
 });
