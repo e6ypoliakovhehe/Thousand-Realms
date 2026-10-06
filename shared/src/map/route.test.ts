@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { areaRoute, areaSquare, findRoute, routeBehind, routePoint, scoutRoute, isOpenGround } from './route.ts';
 import { DEFAULT_WORLD_SEED } from './constants.ts';
+import { STRONGHOLDS } from './generator.ts';
+import { zoneAt } from './zones.ts';
 
 /** A small map drawn in text: `#` is mountain or water, anything else open ground. */
 function drawn(rows: string[]): (x: number, y: number) => boolean {
@@ -153,4 +155,14 @@ test('an area sweep: to the square, through it lane by lane on open ground, and 
   assert.deepEqual(areaSquare(420, 380, 100), { x0: 400, y0: 300, x1: 499, y1: 399 });
   assert.deepEqual(areaSquare(499, 300, 100), areaSquare(400, 399, 100));
   assert.notDeepEqual(areaSquare(500, 300, 100), areaSquare(499, 300, 100));
+});
+
+test('the strongholds of the throne lands stay reachable among their mountains and lakes', () => {
+  for (const s of STRONGHOLDS.filter((s) => zoneAt(s.x, s.y) === 'throne')) {
+    // From the fortresses of the heart straight north, east, south and west: cleared ground on every side.
+    for (const from of STRONGHOLDS.filter((f) => f.type === 'fortress' && (f.x === 500 || f.y === 500))) {
+      const route = scoutRoute(DEFAULT_WORLD_SEED, from.x, from.y, s.x, s.y);
+      assert.ok(route.reached, `${s.type} at ${s.x}:${s.y} from ${from.x}:${from.y}`);
+    }
+  }
 });
