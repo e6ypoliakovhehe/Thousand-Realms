@@ -12,6 +12,7 @@ import {
   FIXED_SPOTS,
   HALF_H,
   HALF_W,
+  PLOT_SPOTS,
   WALL,
   WALL_THICK,
   YARD_FROM,
@@ -153,8 +154,9 @@ test('the yard grows outward as plots open, on both sides of the city, and more 
   // The first two plots lie on the two faces of the city.
   assert.ok(plotSpot(0).x >= YARD_FROM && plotSpot(1).y >= YARD_FROM);
   // The plots fill the front corner too (the bottom of the screen), not only the sides of the road.
-  const listed = maxPlotCount(balance);
-  assert.ok(Array.from({ length: listed }, (_, i) => plotSpot(i)).filter((s) => s.x > CITY && s.y > CITY).length >= 5, 'several plots lie beyond the front corner');
+  const listed = PLOT_SPOTS.length;
+  assert.ok(listed >= maxPlotCount(balance), 'every plot the tables open has a listed place');
+  assert.ok(Array.from({ length: maxPlotCount(balance) }, (_, i) => plotSpot(i)).filter((s) => s.x > CITY && s.y > CITY).length >= 5, 'several plots lie beyond the front corner');
   // Plots keep air between them: at least 0.4 tiles.
   for (let i = 0; i < listed; i++) {
     for (let j = i + 1; j < listed; j++) {
@@ -306,6 +308,21 @@ test('the gate stands in the middle of the front-right face, and the road betwee
     const onEdge = near(sx, b.left) || near(sx, b.right) || near(sy, b.top) || near(sy, b.bottom);
     assert.ok(onEdge && sx >= b.left - 1e-9 && sx <= b.right + 1e-9 && sy >= b.top - 1e-9 && sy <= b.bottom + 1e-9, `footpath of plot ${plot} leaves its edge`);
     assert.ok(nearestRoad(path[path.length - 1]!, roads).d < 1e-6, `footpath of plot ${plot} reaches a road`);
+  }
+  // Every listed plot has a road at its side: its nearest edge is no further than 0.9 from the road's middle.
+  for (let plot = 0; plot < PLOT_SPOTS.length; plot++) {
+    const b = box(plotSpot(plot));
+    let nearest = Infinity;
+    for (let k = 0; k <= 10; k++) {
+      const t = k / 10;
+      for (const pt of [
+        [b.left + (b.right - b.left) * t, b.top],
+        [b.left + (b.right - b.left) * t, b.bottom],
+        [b.left, b.top + (b.bottom - b.top) * t],
+        [b.right, b.top + (b.bottom - b.top) * t],
+      ] as const) nearest = Math.min(nearest, nearestRoad(pt, roads).d);
+    }
+    assert.ok(nearest <= 0.9, `plot ${plot} has a road at its side (${nearest.toFixed(2)})`);
   }
   // The roads begin at the gate and go round the front corner.
   assert.ok(roads.length >= 3 && roads[0]![0]![1] === GATE_Y && roads[1]!.some(([x, y]) => x + y > 2 * CITY));

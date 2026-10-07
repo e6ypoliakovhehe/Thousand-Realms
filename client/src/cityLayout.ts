@@ -146,37 +146,42 @@ const PLOT_SIZE = 2;
 const PLOT_HEIGHT = 0.9;
 
 /**
- * Where the plots of the yard stand, in the order they open: scattered round the three fronts of
- * the city like fields that grew around a village rather than a grid. The first ones lie nearest
- * the gate and the front corner, where the first look at the city shows them; the yard fills the
- * front corner (the bottom of the screen) as much as the sides of the road. Every plot keeps off
- * the roads of `yardRoads` by at least 0.7 tiles and off its neighbours by 0.4 (tests).
+ * Where the plots of the yard stand, in the order they open: in loose rows along the roads of
+ * `yardRoads`, each field with its side to a road at nearly the same small gap, the rows a little
+ * uneven as fields round a village are. The first ones lie nearest the gate and the front corner,
+ * where the first look at the city shows them; the yard fills the front corner (the bottom of the
+ * screen) as much as the sides of the road. Every plot keeps 0.7 tiles from the middle of every
+ * road and 0.4 from its neighbours (tests).
  */
-const PLOT_SPOTS: readonly (readonly [number, number])[] = [
-  [15.5, 7.6],
-  [12.2, 15.7],
-  [15.3, 2.9],
-  [15.6, 12.2],
-  [7.1, 15.5],
-  [18.1, 7.4],
-  [18.1, 12.2],
-  [3.1, 15.6],
-  [17.8, 1.0],
-  [13.3, 18.6],
-  [0.5, 15.5],
-  [21.0, 7.7],
-  [19.4, 16.6],
-  [1.6, 18.1],
-  [20.3, 3.1],
-  [19.0, 19.6],
-  [5.3, 18.2],
-  [14.9, 0.3],
-  [23.4, 10.8],
-  [9.7, 15.6],
-  [23.0, 1.8],
-  [22.0, 14.6],
-  [9.4, 18.4],
-  [23.7, 6.9],
+export const PLOT_SPOTS: readonly (readonly [number, number])[] = [
+  [15.5, 6.85],
+  [10.9, 15.5],
+  [15.3, 3.15],
+  [17.6, 14.4],
+  [8.3, 15.6],
+  [15.5, 9.4],
+  [19.0, 6.9],
+  [5.7, 15.5],
+  [17.9, 3.15],
+  [12.3, 19.15],
+  [19.0, 9.45],
+  [20.0, 16.8],
+  [3.0, 15.6],
+  [9.6, 19.2],
+  [15.5, 11.9],
+  [20.6, 3.2],
+  [18.4, 21.6],
+  [14.8, 19.15],
+  [21.6, 6.85],
+  [0.4, 15.5],
+  [19.0, 11.95],
+  [7.0, 19.15],
+  [22.5, 19.3],
+  [23.2, 3.15],
+  [4.4, 19.2],
+  [24.2, 6.85],
+  [21.0, 24.2],
+  [1.7, 19.15],
 ];
 
 /** The place of plot `index` (from 0); plots beyond the list continue outward along the road. */
@@ -184,7 +189,7 @@ export function plotSpot(index: number): Spot {
   const at = PLOT_SPOTS[index];
   if (at) return { x: at[0], y: at[1], size: PLOT_SIZE, height: PLOT_HEIGHT };
   const extra = index - PLOT_SPOTS.length;
-  return { x: 25.8 + Math.floor(extra / 2) * 2.5, y: extra % 2 === 0 ? 2.4 : 8.2, size: PLOT_SIZE, height: PLOT_HEIGHT };
+  return { x: 26.8 + Math.floor(extra / 2) * 2.6, y: extra % 2 === 0 ? 3.15 : 6.85, size: PLOT_SIZE, height: PLOT_HEIGHT };
 }
 
 export type Polyline = (readonly [number, number])[];
@@ -206,26 +211,32 @@ export const RING_ROAD = MOAT_TO + 0.55;
 /**
  * The roads of the yard, in tiles: the main road from the gate along +x as far as `far`; the road
  * along the moat from the gate round the front corner to the fields beyond the +y face; the cart
- * road from the front corner out between the far fields, and its fork to the fields on the right.
- * Footpaths lead from every plot to the nearest of them.
+ * road from the front corner down between the far fields; a farm track off the main road on the
+ * right; and the lower lane beyond the +y face. Every field has its side to one of them.
  */
 export function yardRoads(far = YARD_FROM + 12): Polyline[] {
   const corner3 = ringCorner(3, RING_ROAD);
   const corner4 = ringCorner(4, RING_ROAD);
   const corner5 = ringCorner(5, RING_ROAD);
   const front: readonly [number, number] = [(corner3[0] + corner4[0]) / 2, (corner3[1] + corner4[1]) / 2];
+  const cartEnd = 25;
   return [
     [
       [CITY + MOAT_TO, GATE_Y],
       [far, GATE_Y],
     ],
     [[CITY + MOAT_TO + 0.3, GATE_Y], corner3, corner4, corner5],
-    [front, [15.6, 15.9], [16.6, 18.4], [18.4, 22.2]],
+    // The cart road: straight down the screen from the front corner, a little past the last fields.
+    [front, [cartEnd, cartEnd]],
+    // A farm track off the main road, between the fields on the right.
     [
-      [15.6, 15.9],
-      [19.9, 15.6],
-      [21.6, 13.9],
-      [22.5, 10.6],
+      [18.25, GATE_Y + 0.3],
+      [18.25, 12.6],
+    ],
+    // The lower lane beyond the +y face: from the cart road back along the second row of fields.
+    [
+      [18.4, 18.4],
+      [0.5, 18.4],
     ],
   ];
 }
@@ -258,8 +269,8 @@ export function nearestRoad(p: readonly [number, number], roads = yardRoads()): 
 }
 
 /**
- * The footpath from a plot to the nearest road: it leaves the middle of the plot's side that
- * faces the road and bends a little on the way, as a trodden path would.
+ * The way from a plot to the nearest road: it leaves the middle of the plot's side that faces the
+ * road; short and straight for a field beside the road, bending a little for one further off.
  */
 export function footpathOf(spot: Spot, roads = yardRoads()): Polyline {
   const cx = spot.x + spot.size / 2;
@@ -269,6 +280,8 @@ export function footpathOf(spot: Spot, roads = yardRoads()): Polyline {
   const dy = at[1] - cy;
   // Leave through the side that looks towards the road.
   const start: readonly [number, number] = Math.abs(dx) > Math.abs(dy) ? [cx + Math.sign(dx) * (spot.size / 2), cy] : [cx, cy + Math.sign(dy) * (spot.size / 2)];
+  // A field beside its road has a short straight entrance; only a far field gets a path that bends.
+  if (Math.hypot(at[0] - start[0], at[1] - start[1]) < 1.5) return [start, at];
   const mid: readonly [number, number] = [(start[0] + at[0]) / 2 - dy * 0.12, (start[1] + at[1]) / 2 + dx * 0.12];
   return [start, mid, at];
 }
