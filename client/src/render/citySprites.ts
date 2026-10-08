@@ -644,6 +644,7 @@ interface HouseShape {
  */
 const HOUSE_SHAPE: Partial<Record<BuildingId, HouseShape>> = {
   market: { x0: 0, y0: 0, x1: 1.6, y1: 0.75, h: 0.75, rise: 0.4, along: 'x' },
+  secretShop: { x0: 0.2, y0: 0.1, x1: 1.3, y1: 1.05, h: 0.85, rise: 0.75, along: 'y' },
   builderHut: { x0: 0.1, y0: 0, x1: 1.2, y1: 0.7, h: 0.55, rise: 0.35, along: 'x' },
   academy: { x0: 0, y0: 0, x1: 2, y1: 2, h: 1.3, rise: 0.9, along: 'y' },
   embassy: { x0: 0, y0: 0, x1: 2, y1: 2, h: 1.1, rise: 0.5, along: 'x' },
@@ -1017,6 +1018,30 @@ const B: Record<Exclude<BuildingId, 'castle'>, Draw> = {
     const [sx, sy] = p.at(x + 0.95, y + 1.05, 0);
     p.ellipse(C.stoneShade, sx, sy - 1.5, 3.4, 2);
     p.ellipse(C.stone, sx - 0.6, sy - 2.6, 2.4, 1.6);
+  },
+  secretShop(p, look, x, y) {
+    // A narrow house with a steep roof, a dark awning over the door, a lantern and chests outside.
+    const s = shapeAt('secretShop', x, y);
+    house(p, look, s.x0, s.y0, s.x1, s.y1, { h: s.h, rise: s.rise, along: s.along, storeys: 1, doorW: 0.22, annex: null });
+    p.face(C.dark, [
+      [s.x0 + 0.1, s.y1, 0.62],
+      [s.x0 + 0.9, s.y1, 0.62],
+      [s.x0 + 0.9, s.y1 + 0.3, 0.46],
+      [s.x0 + 0.1, s.y1 + 0.3, 0.46],
+    ]);
+    const [lx, ly] = p.at(s.x0 + 0.12, s.y1 + 0.28, 0.42);
+    p.line(C.timber, 0.8, [
+      [lx, ly],
+      [lx, ly + 3],
+    ]);
+    p.circle(C.glow, lx, ly + 4.5, 1.8);
+    for (const [cx, cy] of [
+      [x + 1.05, y + 1.4],
+      [x + 1.4, y + 1.2],
+    ] as const) {
+      block(p, cx - 0.13, cy - 0.1, cx + 0.13, cy + 0.1, 0.2, C.plank, C.plankDark, C.timber);
+      leftFace(p, C.gold, cx - 0.13, cx + 0.13, cy + 0.1, 0.12, 0.03);
+    }
   },
   stable(p, look, x, y) {
     const s = shapeAt('stable', x, y);

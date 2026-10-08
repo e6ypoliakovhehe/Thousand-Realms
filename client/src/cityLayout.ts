@@ -96,6 +96,8 @@ export const FIXED_SPOTS: Record<FixedBuilding, Spot> = {
   market: { x: 3.4, y: 14.0, size: 1.6, height: 1.3 },
   // The builder's hut (Р-138) in the middle of the back face, between the embassy and the tavern (Р-140).
   builderHut: { x: 7.85, y: 0.9, size: 1.3, height: 1.0 },
+  // The secret shop (Р-139) took the place kept free between the stable and the siege workshop.
+  secretShop: { x: 9.0, y: 14.6, size: 1.6, height: 1.5 },
   siegeWorkshop: { x: 11.6, y: 14.4, size: 2, height: 1.5 },
   scoutCamp: { x: 14.4, y: 13.8, size: 1.2, height: 3.0 },
   wall: { x: CITY + WALL_THICK + 0.5 - GATE_SIZE, y: GATE_Y - GATE_SIZE / 2, size: GATE_SIZE, height: 2 },
@@ -105,11 +107,11 @@ export const FIXED_SPOTS: Record<FixedBuilding, Spot> = {
 export const OUTSIDE_WALL: readonly FixedBuilding[] = [];
 
 /**
- * Places kept free inside the wall for buildings still to come: in the middle of the front face,
- * between the stable and the siege workshop. No filler house stands on them (tests); a new building
- * takes one of them.
+ * Places kept free inside the wall for buildings still to come. No filler house stands on them
+ * (tests); a new building takes one of them. The last one, in the middle of the front face, went
+ * to the secret shop (Р-139).
  */
-export const FREE_SPOTS: readonly Spot[] = [{ x: 9.0, y: 14.6, size: 1.6, height: 1.5 }];
+export const FREE_SPOTS: readonly Spot[] = [];
 
 /** What a filler house is: a plain house, a tall one, an L-shaped one, a market stall or a turret-house. */
 export type FillerKind = 'house' | 'tall' | 'ell' | 'stall' | 'turret';
