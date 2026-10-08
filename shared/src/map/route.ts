@@ -359,8 +359,8 @@ export function areaSquare(x: number, y: number, side: number): { x0: number; y0
  * rides to the corner of the square nearest to his castle, goes along it in lanes `gap` tiles
  * apart, back and forth like a snake, and rides home from the end of the last lane. Every leg keeps
  * to open ground as `scoutRoute` does; a lane end he cannot reach he only rides as near to as he can.
- * Where a ridge cuts the square, he combs only the side of it that (x, y) lies on, his lanes
- * stopping short of the ridge: a lane over it would send him through a gate and back each time.
+ * Where a ridge cuts the square, he combs it side by side, his lanes stopping short of the ridge: a
+ * lane over it would send him through a gate and back each time.
  */
 export function areaRoute(seed: number, fromX: number, fromY: number, x: number, y: number, side: number, gap: number): Route {
   return remembered(`${seed}:${fromX}:${fromY}:${x}:${y}:area:${side}:${gap}`, () => {
@@ -370,21 +370,16 @@ export function areaRoute(seed: number, fromX: number, fromY: number, x: number,
     const lanes: number[] = [];
     for (let ly = y0 + half; ly <= y1; ly += gap) lanes.push(ly);
     if (lanes.length === 0) lanes.push(Math.floor((y0 + y1) / 2));
-    // From the corner nearest to the castle.
-    if (Math.abs(fromY - y1) < Math.abs(fromY - y0)) lanes.reverse();
     const left = Math.min(x0 + half, x1);
     const right = Math.max(x1 - half, x0);
-    // The pieces of each lane on his side of the ridges, clear of them.
-    const ring = where(x, y).depth;
-    const ours = (px: number, py: number): boolean => {
-      const here = where(px, py);
-      return here.depth === ring && here.clear;
-    };
-    const pieces = (ly: number): Array<[number, number]> => {
+    // A ridge may cut the square: he combs it side by side, the lanes stopping short of the ridge, so
+    // that he passes a gate once between the sides and not on every lane. His own side first.
+    const pieces = (ly: number, ring: number): Array<[number, number]> => {
       const out: Array<[number, number]> = [];
       let start = -1;
       for (let px = left; px <= right + 1; px++) {
-        const in_ = px <= right && ours(px, ly);
+        const here = px <= right ? where(px, ly) : null;
+        const in_ = here !== null && here.depth === ring && here.clear;
         if (in_ && start < 0) start = px;
         if (!in_ && start >= 0) {
           // A scrap of a lane is seen from the lanes beside it.
@@ -394,16 +389,26 @@ export function areaRoute(seed: number, fromX: number, fromY: number, x: number,
       }
       return out;
     };
-    let westward = Math.abs(fromX - x1) < Math.abs(fromX - x0);
+    const home = where(fromX, fromY).depth;
+    const rings = [...new Set(lanes.flatMap((ly) => Array.from({ length: right - left + 1 }, (_, i) => where(left + i, ly)).filter((h) => h.clear).map((h) => h.depth)))];
+    rings.sort((a, b) => Math.abs(a - home) - Math.abs(b - home) || a - b);
     const stops: Array<[number, number]> = [];
-    for (const ly of lanes) {
-      const row = pieces(ly);
-      if (row.length === 0) continue;
-      if (westward) row.reverse();
-      for (const [a, b] of row) stops.push(westward ? [b, ly] : [a, ly], westward ? [a, ly] : [b, ly]);
-      westward = !westward;
+    let atX = fromX;
+    let atY = fromY;
+    for (const ring of rings) {
+      // From the corner of this side nearest to where he is.
+      const rows = lanes.map((ly) => ({ ly, row: pieces(ly, ring) })).filter((r) => r.row.length > 0);
+      if (rows.length === 0) continue;
+      if (Math.abs(atY - rows[rows.length - 1]!.ly) < Math.abs(atY - rows[0]!.ly)) rows.reverse();
+      let westward = Math.abs(atX - x1) < Math.abs(atX - x0);
+      for (const { ly, row } of rows) {
+        if (westward) row.reverse();
+        for (const [a, b] of row) stops.push(westward ? [b, ly] : [a, ly], westward ? [a, ly] : [b, ly]);
+        westward = !westward;
+      }
+      [atX, atY] = stops[stops.length - 1]!;
     }
-    // A square all ridge on his side: he rides to the tile and looks round there.
+    // A square all ridge: he rides to the tile and looks round there.
     if (stops.length === 0) stops.push([x, y]);
     const points = [fromX, fromY];
     let length = 0;
