@@ -54,10 +54,10 @@ test('a week changes the tables for its time and leaves the base ones alone', ()
   const militia = applyWeek(balance, 'militia');
   assert.ok(healTimeSec(militia, wounded) < healTimeSec(balance, wounded));
   const city: CityState = { ...createCity(balance, 0), buildings: { castle: 5, barracks: 5 }, resources: { food: 1e6, wood: 1e6, stone: 1e6, gold: 1e6 } };
-  const plain = checkTrain(city, balance, 'inf1', 10);
-  const fast = checkTrain(city, militia, 'inf1', 10);
+  const plain = checkTrain(city, balance, 'inf1', 5);
+  const fast = checkTrain(city, militia, 'inf1', 5);
   assert.ok(plain.ok && fast.ok);
-  assert.equal(fast.timeSec, Math.ceil(balance.troops.inf1.trainSec * 0.75) * 10);
+  assert.equal(fast.timeSec, Math.ceil(balance.troops.inf1.trainSec * 0.75) * 5);
 
   assert.equal(applyWeek(balance, 'bounty').caravan.gatherPerHour, balance.caravan.gatherPerHour * 1.5);
   assert.equal(applyWeek(balance, 'monsters').monsters.levels[0]!.reward.food, (balance.monsters.levels[0]!.reward.food ?? 0) * 2);

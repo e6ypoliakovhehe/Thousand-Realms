@@ -9,6 +9,7 @@ import type { CityState } from '../../../shared/src/city.ts';
 import type { March } from '../../../shared/src/march.ts';
 import { loadBalance } from '../loadBalance.ts';
 import { MIGRATIONS, openStore } from './store.ts';
+import { FORT_SITES } from '../../../shared/src/forts.ts';
 
 /**
  * The denomination (Р-103) is a migration of data: what a player holds is divided by the divisor of
@@ -61,8 +62,66 @@ test('a world saved before the denomination holds the same worth in the new numb
     const h = store.getMarch(army.id)!;
     assert.equal(h.capacity, 0, 'an army that carries nothing stays so');
     assert.deepEqual(h.loot, { food: 50, gold: 3 });
-    assert.deepEqual(h.troops, { inf1: 10 }, 'soldiers are not money');
+    assert.deepEqual(h.troops, { inf1: 1 }, 'soldiers are not money: the army denomination (Р-141) counts them');
     assert.equal(store.getNode(2, 2)!.remaining, 21);
+    store.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/**
+ * The army denomination (Р-141): one soldier of the new tables is ten of the old. Every soldier a
+ * world saved before it holds is divided by ten and rounded up, wherever he stands, so nobody who
+ * had soldiers is left with none; the counters of the trained are divided the same way.
+ */
+test('a world saved before the army denomination holds every soldier as a whole number of the new ones', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'thegame-'));
+  try {
+    const path = join(dir, 'world.db');
+    let store = openStore(path);
+    const city: CityState = {
+      ...createCity(balance, 0),
+      troops: { inf1: 125, arc1: 1, cav2: 10 },
+      wounded: { inf1: 9 },
+      training: { barracks: { troop: 'inf1', count: 100, startedAt: 0, finishAt: 10 }, range: { troop: 'arc1', count: 1, startedAt: 0, finishAt: 10 } },
+      healing: { troops: { inf1: 31, arc1: 20 }, startedAt: 0, finishAt: 10 },
+      troopsTrained: 2_345,
+      daily: { day: 1, base: { troopsTrained: 2_000 } },
+    };
+    const empty: CityState = { ...createCity(balance, 0), troops: {}, training: {} };
+    store.createPlayerWithCity(1, 'Анна', city, 1, 1, 0);
+    store.createPlayerWithCity(2, 'Борис', empty, 5, 5, 0);
+    const army = store.insertMarch(march(1, { kind: 'hunt', state: 'going', troops: { inf1: 55, cav2: 1 } }));
+    const caravan = store.insertMarch(march(1, { capacity: 90, amount: 90 }));
+    const site = FORT_SITES[0]!;
+    store.saveFort(site.x, site.y, { allianceId: null, takenAt: null, guards: { inf3: 1_234, arc3: 5 } });
+    store.saveBoss(7, 7, { left: 391, hitAt: 1, killedAt: null });
+    store.anticheat.logTransfer({ at: 1, kind: 'reinforce', fromId: 1, toId: 2, amount: 33 });
+    store.anticheat.logTransfer({ at: 1, kind: 'battle', fromId: 2, toId: 1, amount: 500, fromLost: 10, toLost: 20, army: 300 });
+    store.close();
+
+    const db = new DatabaseSync(path);
+    db.exec(`PRAGMA user_version = ${MIGRATIONS.findIndex((sql) => sql.includes('army denomination (Р-141)'))}`);
+    db.close();
+
+    store = openStore(path);
+    const a = store.getCity(1)!.city;
+    assert.deepEqual(a.troops, { inf1: 13, arc1: 1, cav2: 1 });
+    assert.deepEqual(a.wounded, { inf1: 1 });
+    assert.deepEqual(a.training, { barracks: { troop: 'inf1', count: 10, startedAt: 0, finishAt: 10 }, range: { troop: 'arc1', count: 1, startedAt: 0, finishAt: 10 } });
+    assert.deepEqual(a.healing, { troops: { inf1: 4, arc1: 2 }, startedAt: 0, finishAt: 10 });
+    assert.equal(a.troopsTrained, 234);
+    assert.deepEqual(a.daily, { day: 1, base: { troopsTrained: 200 } });
+    const b = store.getCity(2)!.city;
+    assert.deepEqual([b.troops, b.training, b.wounded, b.healing], [{}, {}, undefined, undefined], 'an empty city stays empty');
+    assert.deepEqual(store.getMarch(army.id)!.troops, { inf1: 6, cav2: 1 });
+    const c = store.getMarch(caravan.id)!;
+    assert.deepEqual([c.troops, c.capacity, c.amount], [null, 90, 90], 'a caravan carries no soldiers');
+    assert.deepEqual(store.fortRecord(site.x, site.y)!.guards, { inf3: 124, arc3: 1 });
+    assert.equal(store.bossRecord(7, 7)!.left, 40);
+    const transfers = store.anticheat.transfersSince(0).map((t) => [t.kind, t.amount] as const).sort((p, q) => p[0].localeCompare(q[0]));
+    assert.deepEqual(transfers, [['battle', 500], ['reinforce', 4]], 'a reinforcement is soldiers, a battle is loot: only the soldiers are counted anew');
     store.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });

@@ -20,7 +20,7 @@ const balance = loadBalance();
 const SEED = 777;
 const FORT = FORT_SITES.find((site) => site.type === 'fort')!;
 const PEACE_MS = balance.forts.peaceSec * 1000;
-const STRONG: TroopBag = { inf6: 800, arc6: 800, cav6: 800 };
+const STRONG: TroopBag = { inf6: 80, arc6: 80, cav6: 80 };
 
 interface World {
   game: Game;
@@ -43,7 +43,7 @@ function world(): World {
     store.createPlayerWithCity(id, `Игрок ${id}`, createCity(balance, clock.now), FORT.x - 12 + 4 * id, FORT.y + 30, clock.now);
     equip(store, clock, id, {
       buildings: { castle: 25, embassy: 20, hospital: 10 },
-      troops: { inf6: 3000, arc6: 3000, cav6: 3000, inf1: 500 },
+      troops: { inf6: 300, arc6: 300, cav6: 300, inf1: 50 },
     });
   }
   const ours = ok(game.alliance.create(1, 'Стражи', 'СТ', true)).view.alliance!.id;
@@ -94,16 +94,16 @@ const settle = (w: World): void => to(w, w.clock.now + 6 * 3_600_000);
 test('a fort is taken by a rally of an alliance from the approaches of its land', () => {
   const w = world();
   const { game, store, clock } = w;
-  assert.deepEqual(game.callRally(4, FORT.x, FORT.y, { inf6: 10 }, undefined, 5), { ok: false, reason: 'not_in_alliance' });
-  assert.deepEqual(game.sendAttack(1, FORT.x, FORT.y, { inf6: 10 }), { ok: false, reason: 'not_a_castle' });
-  assert.deepEqual(game.sendReinforce(1, FORT.x, FORT.y, { inf6: 10 }), { ok: false, reason: 'not_ally' });
+  assert.deepEqual(game.callRally(4, FORT.x, FORT.y, { inf6: 1 }, undefined, 5), { ok: false, reason: 'not_in_alliance' });
+  assert.deepEqual(game.sendAttack(1, FORT.x, FORT.y, { inf6: 1 }), { ok: false, reason: 'not_a_castle' });
+  assert.deepEqual(game.sendReinforce(1, FORT.x, FORT.y, { inf6: 1 }), { ok: false, reason: 'not_ally' });
   // An alliance far from the fort: its only banner is beyond the reach.
   const far = ok(game.alliance.create(4, 'Дальние', 'ДЛ', true)).view.alliance!.id;
   bannerNear(store, far, 4, clock.now, balance.territory.flagRadius + balance.forts.reachTiles + 1);
-  assert.deepEqual(game.callRally(4, FORT.x, FORT.y, { inf6: 10 }, undefined, 5), { ok: false, reason: 'fort_far' });
+  assert.deepEqual(game.callRally(4, FORT.x, FORT.y, { inf6: 1 }, undefined, 5), { ok: false, reason: 'fort_far' });
 
   equip(store, clock, 1, { shieldUntil: clock.now + 3_600_000 });
-  const rally = rallyOf(ok(game.callRally(1, FORT.x, FORT.y, { inf6: 10 }, undefined, 5)).view);
+  const rally = rallyOf(ok(game.callRally(1, FORT.x, FORT.y, { inf6: 1 }, undefined, 5)).view);
   assert.deepEqual([rally.targetName, rally.targetFort], ['Форт', true]);
   assert.ok((game.getCity(1).city.shieldUntil ?? 0) > clock.now, 'a fort nobody holds is no war on players');
   const seen = game.rallies(2).rallies[0]!;
@@ -156,7 +156,7 @@ test('a strong rally takes the fort: the alliance produces more, the fort paints
 test('a weak rally thins the garrison out, and it does not recover', () => {
   const w = world();
   const { game, store } = w;
-  storm(w, 1, { inf1: 300 });
+  storm(w, 1, { inf6: 10 });
   const [report] = fortReports(game, 1);
   assert.equal(report!.outcome, 'lost');
   assert.equal(report!.taken, false);
@@ -176,17 +176,17 @@ test('members guard the fort they hold; another alliance takes it after the peac
   const rivals = ok(game.alliance.create(4, 'Соперники', 'СП', true)).view.alliance!.id;
   ok(game.alliance.join(5, rivals));
   bannerNear(store, rivals, 4, clock.now, -20);
-  assert.deepEqual(game.callRally(4, FORT.x, FORT.y, { inf6: 10 }, undefined, 5), { ok: false, reason: 'fort_peace' });
+  assert.deepEqual(game.callRally(4, FORT.x, FORT.y, { inf6: 1 }, undefined, 5), { ok: false, reason: 'fort_peace' });
   assert.ok(fortOnMap(w, 4).peaceUntil! > clock.now);
   settle(w);
   // A guard of a member stands in the fort; an outsider may not send one.
-  const guard = ok(game.sendReinforce(2, FORT.x, FORT.y, { inf1: 200 })).view.marches.find((m) => m.kind === 'reinforce')!;
+  const guard = ok(game.sendReinforce(2, FORT.x, FORT.y, { inf1: 20 })).view.marches.find((m) => m.kind === 'reinforce')!;
   assert.equal(guard.targetFort, true);
-  assert.deepEqual(game.sendReinforce(4, FORT.x, FORT.y, { inf1: 10 }), { ok: false, reason: 'not_ally' });
-  assert.deepEqual(game.sendReinforce(2, FORT.x, FORT.y, { inf1: 10 }), { ok: false, reason: 'already_there' });
+  assert.deepEqual(game.sendReinforce(4, FORT.x, FORT.y, { inf1: 1 }), { ok: false, reason: 'not_ally' });
+  assert.deepEqual(game.sendReinforce(2, FORT.x, FORT.y, { inf1: 1 }), { ok: false, reason: 'already_there' });
   to(w, guard.arriveAt);
   assert.equal(game.getCity(2).marches.find((m) => m.id === guard.id)?.state, 'stationed');
-  assert.equal(fortOnMap(w, 1).room, balance.forts.fort.capacity - 200);
+  assert.equal(fortOnMap(w, 1).room, balance.forts.fort.capacity - 20);
 
   assert.ok(clock.now >= store.fortRecord(FORT.x, FORT.y)!.takenAt! + PEACE_MS, 'the peace is over');
   assert.equal(fortOnMap(w, 4).peaceUntil, null);
@@ -211,7 +211,7 @@ test('who leaves loses the bonus and his guard; who joins gains it; a disbanded 
   const { game, store } = w;
   storm(w, 1, STRONG, [2, 3], STRONG);
   settle(w);
-  const guard = ok(game.sendReinforce(3, FORT.x, FORT.y, { inf1: 100 })).view.marches.find((m) => m.kind === 'reinforce')!;
+  const guard = ok(game.sendReinforce(3, FORT.x, FORT.y, { inf1: 10 })).view.marches.find((m) => m.kind === 'reinforce')!;
   to(w, guard.arriveAt);
   ok(game.alliance.leave(3));
   assert.equal(game.getCity(3).city.fortPct, 0);

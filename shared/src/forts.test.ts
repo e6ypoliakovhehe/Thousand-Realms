@@ -18,9 +18,9 @@ test('16 forts and 8 fortresses can be held; citadels and the Throne wait for se
   assert.equal(fortSiteAt(String(FORT.x), FORT.y), null);
 });
 
-test('the design promises about 2 500 monsters in a fort and 9 000 in a fortress', () => {
-  assert.equal(armySize(balance.forts.fort.guards), 2500);
-  assert.equal(armySize(balance.forts.fortress.guards), 9000);
+test('the design promises about 250 monsters in a fort and 900 in a fortress', () => {
+  assert.equal(armySize(balance.forts.fort.guards), 250);
+  assert.equal(armySize(balance.forts.fortress.guards), 900);
 });
 
 test('a fort nobody holds keeps what is left of its garrison; a held one has none of its own', () => {

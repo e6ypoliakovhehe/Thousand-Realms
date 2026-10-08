@@ -52,7 +52,7 @@ function world(): World {
     store.createPlayerWithCity(id, `Игрок ${id}`, createCity(balance, clock.now), BOSS.x - 8 + 4 * id, BOSS.y + 10, clock.now);
     equip(store, clock, id, {
       buildings: { castle: 15, embassy: 12, hospital: 5 },
-      troops: { inf4: 1000, arc4: 1000, cav4: 1000, inf1: 100 },
+      troops: { inf4: 100, arc4: 100, cav4: 100, inf1: 10 },
     });
   }
   const allianceId = ok(game.alliance.create(1, 'Охотники', 'ОХ', true)).view.alliance!.id;
@@ -101,21 +101,21 @@ function raid(w: World, army: TroopBag, joiners: number[] = [], joinArmy: TroopB
 test('a boss is attacked only by a rally of an alliance, called from an embassy, and calling it drops no shield', () => {
   const w = world();
   const { game, store, clock } = w;
-  assert.deepEqual(game.sendHunt(1, BOSS.x, BOSS.y, { inf4: 10 }), { ok: false, reason: 'boss_rally_only' });
-  assert.deepEqual(game.sendAttack(1, BOSS.x, BOSS.y, { inf4: 10 }), { ok: false, reason: 'not_a_castle' });
-  assert.deepEqual(game.callRally(OUTSIDER, BOSS.x, BOSS.y, { inf4: 10 }, undefined, 5), { ok: false, reason: 'not_in_alliance' });
+  assert.deepEqual(game.sendHunt(1, BOSS.x, BOSS.y, { inf4: 1 }), { ok: false, reason: 'boss_rally_only' });
+  assert.deepEqual(game.sendAttack(1, BOSS.x, BOSS.y, { inf4: 1 }), { ok: false, reason: 'not_a_castle' });
+  assert.deepEqual(game.callRally(OUTSIDER, BOSS.x, BOSS.y, { inf4: 1 }, undefined, 5), { ok: false, reason: 'not_in_alliance' });
   equip(store, clock, 2, { buildings: { castle: 15 } });
-  assert.deepEqual(game.callRally(2, BOSS.x, BOSS.y, { inf4: 10 }, undefined, 5), { ok: false, reason: 'no_embassy' });
+  assert.deepEqual(game.callRally(2, BOSS.x, BOSS.y, { inf4: 1 }, undefined, 5), { ok: false, reason: 'no_embassy' });
 
   equip(store, clock, 1, { shieldUntil: clock.now + 3_600_000 });
-  const rally = rallyOf(ok(game.callRally(1, BOSS.x, BOSS.y, { inf4: 10 }, undefined, 5)).view);
+  const rally = rallyOf(ok(game.callRally(1, BOSS.x, BOSS.y, { inf4: 1 }, undefined, 5)).view);
   const boss = bossOf(balance, 1);
   assert.deepEqual([rally.targetName, rally.targetBoss, rally.nodeLevel], [boss.name, true, 1]);
   assert.ok((game.getCity(1).city.shieldUntil ?? 0) > clock.now, 'a hunt for a boss is no war on players');
   const seen = game.rallies(3).rallies[0]!;
   assert.deepEqual([seen.targetName, seen.boss, seen.targetLevel], [boss.name, true, 1]);
   equip(store, clock, 3, { shieldUntil: clock.now + 3_600_000 });
-  ok(game.joinRally(3, rally.id, { inf4: 10 }));
+  ok(game.joinRally(3, rally.id, { inf4: 1 }));
   assert.ok((game.getCity(3).city.shieldUntil ?? 0) > clock.now);
   assert.equal(JSON.stringify(game.rallies(3)).includes('playerId'), false);
   store.close();
@@ -126,7 +126,7 @@ test('a rally too weak for the boss leaves it wounded; the next one meets the wo
   const { game, store } = w;
   const boss = bossOf(balance, 1);
   const before = [1, 2].map((id) => everySoldier(w, id));
-  raid(w, { inf1: 60 }, [2], { inf1: 40 });
+  raid(w, { inf4: 12 }, [2], { inf4: 8 });
   const [report] = bossReports(game, 1);
   assert.ok(report);
   assert.equal(report.outcome, 'lost');
@@ -136,13 +136,13 @@ test('a rally too weak for the boss leaves it wounded; the next one meets the wo
   assert.deepEqual(report.loot, {});
   assert.equal(game.alliance.view(1).alliance!.trophies, 0);
   // Each member reads his own share of the losses; nobody is lost or made up on the way.
-  assert.deepEqual(bossReports(game, 2)[0]!.lost, { inf1: 40 - troopCount(game.getCity(2).marches[0]?.troops ?? {}, 'inf1') });
+  assert.deepEqual(bossReports(game, 2)[0]!.lost, { inf4: 8 - troopCount(game.getCity(2).marches[0]?.troops ?? {}, 'inf4') });
   assert.deepEqual([1, 2].map((id) => everySoldier(w, id) + armySize(bossReports(game, id)[0]!.lost) - armySize(bossReports(game, id)[0]!.wounded)), before);
   assert.ok(w.sent.some((s) => s.to === 2 && s.event.kind === 'boss' && s.event.outcome === 'lost'), 'the ally away from the game hears of the battle');
 
   // The map shows the wound; the next rally fights what is left.
   assert.deepEqual(bossOnMap(w), [{ x: BOSS.x, y: BOSS.y, left: report.bossAfter, count: boss.count, backAt: null }]);
-  raid(w, { inf1: 10 });
+  raid(w, { inf1: 1 });
   const second = bossReports(game, 1)[0]!;
   assert.equal(second.bossBefore, report.bossAfter);
   assert.ok(second.bossAfter <= second.bossBefore);
@@ -157,7 +157,7 @@ test('the rally that kills the boss shares its loot, gives the trophies to the a
   const w = world();
   const { game, store } = w;
   const boss = bossOf(balance, 1);
-  const army = { inf4: 400, arc4: 400, cav4: 400 };
+  const army = { inf4: 40, arc4: 40, cav4: 40 };
   const sentOut = [1, 2, 3].map((id) => everySoldier(w, id));
   raid(w, army, [2, 3], army);
   const reports = [1, 2, 3].map((id) => bossReports(game, id)[0]!);
@@ -194,26 +194,26 @@ test('the rally that kills the boss shares its loot, gives the trophies to the a
   });
   to(w, dead.backAt!);
   assert.deepEqual(bossOnMap(w), []);
-  ok(game.callRally(1, BOSS.x, BOSS.y, { inf4: 10 }, undefined, 5));
+  ok(game.callRally(1, BOSS.x, BOSS.y, { inf4: 1 }, undefined, 5));
   store.close();
 });
 
 test('a rally whose boss was killed by others before it set out is off, and its armies come home', () => {
   const w = world();
   const { game, store, clock } = w;
-  const waiting = rallyOf(ok(game.callRally(2, BOSS.x, BOSS.y, { inf4: 100 }, undefined, 30)).view);
-  ok(game.joinRally(3, waiting.id, { inf4: 50 }));
+  const waiting = rallyOf(ok(game.callRally(2, BOSS.x, BOSS.y, { inf4: 10 }, undefined, 30)).view);
+  ok(game.joinRally(3, waiting.id, { inf4: 5 }));
   // Another rally of the same alliance kills it first.
-  const army = { inf4: 400, arc4: 400, cav4: 400 };
+  const army = { inf4: 40, arc4: 40, cav4: 40 };
   raid(w, army);
   assert.equal(bossReports(game, 1)[0]!.outcome, 'won');
   to(w, waiting.departAt);
   assert.equal(game.getCity(2).marches.some((m) => m.kind === 'rally'), false);
-  assert.equal(troopCount(game.getCity(2).city.troops, 'inf4'), 1000);
+  assert.equal(troopCount(game.getCity(2).city.troops, 'inf4'), 100);
   assert.ok(w.sent.some((s) => s.to === 2 && s.event.kind === 'rally_off' && s.event.reason === 'boss_dead'));
   assert.ok(w.sent.some((s) => s.to === 3 && s.event.kind === 'rally_off' && s.event.reason === 'boss_dead'));
   to(w, clock.now + 3_600_000);
-  assert.equal(troopCount(game.getCity(3).city.troops, 'inf4'), 1000);
+  assert.equal(troopCount(game.getCity(3).city.troops, 'inf4'), 100);
   store.close();
 });
 
@@ -243,7 +243,7 @@ test('the alliance centre is raised for trophies by the leader or an officer, an
     }
     throw new Error('no camp');
   })();
-  for (const id of [2, 3, OUTSIDER]) equip(store, w.clock, id, { troops: { inf4: 3000 } });
+  for (const id of [2, 3, OUTSIDER]) equip(store, w.clock, id, { troops: { inf4: 300 } });
   assert.deepEqual(game.sendHunt(3, camp.x, camp.y, { inf4: size + 1 }), { ok: false, reason: 'march_size' });
   ok(game.sendHunt(3, camp.x, camp.y, { inf4: size }));
   assert.deepEqual(game.sendHunt(OUTSIDER, camp.x, camp.y, { inf4: size }), { ok: false, reason: 'march_size' });

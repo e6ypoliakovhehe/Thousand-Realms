@@ -37,7 +37,7 @@ function world(players = 4, allies = 3): World {
   const at: Record<number, { x: number; y: number }> = {};
   for (let id = 1; id <= players; id++) {
     game.ensurePlayer(id, NAMES[id - 1]!);
-    equip(store, clock, id, { buildings: { castle: 6, embassy: 1, hospital: 3, wall: 2 }, troops: { inf1: 100, arc1: 40 } });
+    equip(store, clock, id, { buildings: { castle: 6, embassy: 1, hospital: 3, wall: 2 }, troops: { inf1: 10, arc1: 4 } });
     at[id] = game.getCity(id).position;
   }
   const allianceId = ok(game.alliance.create(1, 'Стража', 'СТ', true)).view.alliance!.id;
@@ -76,15 +76,15 @@ test('a reinforcement goes only to an ally with room in his embassy, and takes a
   const { game, store, clock, at } = w;
   const cap = balance.alliance.reinforceCapacityByEmbassyLevel[0]!;
 
-  assert.deepEqual(game.sendReinforce(1, at[4]!.x, at[4]!.y, { inf1: 10 }), { ok: false, reason: 'not_ally' });
-  assert.deepEqual(game.sendReinforce(1, at[1]!.x, at[1]!.y, { inf1: 10 }), { ok: false, reason: 'own_castle' });
-  assert.deepEqual(game.sendReinforce(1, 0, 0, { inf1: 10 }), { ok: false, reason: 'not_a_castle' });
-  assert.deepEqual(game.sendReinforce(1, Number.NaN, 2, { inf1: 10 }), { ok: false, reason: 'not_a_castle' });
+  assert.deepEqual(game.sendReinforce(1, at[4]!.x, at[4]!.y, { inf1: 1 }), { ok: false, reason: 'not_ally' });
+  assert.deepEqual(game.sendReinforce(1, at[1]!.x, at[1]!.y, { inf1: 1 }), { ok: false, reason: 'own_castle' });
+  assert.deepEqual(game.sendReinforce(1, 0, 0, { inf1: 1 }), { ok: false, reason: 'not_a_castle' });
+  assert.deepEqual(game.sendReinforce(1, Number.NaN, 2, { inf1: 1 }), { ok: false, reason: 'not_a_castle' });
   assert.deepEqual(game.sendReinforce(1, at[2]!.x, at[2]!.y, { inf1: -3 }), { ok: false, reason: 'bad_army' });
   assert.deepEqual(game.sendReinforce(1, at[2]!.x, at[2]!.y, 'all'), { ok: false, reason: 'bad_army' });
   assert.deepEqual(game.sendReinforce(1, at[2]!.x, at[2]!.y, {}), { ok: false, reason: 'no_troops' });
-  assert.deepEqual(game.sendReinforce(1, at[2]!.x, at[2]!.y, { inf1: 500 }), { ok: false, reason: 'march_size' });
-  assert.deepEqual(game.sendReinforce(1, at[2]!.x, at[2]!.y, { cav1: 5 }), { ok: false, reason: 'no_troops' });
+  assert.deepEqual(game.sendReinforce(1, at[2]!.x, at[2]!.y, { inf1: 50 }), { ok: false, reason: 'march_size' });
+  assert.deepEqual(game.sendReinforce(1, at[2]!.x, at[2]!.y, { cav1: 1 }), { ok: false, reason: 'no_troops' });
   assert.deepEqual(game.sendReinforce(1, at[2]!.x, at[2]!.y, { inf1: cap + 1 }), { ok: false, reason: 'no_room' });
   // A host without an embassy takes nobody in.
   equip(store, clock, 3, { buildings: { castle: 6 } });
@@ -93,31 +93,31 @@ test('a reinforcement goes only to an ally with room in his embassy, and takes a
   assert.equal(game.getCity(2).guestRoom, cap);
 
   // A castle of level 5 sends one army at a time.
-  equip(store, clock, 1, { buildings: { castle: 5, embassy: 1, hospital: 3 }, troops: { inf1: 100, arc1: 40 } });
-  const sent = ok(game.sendReinforce(1, at[2]!.x, at[2]!.y, { inf1: 30, arc1: 10 })).view;
-  assert.deepEqual(sent.city.troops, { inf1: 70, arc1: 30 }, 'the soldiers have left the castle');
+  equip(store, clock, 1, { buildings: { castle: 5, embassy: 1, hospital: 3 }, troops: { inf1: 10, arc1: 4 } });
+  const sent = ok(game.sendReinforce(1, at[2]!.x, at[2]!.y, { inf1: 3, arc1: 1 })).view;
+  assert.deepEqual(sent.city.troops, { inf1: 7, arc1: 3 }, 'the soldiers have left the castle');
   const march = sent.marches.find((m) => m.kind === 'reinforce')!;
   assert.deepEqual([march.state, march.targetName], ['going', 'Борис']);
   // One army slot at this castle level: the reinforcement holds it, on the road and in the castle.
-  assert.deepEqual(game.sendReinforce(1, at[2]!.x, at[2]!.y, { inf1: 5 }), { ok: false, reason: 'no_free_march' });
-  assert.deepEqual(game.sendAttack(1, at[4]!.x, at[4]!.y, { inf1: 5 }), { ok: false, reason: 'no_free_march' });
+  assert.deepEqual(game.sendReinforce(1, at[2]!.x, at[2]!.y, { inf1: 1 }), { ok: false, reason: 'no_free_march' });
+  assert.deepEqual(game.sendAttack(1, at[4]!.x, at[4]!.y, { inf1: 1 }), { ok: false, reason: 'no_free_march' });
   // The host sees who is coming; room is kept for those on the road.
-  assert.deepEqual(game.getCity(2).guests, [{ id: march.id, ownerName: 'Анна', troops: { inf1: 30, arc1: 10 }, arrived: false, arriveAt: march.arriveAt }]);
-  assert.deepEqual(game.sendReinforce(3, at[2]!.x, at[2]!.y, { inf1: cap - 39 }), { ok: false, reason: 'no_room' });
-  ok(game.sendReinforce(3, at[2]!.x, at[2]!.y, { inf1: cap - 40 }));
+  assert.deepEqual(game.getCity(2).guests, [{ id: march.id, ownerName: 'Анна', troops: { inf1: 3, arc1: 1 }, arrived: false, arriveAt: march.arriveAt }]);
+  assert.deepEqual(game.sendReinforce(3, at[2]!.x, at[2]!.y, { inf1: cap - 3 }), { ok: false, reason: 'no_room' });
+  ok(game.sendReinforce(3, at[2]!.x, at[2]!.y, { inf1: cap - 4 }));
 
   clock.now = march.arriveAt;
   game.processDue();
   const standing = game.getCity(1).marches.find((m) => m.id === march.id)!;
   assert.deepEqual([standing.state, standing.nextEventAt, standing.returnAt], ['stationed', NEVER, null]);
   assert.equal(game.getCity(2).guests.find((g) => g.id === march.id)!.arrived, true);
-  assert.deepEqual(game.getCity(2).city.troops, { inf1: 100, arc1: 40 }, 'the guests are not the host\'s soldiers');
+  assert.deepEqual(game.getCity(2).city.troops, { inf1: 10, arc1: 4 }, 'the guests are not the host\'s soldiers');
   // Days pass: it still stands, still holds the slot, and no event is due.
   clock.now += 10 * 24 * 3_600_000;
   game.processDue();
   assert.equal(game.getCity(1).marches.find((m) => m.id === march.id)!.state, 'stationed');
   assert.deepEqual(game.sendHunt(1, 0, 0), { ok: false, reason: 'not_a_monster' });
-  assert.deepEqual(game.sendAttack(1, at[4]!.x, at[4]!.y, { inf1: 5 }), { ok: false, reason: 'no_free_march' });
+  assert.deepEqual(game.sendAttack(1, at[4]!.x, at[4]!.y, { inf1: 1 }), { ok: false, reason: 'no_free_march' });
   // Nobody else sees a standing army on the map as a march.
   assert.equal(game.mapMarches(4, 0, 0, 999, 999).some((m) => m.kind === 'reinforce'), false);
   store.close();
@@ -125,39 +125,39 @@ test('a reinforcement goes only to an ally with room in his embassy, and takes a
 
 test('one army of a player per castle', () => {
   const w = world();
-  equip(w.store, w.clock, 1, { buildings: { castle: 10, embassy: 1, hospital: 3 }, troops: { inf1: 100 } });
-  station(w, 1, 2, { inf1: 10 });
-  assert.deepEqual(w.game.sendReinforce(1, w.at[2]!.x, w.at[2]!.y, { inf1: 10 }), { ok: false, reason: 'already_there' });
-  ok(w.game.sendReinforce(1, w.at[3]!.x, w.at[3]!.y, { inf1: 10 }));
+  equip(w.store, w.clock, 1, { buildings: { castle: 10, embassy: 1, hospital: 3 }, troops: { inf1: 10 } });
+  station(w, 1, 2, { inf1: 1 });
+  assert.deepEqual(w.game.sendReinforce(1, w.at[2]!.x, w.at[2]!.y, { inf1: 1 }), { ok: false, reason: 'already_there' });
+  ok(w.game.sendReinforce(1, w.at[3]!.x, w.at[3]!.y, { inf1: 1 }));
 });
 
 test('the bot tells the host that help has come, when he is away', () => {
   const w = world();
   const { game, clock, sent, at } = w;
-  const view = ok(game.sendReinforce(1, at[2]!.x, at[2]!.y, { inf1: 30 })).view;
+  const view = ok(game.sendReinforce(1, at[2]!.x, at[2]!.y, { inf1: 3 })).view;
   const march = view.marches.find((m) => m.kind === 'reinforce')!;
   clock.now = march.arriveAt + 5 * 60_000;
   sent.length = 0;
   game.processDue();
-  assert.deepEqual(sent, [{ to: 2, event: { kind: 'reinforced', allyName: 'Анна', soldiers: 30 } }]);
+  assert.deepEqual(sent, [{ to: 2, event: { kind: 'reinforced', allyName: 'Анна', soldiers: 3 } }]);
 });
 
 test('guests fight for the castle behind its wall; the survivors are shared, the wounded go to their own hospitals', () => {
   const w = world();
   const { game, store, clock, at } = w;
-  station(w, 1, 2, { inf1: 30, arc1: 10 });
-  const second = station(w, 3, 2, { inf1: 20 });
+  station(w, 1, 2, { inf1: 3, arc1: 1 });
+  const second = station(w, 3, 2, { inf1: 2 });
   // A stranger comes with an army the garrison alone would not stop... and one it stops with its guests.
-  equip(store, clock, 4, { buildings: { castle: 6, hospital: 3 }, troops: { inf1: 150 } });
-  const attack = ok(game.sendAttack(4, at[2]!.x, at[2]!.y, { inf1: 150 })).view.marches.find((m) => m.kind === 'attack')!;
+  equip(store, clock, 4, { buildings: { castle: 6, hospital: 3 }, troops: { inf1: 18 } });
+  const attack = ok(game.sendAttack(4, at[2]!.x, at[2]!.y, { inf1: 18 })).view.marches.find((m) => m.kind === 'attack')!;
   clock.now = attack.arriveAt;
   game.processDue();
 
   const attackerSaw = last(game, 4, 'attack');
   const hostSaw = last(game, 2, 'defense');
   const battle = attackerSaw.battle!;
-  // Everybody in the castle stood on the wall: 100 + 30 + 20 infantry, 40 + 10 archers.
-  assert.deepEqual(battle.defender.map((g) => [g.key, g.before]), [['inf1', 150], ['arc1', 50]]);
+  // Everybody in the castle stood on the wall: 10 + 3 + 2 infantry, 4 + 1 archers.
+  assert.deepEqual(battle.defender.map((g) => [g.key, g.before]), [['inf1', 15], ['arc1', 5]]);
   const left = survivors(battle.defender);
   const host = store.getCity(2)!.city;
   const guests = store.reinforcementsAt(at[2]!.x, at[2]!.y);
@@ -165,12 +165,12 @@ test('guests fight for the castle behind its wall; the survivors are shared, the
   assert.deepEqual(total, left, 'the host and his guests together are exactly the survivors of the battle');
   assert.equal(attackerSaw.outcome, 'lost');
   assert.equal(hostSaw.outcome, 'held');
-  assert.deepEqual(hostSaw.allies, { soldiers: 60, lost: 60 - guests.reduce((sum, g) => sum + armySize(g.troops ?? {}), 0) });
+  assert.deepEqual(hostSaw.allies, { soldiers: 6, lost: 6 - guests.reduce((sum, g) => sum + armySize(g.troops ?? {}), 0) });
   assert.ok(hostSaw.allies!.lost > 0, 'the guests took their share of the blows');
-  assert.equal(armySize(hostSaw.lost), 140 - armySize(host.troops));
+  assert.equal(armySize(hostSaw.lost), 14 - armySize(host.troops));
 
   // Every guest reads what happened to his own soldiers; his wounded are in his own hospital.
-  for (const [owner, brought] of [[1, { inf1: 30, arc1: 10 }], [3, { inf1: 20 }]] as const) {
+  for (const [owner, brought] of [[1, { inf1: 3, arc1: 1 }], [3, { inf1: 2 }]] as const) {
     const report = last(game, owner, 'reinforce');
     const march = store.marchesOf(owner).find((m) => m.kind === 'reinforce')!;
     assert.deepEqual([report.hostName, report.attackerName, report.outcome, report.x, report.y], ['Борис', 'Глеб', 'held', at[2]!.x, at[2]!.y]);
@@ -190,23 +190,23 @@ test('guests fight for the castle behind its wall; the survivors are shared, the
 test('when the defence is broken, the guests fall with it and their owners get their march slots back', () => {
   const w = world();
   const { game, store, clock, at, sent } = w;
-  station(w, 1, 2, { inf1: 30 });
-  equip(store, clock, 2, { buildings: { castle: 6, embassy: 1 }, troops: { inf1: 5 }, resources: { food: 50_000, wood: 50_000, stone: 0, gold: 0 } });
-  equip(store, clock, 4, { buildings: { castle: 10, hospital: 3 }, troops: { cav3: 700 } });
-  const attack = ok(game.sendAttack(4, at[2]!.x, at[2]!.y, { cav3: 700 })).view.marches.find((m) => m.kind === 'attack')!;
+  station(w, 1, 2, { inf1: 3 });
+  equip(store, clock, 2, { buildings: { castle: 6, embassy: 1 }, troops: { inf1: 1 }, resources: { food: 50_000, wood: 50_000, stone: 0, gold: 0 } });
+  equip(store, clock, 4, { buildings: { castle: 10, hospital: 3 }, troops: { cav3: 70 } });
+  const attack = ok(game.sendAttack(4, at[2]!.x, at[2]!.y, { cav3: 70 })).view.marches.find((m) => m.kind === 'attack')!;
   clock.now = attack.arriveAt + 5 * 60_000;
   sent.length = 0;
   game.processDue();
   assert.equal(last(game, 4, 'attack').outcome, 'won');
   assert.equal(last(game, 2, 'defense').outcome, 'broken');
   const report = last(game, 1, 'reinforce');
-  assert.deepEqual([report.outcome, report.lost], ['broken', { inf1: 30 }]);
+  assert.deepEqual([report.outcome, report.lost], ['broken', { inf1: 3 }]);
   assert.equal(store.marchesOf(1).length, 0, 'nobody is left to walk home');
   assert.deepEqual(game.getCity(2).guests, []);
   const told = sent.find((n) => n.to === 1)!;
-  assert.deepEqual(told.event, { kind: 'guard_fought', hostName: 'Борис', outcome: 'broken', lost: 30, left: 0 });
+  assert.deepEqual(told.event, { kind: 'guard_fought', hostName: 'Борис', outcome: 'broken', lost: 3, left: 0 });
   // The slot is free again: the next army leaves.
-  ok(game.sendReinforce(1, at[3]!.x, at[3]!.y, { inf1: 10 }));
+  ok(game.sendReinforce(1, at[3]!.x, at[3]!.y, { inf1: 1 }));
   // The loot is the host's alone: the guests' owner lost soldiers, not resources.
   assert.ok(armySize(last(game, 4, 'attack').loot as never) === 0 || Object.keys(last(game, 4, 'attack').loot).length > 0);
   store.close();
@@ -215,8 +215,8 @@ test('when the defence is broken, the guests fall with it and their owners get t
 test('the owner calls his army out of the castle, the host sends it away: either way it walks home whole', () => {
   const w = world();
   const { game, store, clock, at, sent } = w;
-  const mine = station(w, 1, 2, { inf1: 30 });
-  const theirs = station(w, 3, 2, { arc1: 12 });
+  const mine = station(w, 1, 2, { inf1: 3 });
+  const theirs = station(w, 3, 2, { arc1: 1 });
   clock.now += 3_600_000;
 
   // The owner.
@@ -240,11 +240,11 @@ test('the owner calls his army out of the castle, the host sends it away: either
   // Both are home with every soldier, and the slots are free.
   clock.now += 100 * 3_600_000;
   game.processDue();
-  assert.deepEqual(store.getCity(1)!.city.troops, { inf1: 100, arc1: 40 });
-  assert.deepEqual(store.getCity(3)!.city.troops, { inf1: 100, arc1: 40 });
+  assert.deepEqual(store.getCity(1)!.city.troops, { inf1: 10, arc1: 4 });
+  assert.deepEqual(store.getCity(3)!.city.troops, { inf1: 10, arc1: 4 });
   assert.equal(store.marchesOf(1).length + store.marchesOf(3).length, 0);
   // An army called back from the road never stood in the castle.
-  const again = ok(game.sendReinforce(1, at[2]!.x, at[2]!.y, { inf1: 30 })).view.marches.find((m) => m.kind === 'reinforce')!;
+  const again = ok(game.sendReinforce(1, at[2]!.x, at[2]!.y, { inf1: 3 })).view.marches.find((m) => m.kind === 'reinforce')!;
   clock.now += 1000;
   assert.equal(ok(game.recallMarch(1, again.id)).view.marches.find((m) => m.id === again.id)!.state, 'returning');
   clock.now = again.arriveAt + 1;
@@ -258,10 +258,10 @@ test('nobody stands guard for a player who is no ally any more', () => {
   const { game, store, clock, at, sent } = w;
   const a = game.alliance;
   // Player 2 guards player 1; players 3 and 4 guard player 2; player 4's army is still on the road.
-  equip(store, clock, 2, { buildings: { castle: 10, embassy: 5, hospital: 3 }, troops: { inf1: 100, arc1: 40 } });
-  const out = station(w, 2, 1, { inf1: 20 });
-  const in3 = station(w, 3, 2, { inf1: 15 });
-  const going = ok(game.sendReinforce(4, at[2]!.x, at[2]!.y, { inf1: 15 })).view.marches.find((m) => m.kind === 'reinforce')!;
+  equip(store, clock, 2, { buildings: { castle: 10, embassy: 5, hospital: 3 }, troops: { inf1: 10, arc1: 4 } });
+  const out = station(w, 2, 1, { inf1: 2 });
+  const in3 = station(w, 3, 2, { inf1: 2 });
+  const going = ok(game.sendReinforce(4, at[2]!.x, at[2]!.y, { inf1: 2 })).view.marches.find((m) => m.kind === 'reinforce')!;
   clock.now += 10 * 60_000;
   sent.length = 0;
 
@@ -280,7 +280,7 @@ test('nobody stands guard for a player who is no ally any more', () => {
   // Leaving by oneself does the same.
   clock.now += 100 * 3_600_000;
   game.processDue();
-  const again = station(w, 3, 1, { inf1: 15 });
+  const again = station(w, 3, 1, { inf1: 2 });
   ok(a.leave(3));
   assert.equal(store.marchesOf(3).find((m) => m.id === again)!.state, 'returning');
 
@@ -288,7 +288,7 @@ test('nobody stands guard for a player who is no ally any more', () => {
   clock.now += 100 * 3_600_000;
   game.processDue();
   ok(a.join(3, w.allianceId));
-  const late = ok(game.sendReinforce(3, at[1]!.x, at[1]!.y, { inf1: 15 })).view.marches.find((m) => m.kind === 'reinforce')!;
+  const late = ok(game.sendReinforce(3, at[1]!.x, at[1]!.y, { inf1: 2 })).view.marches.find((m) => m.kind === 'reinforce')!;
   // The alliance is left by a door that sends nobody home: the row is removed behind the game's back.
   store.alliances.removeMember(3);
   clock.now = late.arriveAt;
@@ -302,10 +302,10 @@ test('a castle that filled up while an army was on the road turns it back at the
   const w = world();
   const { game, store, clock, at } = w;
   const cap = balance.alliance.reinforceCapacityByEmbassyLevel[0]!;
-  const first = ok(game.sendReinforce(1, at[2]!.x, at[2]!.y, { inf1: cap - 10 })).view.marches.find((m) => m.kind === 'reinforce')!;
+  const first = ok(game.sendReinforce(1, at[2]!.x, at[2]!.y, { inf1: cap - 1 })).view.marches.find((m) => m.kind === 'reinforce')!;
   // The embassy burns down meanwhile (an admin's hand): no room at all.
   clock.now = first.arriveAt - 1;
-  equip(store, clock, 2, { buildings: { castle: 6 }, troops: { inf1: 100, arc1: 40 } });
+  equip(store, clock, 2, { buildings: { castle: 6 }, troops: { inf1: 10, arc1: 4 } });
   clock.now = first.arriveAt;
   game.processDue();
   assert.equal(store.marchesOf(1)[0]!.state, 'returning');
@@ -316,12 +316,12 @@ test('a castle that filled up while an army was on the road turns it back at the
 test('a scout counts everybody in the castle, guests included', () => {
   const w = world();
   const { game, store, clock, at } = w;
-  station(w, 1, 2, { inf1: 30, arc1: 10 });
+  station(w, 1, 2, { inf1: 3, arc1: 1 });
   equip(store, clock, 4, { buildings: { castle: 6, watchtower: 1 } });
   const scout = ok(game.sendScout(4, at[2]!.x, at[2]!.y)).view.marches.find((m) => m.kind === 'scout')!;
   clock.now = scout.arriveAt;
   game.processDue();
-  assert.deepEqual(last(game, 4, 'scout').troops, { inf1: 130, arc1: 50 });
+  assert.deepEqual(last(game, 4, 'scout').troops, { inf1: 13, arc1: 5 });
   store.close();
 });
 
@@ -330,18 +330,18 @@ test('an attacker does not fight his own guard standing in the castle he attacks
   const { game, store, clock, at } = w;
   // Player 3, a member, marches on the stranger 5. The stranger then walks into the alliance:
   // the army fights on. Player 3 also sends him a guard of fast riders, which gets there first.
-  equip(store, clock, 3, { buildings: { castle: 10, embassy: 1, hospital: 3 }, troops: { inf1: 300, cav1: 40 } });
-  const attack = ok(game.sendAttack(3, at[5]!.x, at[5]!.y, { inf1: 300 })).view.marches.find((m) => m.kind === 'attack')!;
+  equip(store, clock, 3, { buildings: { castle: 10, embassy: 1, hospital: 3 }, troops: { inf1: 30, cav1: 4 } });
+  const attack = ok(game.sendAttack(3, at[5]!.x, at[5]!.y, { inf1: 30 })).view.marches.find((m) => m.kind === 'attack')!;
   clock.now += 1000;
   ok(game.alliance.join(5, w.allianceId));
-  const guard = ok(game.sendReinforce(3, at[5]!.x, at[5]!.y, { cav1: 40 })).view.marches.find((m) => m.kind === 'reinforce')!;
+  const guard = ok(game.sendReinforce(3, at[5]!.x, at[5]!.y, { cav1: 4 })).view.marches.find((m) => m.kind === 'reinforce')!;
   assert.ok(guard.arriveAt < attack.arriveAt, 'riders are faster than infantry');
   clock.now = attack.arriveAt;
   game.processDue();
   const fought = last(game, 3, 'attack');
   assert.notEqual(fought.outcome, 'allied');
-  assert.deepEqual(fought.battle!.defender.map((g) => [g.key, g.before]), [['inf1', 100], ['arc1', 40]], 'only the host stood on the wall');
-  assert.deepEqual(store.marchesOf(3).find((m) => m.id === guard.id)!.troops, { cav1: 40 }, 'the guard stood aside, untouched');
+  assert.deepEqual(fought.battle!.defender.map((g) => [g.key, g.before]), [['inf1', 10], ['arc1', 4]], 'only the host stood on the wall');
+  assert.deepEqual(store.marchesOf(3).find((m) => m.id === guard.id)!.troops, { cav1: 4 }, 'the guard stood aside, untouched');
   assert.equal(game.reports(3).some((r) => r.report.kind === 'reinforce'), false);
   store.close();
 });
@@ -355,9 +355,9 @@ test('an ally sees how much room a castle has left for guards; a stranger sees n
   assert.equal(castle(1, 2).guardRoom, cap);
   assert.equal('guardRoom' in castle(4, 2), false, 'not an ally');
   assert.equal('guardRoom' in castle(2, 2), false, 'his own castle');
-  ok(game.sendReinforce(1, at[2]!.x, at[2]!.y, { inf1: 25 }));
-  assert.equal(castle(3, 2).guardRoom, cap - 25, 'an army on the road already holds its room');
-  station(w, 3, 2, { inf1: cap - 25 });
+  ok(game.sendReinforce(1, at[2]!.x, at[2]!.y, { inf1: 3 }));
+  assert.equal(castle(3, 2).guardRoom, cap - 3, 'an army on the road already holds its room');
+  station(w, 3, 2, { inf1: cap - 3 });
   assert.equal(castle(1, 2).guardRoom, 0);
 });
 
@@ -366,22 +366,22 @@ test('who sends his soldiers to fight for an ally gives up the newcomer\'s shiel
   const { game, store, clock, at } = w;
   const shielded = store.getCity(1)!;
   store.saveCity(1, { ...shielded.city, shieldUntil: clock.now + 3 * 24 * 3_600_000, shieldNewbie: true, buildings: { castle: 4, embassy: 1 } }, clock.now);
-  assert.deepEqual(game.sendAttack(4, at[1]!.x, at[1]!.y, { inf1: 5 }), { ok: false, reason: 'shielded' });
-  const sent = ok(game.sendReinforce(1, at[2]!.x, at[2]!.y, { inf1: 20 })).view;
+  assert.deepEqual(game.sendAttack(4, at[1]!.x, at[1]!.y, { inf1: 1 }), { ok: false, reason: 'shielded' });
+  const sent = ok(game.sendReinforce(1, at[2]!.x, at[2]!.y, { inf1: 2 })).view;
   assert.equal(sent.city.shieldUntil, undefined);
-  assert.equal(game.sendAttack(4, at[1]!.x, at[1]!.y, { inf1: 5 }).ok, true, 'the sender can be attacked now');
+  assert.equal(game.sendAttack(4, at[1]!.x, at[1]!.y, { inf1: 1 }).ok, true, 'the sender can be attacked now');
   // A refusal costs nothing: the shield stays.
   const other = store.getCity(3)!;
   store.saveCity(3, { ...other.city, shieldUntil: clock.now + 3 * 24 * 3_600_000, shieldNewbie: true, buildings: { castle: 4, embassy: 1 } }, clock.now);
-  assert.equal(game.sendReinforce(3, at[2]!.x, at[2]!.y, { inf1: 500 }).ok, false);
+  assert.equal(game.sendReinforce(3, at[2]!.x, at[2]!.y, { inf1: 50 }).ok, false);
   assert.ok(game.getCity(3).city.shieldUntil !== undefined);
 });
 
 test('feints at the castle a guard stands in do not ring its owner all night; a guard that fell is always told', () => {
   const w = world();
   const { game, store, clock, at, sent } = w;
-  station(w, 1, 2, { inf1: 30 });
-  equip(store, clock, 4, { buildings: { castle: 10, hospital: 3 }, troops: { inf1: 40, cav3: 700 } });
+  station(w, 1, 2, { inf1: 3 });
+  equip(store, clock, 4, { buildings: { castle: 10, hospital: 3 }, troops: { inf1: 4, cav3: 70 } });
   clock.now += 10 * 60_000;
   sent.length = 0;
   // Ten feints of one soldier, half a minute apart. The castles are far from each other, so the
@@ -399,7 +399,7 @@ test('feints at the castle a guard stands in do not ring its owner all night; a 
   assert.ok(held.length >= 1 && held.length <= 3, `${held.length} messages about ten feints`);
   // The real blow: told, whatever was told a minute ago.
   sent.length = 0;
-  const blow = ok(game.sendAttack(4, at[2]!.x, at[2]!.y, { cav3: 700 })).view.marches.find((m) => m.kind === 'attack' && m.state === 'going')!;
+  const blow = ok(game.sendAttack(4, at[2]!.x, at[2]!.y, { cav3: 70 })).view.marches.find((m) => m.kind === 'attack' && m.state === 'going')!;
   clock.now = blow.arriveAt;
   game.processDue();
   const fell = sent.filter((n) => n.to === 1 && n.event.kind === 'guard_fought');

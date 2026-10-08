@@ -11,8 +11,8 @@ const RESPAWN = balance.bosses.respawnSec * 1000;
 test('a boss is whole until fought, wounded until it heals, dead until it comes back, and whole after that', () => {
   const count = bossOf(balance, 2).count;
   assert.deepEqual(bossNow(balance, 2, null, 0), { alive: true, left: count, count, backAt: null });
-  const wounded = { left: 100, hitAt: 10_000, killedAt: null };
-  assert.deepEqual(bossNow(balance, 2, wounded, 10_000 + HEAL - 1), { alive: true, left: 100, count, backAt: null });
+  const wounded = { left: 50, hitAt: 10_000, killedAt: null };
+  assert.deepEqual(bossNow(balance, 2, wounded, 10_000 + HEAL - 1), { alive: true, left: 50, count, backAt: null });
   assert.deepEqual(bossNow(balance, 2, wounded, 10_000 + HEAL), { alive: true, left: count, count, backAt: null });
   const killed = { left: 0, hitAt: 10_000, killedAt: 10_000 };
   assert.deepEqual(bossNow(balance, 2, killed, 10_000 + RESPAWN - 1), { alive: false, left: 0, count, backAt: 10_000 + RESPAWN });

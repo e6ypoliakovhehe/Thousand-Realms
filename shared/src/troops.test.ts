@@ -62,25 +62,25 @@ test('training needs the building, its level for the tier, a free queue, a sane 
 test('a batch is paid for at once and joins the army only when its time is up', () => {
   const city = garrison();
   const def = balance.troops.inf1;
-  const started = startTraining(city, balance, 'inf1', 10, 5000);
+  const started = startTraining(city, balance, 'inf1', 5, 5000);
   assert.ok(started.ok);
-  assert.equal(started.city.resources.food, city.resources.food - (def.cost.food ?? 0) * 10);
-  assert.equal(started.city.resources.wood, city.resources.wood - (def.cost.wood ?? 0) * 10);
-  assert.equal(started.order.finishAt, 5000 + def.trainSec * 10 * 1000);
+  assert.equal(started.city.resources.food, city.resources.food - (def.cost.food ?? 0) * 5);
+  assert.equal(started.city.resources.wood, city.resources.wood - (def.cost.wood ?? 0) * 5);
+  assert.equal(started.order.finishAt, 5000 + def.trainSec * 5 * 1000);
   assert.equal(armySize(started.city.troops), 0);
   assert.equal(startTraining(started.city, balance, 'inf1', 1, 5000).ok, false, 'one order per building');
 
   const before = advance(started.city, balance, started.order.finishAt - 1);
   assert.equal(armySize(before.troops), 0);
   const after = advance(started.city, balance, started.order.finishAt);
-  assert.deepEqual(after.troops, { inf1: 10 });
+  assert.deepEqual(after.troops, { inf1: 5 });
   assert.deepEqual(after.training, {});
-  assert.equal(after.troopsTrained, 10);
+  assert.equal(after.troopsTrained, 5);
   // Reading the city again does not add the batch a second time.
-  assert.deepEqual(advance(after, balance, started.order.finishAt + 10_000_000).troops, { inf1: 10 });
-  const again = startTraining(after, balance, 'inf1', 5, started.order.finishAt);
+  assert.deepEqual(advance(after, balance, started.order.finishAt + 10_000_000).troops, { inf1: 5 });
+  const again = startTraining(after, balance, 'inf1', 2, started.order.finishAt);
   assert.ok(again.ok);
-  assert.deepEqual(advance(again.city, balance, again.order.finishAt).troops, { inf1: 15 });
+  assert.deepEqual(advance(again.city, balance, again.order.finishAt).troops, { inf1: 7 });
 });
 
 test('every training building has its own queue, and all of them finish while the player is away', () => {
@@ -104,11 +104,11 @@ test('every training building has its own queue, and all of them finish while th
 
 test('the default army is the strongest soldiers first, up to the march size', () => {
   const size = armyMarchSize(balance, 3);
-  const city = garrison({ buildings: { castle: 3 }, troops: { inf1: 50, inf2: 30, arc1: 40 } });
+  const city = garrison({ buildings: { castle: 3 }, troops: { inf1: 10, inf2: 6, arc1: 8 } });
   const army = pickArmy(city, balance);
   assert.equal(armySize(army), size);
-  assert.equal(army.inf2, 30, 'the better soldiers all go');
-  assert.equal(armySize(army) - 30, (army.inf1 ?? 0) + (army.arc1 ?? 0));
+  assert.equal(army.inf2, 6, 'the better soldiers all go');
+  assert.equal(armySize(army) - 6, (army.inf1 ?? 0) + (army.arc1 ?? 0));
   assert.deepEqual(pickArmy(garrison({ troops: {} }), balance), {});
   const few = garrison({ buildings: { castle: 10 }, troops: { cav1: 3 } });
   assert.deepEqual(pickArmy(few, balance), { cav1: 3 });

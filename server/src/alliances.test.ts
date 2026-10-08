@@ -215,21 +215,21 @@ test('ranks: the leader appoints, removes and hands over; nobody removes his equ
 test('allies cannot attack or scout each other, wear one colour on the map, and an army on the road turns back', () => {
   const { game, store, clock, at } = world(3);
   const a = game.alliance;
-  for (const p of [1, 2, 3]) equip(store, clock, p, { buildings: { castle: 4, embassy: 1 }, troops: { inf1: 30 } });
+  for (const p of [1, 2, 3]) equip(store, clock, p, { buildings: { castle: 4, embassy: 1 }, troops: { inf1: 3 } });
   const target = at(2);
 
   // Before the alliance: the army and the scout leave.
-  const attack = ok(game.sendAttack(1, target.x, target.y, { inf1: 10 }));
+  const attack = ok(game.sendAttack(1, target.x, target.y, { inf1: 1 }));
   const scout = ok(game.sendScout(1, target.x, target.y));
   clock.now += 1000;
   const id = ok(a.create(1, 'Союз', 'СЗ', true)).view.alliance!.id;
   ok(a.join(2, id));
 
-  assert.deepEqual(game.sendAttack(1, target.x, target.y, { inf1: 5 }), { ok: false, reason: 'ally' });
+  assert.deepEqual(game.sendAttack(1, target.x, target.y, { inf1: 1 }), { ok: false, reason: 'ally' });
   assert.deepEqual(game.sendScout(1, target.x, target.y), { ok: false, reason: 'ally' });
-  assert.deepEqual(game.sendAttack(2, at(1).x, at(1).y, { inf1: 5 }), { ok: false, reason: 'ally' });
+  assert.deepEqual(game.sendAttack(2, at(1).x, at(1).y, { inf1: 1 }), { ok: false, reason: 'ally' });
   // An outsider is attacked as before.
-  const outsider = ok(game.sendAttack(3, target.x, target.y, { inf1: 5 }));
+  const outsider = ok(game.sendAttack(3, target.x, target.y, { inf1: 1 }));
 
   const castles = (viewer: number, of: number) =>
     game.mapState(Math.floor(at(of).x / 25), Math.floor(at(of).y / 25), viewer).castles.find((c) => c.x === at(of).x && c.y === at(of).y)!;
@@ -259,7 +259,7 @@ test('allies cannot attack or scout each other, wear one colour on the map, and 
   assert.deepEqual(game.reports(2).map((r) => r.report.kind), ['defense']);
   assert.ok(before.troops);
   const ally = store.marchesOf(1).find((m) => m.kind === 'attack');
-  if (ally) assert.deepEqual(ally.troops, { inf1: 10 }, 'the army walks home whole');
+  if (ally) assert.deepEqual(ally.troops, { inf1: 1 }, 'the army walks home whole');
   else assert.equal(store.getCity(1)!.city.troops!.inf1, 30, 'the army is home whole');
 
   // Out of the alliance, the neighbour is a target again.
@@ -572,13 +572,13 @@ test('leaving and coming back does not buy more help: one order, one count', () 
 test('joining the alliance of an army already on the road is no shield; coming over to the defender is peace', () => {
   const { game, store, clock, at } = world(3);
   const a = game.alliance;
-  for (const p of [1, 2, 3]) equip(store, clock, p, { buildings: { castle: 4, embassy: 1 }, troops: { inf1: 30 }, resources: { food: 20_000, wood: 20_000, stone: 0, gold: 0 } });
+  for (const p of [1, 2, 3]) equip(store, clock, p, { buildings: { castle: 4, embassy: 1 }, troops: { inf1: 3 }, resources: { food: 20_000, wood: 20_000, stone: 0, gold: 0 } });
   const [first, second] = [at(1), at(2)];
   const id = ok(a.create(1, 'Открытые', 'ОТ', true)).view.alliance!.id;
   clock.now += 1000;
   // Player 1 marches on player 2; player 3 marches on player 1.
-  const raid = ok(game.sendAttack(1, second.x, second.y, { inf1: 30 })).view.marches.find((m) => m.kind === 'attack')!;
-  const visit = ok(game.sendAttack(3, first.x, first.y, { inf1: 10 })).view.marches.find((m) => m.kind === 'attack')!;
+  const raid = ok(game.sendAttack(1, second.x, second.y, { inf1: 3 })).view.marches.find((m) => m.kind === 'attack')!;
+  const visit = ok(game.sendAttack(3, first.x, first.y, { inf1: 1 })).view.marches.find((m) => m.kind === 'attack')!;
   assert.equal(game.getCity(1).incoming.length, 1);
   clock.now += 1000;
   // The victim walks into the raider's open alliance a moment before the blow; the other attacker comes over too.

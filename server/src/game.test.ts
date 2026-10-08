@@ -571,16 +571,16 @@ test('soldiers are trained through the game and refused when they cannot be', ()
   assert.deepEqual(game.train(1, 'inf1', 1e9), { ok: false, reason: 'batch_size' });
 
   const food = game.getCity(1).city.resources.food;
-  const started = game.train(1, 'inf1', 10);
+  const started = game.train(1, 'inf1', 5);
   assert.ok(started.ok);
-  assert.equal(started.view.city.resources.food, food - 10 * (balance.troops.inf1.cost.food ?? 0));
-  assert.equal(store.getCity(1)?.city.training?.barracks?.count, 10, 'the order is saved');
+  assert.equal(started.view.city.resources.food, food - 5 * (balance.troops.inf1.cost.food ?? 0));
+  assert.equal(store.getCity(1)?.city.training?.barracks?.count, 5, 'the order is saved');
   assert.deepEqual(game.train(1, 'inf1', 1), { ok: false, reason: 'queue_busy' });
 
-  clock.now += balance.troops.inf1.trainSec * 10 * 1000;
+  clock.now += balance.troops.inf1.trainSec * 5 * 1000;
   const done = game.getCity(1).city;
-  assert.deepEqual(done.troops, { inf1: 10 });
-  assert.equal(done.troopsTrained, 10);
+  assert.deepEqual(done.troops, { inf1: 5 });
+  assert.equal(done.troopsTrained, 5);
   store.close();
 });
 
@@ -588,7 +588,7 @@ test('a hunt: the army leaves the castle, fights on arrival, and the survivors b
   const w = world();
   const { game, store, clock } = w;
   game.ensurePlayer(1, 'А');
-  equip(w, 1, { buildings: { castle: 3, barracks: 1 }, troops: { inf1: 30 } });
+  equip(w, 1, { buildings: { castle: 3, barracks: 1 }, troops: { inf1: 3 } });
   const home = game.getCity(1).position;
   const camp = nearestCamp(home, 1, 2);
   const before = game.getCity(1).city;
@@ -603,7 +603,7 @@ test('a hunt: the army leaves the castle, fights on arrival, and the survivors b
   assert.ok(sent.ok);
   const march = sent.view.marches[0]!;
   assert.equal(march.kind, 'hunt');
-  assert.deepEqual(march.troops, { inf1: 30 });
+  assert.deepEqual(march.troops, { inf1: 3 });
   assert.deepEqual(sent.view.city.troops, {}, 'the soldiers are on the march, not in the castle');
   assert.deepEqual(store.getCity(1)?.city.troops, {});
   assert.deepEqual(game.sendHunt(1, camp.x, camp.y), { ok: false, reason: 'no_troops' });
@@ -623,7 +623,7 @@ test('a hunt: the army leaves the castle, fights on arrival, and the survivors b
   assert.ok(report.kind === 'hunt' && report.monsterLevel === camp.level);
   const returning = fought.marches.find((m) => m.kind === 'hunt')!;
   assert.equal(returning.state, 'returning');
-  const lost = 30 - (returning.troops!.inf1 ?? 0);
+  const lost = 3 - (returning.troops!.inf1 ?? 0);
   assert.equal(report.lost.inf1 ?? 0, lost);
   assert.deepEqual(returning.loot, report.loot);
   assert.equal(fought.city.monstersKilled, 1);
@@ -640,7 +640,7 @@ test('a hunt: the army leaves the castle, fights on arrival, and the survivors b
   clock.now = returning.returnAt!;
   const back = game.getCity(1);
   assert.equal(back.marches.filter((m) => m.kind === 'hunt').length, 0);
-  assert.deepEqual(back.city.troops, { inf1: 30 - lost });
+  assert.deepEqual(back.city.troops, { inf1: 3 - lost });
   const grown = advance(before, balance, clock.now).resources.food;
   assert.ok(Math.abs(back.city.resources.food - (grown + (report.loot.food ?? 0))) < 1e-6);
   assert.equal(game.reports(1).length, 1, 'coming home is not a second report');
@@ -658,7 +658,7 @@ test('two armies race for one camp: the second finds it gone and comes home whol
   const { game, store, clock } = w;
   game.ensurePlayer(1, 'А');
   game.ensurePlayer(2, 'Б');
-  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 30 } });
+  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 3 } });
   const camp = nearestCamp(game.getCity(1).position, 1, 2);
   const a = game.sendHunt(1, camp.x, camp.y);
   assert.ok(a.ok);
@@ -666,7 +666,7 @@ test('two armies race for one camp: the second finds it gone and comes home whol
 
   // Player 2's army sets out from next to the camp, timed to arrive one second after player 1's.
   const from = { x: camp.x + 3, y: camp.y };
-  const troops = { inf1: 25 };
+  const troops = { inf1: 3 };
   const travel = armyTravelMs(balance, createCity(balance, 0), troops, 3);
   const rival = planHunt(balance, {
     playerId: 2,
@@ -683,7 +683,7 @@ test('two armies race for one camp: the second finds it gone and comes home whol
   // Nobody looks for a week. The events must still be settled each in its own time.
   clock.now += 7 * 24 * 3_600_000;
   const second = game.getCity(2);
-  assert.deepEqual(second.city.troops, { inf1: 25 }, 'the whole army is home');
+  assert.deepEqual(second.city.troops, { inf1: 3 }, 'the whole army is home');
   assert.equal(second.city.monstersKilled ?? 0, 0);
   const [report] = game.reports(2);
   assert.equal(fight(report!.report).outcome, 'gone');
@@ -695,11 +695,11 @@ test('two armies race for one camp: the second finds it gone and comes home whol
 test('an army that loses to the last man is gone; a beaten one limps home with nothing', () => {
   const store = clearSky(openStore(':memory:'));
   const clock = { now: 1_000_000 };
-  // A fixed seed: with it ten militia lose to a level-3 camp but a few survive.
+  // A fixed seed: with it eight militia lose to a level-9 camp but a few survive.
   const game = createGame({ store, balance, worldSeed: SEED, now: () => clock.now, battleSeed: () => 1 });
   const w: World = { game, store, clock };
   game.ensurePlayer(1, 'А');
-  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 3 } });
+  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 1 } });
   const home = game.getCity(1).position;
   const strong = nearestCamp(home, 8, 10);
   const sent = game.sendHunt(1, strong.x, strong.y);
@@ -710,13 +710,13 @@ test('an army that loses to the last man is gone; a beaten one limps home with n
   assert.deepEqual(after.city.troops, {});
   const [report] = game.reports(1);
   assert.equal(fight(report!.report).outcome, 'lost');
-  assert.deepEqual(fight(report!.report).lost, { inf1: 3 });
+  assert.deepEqual(fight(report!.report).lost, { inf1: 1 });
   assert.deepEqual(game.mapState(Math.floor(strong.x / 25), Math.floor(strong.y / 25), 1).deadMonsters, []);
   assert.deepEqual(game.sendHunt(1, strong.x, strong.y), { ok: false, reason: 'no_troops' });
 
-  // Ten men against a level-3 camp: beaten, but a few get away and walk home empty-handed.
-  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 10 } });
-  const camp = nearestCamp(home, 3, 3);
+  // Eight men against a level-9 camp: beaten, but a few get away and walk home empty-handed.
+  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 8 } });
+  const camp = nearestCamp(home, 9, 9);
   const food = game.getCity(1).city.resources.food;
   const second = game.sendHunt(1, camp.x, camp.y);
   assert.ok(second.ok);
@@ -726,7 +726,7 @@ test('an army that loses to the last man is gone; a beaten one limps home with n
   assert.equal(beaten.state, 'returning');
   assert.equal(beaten.loot, null);
   const survivors = beaten.troops!.inf1 ?? 0;
-  assert.ok(survivors > 0 && survivors < 10);
+  assert.ok(survivors > 0 && survivors < 8);
   const before = advance(game.getCity(1).city, balance, beaten.returnAt!).resources.food;
   clock.now = beaten.returnAt!;
   const back = game.getCity(1);
@@ -753,7 +753,7 @@ test('the battle seed comes from the server and is kept in the report', () => {
   });
   const w: World = { game, store, clock };
   game.ensurePlayer(1, 'А');
-  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 30 } });
+  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 3 } });
   const camp = nearestCamp(game.getCity(1).position, 1, 2);
   const sent = game.sendHunt(1, camp.x, camp.y);
   assert.ok(sent.ok);
@@ -763,14 +763,14 @@ test('the battle seed comes from the server and is kept in the report', () => {
   assert.equal(report.battle!.seed, 424242);
   assert.deepEqual(asked, [sent.view.marches[0]!.id]);
   // The report is enough to replay the battle.
-  const replay = resolveBattle(balance.battle, troopGroups(balance, { inf1: 30 }), monsterGroups(monsterOf(balance, camp.level)), 424242);
+  const replay = resolveBattle(balance.battle, troopGroups(balance, { inf1: 3 }), monsterGroups(monsterOf(balance, camp.level)), 424242);
   assert.deepEqual(replay, report.battle);
   store.close();
 });
 
 test('both sides fall to the last fighter: the camp is destroyed, nobody brings loot', () => {
   // Found by search: six riders against a level-1 camp with this seed wipe each other out.
-  const draw = resolveBattle(balance.battle, troopGroups(balance, { cav1: 6 }), monsterGroups(monsterOf(balance, 1)), 9);
+  const draw = resolveBattle(balance.battle, troopGroups(balance, { cav1: 1 }), monsterGroups(monsterOf(balance, 1)), 9);
   assert.equal(draw.winner, 'none');
   assert.equal(draw.attacker[0]!.after, 0);
   assert.equal(draw.defender[0]!.after, 0);
@@ -780,7 +780,7 @@ test('both sides fall to the last fighter: the camp is destroyed, nobody brings 
   const game = createGame({ store, balance, worldSeed: SEED, now: () => clock.now, battleSeed: () => 9 });
   const w: World = { game, store, clock };
   game.ensurePlayer(1, 'А');
-  equip(w, 1, { buildings: { castle: 3 }, troops: { cav1: 6 } });
+  equip(w, 1, { buildings: { castle: 3 }, troops: { cav1: 1 } });
   const camp = nearestCamp(game.getCity(1).position, 1, 1);
   const sent = game.sendHunt(1, camp.x, camp.y);
   assert.ok(sent.ok);
@@ -790,7 +790,7 @@ test('both sides fall to the last fighter: the camp is destroyed, nobody brings 
   const report = fight(game.reports(1)[0]!.report);
   assert.equal(report.outcome, 'draw');
   assert.deepEqual(report.loot, {});
-  assert.deepEqual(report.lost, { cav1: 6 });
+  assert.deepEqual(report.lost, { cav1: 1 });
   assert.deepEqual(game.mapState(Math.floor(camp.x / 25), Math.floor(camp.y / 25), 1).deadMonsters, [{ x: camp.x, y: camp.y }]);
   store.close();
 });
@@ -811,7 +811,7 @@ test('a battle that fails half-way is retried later and leaves one report, one k
   const game = createGame({ store, balance, worldSeed: SEED, now: () => clock.now, onEventError: (m) => failures.push(m.id) });
   const w: World = { game, store: real, clock };
   game.ensurePlayer(1, 'А');
-  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 30 } });
+  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 3 } });
   const camp = nearestCamp(game.getCity(1).position, 1, 2);
   const sent = game.sendHunt(1, camp.x, camp.y);
   assert.ok(sent.ok);
@@ -831,7 +831,7 @@ test('a battle that fails half-way is retried later and leaves one report, one k
   const report = fight(game.reports(1)[0]!.report);
   assert.equal(report.outcome, 'won');
   assert.equal(view.city.monstersKilled, 1);
-  assert.equal((view.city.troops?.inf1 ?? 0) + (report.lost.inf1 ?? 0), 30);
+  assert.equal((view.city.troops?.inf1 ?? 0) + (report.lost.inf1 ?? 0), 3);
   real.close();
 });
 
@@ -871,9 +871,9 @@ test('with a hospital part of the losses are wounded, and healing brings them ba
   const game = createGame({ store, balance, worldSeed: SEED, now: () => clock.now, battleSeed: () => 5 });
   const w: World = { game, store, clock };
   game.ensurePlayer(1, 'А');
-  equip(w, 1, { buildings: { castle: 3, hospital: 1 }, troops: { inf1: 30 } });
+  equip(w, 1, { buildings: { castle: 3, hospital: 1 }, troops: { inf1: 6 } });
   assert.deepEqual(game.heal(1), { ok: false, reason: 'no_wounded' });
-  const camp = nearestCamp(game.getCity(1).position, 3, 3);
+  const camp = nearestCamp(game.getCity(1).position, 7, 7);
   const sent = game.sendHunt(1, camp.x, camp.y);
   assert.ok(sent.ok);
   clock.now = sent.view.marches[0]!.arriveAt;
@@ -886,7 +886,7 @@ test('with a hospital part of the losses are wounded, and healing brings them ba
   assert.equal(wounded, Math.round((lost * balance.hospital.woundedPct) / 100));
   assert.deepEqual(fought.city.wounded, { inf1: wounded }, 'the wounded are in the hospital at once');
   const marching = fought.marches[0]!.troops!.inf1 ?? 0;
-  assert.equal(marching + lost, 30);
+  assert.equal(marching + lost, 6);
 
   // Healing can start while the army is still on its way home.
   const food = fought.city.resources.food;
@@ -902,7 +902,7 @@ test('with a hospital part of the losses are wounded, and healing brings them ba
   assert.deepEqual(home.city.troops, { inf1: marching + wounded });
   assert.deepEqual(home.city.wounded, {});
   assert.equal(home.city.healing, null);
-  assert.equal(30 - (home.city.troops?.inf1 ?? 0), lost - wounded, 'only the dead are missing');
+  assert.equal(6 - (home.city.troops?.inf1 ?? 0), lost - wounded, 'only the dead are missing');
   store.close();
 });
 
@@ -913,8 +913,8 @@ test('a full hospital takes no more wounded: the rest die', () => {
   const w: World = { game, store, clock };
   game.ensurePlayer(1, 'А');
   const beds = balance.hospital.capacityByLevel[0]!;
-  equip(w, 1, { buildings: { castle: 3, hospital: 1 }, troops: { inf1: 30 }, wounded: { inf1: beds - 1 } });
-  const camp = nearestCamp(game.getCity(1).position, 3, 3);
+  equip(w, 1, { buildings: { castle: 3, hospital: 1 }, troops: { inf1: 6 }, wounded: { inf1: beds - 1 } });
+  const camp = nearestCamp(game.getCity(1).position, 7, 7);
   const sent = game.sendHunt(1, camp.x, camp.y);
   assert.ok(sent.ok);
   clock.now = sent.view.marches[0]!.arriveAt;
@@ -933,8 +933,8 @@ test('beds freed by a healing that ended before the battle count, even when both
     const w: World = { game, store, clock };
     game.ensurePlayer(1, 'А');
     const beds = balance.hospital.capacityByLevel[0]!;
-    equip(w, 1, { buildings: { castle: 3, hospital: 1 }, troops: { inf1: 30 } });
-    const camp = nearestCamp(game.getCity(1).position, 3, 3);
+    equip(w, 1, { buildings: { castle: 3, hospital: 1 }, troops: { inf1: 6 } });
+    const camp = nearestCamp(game.getCity(1).position, 7, 7);
     const sent = game.sendHunt(1, camp.x, camp.y);
     assert.ok(sent.ok);
     const arriveAt = sent.view.marches[0]!.arriveAt;
@@ -950,10 +950,10 @@ test('beds freed by a healing that ended before the battle count, even when both
     const wounded = report.wounded?.inf1 ?? 0;
     assert.ok(lost >= 2);
     assert.equal(wounded > 0, healedBeforeBattle, healedBeforeBattle ? 'the beds were free' : 'the beds were still taken');
-    // Nobody is lost in the bookkeeping: 30 sent + the healed ones = home + wounded + dead.
+    // Nobody is lost in the bookkeeping: 6 sent + the healed ones = home + wounded + dead.
     const home = view.city.troops?.inf1 ?? 0;
     const waiting = view.city.wounded?.inf1 ?? 0;
-    assert.equal(home + waiting + (lost - wounded), 30 + beds);
+    assert.equal(home + waiting + (lost - wounded), 6 + beds);
     assert.equal(waiting, wounded);
     store.close();
   }
@@ -964,7 +964,7 @@ test('hunting costs action points: they are spent on leaving, not refunded, and 
   const { game, store, clock } = w;
   game.ensurePlayer(1, 'А');
   const { huntCost, regenPerHour, max } = balance.stamina;
-  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 30 }, stamina: { value: huntCost + 1, at: clock.now } });
+  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 3 }, stamina: { value: huntCost + 1, at: clock.now } });
   const home = game.getCity(1).position;
   const camp = nearestCamp(home, 1, 2);
 
@@ -976,7 +976,7 @@ test('hunting costs action points: they are spent on leaving, not refunded, and 
   clock.now = back.view.marches[0]!.returnAt!;
   assert.ok(staminaAt(game.getCity(1).city, balance, clock.now) < huntCost, 'a recall does not give the points back');
   assert.deepEqual(game.sendHunt(1, camp.x, camp.y), { ok: false, reason: 'no_stamina' });
-  assert.deepEqual(game.getCity(1).city.troops, { inf1: 30 }, 'a refused march takes nobody');
+  assert.deepEqual(game.getCity(1).city.troops, { inf1: 3 }, 'a refused march takes nobody');
 
   clock.now += Math.ceil(((huntCost - 1) / regenPerHour) * 3_600_000);
   assert.ok(game.sendHunt(1, camp.x, camp.y).ok);
@@ -985,7 +985,7 @@ test('hunting costs action points: they are spent on leaving, not refunded, and 
   game.ensurePlayer(2, 'Б');
   const record = store.getCity(2)!;
   const { stamina: _none, ...old } = record.city;
-  store.saveCity(2, { ...old, buildings: { castle: 3 }, troops: { inf1: 30 } }, clock.now);
+  store.saveCity(2, { ...old, buildings: { castle: 3 }, troops: { inf1: 3 } }, clock.now);
   const first = game.sendHunt(2, camp.x, camp.y);
   assert.ok(first.ok);
   assert.equal(first.view.city.stamina?.value, max - huntCost);
@@ -997,41 +997,41 @@ test('the player may pick the army: the rest stays home, and a bad pick is refus
   const { game, store, clock } = w;
   game.ensurePlayer(1, 'А');
   const size = balance.army.marchSizeByCastleLevel[2]!;
-  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: size + 10, arc1: 8 } });
+  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: size + 10, arc1: 2 } });
   const camp = nearestCamp(game.getCity(1).position, 1, 2);
   const stamina = staminaAt(game.getCity(1).city, balance, clock.now);
 
-  for (const bad of [null, 'all', [5], { dragon: 3 }, { inf1: -2 }, { inf1: 2.5 }, { inf1: '5' }]) {
+  for (const bad of [null, 'all', [5], { dragon: 3 }, { inf1: -2 }, { inf1: 1.5 }, { inf1: '5' }]) {
     assert.deepEqual(game.sendHunt(1, camp.x, camp.y, bad), { ok: false, reason: 'bad_army' }, JSON.stringify(bad));
   }
   assert.deepEqual(game.sendHunt(1, camp.x, camp.y, {}), { ok: false, reason: 'no_troops' });
   assert.deepEqual(game.sendHunt(1, camp.x, camp.y, { inf1: 0 }), { ok: false, reason: 'no_troops' });
-  assert.deepEqual(game.sendHunt(1, camp.x, camp.y, { arc1: 9 }), { ok: false, reason: 'no_troops' }, 'more than there are');
+  assert.deepEqual(game.sendHunt(1, camp.x, camp.y, { arc1: 3 }), { ok: false, reason: 'no_troops' }, 'more than there are');
   assert.deepEqual(game.sendHunt(1, camp.x, camp.y, { cav1: 1 }), { ok: false, reason: 'no_troops' });
   assert.deepEqual(game.sendHunt(1, camp.x, camp.y, { inf1: size + 1 }), { ok: false, reason: 'march_size' });
   assert.deepEqual(game.sendHunt(1, camp.x, camp.y, { inf1: size, arc1: 1 }), { ok: false, reason: 'march_size' });
   assert.deepEqual(game.sendHunt(1, camp.x, camp.y, { inf1: 1e21 }), { ok: false, reason: 'march_size' });
   assert.equal(staminaAt(game.getCity(1).city, balance, clock.now), stamina, 'a refused march costs nothing');
-  assert.deepEqual(game.getCity(1).city.troops, { inf1: size + 10, arc1: 8 });
+  assert.deepEqual(game.getCity(1).city.troops, { inf1: size + 10, arc1: 2 });
 
-  const sent = game.sendHunt(1, camp.x, camp.y, { inf1: 12, arc1: 8 });
+  const sent = game.sendHunt(1, camp.x, camp.y, { inf1: 2, arc1: 2 });
   assert.ok(sent.ok);
-  assert.deepEqual(sent.view.marches[0]!.troops, { inf1: 12, arc1: 8 });
-  assert.deepEqual(sent.view.city.troops, { inf1: size - 2 });
+  assert.deepEqual(sent.view.marches[0]!.troops, { inf1: 2, arc1: 2 });
+  assert.deepEqual(sent.view.city.troops, { inf1: size + 8 });
   store.close();
 });
 
 /** Two players whose castles are open to attack; player 2's castle is moved next to player 1's. */
-function neighbours(seedOf?: () => number): World & { a: { x: number; y: number }; b: { x: number; y: number } } {
+function neighbours(seedOf?: () => number, fromDx = 3): World & { a: { x: number; y: number }; b: { x: number; y: number } } {
   const store = clearSky(openStore(':memory:'));
   const clock = { now: 1_000_000 };
   const game = createGame({ store, balance, worldSeed: SEED, now: () => clock.now, battleSeed: seedOf });
   const w: World = { game, store, clock };
   game.ensurePlayer(1, 'Нападающий');
   const a = game.getCity(1).position;
-  // The second castle is founded by hand on a free plain tile three tiles away.
-  let b = { x: a.x + 3, y: a.y };
-  for (let dx = 3; dx < 40; dx++) {
+  // The second castle is founded by hand on a free plain tile three tiles away, or as far as asked.
+  let b = { x: a.x + fromDx, y: a.y };
+  for (let dx = fromDx; dx < fromDx + 40; dx++) {
     if (tileAt(SEED, a.x + dx, a.y) === 0 && !store.isOccupied(a.x + dx, a.y)) {
       b = { x: a.x + dx, y: a.y };
       break;
@@ -1051,7 +1051,7 @@ function unshield(w: World, playerId: number, patch: Partial<CityState> = {}): v
 test('an attack on a castle: refusals', () => {
   const w = neighbours();
   const { game, store, clock, a, b } = w;
-  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 80 } });
+  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 8 } });
   const size = balance.army.marchSizeByCastleLevel[2]!;
 
   assert.deepEqual(game.sendAttack(1, a.x, a.y), { ok: false, reason: 'own_castle' });
@@ -1071,15 +1071,15 @@ test('an attack on a castle: refusals', () => {
   assert.equal(isShielded(game.getCity(1).city, balance, clock.now), true, 'a refused attack does not cost the shield');
 
   // The march slot is shared with hunts.
-  assert.ok(game.sendHunt(1, camp.x, camp.y, { inf1: 5 }).ok);
-  assert.deepEqual(game.sendAttack(1, b.x, b.y, { inf1: 5 }), { ok: false, reason: 'no_free_march' });
+  assert.ok(game.sendHunt(1, camp.x, camp.y, { inf1: 1 }).ok);
+  assert.deepEqual(game.sendAttack(1, b.x, b.y, { inf1: 1 }), { ok: false, reason: 'no_free_march' });
   store.close();
 });
 
 test('an undefended castle is looted: the loot comes home, both sides get a report, the victim a shield', () => {
   const w = neighbours();
   const { game, store, clock, a, b } = w;
-  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 20 } });
+  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 2 } });
   // Twenty militia carry 20: exactly what lies above the protected amount here.
   unshield(w, 2, { resources: { food: 62, wood: 58, stone: 0, gold: 0 } });
   assert.equal(isShielded(game.getCity(1).city, balance, clock.now), true);
@@ -1089,7 +1089,7 @@ test('an undefended castle is looted: the loot comes home, both sides get a repo
   const march = sent.view.marches[0]!;
   assert.equal(march.kind, 'attack');
   assert.equal(march.targetName, 'Защитник');
-  assert.deepEqual(march.troops, { inf1: 20 });
+  assert.deepEqual(march.troops, { inf1: 2 });
   assert.deepEqual(sent.view.city.troops, {});
   assert.equal(isShielded(sent.view.city, balance, clock.now), false, 'the attacker gave up his shield');
   assert.equal(game.mapState(Math.floor(a.x / 25), Math.floor(a.y / 25), 2).castles.find((c) => c.x === a.x)!.shielded, false);
@@ -1102,7 +1102,7 @@ test('an undefended castle is looted: the loot comes home, both sides get a repo
   assert.deepEqual(game.getCity(1).incoming, []);
   assert.ok(!('playerId' in warned.incoming[0]!), 'no account ids');
   equip(w, 2, { buildings: { castle: 4, watchtower: 1 } });
-  assert.equal(game.getCity(2).incoming[0]!.soldiers, 20);
+  assert.equal(game.getCity(2).incoming[0]!.soldiers, 2);
 
   const defenderBefore = advance(store.getCity(2)!.city, balance, march.arriveAt);
   clock.now = march.arriveAt;
@@ -1135,11 +1135,11 @@ test('an undefended castle is looted: the loot comes home, both sides get a repo
   clock.now = attackerView.marches[0]!.returnAt!;
   const home = game.getCity(1);
   assert.equal(home.marches.length, 0);
-  assert.deepEqual(home.city.troops, { inf1: 20 });
+  assert.deepEqual(home.city.troops, { inf1: 2 });
   assert.ok(home.city.resources.food >= foodBefore + expectFood - 1e-6);
   // The same attacker must leave the castle alone for a while; the wait counts from the battle.
   assert.deepEqual(game.sendAttack(1, b.x, b.y), { ok: false, reason: 'cooldown' }, 'no second helping');
-  assert.deepEqual(home.city.troops, { inf1: 20 }, 'a refused attack takes nobody');
+  assert.deepEqual(home.city.troops, { inf1: 2 }, 'a refused attack takes nobody');
   clock.now = march.arriveAt + balance.pvp.repeatAttackCooldownSec * 1000 - 1;
   assert.deepEqual(game.sendAttack(1, b.x, b.y), { ok: false, reason: 'cooldown' });
   clock.now += 1;
@@ -1150,8 +1150,8 @@ test('an undefended castle is looted: the loot comes home, both sides get a repo
 test('a garrison behind a wall holds: nothing is taken, the wounded lie in both hospitals', () => {
   const w = neighbours(() => 3);
   const { game, store, clock, b } = w;
-  equip(w, 1, { buildings: { castle: 3, hospital: 1 }, troops: { inf1: 30 } });
-  unshield(w, 2, { buildings: { castle: 3, wall: 2, hospital: 1 }, troops: { arc1: 40 }, resources: { food: 2500, wood: 1500, stone: 0, gold: 0 } });
+  equip(w, 1, { buildings: { castle: 3, hospital: 1 }, troops: { inf1: 3 } });
+  unshield(w, 2, { buildings: { castle: 3, wall: 2, hospital: 1 }, troops: { arc1: 4 }, resources: { food: 2500, wood: 1500, stone: 0, gold: 0 } });
   const sent = game.sendAttack(1, b.x, b.y);
   assert.ok(sent.ok);
   clock.now = sent.view.marches[0]!.arriveAt;
@@ -1165,11 +1165,11 @@ test('a garrison behind a wall holds: nothing is taken, the wounded lie in both 
 
   const attacker = game.getCity(1);
   const marching = attacker.marches[0] ? armySize(attacker.marches[0].troops!) : 0;
-  assert.equal(marching + armySize(attack.lost), 30);
+  assert.equal(marching + armySize(attack.lost), 3);
   assert.deepEqual(attacker.city.wounded ?? {}, attack.wounded);
 
   const defender = game.getCity(2);
-  assert.equal(armySize(defender.city.troops) + armySize(defence.lost), 40);
+  assert.equal(armySize(defender.city.troops) + armySize(defence.lost), 4);
   assert.deepEqual(defender.city.wounded ?? {}, defence.wounded);
   assert.ok(defender.city.resources.food >= 2500, 'the stores are whole');
   assert.equal(isShielded(defender.city, balance, clock.now), false);
@@ -1179,17 +1179,17 @@ test('a garrison behind a wall holds: nothing is taken, the wounded lie in both 
 test('two attackers on one castle: the second finds the stores already emptied, even settled a day later', () => {
   const w = neighbours();
   const { game, store, clock, b } = w;
-  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 20 } });
+  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 2 } });
   unshield(w, 2, { resources: { food: 62, wood: 58, stone: 0, gold: 0 } });
   game.ensurePlayer(3, 'Третий');
-  equip(w, 3, { buildings: { castle: 3 }, troops: { inf1: 25 } });
+  equip(w, 3, { buildings: { castle: 3 }, troops: { inf1: 3 } });
 
   const first = game.sendAttack(1, b.x, b.y);
   assert.ok(first.ok);
   const arriveFirst = first.view.marches[0]!.arriveAt;
   // Player 3's army is planted on the road so that it arrives one second after player 1's.
   const from = { x: b.x, y: b.y + 3 };
-  const troops = { inf1: 25 };
+  const troops = { inf1: 3 };
   const travel = armyTravelMs(balance, createCity(balance, 0), troops, 3);
   const rival = planAttack(balance, {
     playerId: 3,
@@ -1210,7 +1210,7 @@ test('two attackers on one castle: the second finds the stores already emptied, 
   assert.deepEqual(early.loot, { food: 12, wood: 8 });
   assert.equal(late.outcome, 'won');
   assert.deepEqual(late.loot, {}, 'nothing was left above the protected amount');
-  assert.deepEqual(game.getCity(3).city.troops, { inf1: 25 });
+  assert.deepEqual(game.getCity(3).city.troops, { inf1: 3 });
   assert.equal(game.reports(2).length, 2, 'the victim reads about both');
   const victim = game.getCity(2).city;
   assert.ok(victim.resources.food >= balance.pvp.protectedWithoutWarehouse);
@@ -1222,9 +1222,10 @@ test('two attackers on one castle: the second finds the stores already emptied, 
 });
 
 test('what the defender does before the battle counts, what he does after it does not', () => {
-  const w = neighbours(() => 3);
+  // The castles stand far enough apart for the road to outlast the training of one soldier.
+  const w = neighbours(() => 3, 25);
   const { game, store, clock, b } = w;
-  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 30 } });
+  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 3 } });
   unshield(w, 2, { buildings: { castle: 3, barracks: 1 }, resources: { food: 3000, wood: 3000, stone: 0, gold: 0 } });
   const sent = game.sendAttack(1, b.x, b.y);
   assert.ok(sent.ok);
@@ -1242,7 +1243,7 @@ test('what the defender does before the battle counts, what he does after it doe
   const defence = fight(game.reports(2)[0]!.report);
   assert.ok(defence.kind === 'defense');
   assert.equal(defence.battle.defender[0]!.before, 1, 'the one trained in time stood on the wall');
-  assert.equal(defence.battle.attacker[0]!.before, 30);
+  assert.equal(defence.battle.attacker[0]!.before, 3);
   assert.equal(game.reports(2).length, 1);
   assert.equal(armySize(after.city.troops) + armySize(defence.lost), 1);
   store.close();
@@ -1251,7 +1252,7 @@ test('what the defender does before the battle counts, what he does after it doe
 test('an army that comes home in the very millisecond of the attack is in time to defend', () => {
   const w = neighbours(() => 3);
   const { game, store, clock, b } = w;
-  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 30 } });
+  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 3 } });
   unshield(w, 2, { buildings: { castle: 3 } });
   const sent = game.sendAttack(1, b.x, b.y);
   assert.ok(sent.ok);
@@ -1262,7 +1263,7 @@ test('an army that comes home in the very millisecond of the attack is in time t
     from: b,
     to: { x: b.x, y: b.y + 5 },
     targetLevel: 1,
-    troops: { arc1: 12 },
+    troops: { arc1: 1 },
     city: createCity(balance, 0),
     now: clock.now,
   });
@@ -1271,7 +1272,7 @@ test('an army that comes home in the very millisecond of the attack is in time t
   clock.now = arriveAt;
   const defence = fight(game.reports(2)[0]!.report);
   assert.ok(defence.kind === 'defense');
-  assert.equal(defence.battle.defender[0]!.before, 12, 'coming home is settled before an arrival of the same instant');
+  assert.equal(defence.battle.defender[0]!.before, 1, 'coming home is settled before an arrival of the same instant');
   store.close();
 });
 
@@ -1299,7 +1300,7 @@ test('a siege that fails half-way is retried later: one battle, one report each,
     }
   }
   real.createPlayerWithCity(2, 'Защитник', createCity(balance, clock.now), b.x, b.y, clock.now);
-  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 20 } });
+  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 2 } });
   unshield(w, 2, { resources: { food: 62, wood: 58, stone: 0, gold: 0 } });
 
   const sent = game.sendAttack(1, b.x, b.y);
@@ -1318,14 +1319,14 @@ test('a siege that fails half-way is retried later: one battle, one report each,
   assert.equal(game.reports(1).length, 1);
   assert.equal(game.reports(2).length, 1);
   assert.equal(game.getCity(2).city.resources.food, balance.pvp.protectedWithoutWarehouse);
-  assert.deepEqual(home.city.troops, { inf1: 20 });
+  assert.deepEqual(home.city.troops, { inf1: 2 });
   real.close();
 });
 
 test('a newcomer whose castle grows out of the shield while he is away can be attacked from that moment', () => {
   const w = neighbours();
   const { game, store, clock, b } = w;
-  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 20 } });
+  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 2 } });
   // Player 2 keeps his newcomer's shield, and the castle upgrade to the limit level is in the queue.
   const limit = balance.pvp.newbieShieldMaxCastle;
   const record = store.getCity(2)!;
@@ -1349,7 +1350,7 @@ test('a newcomer whose castle grows out of the shield while he is away can be at
 test('an attack called back from the road leaves the target untouched, but the attacker stays unshielded', () => {
   const w = neighbours();
   const { game, store, clock, b } = w;
-  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 20 } });
+  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 2 } });
   unshield(w, 2);
   const before = store.getCity(2)!.city;
   const sent = game.sendAttack(1, b.x, b.y);
@@ -1360,7 +1361,7 @@ test('an attack called back from the road leaves the target untouched, but the a
   assert.deepEqual(game.getCity(2).incoming, [], 'an army that turned back is no threat');
   clock.now = back.view.marches[0]!.returnAt!;
   const home = game.getCity(1);
-  assert.deepEqual(home.city.troops, { inf1: 20 });
+  assert.deepEqual(home.city.troops, { inf1: 2 });
   assert.equal(isShielded(home.city, balance, clock.now), false);
   assert.equal(game.reports(1).length, 0);
   assert.equal(game.reports(2).length, 0);
@@ -1574,7 +1575,7 @@ test('a database from the previous version is upgraded in place', async () => {
     const shieldedGame = createGame({ store: shielded, balance, worldSeed: SEED, now: () => 10_000 });
     assert.equal(shieldedGame.mapState(1, 1, 8).castles[0]!.shielded, true);
     shieldedGame.ensurePlayer(9, 'Новый');
-    shielded.saveCity(9, { ...shielded.getCity(9)!.city, buildings: { castle: 3 }, troops: { inf1: 5 } }, 10_000);
+    shielded.saveCity(9, { ...shielded.getCity(9)!.city, buildings: { castle: 3 }, troops: { inf1: 1 } }, 10_000);
     assert.deepEqual(shieldedGame.sendAttack(9, 30, 30), { ok: false, reason: 'shielded' });
     shielded.close();
 
@@ -1659,7 +1660,7 @@ test('a database from the previous version is upgraded in place', async () => {
     noticedGame.processDue();
     assert.deepEqual(told, ['10:trained', '10:trained', '10:built']);
     assert.equal(noticed.nextCityNotice(1e15), null);
-    assert.deepEqual(noticed.getCity(10)!.city.troops, { arc1: 2, inf1: 5 });
+    assert.deepEqual(noticed.getCity(10)!.city.troops, { arc1: 1, inf1: 1 });
     noticed.close();
 
     // A database of the release before heroes: an army already on the road comes home as it left.
@@ -1726,7 +1727,7 @@ test('a database from the previous version is upgraded in place', async () => {
     const heroicGame = createGame({ store: heroic, balance, worldSeed: SEED, now: () => 7000 });
     const back = heroicGame.getCity(12);
     assert.deepEqual(back.marches, []);
-    assert.deepEqual(back.city.troops, { inf1: 7 });
+    assert.deepEqual(back.city.troops, { inf1: 1 });
     assert.equal(back.city.heroes, undefined, 'no hero went, none is touched');
     heroic.close();
 
@@ -1744,13 +1745,13 @@ test('a database from the previous version is upgraded in place', async () => {
 test('a scout: sent for free, one at a time, reports what he saw and rides home', () => {
   const w = neighbours();
   const { game, store, clock, a, b } = w;
-  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 5 } });
+  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 1 } });
   assert.deepEqual(game.sendScout(1, a.x, a.y), { ok: false, reason: 'own_castle' });
   assert.deepEqual(game.sendScout(1, a.x + 1, a.y), { ok: false, reason: 'not_a_castle' });
   assert.deepEqual(game.sendScout(1, Number.NaN, 5), { ok: false, reason: 'not_a_castle' });
   assert.deepEqual(game.sendScout(1, b.x, b.y), { ok: false, reason: 'shielded' });
 
-  unshield(w, 2, { buildings: { castle: 4, wall: 1 }, troops: { arc1: 8 }, resources: { food: 2500.7, wood: 100, stone: 0, gold: 0 } });
+  unshield(w, 2, { buildings: { castle: 4, wall: 1 }, troops: { arc1: 1 }, resources: { food: 2500.7, wood: 100, stone: 0, gold: 0 } });
   const before = game.getCity(1).city;
   const sent = game.sendScout(1, b.x, b.y);
   assert.ok(sent.ok);
@@ -1776,7 +1777,7 @@ test('a scout: sent for free, one at a time, reports what he saw and rides home'
   assert.ok(report.kind === 'scout');
   assert.equal(report.outcome, 'done');
   assert.equal(report.defenderName, 'Защитник');
-  assert.deepEqual(report.troops, { arc1: 8 });
+  assert.deepEqual(report.troops, { arc1: 1 });
   assert.equal(report.wallLevel, 1);
   assert.ok(report.resources!.food >= 2500 && Number.isInteger(report.resources!.food));
   assert.equal(report.resources!.wood, 100);
@@ -1843,9 +1844,9 @@ test('the map shows other players on the road: no owners, no cargo, no scouts, n
   const w = neighbours();
   const { game, store, clock, a, b } = w;
   game.ensurePlayer(3, 'Зритель');
-  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 20 } });
+  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 2 } });
   unshield(w, 2);
-  const attack = game.sendAttack(1, b.x, b.y, { inf1: 5 });
+  const attack = game.sendAttack(1, b.x, b.y, { inf1: 1 });
   assert.ok(attack.ok);
   assert.ok(game.sendScout(1, b.x, b.y).ok);
   const node = nearestNode(a, 0);
@@ -1918,7 +1919,7 @@ function notified(): World & { a: { x: number; y: number }; b: { x: number; y: n
 test('the defender is told about the army and about the outcome; the attacker about the outcome', () => {
   const w = notified();
   const { game, store, clock, b, sent } = w;
-  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 20 } });
+  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 2 } });
   unshield(w, 2, { resources: { food: 3000, wood: 0, stone: 0, gold: 0 } });
   // The attacker was in the game a minute ago; the defender has never opened it.
   clock.now += 60_000;
@@ -1937,7 +1938,7 @@ test('the defender is told about the army and about the outcome; the attacker ab
   assert.deepEqual(sent.map((n) => `${n.to}:${n.event.kind}`), ['2:defense', '1:attack', '1:army_home']);
   const home = sent[2]!.event;
   assert.ok(home.kind === 'army_home');
-  assert.equal(home.soldiers, 20);
+  assert.equal(home.soldiers, 2);
   const defense = sent[0]!.event;
   const result = sent[1]!.event;
   assert.ok(defense.kind === 'defense' && result.kind === 'attack');
@@ -1956,7 +1957,7 @@ test('the defender is told about the army and about the outcome; the attacker ab
 test('a player who is looking at the game gets no message from the bot', () => {
   const w = notified();
   const { game, store, clock, b, sent } = w;
-  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 20 } });
+  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 2 } });
   unshield(w, 2);
   game.getCity(2);
   clock.now += 10_000;
@@ -1977,7 +1978,7 @@ test('a player who is looking at the game gets no message from the bot', () => {
 test('a broken bot never breaks the game, and a failed event tells nobody', () => {
   const w = notified();
   const { game, store, clock, b, sent, breakNotify } = w;
-  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 20 } });
+  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 2 } });
   unshield(w, 2);
   clock.now += 60_000;
   breakNotify.on = true;
@@ -2005,7 +2006,7 @@ test('a broken bot never breaks the game, and a failed event tells nobody', () =
 test('any request marks the player as present, and the mark is set before due events are settled', () => {
   const w = notified();
   const { game, store, clock, a, b, sent } = w;
-  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 20 } });
+  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 2 } });
   unshield(w, 2);
   // The defender last asked for his city long ago, but he is on the map right now.
   clock.now += 10 * 60_000;
@@ -2029,8 +2030,8 @@ test('any request marks the player as present, and the mark is set before due ev
 test('feints cannot ring the phone all night: alarms come with growing pauses until the player returns', () => {
   const w = notified();
   const { game, store, clock, b, sent } = w;
-  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 20 } });
-  unshield(w, 2, { troops: { inf4: 50 } });
+  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 2 } });
+  unshield(w, 2, { troops: { inf4: 5 } });
   clock.now += 10 * 60_000;
   const start = clock.now;
   // Eight hours of sending one soldier and calling him back.
@@ -2050,7 +2051,7 @@ test('feints cannot ring the phone all night: alarms come with growing pauses un
   // A real raid still gets through at once: a looted castle cannot be made up for free.
   equip(w, 2, { troops: {}, resources: { food: 3000, wood: 0, stone: 0, gold: 0 } });
   sent.length = 0;
-  const raid = game.sendAttack(1, b.x, b.y, { inf1: 19 });
+  const raid = game.sendAttack(1, b.x, b.y, { inf1: 2 });
   assert.ok(raid.ok);
   clock.now = raid.view.marches[0]!.arriveAt;
   game.processDue();
@@ -2061,7 +2062,7 @@ test('feints cannot ring the phone all night: alarms come with growing pauses un
   game.getCity(2);
   clock.now += 5 * 60_000;
   sent.length = 0;
-  equip(w, 1, { troops: { inf1: 5 }, raided: {} });
+  equip(w, 1, { troops: { inf1: 1 }, raided: {} });
   assert.ok(game.sendAttack(1, b.x, b.y, { inf1: 1 }).ok);
   assert.deepEqual(sent.map((n) => `${n.to}:${n.event.kind}`), ['2:incoming']);
   store.close();
@@ -2070,7 +2071,7 @@ test('feints cannot ring the phone all night: alarms come with growing pauses un
 test('scouts cannot push battle reports out: one report per castle on each side', () => {
   const w = neighbours();
   const { game, store, clock, a, b } = w;
-  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 20 } });
+  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 2 } });
   unshield(w, 2, { buildings: { castle: 4, watchtower: 1 }, resources: { food: 3000, wood: 0, stone: 0, gold: 0 } });
   const raid = game.sendAttack(1, b.x, b.y);
   assert.ok(raid.ok);
@@ -2095,9 +2096,9 @@ test('a crowd of scouts on the road hides nobody else from the map', () => {
   const w = neighbours();
   const { game, store, clock, a, b } = w;
   game.ensurePlayer(3, 'Зритель');
-  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 20 } });
+  equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 2 } });
   unshield(w, 2);
-  const army = game.sendAttack(1, b.x, b.y, { inf1: 5 });
+  const army = game.sendAttack(1, b.x, b.y, { inf1: 1 });
   assert.ok(army.ok);
   const city = game.getCity(2).city;
   for (let i = 0; i < 250; i++) {
@@ -2116,7 +2117,7 @@ test('a player who is away is told when his builders, scholars, trainers and hea
   equip(w, 1, {
     buildings: { castle: 3, farm: 1, barracks: 1, academy: 1, hospital: 1 },
     resources: { food: 50_000, wood: 50_000, stone: 50_000, gold: 50_000 },
-    wounded: { inf1: 4 },
+    wounded: { inf1: 1 },
   });
   assert.ok(game.upgrade(1, 'farm').ok);
   assert.ok(game.research(1, 'farming').ok);
@@ -2144,9 +2145,9 @@ test('a player who is away is told when his builders, scholars, trainers and hea
       if (n.event.kind === 'researched') assert.deepEqual(n.event, { kind: 'researched', research: balance.research.farming.name, level: 1 });
       if (n.event.kind === 'trained') {
         assert.deepEqual(n.event, { kind: 'trained', troop: balance.troops.inf1.name, count: 5 });
-        assert.equal(saved.troops?.inf1, saved.healing ? 5 : 9);
+        assert.equal(saved.troops?.inf1, saved.healing ? 5 : 6);
       }
-      if (n.event.kind === 'healed') assert.deepEqual(n.event, { kind: 'healed', count: 4 });
+      if (n.event.kind === 'healed') assert.deepEqual(n.event, { kind: 'healed', count: 1 });
     }
   }
   assert.deepEqual([...heard].sort(), ['built', 'healed', 'researched', 'trained']);
@@ -2179,14 +2180,14 @@ test('a player in the game hears nothing from the bot, but his finished orders a
 test('an order that ends while an army comes home is told once, by whoever saves the city first', () => {
   const w = notified();
   const { game, store, clock, sent } = w;
-  equip(w, 1, { buildings: { castle: 3, barracks: 1 }, troops: { inf1: 20 }, resources: { food: 50_000, wood: 50_000, stone: 0, gold: 0 } });
+  equip(w, 1, { buildings: { castle: 3, barracks: 1 }, troops: { inf1: 2 }, resources: { food: 50_000, wood: 50_000, stone: 0, gold: 0 } });
   const camp = nearestCamp(game.getCity(1).position, 1, 1);
   const hunt = game.sendHunt(1, camp.x, camp.y);
   assert.ok(hunt.ok);
   assert.ok(game.train(1, 'inf1', 5).ok);
   // The server was down for a while: the training and the whole hunt are overdue at once.
   const march = hunt.view.marches[0]!;
-  clock.now = march.arriveAt + (march.arriveAt - march.departAt) + 60_000;
+  clock.now = Math.max(march.arriveAt + (march.arriveAt - march.departAt), store.getCity(1)!.city.training!.barracks!.finishAt) + 60_000;
   game.processDue();
   const kinds = sent.map((n) => n.event.kind);
   assert.deepEqual([...kinds].sort(), ['army_home', 'trained']);
@@ -2200,13 +2201,13 @@ test('an order that ends while an army comes home is told once, by whoever saves
 test('after a long downtime the world catches up in silence: old news is not told', () => {
   const w = notified();
   const { game, store, clock, b, sent } = w;
-  equip(w, 1, { buildings: { castle: 3, barracks: 1 }, troops: { inf1: 30 }, resources: { food: 50_000, wood: 50_000, stone: 0, gold: 0 } });
+  equip(w, 1, { buildings: { castle: 3, barracks: 1 }, troops: { inf1: 3 }, resources: { food: 50_000, wood: 50_000, stone: 0, gold: 0 } });
   unshield(w, 2, { resources: { food: 3000, wood: 0, stone: 0, gold: 0 } });
   const home = game.getCity(1).position;
   assert.ok(game.upgrade(1, 'farm').ok);
   assert.ok(game.train(1, 'inf1', 5).ok);
   assert.ok(game.sendGather(1, nearestNode(home, 0).x, nearestNode(home, 0).y).ok);
-  assert.ok(game.sendAttack(1, b.x, b.y, { inf1: 20 }).ok);
+  assert.ok(game.sendAttack(1, b.x, b.y, { inf1: 2 }).ok);
   sent.length = 0;
   // The server is started again a day later.
   clock.now += 24 * 3_600_000;
@@ -2214,7 +2215,7 @@ test('after a long downtime the world catches up in silence: old news is not tol
   assert.equal(sent.length, 0, 'nobody is woken up with yesterday news');
   const city = store.getCity(1)!.city;
   assert.equal(city.buildQueue, null);
-  assert.ok((city.troops?.inf1 ?? 0) >= 15, 'the trained and the returned soldiers are home');
+  assert.ok((city.troops?.inf1 ?? 0) >= 6, 'the trained and the returned soldiers are home');
   assert.deepEqual(store.marchesOf(1), []);
   assert.equal(game.reports(2).length, 1, 'the battle happened and is in the reports');
   // Fresh news is told as before.
@@ -2338,16 +2339,16 @@ test('a hero leads a hunt: he leaves with the army, learns from the battle and c
   const w = world();
   const { game, store, clock } = w;
   game.ensurePlayer(1, 'А');
-  equip(w, 1, { buildings: { castle: 4, barracks: 1, heroHall: 1 }, troops: { inf1: 40 } });
+  equip(w, 1, { buildings: { castle: 4, barracks: 1, heroHall: 1 }, troops: { inf1: 4 } });
   const camp = nearestCamp(game.getCity(1).position, 1, 2);
 
-  assert.deepEqual(game.sendHunt(1, camp.x, camp.y, { inf1: 10 }, 'dragon'), { ok: false, reason: 'unknown_hero' });
-  assert.deepEqual(game.sendHunt(1, camp.x, camp.y, { inf1: 10 }, 7), { ok: false, reason: 'unknown_hero' });
-  assert.deepEqual(game.sendHunt(1, camp.x, camp.y, { inf1: 10 }, 'huntress'), { ok: false, reason: 'hero_locked' });
+  assert.deepEqual(game.sendHunt(1, camp.x, camp.y, { inf1: 1 }, 'dragon'), { ok: false, reason: 'unknown_hero' });
+  assert.deepEqual(game.sendHunt(1, camp.x, camp.y, { inf1: 1 }, 7), { ok: false, reason: 'unknown_hero' });
+  assert.deepEqual(game.sendHunt(1, camp.x, camp.y, { inf1: 1 }, 'huntress'), { ok: false, reason: 'hero_locked' });
   assert.equal(staminaAt(game.getCity(1).city, balance, clock.now), balance.stamina.max, 'a refused march costs nothing');
-  assert.deepEqual(game.getCity(1).city.troops, { inf1: 40 });
+  assert.deepEqual(game.getCity(1).city.troops, { inf1: 4 });
 
-  const sent = game.sendHunt(1, camp.x, camp.y, { inf1: 20 }, 'warlord');
+  const sent = game.sendHunt(1, camp.x, camp.y, { inf1: 2 }, 'warlord');
   assert.ok(sent.ok);
   const march = sent.view.marches[0]!;
   assert.deepEqual(march.hero, { id: 'warlord', level: 1 });
@@ -2357,8 +2358,8 @@ test('a hero leads a hunt: he leaves with the army, learns from the battle and c
   // He cannot lead a second army while he is away; the army may still go without him.
   const other = nearestCamp(game.getCity(1).position, 1, 2, 1);
   equip(w, 1, { buildings: { castle: 6, barracks: 1, heroHall: 1 } });
-  assert.deepEqual(game.sendHunt(1, other.x, other.y, { inf1: 5 }, 'warlord'), { ok: false, reason: 'hero_away' });
-  const alone = game.sendHunt(1, other.x, other.y, { inf1: 5 }, null);
+  assert.deepEqual(game.sendHunt(1, other.x, other.y, { inf1: 1 }, 'warlord'), { ok: false, reason: 'hero_away' });
+  const alone = game.sendHunt(1, other.x, other.y, { inf1: 1 }, null);
   assert.ok(alone.ok);
   assert.equal(alone.view.marches.find((m) => m.toX === other.x && m.toY === other.y)!.hero, undefined);
 
@@ -2384,7 +2385,7 @@ test('a hero is hired and his gear forged through the game; the march carries th
   const { game, store, clock } = w;
   game.ensurePlayer(1, 'А');
   const hall = balance.heroes.list.guardian.hallLevel;
-  equip(w, 1, { buildings: { castle: 10, barracks: 1, heroHall: hall - 1 }, troops: { inf1: 40 }, resources: { food: 1e7, wood: 1e7, stone: 1e7, gold: 1e7 } });
+  equip(w, 1, { buildings: { castle: 10, barracks: 1, heroHall: hall - 1 }, troops: { inf1: 4 }, resources: { food: 1e7, wood: 1e7, stone: 1e7, gold: 1e7 } });
   assert.deepEqual(game.hireHero(1, 'dragon'), { ok: false, reason: 'unknown_hero' });
   assert.deepEqual(game.hireHero(1, 'guardian'), { ok: false, reason: 'hall_level' });
   equip(w, 1, { buildings: { castle: 10, barracks: 1, heroHall: hall } });
@@ -2401,7 +2402,7 @@ test('a hero is hired and his gear forged through the game; the march carries th
   assert.deepEqual(store.getCity(1)!.city.heroes!.guardian!.gear, { armor: 1 });
 
   const camp = nearestCamp(game.getCity(1).position, 1, 2);
-  const sent = game.sendHunt(1, camp.x, camp.y, { inf1: 20 }, 'guardian');
+  const sent = game.sendHunt(1, camp.x, camp.y, { inf1: 2 }, 'guardian');
   assert.ok(sent.ok);
   assert.deepEqual(store.marchesOf(1)[0]!.hero, { id: 'guardian', level: 1, gear: { armor: 1 } }, 'the march is saved with the gear he wore');
   // Gear forged while he is away waits for him: the march goes on with what he wore.
@@ -2420,7 +2421,7 @@ test('a hero whose army is wiped out or called back is home again', () => {
   const w = world();
   const { game, store, clock } = w;
   game.ensurePlayer(1, 'А');
-  equip(w, 1, { buildings: { castle: 4, barracks: 1, heroHall: 1 }, troops: { inf1: 30 } });
+  equip(w, 1, { buildings: { castle: 4, barracks: 1, heroHall: 1 }, troops: { inf1: 3 } });
   const strong = nearestCamp(game.getCity(1).position, 8, 30);
   const doomed = game.sendHunt(1, strong.x, strong.y, { inf1: 1 }, 'warlord');
   assert.ok(doomed.ok);
@@ -2432,7 +2433,7 @@ test('a hero whose army is wiped out or called back is home again', () => {
 
   clock.now += 10 * 3_600_000;
   const camp = nearestCamp(game.getCity(1).position, 1, 2);
-  const sent = game.sendHunt(1, camp.x, camp.y, { inf1: 10 }, 'warlord');
+  const sent = game.sendHunt(1, camp.x, camp.y, { inf1: 1 }, 'warlord');
   assert.ok(sent.ok);
   clock.now += 1000;
   const recalled = game.recallMarch(1, sent.view.marches[0]!.id);
@@ -2440,15 +2441,15 @@ test('a hero whose army is wiped out or called back is home again', () => {
   assert.equal(game.getCity(1).city.heroes!.warlord!.away, true, 'still walking back');
   clock.now = recalled.view.marches[0]!.returnAt!;
   assert.equal(game.getCity(1).city.heroes!.warlord!.away, undefined);
-  assert.deepEqual(game.getCity(1).city.troops, { inf1: 29 });
+  assert.deepEqual(game.getCity(1).city.troops, { inf1: 2 });
   store.close();
 });
 
 test('a siege with heroes on both sides: reports name them, both learn, the scout saw the defender coming', () => {
   const w = neighbours(() => 99);
   const { game, store, clock, b } = w;
-  equip(w, 1, { buildings: { castle: 5, heroHall: 5 }, troops: { cav1: 60 }, heroes: { rider: { xp: balance.heroes.xpByLevel[4]! } } });
-  unshield(w, 2, { buildings: { castle: 5, heroHall: 1, wall: 1 }, troops: { inf1: 15 }, resources: { food: 4000, wood: 0, stone: 0, gold: 0 } });
+  equip(w, 1, { buildings: { castle: 5, heroHall: 5 }, troops: { cav1: 6 }, heroes: { rider: { xp: balance.heroes.xpByLevel[4]! } } });
+  unshield(w, 2, { buildings: { castle: 5, heroHall: 1, wall: 1 }, troops: { inf1: 2 }, resources: { food: 4000, wood: 0, stone: 0, gold: 0 } });
 
   const scouted = game.sendScout(1, b.x, b.y);
   assert.ok(scouted.ok);
@@ -2457,8 +2458,8 @@ test('a siege with heroes on both sides: reports name them, both learn, the scou
   assert.ok(look.kind === 'scout');
   assert.deepEqual(look.heroes, [{ id: 'warlord', level: 1 }]);
 
-  assert.deepEqual(game.sendAttack(1, b.x, b.y, { cav1: 60 }, 'nobody'), { ok: false, reason: 'unknown_hero' });
-  const sent = game.sendAttack(1, b.x, b.y, { cav1: 60 }, 'rider');
+  assert.deepEqual(game.sendAttack(1, b.x, b.y, { cav1: 6 }, 'nobody'), { ok: false, reason: 'unknown_hero' });
+  const sent = game.sendAttack(1, b.x, b.y, { cav1: 6 }, 'rider');
   assert.ok(sent.ok);
   const march = sent.view.marches.find((m) => m.kind === 'attack')!;
   assert.deepEqual(march.hero, { id: 'rider', level: 5 });
@@ -2488,11 +2489,11 @@ test('a camp fights as the kind the map gives it: its name and troops in the rep
   const w = world();
   const { game, store, clock } = w;
   game.ensurePlayer(1, 'А');
-  equip(w, 1, { buildings: { castle: 6 }, troops: { inf2: 200 } });
+  equip(w, 1, { buildings: { castle: 6 }, troops: { inf2: 20 } });
   const home = game.getCity(1).position;
   for (const kind of [1, 2]) {
     const camp = nearestCamp(home, 1, 3, 0, kind);
-    const sent = game.sendHunt(1, camp.x, camp.y, { inf2: 100 });
+    const sent = game.sendHunt(1, camp.x, camp.y, { inf2: 10 });
     assert.ok(sent.ok);
     clock.now = sent.view.marches.find((m) => m.toX === camp.x && m.toY === camp.y)!.arriveAt;
     const report = fight(game.reports(1)[0]!.report) as HuntReport;
@@ -2520,9 +2521,9 @@ test('military research: the game refuses tier 5 without it and fights with it (
   const lost = (research: CityState['research']): number => {
     const v = world();
     v.game.ensurePlayer(1, 'А');
-    equip(v, 1, { buildings: { castle: 3, barracks: 1 }, troops: { inf1: 30 }, research });
+    equip(v, 1, { buildings: { castle: 3, barracks: 1 }, troops: { inf1: 6 }, research });
     const home = v.game.getCity(1).position;
-    const camp = nearestCamp(home, 3, 3);
+    const camp = nearestCamp(home, 7, 7);
     const sent = v.game.sendHunt(1, camp.x, camp.y);
     assert.ok(sent.ok);
     v.clock.now = sent.view.marches[0]!.arriveAt;

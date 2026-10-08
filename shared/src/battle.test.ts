@@ -86,12 +86,12 @@ test('a bigger army wins with fewer losses', () => {
 test('the monster table fits the armies of each castle level', () => {
   // The first army a newcomer has: one batch of militia against the weakest camp.
   for (let seed = 1; seed <= 30; seed++) {
-    const first = resolveBattle(rules, troopGroups(balance, { inf1: 10 }), monsterGroups(monsterOf(balance, 1)), seed);
+    const first = resolveBattle(rules, troopGroups(balance, { inf1: 5 }), monsterGroups(monsterOf(balance, 1)), seed);
     assert.equal(first.winner, 'attacker', `seed ${seed}`);
-    assert.ok(left(first.attacker) >= 8, `seed ${seed}: ${left(first.attacker)} of 10 left`);
+    assert.ok(left(first.attacker) >= 4, `seed ${seed}: ${left(first.attacker)} of 5 left`);
   }
-  // The same ten men are not enough two levels up.
-  assert.equal(resolveBattle(rules, troopGroups(balance, { inf1: 10 }), monsterGroups(monsterOf(balance, 3)), 1).winner, 'defender');
+  // One man alone is not enough two levels up.
+  assert.equal(resolveBattle(rules, troopGroups(balance, { inf1: 1 }), monsterGroups(monsterOf(balance, 3)), 1).winner, 'defender');
   // A full march of castle 4 clears the middle of the Outskirts, a full march of castle 10 the Midlands.
   const castle4 = { inf2: armyMarchSize(balance, 4) / 2, arc1: armyMarchSize(balance, 4) / 2 };
   assert.equal(resolveBattle(rules, troopGroups(balance, castle4), monsterGroups(monsterOf(balance, 7)), 1).winner, 'attacker');
@@ -165,35 +165,35 @@ test('an army moves at the speed of its slowest soldier and carries what its sol
 });
 
 test('a won hunt sends the survivors home with loot they can carry', () => {
-  const march = hunt({ inf1: 40 }, 2);
+  const march = hunt({ inf1: 4 }, 2);
   const step = arriveAtMonster(balance, march, true, 77);
   assert.equal(step.report.outcome, 'won');
   assert.ok(step.march);
   assert.equal(step.march.state, 'returning');
   assert.equal(step.march.returnAt, march.arriveAt + (march.arriveAt - march.departAt));
   const home = step.march.troops!;
-  assert.equal(armySize(home) + armySize(step.report.lost), 40, 'every soldier is either home or lost');
+  assert.equal(armySize(home) + armySize(step.report.lost), 4, 'every soldier is either home or lost');
   assert.deepEqual(step.march.loot, step.report.loot);
-  assert.deepEqual(step.report.loot, monsterOf(balance, 2).reward, '40 men carry the whole reward');
+  assert.deepEqual(step.report.loot, monsterOf(balance, 2).reward, 'four men carry the whole reward');
   assert.equal(step.report.battle!.seed, 77);
   assert.deepEqual(arriveAtMonster(balance, march, true, 77), step, 'the same seed replays the same hunt');
 
   // Too few hands for a rich camp: every resource is cut by the same share.
   const rich = { ...monsterOf(balance, 2), reward: { food: 40, wood: 10 } };
-  const loot = lootFor(balance, rich, { inf1: 10 });
-  assert.equal(armyLoad(balance, { inf1: 10 }), 10);
+  const loot = lootFor(balance, rich, { inf1: 1 });
+  assert.equal(armyLoad(balance, { inf1: 1 }), 10);
   assert.deepEqual(loot, { food: 8, wood: 2 });
   assert.deepEqual(lootFor(balance, rich, {}), {});
 });
 
 test('a lost hunt brings nothing, and an army that dies to the last man does not come back', () => {
-  const beaten = arriveAtMonster(balance, hunt({ inf1: 10 }, 3), true, 1);
+  const beaten = arriveAtMonster(balance, hunt({ inf1: 8 }, 9), true, 1);
   assert.equal(beaten.report.outcome, 'lost');
   assert.deepEqual(beaten.report.loot, {});
   assert.ok(beaten.march, 'a few men got away');
   assert.equal(beaten.march.loot, null);
   assert.ok(armySize(beaten.march.troops!) > 0);
-  assert.equal(armySize(beaten.march.troops!) + armySize(beaten.report.lost), 10);
+  assert.equal(armySize(beaten.march.troops!) + armySize(beaten.report.lost), 8);
   const wiped = arriveAtMonster(balance, hunt({ inf1: 3 }, 10), true, 1);
   assert.equal(wiped.march, null);
   assert.deepEqual(wiped.report.lost, { inf1: 3 });
@@ -211,13 +211,13 @@ test('a camp someone else destroyed first sends the army home untouched', () => 
 
 test('the forecast knows the triangle and agrees with what really happens', () => {
   // Raw power says 80 against 58, but goblin archers cut militia down: the forecast must say so.
-  assert.equal(forecastHunt(balance, { inf1: 40 }, monsterOf(balance, 7)).verdict, 'loss');
-  const easy = forecastHunt(balance, { inf1: 30 }, monsterOf(balance, 1));
+  assert.equal(forecastHunt(balance, { inf1: 4 }, monsterOf(balance, 7)).verdict, 'loss');
+  const easy = forecastHunt(balance, { inf1: 3 }, monsterOf(balance, 1));
   assert.deepEqual(easy, { verdict: 'win', losses: 0 });
   assert.equal(forecastHunt(balance, {}, monsterOf(balance, 1)).verdict, 'loss');
 
   // Whatever the forecast promises holds on seeds it has never seen.
-  for (const [troop, sizes] of [['inf1', [10, 20, 40, 80]], ['arc1', [10, 20, 40, 80]], ['cav1', [10, 20, 40, 80]]] as const) {
+  for (const [troop, sizes] of [['inf1', [1, 2, 4, 8]], ['arc1', [1, 2, 4, 8]], ['cav1', [1, 2, 4, 8]]] as const) {
     for (const size of sizes) {
       for (let level = 1; level <= 10; level++) {
         const monster = monsterOf(balance, level);
@@ -235,9 +235,9 @@ test('the forecast knows the triangle and agrees with what really happens', () =
 });
 
 test('a draw: the last fighters of both sides fall in the same round', () => {
-  const draw = resolveBattle(rules, troopGroups(balance, { cav1: 6 }), monsterGroups(monsterOf(balance, 1)), 9);
+  const draw = resolveBattle(rules, troopGroups(balance, { cav1: 1 }), monsterGroups(monsterOf(balance, 1)), 9);
   assert.equal(draw.winner, 'none');
-  const step = arriveAtMonster(balance, hunt({ cav1: 6 }, 1), true, 9);
+  const step = arriveAtMonster(balance, hunt({ cav1: 1 }, 1), true, 9);
   assert.equal(step.report.outcome, 'draw');
   assert.equal(step.march, null);
   assert.deepEqual(step.report.loot, {});

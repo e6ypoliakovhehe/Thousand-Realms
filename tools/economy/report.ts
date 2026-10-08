@@ -424,12 +424,12 @@ function buildReport(balance: Balance): string {
   balance.monsters.levels.forEach((_, i) => {
     const camps = balance.monsters.kinds.map((__, kind) => monsterOf(balance, i + 1, kind));
     const needs = camps.map((camp) => {
-      for (let size = 5; size <= 20000; size = Math.ceil(size * 1.1)) {
+      for (let size = 1; size <= 3000; size = Math.max(size + 1, Math.ceil(size * 1.1))) {
         const result = resolveBattle(balance.battle, troopGroups(balance, { inf1: size }), monsterGroups(camp), 1);
         const left = result.attacker.reduce((sum, group) => sum + group.after, 0);
         if (result.winner === 'attacker' && left >= size * 0.75) return `около ${fmt(size)}`;
       }
-      return 'больше 20 000';
+      return 'больше 3 000';
     });
     const monster = camps[0]!;
     lines.push(
@@ -450,8 +450,8 @@ function buildReport(balance: Balance): string {
   lines.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
   balance.bosses.levels.forEach((boss, i) => {
     const rank = Math.min(i + 2, 6);
-    let need = 'больше 40 000';
-    for (let size = 30; size <= 40000; size = Math.ceil(size * 1.05)) {
+    let need = 'больше 4 000';
+    for (let size = 3; size <= 4000; size = Math.max(size + 1, Math.ceil(size * 1.05))) {
       const third = Math.round(size / 3);
       const army = { [`inf${rank}`]: third, [`arc${rank}`]: third, [`cav${rank}`]: third } as TroopBag;
       const result = resolveBattle(balance.battle, troopGroups(balance, army), monsterGroups(boss), 1);

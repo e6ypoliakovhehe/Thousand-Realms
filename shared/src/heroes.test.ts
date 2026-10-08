@@ -173,28 +173,28 @@ function hunt(troops: TroopBag, level: number, hero?: BattleHero): March {
 }
 
 test('a hunt led by a hero: the same battle the forecast plays, and the hero learns from it', () => {
-  const troops: TroopBag = { inf1: 40 };
+  const troops: TroopBag = { inf1: 20 };
   const hero = { id: 'warlord' as const, level: 10 };
-  const alone = hunt(troops, 4);
+  const alone = hunt(troops, 10);
   assert.equal(alone.hero, undefined);
-  const led = hunt(troops, 4, hero);
+  const led = hunt(troops, 10, hero);
   assert.deepEqual(led.hero, hero);
 
-  const monster = monsterOf(balance, 4);
+  const monster = monsterOf(balance, 10);
   for (const seed of [1, 2, 3, 77]) {
     const plain = arriveAtMonster(balance, alone, true, seed);
     const heroic = arriveAtMonster(balance, led, true, seed);
     assert.equal(plain.report.hero, undefined);
     assert.deepEqual(heroic.report.hero, { ...hero, xp: battleXp(balance, heroic.report.battle!.defender) });
     assert.ok(heroic.report.hero!.xp > 0);
-    const lostPlain = 40 - (plain.march?.troops?.inf1 ?? 0);
-    const lostHeroic = 40 - (heroic.march?.troops?.inf1 ?? 0);
+    const lostPlain = 20 - (plain.march?.troops?.inf1 ?? 0);
+    const lostHeroic = 20 - (heroic.march?.troops?.inf1 ?? 0);
     assert.ok(lostHeroic <= lostPlain, `seed ${seed}: with the hero ${lostHeroic} lost, without ${lostPlain}`);
     assert.deepEqual(heroic.march?.hero, hero, 'he walks home with the survivors');
   }
   // The forecast with the hero is never worse than without, and for some army it is better.
   let better = false;
-  for (let n = 5; n <= 60; n += 5) {
+  for (let n = 2; n <= 30; n += 2) {
     const without = forecastHunt(balance, { inf1: n }, monster);
     const withHero = forecastHunt(balance, { inf1: n }, monster, hero);
     assert.ok(withHero.losses <= without.losses);
@@ -337,7 +337,7 @@ test('speed shortens the way, load makes the loot bigger, fewer losses brings th
   const load = armyLoad(balance, troops);
   assert.equal(armyLoad(balance, troops, { id: 'huntress', level: top }), Math.floor(load * (1 + heroSkillBonus(balance, { id: 'huntress', level: top }, 'load'))));
   const monster = monsterOf(balance, 10);
-  const few: TroopBag = { inf1: 30 };
+  const few: TroopBag = { inf1: 3 };
   const plainLoot = lootFor(balance, monster, few);
   const heavyLoot = lootFor(balance, monster, few, { id: 'huntress', level: top });
   assert.ok((heavyLoot.food ?? 0) + (heavyLoot.wood ?? 0) + (heavyLoot.gold ?? 0) + (heavyLoot.stone ?? 0) > (plainLoot.food ?? 0) + (plainLoot.wood ?? 0) + (plainLoot.gold ?? 0) + (plainLoot.stone ?? 0));
@@ -348,14 +348,14 @@ test('speed shortens the way, load makes the loot bigger, fewer losses brings th
   assert.deepEqual(sparedOf(balance, { id: 'rider', level: top }, { inf1: 100 }), {}, 'another skill saves nobody');
 
   // In a hunt: the same battle, but some of the fallen walk home. Nobody is lost or made up.
-  const led = hunt({ inf1: 40 }, 9, { id: 'warlord', level: top });
+  const led = hunt({ inf1: 8 }, 10, { id: 'warlord', level: top });
   let saw = false;
   for (const seed of [1, 2, 3, 4, 5]) {
     const step = arriveAtMonster(balance, led, true, seed);
     const fallen = step.report.battle!.attacker.reduce((n, g) => n + g.before - g.after, 0);
     const spared = step.report.spared?.inf1 ?? 0;
     assert.equal(spared, Math.floor(fallen * share));
-    assert.equal((step.march?.troops?.inf1 ?? 0) + (step.report.lost.inf1 ?? 0), 40);
+    assert.equal((step.march?.troops?.inf1 ?? 0) + (step.report.lost.inf1 ?? 0), 8);
     if (spared > 0) saw = true;
   }
   assert.ok(saw, 'the fixture needs losses');
