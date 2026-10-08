@@ -187,7 +187,7 @@ function chooseUpgrade(city: CityState, balance: Balance, withAcademy: boolean):
 }
 
 /** The research the simulated player starts next: economy first, in a fixed order. */
-const RESEARCH_PRIORITY: ResearchId[] = ['farming', 'forestry', 'wagons', 'architecture', 'masonry', 'roads'];
+const RESEARCH_PRIORITY: ResearchId[] = ['farming', 'forestry', 'wagons', 'architecture', 'scholarship', 'masonry', 'roads', 'mining'];
 
 interface SimCaravan {
   returnAt: number;

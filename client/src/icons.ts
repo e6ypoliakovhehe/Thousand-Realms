@@ -76,6 +76,8 @@ export const ICONS = {
   /** Trade at the market: one thing goes, another comes. */
   'i-trade': '<path d="M4 8.5h15M15.5 5l3.5 3.5-3.5 3.5"/><path d="M20 15.5H5M8.5 12 5 15.5 8.5 19"/>',
   /** The secret shop: a key. */
+  /** A research the academy's tree has not opened yet (Р-145). */
+  'i-lock': '<rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3M12 14.5v2.5"/>',
   'i-key': '<circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5M16 7l2.5 2.5M13.5 9.5 15.5 11.5"/>',
   'i-exit': '<path d="M14 4H6v16h8"/><path d="M11 12h9M17 8.5l3.5 3.5-3.5 3.5"/>',
   // A report to the owner (Р-109): a beetle, and a picture attached to it.
