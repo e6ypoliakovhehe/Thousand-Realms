@@ -103,10 +103,10 @@ export interface Api {
   trade(give: string, get: string, amount: number): Promise<TradeResponse>;
   /** The secret shop's current assortment: the server rolls a new one when the old one's time is over (Р-137). */
   openSecretShop(): Promise<CityResponse>;
-  /** Buys a lot of the secret shop, seen as `offer` for `price`. */
-  buySecretLot(index: number, offer: string, price: number): Promise<CityResponse>;
-  /** A new assortment of the secret shop now, for `price` crystals. */
-  refreshSecretShop(price: number): Promise<CityResponse>;
+  /** Buys a lot of the shelf the player sees, seen as `offer` for `price`. */
+  buySecretLot(shelf: { window: number; refreshes: number }, index: number, offer: string, price: number): Promise<CityResponse>;
+  /** New items in the secret shop now, for `price` crystals. */
+  refreshSecretShop(shelf: { window: number; refreshes: number }, price: number): Promise<CityResponse>;
   research(research: string): Promise<CityResponse>;
   gather(x: number, y: number): Promise<CityResponse>;
   /** Sends an army to gather at a resource node (А-10). Without `troops` the server picks the strongest soldiers. */
@@ -466,11 +466,11 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     async openSecretShop() {
       return track(await authed<CityResponse>('/api/secret-shop/open', { method: 'POST', body: '{}' }));
     },
-    async buySecretLot(index, offer, price) {
-      return track(await authed<CityResponse>('/api/secret-shop/buy', { method: 'POST', body: JSON.stringify({ index, offer, price }) }));
+    async buySecretLot(shelf, index, offer, price) {
+      return track(await authed<CityResponse>('/api/secret-shop/buy', { method: 'POST', body: JSON.stringify({ ...shelf, index, offer, price }) }));
     },
-    async refreshSecretShop(price) {
-      return track(await authed<CityResponse>('/api/secret-shop/refresh', { method: 'POST', body: JSON.stringify({ price }) }));
+    async refreshSecretShop(shelf, price) {
+      return track(await authed<CityResponse>('/api/secret-shop/refresh', { method: 'POST', body: JSON.stringify({ ...shelf, price }) }));
     },
     async research(research) {
       return track(await authed<CityResponse>('/api/research/start', { method: 'POST', body: JSON.stringify({ research }) }));

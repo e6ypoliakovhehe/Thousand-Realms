@@ -27,10 +27,16 @@ export interface SecretShopOptions {
   balance: Balance;
   /** The kept assortment is out of date: ask the server for the current one. */
   onStale: () => void;
-  onBuy: (index: number, lot: ShopLot) => Promise<boolean>;
-  onRefresh: (price: number) => Promise<boolean>;
+  onBuy: (shelf: Shelf, index: number, lot: ShopLot) => Promise<boolean>;
+  onRefresh: (shelf: Shelf, price: number) => Promise<boolean>;
   /** Not enough crystals: the crystal shop. */
   onOpenShop: () => void;
+}
+
+/** The shelf the player sees: the server refuses a purchase from one that has changed since. */
+export interface Shelf {
+  window: number;
+  refreshes: number;
 }
 
 const RESOURCE_ICONS: Record<ResourceId, IconId> = { food: 'i-food', wood: 'i-wood', stone: 'i-stone', gold: 'i-gold' };
@@ -41,14 +47,14 @@ const CONFIRM_MS = 4000;
 export function createSecretShopPanel(options: SecretShopOptions): SecretShopPanel {
   const { balance } = options;
   const element = el('div', 'secret-shop');
-  const intro = el('p', 'up-role', t('Каждые 8 часов у лавки новый товар, свой для каждого игрока. Всё дешевле обычного, каждый лот продаётся один раз.'));
+  const intro = el('p', 'up-role', t('Каждые 8 часов у лавки новый товар, свой для каждого игрока. Всё дешевле обычного, каждый лот продаётся один раз. За кристаллы можно сменить предметы раньше, наборы ресурсов ждут нового привоза.'));
   const timer = el('p', 'up-effect up-now hud-num');
   const list = el('div', 'shop-list');
   const refresh = el('button', 'shop-buy secret-refresh');
   refresh.type = 'button';
   const note = el('p', 'up-effect');
   const refreshRow = el('div', 'secret-refresh-row');
-  refreshRow.append(el('span', 'up-effect', t('Новый товар сейчас')), refresh);
+  refreshRow.append(el('span', 'up-effect', t('Новые предметы сейчас')), refresh);
   element.append(intro, timer, list, refreshRow, note);
 
   let city: CityState | null = null;
@@ -90,7 +96,7 @@ export function createSecretShopPanel(options: SecretShopOptions): SecretShopPan
     return { name, detail: t('Предмет в инвентарь'), icon: iconId, tone: '' };
   }
 
-  function row(lot: ShopLot, index: number): HTMLElement {
+  function row(shelf: Shelf, lot: ShopLot, index: number): HTMLElement {
     const line = el('div', `shop-row secret-lot${lot.bought ? ' secret-sold' : ''}`);
     const title = lotTitle(lot);
     const square = el('span', `shop-row-icon ${title.tone}`);
@@ -122,7 +128,7 @@ export function createSecretShopPanel(options: SecretShopOptions): SecretShopPan
           return render();
         }
         confirm = null;
-        void options.onBuy(index, lot).then((ok) => {
+        void options.onBuy(shelf, index, lot).then((ok) => {
           if (ok) setText(note, t`Куплено: ${title.name.toLowerCase()}. Ищите в инвентаре.`);
         });
       });
@@ -147,7 +153,8 @@ export function createSecretShopPanel(options: SecretShopOptions): SecretShopPan
     const key = JSON.stringify([shop, gems, busy, confirm && waiting(confirm.key) ? confirm.key : null, Math.floor(city.resources.food), Math.floor(city.resources.wood), Math.floor(city.resources.stone), Math.floor(city.resources.gold)]);
     if (key === drawn) return;
     drawn = key;
-    list.replaceChildren(...shop.lots.map(row));
+    const shelf = { window: shop.window, refreshes: shop.refreshes };
+    list.replaceChildren(...shop.lots.map((lot, i) => row(shelf, lot, i)));
     refreshRow.hidden = price === null;
     if (price !== null) {
       priceTag(refresh, 'crystals', price);
@@ -160,8 +167,9 @@ export function createSecretShopPanel(options: SecretShopOptions): SecretShopPan
   }
 
   refresh.addEventListener('click', () => {
-    const price = city?.secretShop ? refreshPrice(balance, city.secretShop.refreshes) : null;
-    if (price === null) return;
+    const shop = city?.secretShop;
+    const price = shop ? refreshPrice(balance, shop.refreshes) : null;
+    if (!shop || price === null) return;
     if (gems < price) return options.onOpenShop();
     if (!waiting('refresh')) {
       confirm = { key: 'refresh', until: Date.now() + CONFIRM_MS };
@@ -169,8 +177,8 @@ export function createSecretShopPanel(options: SecretShopOptions): SecretShopPan
       return render();
     }
     confirm = null;
-    void options.onRefresh(price).then((ok) => {
-      if (ok) setText(note, t('Товар обновлён'));
+    void options.onRefresh({ window: shop.window, refreshes: shop.refreshes }, price).then((ok) => {
+      if (ok) setText(note, t('Предметы обновлены'));
     });
   });
 

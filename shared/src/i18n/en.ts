@@ -1409,8 +1409,8 @@ export const EN: Record<string, string> = {
   'Товары': 'Goods',
   'товаров: {0}': 'goods: {0}',
   'Товаров': 'Goods',
-  'Каждые 8 часов у лавки новый товар, свой для каждого игрока. Всё дешевле обычного, каждый лот продаётся один раз.': 'Every 8 hours the shop gets new goods, its own for every player. Everything is below the usual price, and each lot sells once.',
-  'Новый товар сейчас': 'New goods now',
+  'Каждые 8 часов у лавки новый товар, свой для каждого игрока. Всё дешевле обычного, каждый лот продаётся один раз. За кристаллы можно сменить предметы раньше, наборы ресурсов ждут нового привоза.': 'Every 8 hours the shop gets new goods, its own for every player. Everything is below the usual price, and each lot sells once. For crystals you can change the items early; resource bundles wait for the next delivery.',
+  'Новые предметы сейчас': 'New items now',
   'Набор ресурсов': 'Resource bundle',
   'Предмет в инвентарь': 'Item for the inventory',
   'Куплено': 'Bought',
@@ -1418,7 +1418,7 @@ export const EN: Record<string, string> = {
   'Куплено: {0}. Ищите в инвентаре.': 'Bought: {0}. It is in your inventory.',
   'Новый товар через {0}': 'New goods in {0}',
   'Обновить?': 'Refresh?',
-  'Товар обновлён': 'The goods are refreshed',
+  'Предметы обновлены': 'The items are refreshed',
 };
 
 /** English nouns for counts, keyed by the first of the three Russian forms: [one, many]. */

@@ -686,7 +686,7 @@ export function createApp(deps: AppDeps): Server {
         const session = requireSession(req);
         const body = await readJsonBody(req);
         // No await between here and the response: the crystals and the city change as one step.
-        const outcome = game.buySecretLot(session.playerId, body.index, body.offer, body.price);
+        const outcome = game.buySecretLot(session.playerId, { window: body.window, refreshes: body.refreshes }, body.index, body.offer, body.price);
         if (!outcome.ok) throw new HttpError(outcome.reason === 'bad_lot' ? 400 : 409, outcome.reason);
         return sendJson(res, 200, outcome.view satisfies CityResponse);
       }
@@ -694,7 +694,7 @@ export function createApp(deps: AppDeps): Server {
       if (method === 'POST' && path === '/api/secret-shop/refresh') {
         const session = requireSession(req);
         const body = await readJsonBody(req);
-        const outcome = game.refreshSecretShop(session.playerId, body.price);
+        const outcome = game.refreshSecretShop(session.playerId, { window: body.window, refreshes: body.refreshes }, body.price);
         if (!outcome.ok) throw new HttpError(409, outcome.reason);
         return sendJson(res, 200, outcome.view satisfies CityResponse);
       }

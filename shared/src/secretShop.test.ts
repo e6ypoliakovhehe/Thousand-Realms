@@ -6,7 +6,7 @@ import { createCity } from './city.ts';
 import type { CityState } from './city.ts';
 import { itemCount, packsWorth } from './items.ts';
 import { buyLot, currentShop, nextRefreshAt, openShop, refreshPrice, refreshShop, rollLots, shopSlots, shopWindow } from './secretShop.ts';
-import type { ShopSeed } from './secretShop.ts';
+import type { ShopLot, ShopSeed } from './secretShop.ts';
 
 const balance = loadBalance();
 const HOUR = 3_600_000;
@@ -89,13 +89,13 @@ test('a bundle costs its resource, gives its packs, and sells once', () => {
   const i = opened.shop.lots.findIndex((l) => l.pay !== 'crystals');
   const lot = opened.shop.lots[i]!;
   const pay = lot.pay as 'food';
-  const bought = buyLot(opened.city, balance, i, lot.offer, lot.price, NOW, seed);
+  const bought = buyLot(opened.city, balance, opened.city.secretShop!, i, lot.offer, lot.price, NOW, seed);
   assert.ok(bought.ok);
   assert.equal(bought.crystals, 0);
   assert.equal(bought.city.resources[pay], opened.city.resources[pay] - lot.price);
   for (const [id, count] of Object.entries(lot.items)) assert.equal(itemCount(bought.city, id), count);
   assert.equal(bought.city.secretShop!.lots[i]!.bought, true);
-  const again = buyLot(bought.city, balance, i, lot.offer, lot.price, NOW, seed);
+  const again = buyLot(bought.city, balance, bought.city.secretShop!, i, lot.offer, lot.price, NOW, seed);
   assert.deepEqual(again, { ok: false, reason: 'sold' });
 });
 
@@ -104,12 +104,12 @@ test('a crystal lot leaves the crystals to the caller; odd requests are refused'
   assert.ok(opened.ok);
   const i = opened.shop.lots.findIndex((l) => l.pay === 'crystals');
   const lot = opened.shop.lots[i]!;
-  const bought = buyLot(opened.city, balance, i, lot.offer, lot.price, NOW, seed);
+  const bought = buyLot(opened.city, balance, opened.city.secretShop!, i, lot.offer, lot.price, NOW, seed);
   assert.ok(bought.ok);
   assert.equal(bought.crystals, lot.price);
   assert.deepEqual(bought.city.resources, opened.city.resources);
   const refuse = (index: unknown, offer: unknown, price: unknown): string => {
-    const r = buyLot(opened.city, balance, index, offer, price, NOW, seed);
+    const r = buyLot(opened.city, balance, opened.city.secretShop!, index, offer, price, NOW, seed);
     return r.ok ? 'ok' : r.reason;
   };
   assert.equal(refuse(99, lot.offer, lot.price), 'bad_lot');
@@ -117,11 +117,15 @@ test('a crystal lot leaves the crystals to the caller; odd requests are refused'
   assert.equal(refuse(i, 'other', lot.price), 'bad_lot');
   assert.equal(refuse(i, lot.offer, lot.price - 1), 'price_changed');
   assert.equal(refuse(i, lot.offer, '9999'), 'price_changed');
+  // A shelf that changed since the player saw it: a new window came at the boundary.
+  const stale = buyLot(opened.city, balance, { window: opened.shop.window - 1, refreshes: 0 }, i, lot.offer, lot.price, NOW, seed);
+  assert.deepEqual(stale, { ok: false, reason: 'refreshed' });
+  assert.equal(buyLot(opened.city, balance, { window: String(opened.shop.window), refreshes: 0 }, i, lot.offer, lot.price, NOW, seed).ok, false);
   const poor = cityWith(10, 12, { food: 0, wood: 0, stone: 0, gold: 0 });
   const shelf = openShop(poor, balance, NOW, seed);
   assert.ok(shelf.ok);
   const j = shelf.shop.lots.findIndex((l) => l.pay !== 'crystals');
-  const r = buyLot(shelf.city, balance, j, shelf.shop.lots[j]!.offer, 1e9, NOW, seed);
+  const r = buyLot(shelf.city, balance, shelf.city.secretShop!, j, shelf.shop.lots[j]!.offer, 1e9, NOW, seed);
   assert.equal(r.ok ? 'ok' : r.reason, 'resources');
 });
 
@@ -132,15 +136,20 @@ test('an early refresh costs more each time, rolls a new shelf, and runs out', (
   const prices = balance.secretShop.refreshCrystals;
   for (let n = 0; n < prices.length; n++) {
     assert.equal(refreshPrice(balance, n), prices[n]);
-    assert.equal(refreshShop(current, balance, prices[n]! - 1, NOW, seed).ok, false);
-    const r = refreshShop(current, balance, prices[n]!, NOW, seed);
+    assert.equal(refreshShop(current, balance, current.secretShop!, prices[n]! - 1, NOW, seed).ok, false);
+    const r = refreshShop(current, balance, current.secretShop!, prices[n]!, NOW, seed);
     assert.ok(r.ok);
     assert.equal(r.price, prices[n]);
+    const bundles = (lots: ShopLot[]): unknown => lots.filter((l) => l.pay !== 'crystals');
+    assert.deepEqual(bundles(r.city.secretShop!.lots), bundles(current.secretShop!.lots), 'crystals buy no new bundles');
     assert.notDeepEqual(r.city.secretShop!.lots, current.secretShop!.lots);
+    assert.equal(r.city.secretShop!.lots.length, current.secretShop!.lots.length);
+    // A purchase or a refresh from the shelf before this one is refused.
+    assert.deepEqual(refreshShop(r.city, balance, current.secretShop!, 1e9, NOW, seed), { ok: false, reason: 'refreshed' });
     assert.equal(r.city.secretShop!.refreshes, n + 1);
     current = r.city;
   }
-  const done = refreshShop(current, balance, 1e9, NOW, seed);
+  const done = refreshShop(current, balance, current.secretShop!, 1e9, NOW, seed);
   assert.deepEqual(done, { ok: false, reason: 'no_refresh' });
   // The next window starts with no refreshes bought.
   const later = openShop(current, balance, nextRefreshAt(balance, NOW), seed);

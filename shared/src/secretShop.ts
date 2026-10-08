@@ -10,7 +10,7 @@ import { createRng } from './rng.ts';
  * midnight UTC and every `refreshHours` after). Half the lots are bundles of resources (hours of the
  * city's own production, in packs) paid in another resource; the rest are items (speedups, shields,
  * extra queues) paid in crystals. Everything is below its worth, and every lot sells once. For
- * crystals the player may also ask for a new assortment early.
+ * crystals the player may also ask for new items early; the bundles wait for the next window.
  *
  * The assortment is rolled from a seed the server gives and kept in the city as rolled: a castle that
  * grows later does not change the prices on the shelf. Crystals buy time and safety here as in the
@@ -48,6 +48,8 @@ export type SecretShopBlock =
   /** Not a lot of this assortment, or the lot is not the one the player saw. */
   | 'bad_lot'
   | 'sold'
+  /** The shelf is not the one the player saw: a new window came or it was refreshed. */
+  | 'refreshed'
   /** The price is higher than the player agreed to. */
   | 'price_changed'
   | 'resources'
@@ -137,25 +139,30 @@ function itemLot(id: string, def: ItemLot & ShopOfferDef, rng: () => number): Sh
   return { offer: id, items: { ...def.items }, pay: 'crystals', fullPrice: def.crystals, discountPct, price: discounted(def.crystals, discountPct) };
 }
 
+/** The offers this city's castle has opened. */
+function poolOf(city: CityState, balance: Balance): [string, ShopOfferDef][] {
+  const castle = castleLevel(city);
+  return Object.entries(balance.secretShop.offers).filter(([, def]) => castle >= (def.minCastle ?? 1));
+}
+
+function rollItems(city: CityState, balance: Balance, count: number, rng: () => number): ShopLot[] {
+  const pool = poolOf(city, balance).filter(([, d]) => !isBundle(d));
+  return draw(pool, count, rng).map(([id, def]) => itemLot(id, def as ItemLot & ShopOfferDef, rng));
+}
+
 /** A new assortment for this city from this seed: bundles first (half the shelf, rounded up), then items. */
 export function rollLots(city: CityState, balance: Balance, seed: number): ShopLot[] {
   const slots = shopSlots(city, balance);
   if (slots === 0) return [];
   const rng = createRng(seed);
-  const castle = castleLevel(city);
-  const pool = Object.entries(balance.secretShop.offers).filter(([, def]) => castle >= (def.minCastle ?? 1));
   const bundles: ShopLot[] = [];
-  for (const [id, def] of draw(pool.filter(([, d]) => isBundle(d)), pool.length, rng)) {
+  const pool = poolOf(city, balance).filter(([, d]) => isBundle(d));
+  for (const [id, def] of draw(pool, pool.length, rng)) {
     if (bundles.length >= Math.ceil(slots / 2)) break;
     const lot = bundleLot(city, balance, id, def as Bundle & ShopOfferDef, rng);
     if (lot) bundles.push(lot);
   }
-  const items = draw(
-    pool.filter(([, d]) => !isBundle(d)),
-    slots - bundles.length,
-    rng,
-  ).map(([id, def]) => itemLot(id, def as ItemLot & ShopOfferDef, rng));
-  return [...bundles, ...items];
+  return [...bundles, ...rollItems(city, balance, slots - bundles.length, rng)];
 }
 
 /**
@@ -186,15 +193,27 @@ function agreed(value: unknown): number | null {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
+/** The shelf the player saw, as the page names it: its window and how many refreshes it had. */
+export interface ShelfSeen {
+  window: unknown;
+  refreshes: unknown;
+}
+
+function sameShelf(shop: SecretShopState, seen: ShelfSeen): boolean {
+  return seen.window === shop.window && seen.refreshes === shop.refreshes;
+}
+
 /**
- * Buys lot `index`, which the player saw as offer `offer` for at most `maxPrice`. The inputs come
- * from the player: anything odd is refused. A lot paid in crystals comes back with its price, which
- * the caller takes before saving the city.
+ * Buys lot `index` of the shelf the player saw, offer `offer` for at most `maxPrice`. The inputs come
+ * from the player: anything odd is refused, and so is a shelf that changed since (a lot of the new
+ * one may cost another resource). A lot paid in crystals comes back with its price, which the caller
+ * takes before saving the city.
  */
-export function buyLot(city: CityState, balance: Balance, index: unknown, offer: unknown, maxPrice: unknown, now: number, seed: ShopSeed): BuyResult {
+export function buyLot(city: CityState, balance: Balance, seen: ShelfSeen, index: unknown, offer: unknown, maxPrice: unknown, now: number, seed: ShopSeed): BuyResult {
   const opened = openShop(city, balance, now, seed);
   if (!opened.ok) return opened;
   const { shop } = opened;
+  if (!sameShelf(shop, seen)) return { ok: false, reason: 'refreshed' };
   if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= shop.lots.length) return { ok: false, reason: 'bad_lot' };
   const lot = shop.lots[index]!;
   if (lot.offer !== offer) return { ok: false, reason: 'bad_lot' };
@@ -211,10 +230,14 @@ export function buyLot(city: CityState, balance: Balance, index: unknown, offer:
   return { ok: true, city: next, lot, crystals: lot.pay === 'crystals' ? lot.price : 0 };
 }
 
-/** A new assortment now, for crystals; the caller takes `price` before saving. */
+/**
+ * New items on the shelf now, for crystals; the caller takes `price` before saving. The bundles stay
+ * as they are, bought or not: crystals buy no resources, not even another chance at cheap ones.
+ */
 export function refreshShop(
   city: CityState,
   balance: Balance,
+  seen: ShelfSeen,
   maxPrice: unknown,
   now: number,
   seed: ShopSeed,
@@ -222,11 +245,14 @@ export function refreshShop(
   const opened = openShop(city, balance, now, seed);
   if (!opened.ok) return opened;
   const { shop } = opened;
+  if (!sameShelf(shop, seen)) return { ok: false, reason: 'refreshed' };
   const price = refreshPrice(balance, shop.refreshes);
   if (price === null) return { ok: false, reason: 'no_refresh' };
   const limit = agreed(maxPrice);
   if (limit === null || price > limit) return { ok: false, reason: 'price_changed' };
   const refreshes = shop.refreshes + 1;
-  const fresh: SecretShopState = { window: shop.window, refreshes, lots: rollLots(opened.city, balance, seed(shop.window, refreshes)) };
+  const bundles = shop.lots.filter((lot) => lot.pay !== 'crystals');
+  const items = rollItems(opened.city, balance, shop.lots.length - bundles.length, createRng(seed(shop.window, refreshes)));
+  const fresh: SecretShopState = { window: shop.window, refreshes, lots: [...bundles, ...items] };
   return { ok: true, city: { ...opened.city, secretShop: fresh }, price };
 }

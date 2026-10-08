@@ -119,6 +119,7 @@ const ERROR_TEXT: Record<string, string> = {
   bad_trade: 'Такой обмен невозможен',
   no_shop: 'Сначала постройте секретную лавку',
   bad_lot: 'Товар уже сменился',
+  refreshed: 'Товар уже сменился',
   sold: 'Этот товар уже куплен',
   no_refresh: 'Больше обновлять нельзя до следующего привоза',
   price_changed: 'Цена изменилась. Посмотрите новую',
@@ -214,8 +215,8 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
   const secretShop = createSecretShopPanel({
     balance,
     onStale: () => void act(() => store.run(() => api.openSecretShop())),
-    onBuy: (index, lot) => act(() => store.run(() => api.buySecretLot(index, lot.offer, lot.price))),
-    onRefresh: (price) => act(() => store.run(() => api.refreshSecretShop(price))),
+    onBuy: (shelf, index, lot) => act(() => store.run(() => api.buySecretLot(shelf, index, lot.offer, lot.price))),
+    onRefresh: (shelf, price) => act(() => store.run(() => api.refreshSecretShop(shelf, price))),
     onOpenShop: options.onOpenShop,
   });
 

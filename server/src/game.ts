@@ -8,7 +8,7 @@ import type { CityState, DemolishBlock, UpgradeBlock } from '../../shared/src/ci
 import { trade } from '../../shared/src/market.ts';
 import type { TradeBlock } from '../../shared/src/market.ts';
 import { buyLot, openShop, refreshShop } from '../../shared/src/secretShop.ts';
-import type { SecretShopBlock, ShopSeed } from '../../shared/src/secretShop.ts';
+import type { SecretShopBlock, ShelfSeen, ShopSeed } from '../../shared/src/secretShop.ts';
 import { CHUNKS_PER_SIDE, CHUNK_SIZE } from '../../shared/src/map/constants.ts';
 import { tileAt } from '../../shared/src/map/generator.ts';
 import { areaRoute, scoutRoute } from '../../shared/src/map/route.ts';
@@ -332,9 +332,9 @@ export interface Game {
   /** Shows the secret shop's assortment: rolls and keeps a new one when the old one's time is over (Р-137). */
   openSecretShop(playerId: number): SecretShopOutcome;
   /** Buys lot `index` of the secret shop, which the player saw as `offer` for at most `maxPrice`. */
-  buySecretLot(playerId: number, index: unknown, offer: unknown, maxPrice: unknown): SecretShopOutcome;
-  /** A new assortment of the secret shop now, for crystals. */
-  refreshSecretShop(playerId: number, maxPrice: unknown): SecretShopOutcome;
+  buySecretLot(playerId: number, shelf: ShelfSeen, index: unknown, offer: unknown, maxPrice: unknown): SecretShopOutcome;
+  /** New items in the secret shop now, for crystals; the bundles stay. */
+  refreshSecretShop(playerId: number, shelf: ShelfSeen, maxPrice: unknown): SecretShopOutcome;
   /** Starts the next level of a research in the academy. */
   research(playerId: number, research: string): ResearchOutcome;
   /** Calls a march home before it has finished its trip; a reinforcement also from the castle it stands in. */
@@ -2313,11 +2313,11 @@ export function createGame(deps: GameDeps): Game {
       });
     },
 
-    buySecretLot(playerId, index, offer, maxPrice) {
+    buySecretLot(playerId, shelf, index, offer, maxPrice) {
       seen(playerId);
       return act(() => {
         const view = loadView(playerId);
-        const result = buyLot(view.city, balance, index, offer, maxPrice, view.now, shopSeedOf(playerId));
+        const result = buyLot(view.city, balance, shelf, index, offer, maxPrice, view.now, shopSeedOf(playerId));
         if (!result.ok) return { ok: false, reason: result.reason };
         if (!spendCrystals(playerId, result.crystals, 'secret_shop', view.now)) return { ok: false, reason: 'not_enough_crystals' };
         saveCity(playerId, result.city, view.now);
@@ -2325,11 +2325,11 @@ export function createGame(deps: GameDeps): Game {
       });
     },
 
-    refreshSecretShop(playerId, maxPrice) {
+    refreshSecretShop(playerId, shelf, maxPrice) {
       seen(playerId);
       return act(() => {
         const view = loadView(playerId);
-        const result = refreshShop(view.city, balance, maxPrice, view.now, shopSeedOf(playerId));
+        const result = refreshShop(view.city, balance, shelf, maxPrice, view.now, shopSeedOf(playerId));
         if (!result.ok) return { ok: false, reason: result.reason };
         if (!spendCrystals(playerId, result.price, 'secret_shop', view.now)) return { ok: false, reason: 'not_enough_crystals' };
         saveCity(playerId, result.city, view.now);
