@@ -400,8 +400,10 @@ export function createResearchScreen(options: ResearchScreenOptions): ResearchSc
       const level = researchLevel(view, id);
       const max = def.levels.length;
       const order = running.get(id);
-      const locked = level === 0 && missingRequirements(view, balance, id).length > 0;
+      // Closed until the tree or the academy opens its first level; a started research is never shown closed.
+      const locked = level === 0 && (missingRequirements(view, balance, id).length > 0 || academy < (def.levels[0]?.academyLevel ?? 0));
       const maxed = level >= max;
+      // The dot: this can be started right now (a free queue, the academy, resources).
       const ready = !order && checkResearch(view, balance, id).ok;
       refs.node.classList.toggle('rt-locked', locked);
       refs.node.classList.toggle('rt-maxed', maxed);

@@ -693,10 +693,6 @@ body.probe .screen {
   opacity: 0.45;
 }
 
-.rt-ready {
-  border-color: var(--free);
-}
-
 .rt-ready .rt-foot::after {
   content: '';
   width: 6px;

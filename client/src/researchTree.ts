@@ -7,7 +7,7 @@ import type { Balance, ResearchBranch, ResearchId } from '../../shared/src/balan
  * Pure geometry, so the screen only paints it and a test can check that nothing overlaps.
  */
 
-export const NODE_W = 128;
+export const NODE_W = 148;
 export const NODE_H = 62;
 /** Gaps between nodes: the horizontal one holds the bends of the lines. */
 export const GAP_X = 40;
