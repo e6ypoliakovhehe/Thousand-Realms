@@ -9,6 +9,7 @@ import { isAllianceRank } from '../../shared/src/alliance.ts';
 import { BUILDING_IDS, HERO_IDS, RESEARCH_IDS, RESOURCE_IDS, TROOP_IDS, isProductionBuilding } from '../../shared/src/balance/types.ts';
 import type { Balance } from '../../shared/src/balance/types.ts';
 import { advance, castleLevel } from '../../shared/src/city.ts';
+import { scoutSlots } from '../../shared/src/bonus.ts';
 import { heroCard, suggestHero } from '../../shared/src/heroes.ts';
 import { forecastHunt, monsterOf } from '../../shared/src/hunt.ts';
 import { CHUNK_SIZE, MAP_SIZE } from '../../shared/src/map/constants.ts';
@@ -181,7 +182,7 @@ export function inspect(store: Store, game: Game, balance: Balance, now: number,
     const scouts = view.marches.filter((m) => m.kind === 'scout').length;
     if (caravans > caravanSlots(balance, level)) bad(`player ${id}: ${caravans} caravans on the road`);
     if (armies > armyMarchSlots(balance, city)) bad(`player ${id}: ${armies} armies on the road`);
-    if (scouts > balance.pvp.scoutSlots) bad(`player ${id}: ${scouts} scouts on the road`);
+    if (scouts > scoutSlots(city, balance)) bad(`player ${id}: ${scouts} scouts on the road`);
     for (const march of view.marches) {
       if (march.nextEventAt < now) bad(`player ${id}: march ${march.id} is stuck`);
       checkBag(`player ${id}, march ${march.id}`, march.troops, true);

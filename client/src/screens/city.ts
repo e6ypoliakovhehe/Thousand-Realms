@@ -1,5 +1,5 @@
 import { PRODUCTION_BUILDINGS, RESOURCE_IDS, TRAINING_BUILDINGS, isProductionBuilding } from '../../../shared/src/balance/types.ts';
-import type { Balance, BuildingId, ProductionBuilding, ResourceBag, ResourceId, TrainingBuilding } from '../../../shared/src/balance/types.ts';
+import type { Balance, BuildingId, BuildingLevel, ProductionBuilding, ResourceBag, ResourceId, TrainingBuilding } from '../../../shared/src/balance/types.ts';
 import { productionBonus } from '../../../shared/src/bonus.ts';
 import { advance, buildOrders, buildTimeSec, buildingLevel, castleLevel, checkUpgrade, researchOrders } from '../../../shared/src/city.ts';
 import type { BuildOrder, BuildSlot, CityState, UpgradeCheck } from '../../../shared/src/city.ts';
@@ -87,6 +87,7 @@ const ROLES: Record<BuildingId, { text: string; soon?: boolean }> = {
   academy: { text: 'Открывает исследования на вкладке «Наука»' },
   heroHall: { text: 'Приводит и нанимает героев, куёт им оружие и доспехи; уровень героя не выше уровня таверны. Герой усиливает своих воинов в походе и в обороне замка' },
   market: { text: 'Меняет один ресурс на другой. Чем выше уровень, тем меньше рынок берёт за обмен и тем больше можно обменять за день' },
+  scoutCamp: { text: 'Отсюда выезжают разведчики. Уровень даёт больше разведчиков в пути разом, быструю езду и обзор дальше вокруг цели' },
   embassy: { text: 'Позволяет основать альянс. Каждый уровень — ещё одно нажатие помощи союзников и больше места для их подкреплений в вашем замке' },
 };
 
@@ -325,6 +326,8 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
         return [{ id: 'heroes', icon: 'i-star', label: t('Герои'), run: () => options.onOpenArmy('heroes') }];
       case 'market':
         return [{ id: 'trade', icon: 'i-trade', label: t('Обмен'), run: () => openSheet('market') }];
+      case 'scoutCamp':
+        return [{ id: 'scout', icon: 'i-map', label: t('Разведать'), run: options.onOpenMap }];
       case 'embassy':
         return [{ id: 'alliance', icon: 'i-alliance', label: t('Альянс'), run: options.onOpenAlliance }];
       case 'castle':
@@ -397,11 +400,21 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
       if (!current) return t`${t(ROLES[id].text)}. ${then}`;
       return next ? `${now} → ${then}` : now;
     }
+    if (id === 'scoutCamp') {
+      if (!current) return t`${t(ROLES[id].text)}. ${scoutText(next)}`;
+      return next ? `${scoutText(current)} → ${scoutText(next)}` : scoutText(current);
+    }
     if (id === 'warehouse') {
       const now = current?.capacity ?? balance.baseStorage;
       return next ? t`Предел ${formatCompact(now)} → ${formatCompact(next.capacity ?? 0)}` : t`Предел ${formatCompact(now)}`;
     }
     return t(ROLES[id].text);
+  }
+
+  /** What a level of the scout camp gives: scouts out at once, their speed, how far they see. */
+  function scoutText(row: BuildingLevel | undefined): string {
+    const scouts = Math.max(balance.pvp.scoutSlots, row?.scouts ?? 0);
+    return t`Разведчиков ${scouts}, скорость +${row?.scoutSpeedPct ?? 0} %, обзор +${row?.scoutSight ?? 0}`;
   }
 
   /** One building that can be built or raised: what it gives, what the next level costs, the button. */
@@ -538,7 +551,7 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
       const position = store.view().position;
       sheetBody.append(el('p', 'up-effect', t`Замок на клетке ${formatCoords(position.x, position.y)}`));
     }
-    const numeric = balance.buildings[standing.id].produces !== undefined || standing.id === 'warehouse' || standing.id === 'market';
+    const numeric = balance.buildings[standing.id].produces !== undefined || standing.id === 'warehouse' || standing.id === 'market' || standing.id === 'scoutCamp';
     if (standing.level > 0 && numeric) sheetBody.append(el('p', 'up-effect up-now', effectText(standing.id, standing.level, view).split(' → ')[0]!));
     sheetBody.append(levelTable(standing.id, standing.level, view));
   }
@@ -556,7 +569,8 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
   function levelTable(id: BuildingId, level: number, view: CityState): HTMLElement {
     const def = balance.buildings[id];
     const k = def.produces ? 1 + productionBonus(view, balance, def.produces) : 1;
-    const effectHead = def.produces ? t('В час') : id === 'warehouse' ? t('Предел') : id === 'market' ? t('Обмен') : '';
+    const effectHead =
+      def.produces ? t('В час') : id === 'warehouse' ? t('Предел') : id === 'market' ? t('Обмен') : id === 'scoutCamp' ? t('Разведчики · скорость · обзор') : '';
     const table = el('table', 'up-table');
     const head = el('tr');
     head.append(el('th', '', t('Ур.')));
@@ -569,6 +583,7 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
       if (def.produces) line.append(el('td', 'hud-num', `+${formatCompact(Math.round((row.productionPerHour ?? 0) * k))}`));
       else if (id === 'warehouse') line.append(el('td', 'hud-num', formatCompact(row.capacity ?? 0)));
       else if (id === 'market') line.append(el('td', 'hud-num', `${formatShare((row.feePct ?? 0) / 100)} · ${formatCompact(row.dailyLimit ?? 0)}`));
+      else if (id === 'scoutCamp') line.append(el('td', 'hud-num', `${row.scouts ?? 0} · +${row.scoutSpeedPct ?? 0} % · +${row.scoutSight ?? 0}`));
       line.append(el('td', 'hud-num', `+${formatCompact(Math.round(levelPower(balance, row)))}`));
       line.append(el('td', 'hud-num', formatDuration(buildTimeSec(view, balance, row.timeSec) * 1000)));
       table.append(line);

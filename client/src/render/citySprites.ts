@@ -948,6 +948,49 @@ const B: Record<Exclude<BuildingId, 'castle'>, Draw> = {
     p.ellipse(C.wheatDark, bx, by - 2, 3.2, 2.4);
     p.ellipse(C.wheat, bx - 0.5, by - 3, 2.4, 1.7);
   },
+  scoutCamp(p, look, x, y) {
+    const { tier } = look;
+    // Trodden ground, a timber lookout over the wall at the back, two ridge tents and a campfire before it (Р-137).
+    p.face(C.sand, [
+      [x + 0.06, y + 0.06, 0.004],
+      [x + 1.14, y + 0.06, 0.004],
+      [x + 1.14, y + 1.14, 0.004],
+      [x + 0.06, y + 1.14, 0.004],
+    ]);
+    const [l0, l1, top] = [0.12, 0.58, 2.05];
+    for (const [px, py] of [
+      [x + l0, y + l0],
+      [x + l1, y + l0],
+      [x + l0, y + l1],
+      [x + l1, y + l1],
+    ] as const) p.line(C.timber, 1.5, [p.at(px, py), p.at(px, py, top)]);
+    // Braces across the front faces of the lookout.
+    p.line(C.plankDark, 0.9, [p.at(x + l0, y + l1, 0.2), p.at(x + l1, y + l1, top - 0.3)]);
+    p.line(C.plankDark, 0.9, [p.at(x + l1, y + l0, 0.2), p.at(x + l1, y + l1, top - 0.3)]);
+    block(p, x + l0 - 0.06, y + l0 - 0.06, x + l1 + 0.06, y + l1 + 0.06, 0.1, C.plank, C.plankDark, C.timber, top);
+    block(p, x + l0 - 0.04, y + l0 - 0.04, x + l1 + 0.04, y + l1 + 0.04, 0.22, tier.trim, C.plank, C.plankDark, top + 0.1);
+    pyramid(p, tier, x + l0 - 0.1, y + l0 - 0.1, x + l1 + 0.1, y + l1 + 0.1, top + 0.55, 0.4);
+    for (const [px, py] of [
+      [x + l1 + 0.02, y + l1 + 0.02],
+      [x + l0 - 0.02, y + l1 + 0.02],
+      [x + l1 + 0.02, y + l0 - 0.02],
+    ] as const) p.line(C.timber, 1.1, [p.at(px, py, top + 0.32), p.at(px, py, top + 0.58)]);
+    const [bx, by] = p.at(x + (l0 + l1) / 2, y + (l0 + l1) / 2, top + 0.95);
+    banner(p, bx, by - 14, 14, tier.banner, 0.7);
+    tent(p, x + 0.1, y + 0.72, x + 0.62, y + 1.12, 0.38, C.cream, '#D8CDB4');
+    const [fx, fy] = p.at(x + 0.9, y + 0.5);
+    p.line(C.timber, 1.6, [
+      [fx - 3, fy + 1],
+      [fx + 3, fy - 1],
+    ]);
+    p.line(C.plankDark, 1.6, [
+      [fx - 3, fy - 1],
+      [fx + 3, fy + 1],
+    ]);
+    p.ellipse(C.crimson, fx, fy - 2.5, 2.2, 3);
+    p.ellipse(C.glow, fx, fy - 2, 1.2, 1.8);
+    tent(p, x + 0.66, y + 0.7, x + 1.12, y + 1.12, 0.38, '#6B8E4E', '#56763E');
+  },
   stable(p, look, x, y) {
     const s = shapeAt('stable', x, y);
     house(p, look, s.x0, s.y0, s.x1, s.y1, { h: s.h, rise: s.rise, along: s.along, door: null, windows: [], eave: 0.2, plain: true, annex: null });
@@ -2017,6 +2060,31 @@ function pond(p: Painter, x: number, y: number, r: number, b: (typeof BIOMES)[Bi
 /** The height of a filler house's walls: a little different from house to house. */
 function fillerWall(f: Filler): number {
   return 0.5 + ((f.x * 7 + f.y * 3) % 1) * 0.15;
+}
+
+/** A ridge tent on the tiles x0…x1 × y0…y1, the ridge along x at height h: the lit slope towards +y, the gable with its flap towards +x. */
+function tent(p: Painter, x0: number, y0: number, x1: number, y1: number, h: number, cloth: string, shade: string): void {
+  const ym = (y0 + y1) / 2;
+  const [s0x, s0y] = p.at(x0, y1);
+  const [s1x, s1y] = p.at(x1, y1);
+  p.ellipse(C.shadowSoft, (s0x + s1x) / 2 + 2, (s0y + s1y) / 2, Math.abs(s1x - s0x) / 2 + 3, 3);
+  p.face(shade, [
+    [x1, y0, 0],
+    [x1, y1, 0],
+    [x1, ym, h],
+  ]);
+  p.face(cloth, [
+    [x0, y1, 0],
+    [x1, y1, 0],
+    [x1, ym, h],
+    [x0, ym, h],
+  ]);
+  p.face(C.dark, [
+    [x1, ym - (y1 - y0) * 0.16, 0],
+    [x1, ym + (y1 - y0) * 0.16, 0],
+    [x1, ym, h * 0.6],
+  ]);
+  p.line(C.timber, 0.8, [p.at(x0, ym, h), p.at(x1, ym, h)]);
 }
 
 /** A market stall on the tiles x0…x1 × y0…y1: four posts, an awning striped in `cloth` sloping to +y, goods under it. */

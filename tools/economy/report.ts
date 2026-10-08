@@ -308,7 +308,7 @@ function buildReport(balance: Balance): string {
       `Раненых у защитника ${balance.pvp.defenderWoundedPct} % потерь (у нападающего ${balance.hospital.woundedPct} %). ` +
       `Без склада защищено по ${fmt(balance.pvp.protectedWithoutWarehouse)} каждого ресурса. ` +
       `Разведчик едет ${balance.pvp.scoutSpeedTilesPerMin} клеток в минуту (пехота — ${balance.troops.inf1.speed}, кавалерия — ${balance.troops.cav1.speed}), ` +
-      `одновременно в пути — ${balance.pvp.scoutSlots}.`,
+      `одновременно в пути — ${balance.pvp.scoutSlots}, с лагерем разведчиков — до ${balance.buildings.scoutCamp.levels[balance.maxLevel - 1]!.scouts}.`,
   );
   lines.push('');
   lines.push('| Уровень | Стена: защита воинов в замке | Склад: защищено от грабежа |');
