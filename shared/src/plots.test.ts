@@ -49,11 +49,10 @@ test('the yard grows with the castle and never shrinks', () => {
   assert.equal(plotUnlockLevel(balance, maxPlotCount(balance)), null);
   // A newcomer can stand a farm and a sawmill side by side from the first minute.
   assert.ok(plotCount(balance, 1) >= 2);
-  // Every resource the castle level opens has room for a building of its own.
-  for (const building of PRODUCTION_BUILDINGS) {
-    const kinds = PRODUCTION_BUILDINGS.filter((id) => balance.buildings[id].unlockCastleLevel <= balance.buildings[building].unlockCastleLevel);
-    assert.ok(plotCount(balance, balance.buildings[building].unlockCastleLevel) >= kinds.length, `${building} has a plot when it opens`);
-  }
+  // All four kinds open at once (Р-134): the yard has room for every one of them before the castle is
+  // halfway, and until then the player chooses what to stand on the few plots there are.
+  for (const building of PRODUCTION_BUILDINGS) assert.equal(balance.buildings[building].unlockCastleLevel, 1, `${building} is open from the start`);
+  assert.ok(plotCount(balance, 5) >= PRODUCTION_BUILDINGS.length);
 });
 
 test('a broken yard table is rejected', () => {
@@ -126,8 +125,10 @@ test('plot refusals: locked, taken, not a plot, busy queue, castle level', () =>
   assert.ok(fresh.ok);
   assert.equal(fresh.toLevel, 1);
   assert.equal(fresh.plot, 1);
-  // A building that the castle has not opened yet cannot be put on any plot.
-  assert.deepEqual(checkUpgrade(city, balance, 'quarry', 1), { ok: false, reason: 'locked' });
+  // A building that the castle has not opened yet cannot be put on any plot. Every production building
+  // opens at castle 1 now (Р-134), so the test locks the quarry in a copy of the tables.
+  const lockedQuarry = { ...balance, buildings: { ...balance.buildings, quarry: { ...balance.buildings.quarry, unlockCastleLevel: 5 } } };
+  assert.deepEqual(checkUpgrade(city, lockedQuarry, 'quarry', 1), { ok: false, reason: 'locked' });
   // One queue for the whole city: a plot does not bring builders of its own.
   const busy = startUpgrade(city, balance, 'farm', 0, 1);
   assert.ok(busy.ok);

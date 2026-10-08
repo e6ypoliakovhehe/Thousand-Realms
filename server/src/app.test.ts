@@ -394,7 +394,7 @@ test('upgrade refusals: unknown building, locked, busy queue', async () => {
   const unknown = await upgrade(token, 'deathstar');
   assert.equal(unknown.status, 400);
   assert.deepEqual(await unknown.json(), { error: 'unknown_building' });
-  const locked = await upgrade(token, 'quarry');
+  const locked = await upgrade(token, 'stable');
   assert.equal(locked.status, 409);
   assert.deepEqual(await locked.json(), { error: 'locked' });
   assert.equal((await upgrade(token, 'farm')).status, 200);
