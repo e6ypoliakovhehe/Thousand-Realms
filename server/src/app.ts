@@ -771,6 +771,24 @@ export function createApp(deps: AppDeps): Server {
         return sendJson(res, 200, outcome.view satisfies CityResponse);
       }
 
+      if (method === 'POST' && path === '/api/secret-shop/fixed') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.buySecretFixed(session.playerId, body.offer, body.price);
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'bad_lot' ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/identity') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        // The word is asked for so that no stray request can take a player's name and place (Р-148).
+        if (body.confirm !== 'identity') throw new HttpError(400, 'not_confirmed');
+        const outcome = game.changeIdentity(session.playerId, body.item);
+        if (!outcome.ok) throw new HttpError(409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
       if (method === 'POST' && path === '/api/march/gather') {
         const session = requireSession(req);
         const body = await readJsonBody(req);

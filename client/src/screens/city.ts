@@ -224,6 +224,7 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
     onStale: () => void act(() => store.run(() => api.openSecretShop())),
     onBuy: (shelf, index, lot) => act(() => store.run(() => api.buySecretLot(shelf, index, lot.offer, lot.price))),
     onRefresh: (shelf, price) => act(() => store.run(() => api.refreshSecretShop(shelf, price))),
+    onBuyFixed: (lot) => act(() => store.run(() => api.buySecretFixed(lot.offer, lot.price))),
     onOpenShop: options.onOpenShop,
   });
 

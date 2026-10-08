@@ -6538,7 +6538,19 @@
         "weight": 1,
         "minCastle": 12
       }
+    },
+    "fixed": {
+      "identity_change": {
+        "items": {
+          "identity_change": 1
+        },
+        "crystals": 2000
+      }
     }
+  },
+  "identity": {
+    "cooldownDays": 30,
+    "moveTiles": 150
   },
   "plots": {
     "countByCastleLevel": [
@@ -12467,6 +12479,9 @@
     },
     "crystals_10000": {
       "crystals": 10000
+    },
+    "identity_change": {
+      "identity": true
     },
     "teleport_random": {
       "teleport": "random"

@@ -175,6 +175,10 @@ async function main(args: string[]): Promise<void> {
       const p = card.power;
       console.log(`Могущество: ${fmt(p.total)} (постройки ${fmt(p.buildings)}, наука ${fmt(p.research)}, войско ${fmt(p.troops)}, герои ${fmt(p.heroes)}, VIP ${fmt(p.vip)}) · отчётов: ${card.reports}`);
       console.log(`VIP: уровень ${card.vipLevel}, очков ${fmt(card.vipPoints)}`);
+      // Changes of identity (Р-148): players no longer see the old names, the owner does.
+      for (const change of store.identityChanges(card.id)) {
+        console.log(`Сменил личность ${when(change.at, now)}: был «${change.oldName}» на ${formatCoords(change.oldX, change.oldY)}, стал «${change.newName}» на ${formatCoords(change.newX, change.newY)}`);
+      }
       for (const m of card.marches) {
         // A guard in an ally's castle waits for no clock.
         const next = m.state === 'stationed' ? 'ждёт команды' : `следующее событие через ${formatDuration(Math.max(0, m.nextEventAt - now))}`;
