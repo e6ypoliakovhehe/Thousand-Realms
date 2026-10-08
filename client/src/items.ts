@@ -281,6 +281,7 @@ export function createItems(options: ItemsOptions): ItemsSheet {
     use.type = 'button';
     use.disabled = busy || wait > 0;
     if (identityStep > 0) use.classList.add('shop-confirm');
+    if (identityStep === 2) use.classList.add('identity-final');
     use.addEventListener('click', () => {
       if (identityStep === 0) {
         identityStep = 1;
