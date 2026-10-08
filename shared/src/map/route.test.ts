@@ -5,6 +5,7 @@ import { createRng } from '../rng.ts';
 import { DEFAULT_WORLD_SEED } from './constants.ts';
 import { STRONGHOLDS } from './generator.ts';
 import { zoneAt } from './zones.ts';
+import { where } from './ways.ts';
 
 /** A small map drawn in text: `#` is mountain or water, anything else open ground. */
 function drawn(rows: string[]): (x: number, y: number) => boolean {
@@ -156,6 +157,45 @@ test('an area sweep: to the square, through it lane by lane on open ground, and 
   assert.deepEqual(areaSquare(420, 380, 100), { x0: 400, y0: 300, x1: 499, y1: 399 });
   assert.deepEqual(areaSquare(499, 300, 100), areaSquare(400, 399, 100));
   assert.notDeepEqual(areaSquare(500, 300, 100), areaSquare(499, 300, 100));
+});
+
+test('a sweep of a square a ridge cuts combs one side of it and does not ride through the gate lane by lane', () => {
+  // The square X:800–899 Y:200–299 is cut by the ridge of the midlands; the castle is outside, the gate at X:884 Y:365.
+  const seed = DEFAULT_WORLD_SEED;
+  const from = { x: 901, y: 408 };
+  assert.ok(isOpenGround(seed, from.x, from.y));
+  for (const [tx, ty, side] of [
+    [815, 260, 1],
+    [880, 250, 0],
+  ] as const) {
+    const route = areaRoute(seed, from.x, from.y, tx, ty, 100, 20);
+    assert.equal(where(tx, ty).depth, side);
+    for (const [x, y] of crossed(route)) assert.ok(isOpenGround(seed, x, y), `rode over ${x}:${y}`);
+    // Every lane is on the side of the tile, clear of the ridge.
+    const lanes = route.points.filter((_, i) => i % 2 === 0).map((x, i) => [x, route.points[2 * i + 1]!] as const)
+      .filter(([x, y]) => x >= 800 && x <= 899 && y >= 200 && y <= 299 && (y - 210) % 20 === 0);
+    assert.ok(lanes.length >= 4, `${tx}:${ty} lane ends ${lanes.length}`);
+    for (const [x, y] of lanes) assert.equal(where(x, y).depth, side, `lane end ${x}:${y}`);
+    // Before: lane after lane through the gate and back, near 2000 tiles; now at most once there and back.
+    assert.ok(route.length < 800, `${tx}:${ty} ${route.length}`);
+  }
+});
+
+test('a scout heads for the target and turns round what he sees, not along every rock to its end', () => {
+  // Through the gate at X:708 Y:594 into the heart: the shortest way is about 200 tiles. Before, he went
+  // along the whole ridge beyond the gate and back, near 1300 tiles.
+  const route = scoutRoute(DEFAULT_WORLD_SEED, 777, 510, 633, 583);
+  assert.equal(route.reached, true);
+  assert.ok(route.length < 260, `${route.length}`);
+  // Pocked ground: a road no more than a third longer than the straight line round its rocks would be.
+  for (const [a, b, c, d, best] of [
+    [725, 621, 675, 587, 95],
+    [831, 482, 913, 581, 148],
+    [578, 239, 463, 270, 128],
+  ] as const) {
+    const road = scoutRoute(DEFAULT_WORLD_SEED, a, b, c, d);
+    assert.ok(road.length < best * 1.35, `${a}:${b} to ${c}:${d}: ${road.length}`);
+  }
 });
 
 test('the strongholds of the throne lands stay reachable among their mountains and lakes', () => {

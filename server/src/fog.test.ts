@@ -231,10 +231,11 @@ test('a scout sent to a mountain or to water stops beside it and looks', () => {
 
 test('a scout goes round mountains and water: his ride takes the road, and only open ground clears on the way', () => {
   const w = world();
-  // From X:50 Y:50 a mountain range stands between him and X:45 Y:90: the road is far longer than the line.
+  // From X:50 Y:50 a mountain range stands between him and X:45 Y:90: he rides round its east end,
+  // longer than the line (once he took the long way round its west end, near three times as long).
   const to = { x: 45, y: 90 };
   const route = scoutRoute(SEED, 50, 50, to.x, to.y);
-  assert.ok(route.reached && route.length > 2 * Math.hypot(5, 40), `road ${route.length}`);
+  assert.ok(route.reached && route.length > Math.hypot(5, 40) + 5 && route.length < 1.5 * Math.hypot(5, 40), `road ${route.length}`);
   const scout = ok(w.game.sendExplore(1, to.x, to.y)).view.marches[0]!;
   assert.equal(scout.arriveAt - scout.departAt, scoutTravelMs(balance, w.game.getCity(1).city, route.length));
   for (let k = 0; k <= 1; k += 0.05) {
