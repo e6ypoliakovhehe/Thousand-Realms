@@ -3278,3 +3278,62 @@ body:not(.probe) #info {
     max-width: calc(50% - 300px);
   }
 }
+
+/* The secret shop (Р-139): the shop's rows, a discount and the old price before each price. */
+.secret-shop {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.secret-deal {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  font-size: 12px;
+}
+
+.secret-off {
+  color: var(--free);
+  font-weight: 650;
+}
+
+.secret-old {
+  color: var(--hud-dim);
+}
+
+.secret-pay {
+  display: grid;
+}
+
+.secret-pay .icon {
+  width: 17px;
+  height: 17px;
+  color: var(--tone);
+}
+
+.secret-sold {
+  opacity: 0.55;
+}
+
+.secret-refresh-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.secret-refresh-row[hidden] {
+  display: none;
+}
+
+.secret-lot .shop-row-name {
+  white-space: normal;
+  line-height: 1.2;
+}
+
+.secret-lot .shop-buy {
+  min-width: 70px;
+}

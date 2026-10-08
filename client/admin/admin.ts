@@ -17,6 +17,8 @@ const ACTIONS: Record<string, string> = {
   'city/upgrade': 'стройка и улучшение',
   'city/demolish': 'снос постройки',
   'market/trade': 'обмен на рынке',
+  'secret-shop/buy': 'покупка в секретной лавке',
+  'secret-shop/refresh': 'новый товар в секретной лавке',
   'research/start': 'исследование',
   'troops/train': 'обучение войск',
   'hospital/heal': 'лечение',

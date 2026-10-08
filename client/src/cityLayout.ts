@@ -35,7 +35,7 @@ const SIDE = 13;
 /**
  * Places inside the wall: four rows of five, the castle in the middle of the first two, the gate in
  * the middle of the last. The corners of the third row are the market's and the scout camp's. The
- * last row has the builder's hut and room for three more.
+ * last row has the builder's hut, the secret shop and room for two more.
  */
 export const FIXED_SPOTS: Record<FixedBuilding, Spot> = {
   castle: { x: COLUMNS[2], y: 18.5, size: 24 },
@@ -52,6 +52,7 @@ export const FIXED_SPOTS: Record<FixedBuilding, Spot> = {
   market: { x: COLUMNS[0], y: ROWS[2], size: SIDE },
   scoutCamp: { x: COLUMNS[4], y: ROWS[2], size: SIDE },
   builderHut: { x: COLUMNS[0], y: ROWS[3], size: SIDE },
+  secretShop: { x: COLUMNS[1], y: ROWS[3], size: SIDE },
   // The wall is the whole ring; its place on the picture is the gate.
   wall: { x: COLUMNS[2], y: 59.5, size: SIDE },
 };
