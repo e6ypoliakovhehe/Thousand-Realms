@@ -73,7 +73,7 @@ export interface MapScreenOptions {
 export interface MapScreen {
   show(): void;
   hide(): void;
-  /** The player is to pick the tile of a teleport (Р-145): the map says how, around the castle. */
+  /** The player is to pick the tile of a teleport (Р-146): the map says how, around the castle. */
   pickTeleport(): void;
 }
 
@@ -187,7 +187,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
   const testButton = find<HTMLButtonElement>('#btn-test');
 
   const game = options.game;
-  // A teleport moves the castle (Р-145): the object is kept and its tile rewritten, the renderer shares it.
+  // A teleport moves the castle (Р-146): the object is kept and its tile rewritten, the renderer shares it.
   const home = game ? { ...game.store.view().position } : null;
   const start = home ?? { x: 80, y: 80 };
   const cam: Camera = { x: start.x + 0.5, y: start.y + 0.5, zoom: home ? HOME_ZOOM : 24, viewW: 1, viewH: 1 };
@@ -768,7 +768,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
   }
 
   /**
-   * The button that moves the castle to an empty tile with a teleport (Р-145), when the player has one
+   * The button that moves the castle to an empty tile with a teleport (Р-146), when the player has one
    * and the tile can take a castle; why not, in a line, when the tile cannot. Asks once more: the move is
    * the item. The server checks it all again.
    */

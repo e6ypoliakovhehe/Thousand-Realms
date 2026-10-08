@@ -95,7 +95,7 @@ export function fundShare(balance: Balance, spent: number): number {
 }
 
 /**
- * Puts an item the shop sells (Р-145) into the inventory: one teleport. The caller takes the price.
+ * Puts an item the shop sells (Р-146) into the inventory: one teleport. The caller takes the price.
  * `offer` is the index of the shop's list.
  */
 export function buyItem(

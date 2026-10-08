@@ -154,7 +154,7 @@ export interface Api {
   openPacks(item: string, count: number): Promise<CityResponse>;
   /** Uses one shield or extra queue from the inventory. */
   useBoost(item: string): Promise<CityResponse>;
-  /** Uses a teleport (Р-145): the random one needs no tile, the other moves the castle to (x, y). */
+  /** Uses a teleport (Р-146): the random one needs no tile, the other moves the castle to (x, y). */
   teleport(item: string, x?: number, y?: number): Promise<CityResponse>;
   /** Buys the item the shop offers at index `offer` into the inventory, at no more than `price` crystals. */
   buyItem(offer: number, price: number): Promise<CityResponse>;

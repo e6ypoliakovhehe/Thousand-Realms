@@ -35,7 +35,7 @@ export const ICONS = {
   'i-pin': '<path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
   'i-shop': '<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
   // Drawn for this client in the same style.
-  /** A teleport of the castle (Р-145): an arrow going down into a ring on the ground. */
+  /** A teleport of the castle (Р-146): an arrow going down into a ring on the ground. */
   'i-teleport': '<ellipse cx="12" cy="18" rx="8" ry="3"/><path d="M12 3v10M8.5 9.5 12 13l3.5-3.5"/>',
   /** The player's own castle on the map. */
   'i-home': '<path d="M3.5 11.5 12 4l8.5 7.5"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/>',

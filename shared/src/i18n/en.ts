@@ -1509,7 +1509,7 @@ export const EN: Record<string, string> = {
   'Написать': 'Write',
   '✉️ Игрок {0} написал вам личное сообщение. Прочитать можно в чате игры, вкладка «Личные».':
     '✉️ {0} sent you a private message. Read it in the game chat, on the “Private” tab.',
-  // Teleports (Р-145)
+  // Teleports (Р-146)
   'Телепорт на случайные координаты': 'Random teleport',
   'Телепорт на указанные координаты': 'Targeted teleport',
   'Сначала верните домой все войска, обозы и разведчиков.': 'Bring all your armies, caravans and scouts home first.',

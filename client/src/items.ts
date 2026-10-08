@@ -19,7 +19,7 @@ import type { GameStore } from './store.ts';
 /**
  * The inventory (Р-113): the panel of the tab «Инвентарь» (Р-114). On top the shields and extra
  * queues in force (Р-119) and the running orders, each with a button that spends the speedups that
- * fit it; below, what the player has: speedups, shields and extra queues to use, teleports (Р-145) and
+ * fit it; below, what the player has: speedups, shields and extra queues to use, teleports (Р-146) and
  * resource packs to open. The rules and the counts are the server's.
  */
 
@@ -40,7 +40,7 @@ export interface ItemsOptions {
   onOpen: () => void;
   /** Speeding up for crystals: the shop. */
   onOpenShop: () => void;
-  /** The teleport to a tile: the player picks the tile on the map (Р-145). */
+  /** The teleport to a tile: the player picks the tile on the map (Р-146). */
   onPickTile?: () => void;
 }
 
@@ -54,7 +54,7 @@ const REFUSALS: Record<string, string> = {
   army_out: 'Ваше войско в походе или стоит у союзника: щит можно, когда оно повернёт домой.',
 };
 
-/** Why the server would not move the castle, by its code (Р-145). */
+/** Why the server would not move the castle, by its code (Р-146). */
 export const TELEPORT_REFUSALS: Record<string, string> = {
   no_item: 'Таких предметов уже нет.',
   army_out: 'Сначала верните домой все войска, обозы и разведчиков.',

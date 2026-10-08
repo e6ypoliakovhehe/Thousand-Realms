@@ -10,7 +10,7 @@ import { shieldLeftMs } from './siege.ts';
  * The inventory: items the city keeps until the player uses them (Р-113). A speedup takes minutes off
  * a running order, a pack of resources pours into the stores when opened; a boost (Р-119) puts up a
  * shield against attacks or against scouts, or opens one more build or research queue, for some hours;
- * a pack of crystals adds to the player's crystals; a teleport moves the castle (Р-145).
+ * a pack of crystals adds to the player's crystals; a teleport moves the castle (Р-146).
  * Items come only from the game's rewards (the reward for coming, the day's chests, events, monsters,
  * bosses, quests); crystals buy none. They lie apart from the stores: a raid never takes them. Pure rules.
  */
@@ -76,7 +76,7 @@ export function isBoost(def: ItemDef): def is BoostDef {
   return 'shield' in def || 'queue' in def;
 }
 
-/** A teleport: moves the castle to a random free tile of its zone, or to one the player picks (Р-145). */
+/** A teleport: moves the castle to a random free tile of its zone, or to one the player picks (Р-146). */
 export function isTeleport(def: ItemDef): def is Extract<ItemDef, { teleport: TeleportKind }> {
   return 'teleport' in def;
 }

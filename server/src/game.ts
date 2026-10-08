@@ -284,7 +284,7 @@ export type ShieldOutcome =
   | { ok: true; view: CityView; price: number }
   | { ok: false; reason: ShieldBlock | 'under_attack' | 'army_out' | ShopBlock };
 /**
- * Refusals of a teleport (Р-145): of the item, of the moment (an army out, one on its way here), of the
+ * Refusals of a teleport (Р-146): of the item, of the moment (an army out, one on its way here), of the
  * tile picked, of a random tile none of which was found.
  */
 export type CastleMoveBlock = 'army_out' | 'under_attack';
@@ -426,11 +426,11 @@ export interface Game {
   /** Uses one shield or extra queue from the inventory (Р-119). */
   useBoost(playerId: number, item: unknown): ItemOutcome;
   /**
-   * Uses a teleport from the inventory (Р-145): the random one moves the castle to a free tile of its
+   * Uses a teleport from the inventory (Р-146): the random one moves the castle to a free tile of its
    * zone, the other to (x, y). Only with every army at home and nothing on its way to the castle.
    */
   teleport(playerId: number, item: unknown, x?: unknown, y?: unknown): TeleportOutcome;
-  /** Buys the item the shop offers at index `offer` (a teleport), for crystals, at no more than `maxPrice` (Р-145). */
+  /** Buys the item the shop offers at index `offer` (a teleport), for crystals, at no more than `maxPrice` (Р-146). */
   buyItem(playerId: number, offer: unknown, maxPrice: unknown): BuyItemOutcome;
   /** The player's latest reports, newest first. */
   reports(playerId: number): StoredReport[];
@@ -2106,7 +2106,7 @@ export function createGame(deps: GameDeps): Game {
   }
 
   /**
-   * Why the castle may not move now (Р-145): an army, a caravan or a scout of its own is out (it would
+   * Why the castle may not move now (Р-146): an army, a caravan or a scout of its own is out (it would
    * not find its way home), or an attack, a rally or a scout is on its way to it (a move is no way out
    * of a battle). Guards of allies standing in it are no reason: they are sent home.
    */
@@ -2145,14 +2145,14 @@ export function createGame(deps: GameDeps): Game {
     return block(land.ownerAt(x, y), roadFor(playerId, from, { x, y }) !== null);
   }
 
-  /** A random tile of the castle's own zone it may move to (Р-145), or null when none was found. */
+  /** A random tile of the castle's own zone it may move to (Р-146), or null when none was found. */
   function randomCastleSpot(playerId: number, city: CityState, from: Point, at: number): Point | null {
     const rng = createRng(hashCoords(worldSeed, playerId & 0x7fffffff, Math.floor(at / 1000) & 0x7fffffff, 145));
     return findSpotInZone(placementWorld, zoneAt(from.x, from.y), rng, (x, y) => castleTileBlock(playerId, city, from, x, y) === null);
   }
 
   /**
-   * Moves the castle to a free tile (Р-145): the guards of allies standing in it go home first and are
+   * Moves the castle to a free tile (Р-146): the guards of allies standing in it go home first and are
    * told so. Its own marches are none (castleMoveBlock), so nothing else needs the old tile.
    */
   function moveCastle(playerId: number, from: Point, to: Point, at: number): void {

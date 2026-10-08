@@ -497,7 +497,7 @@ export interface Store {
   asleepAt(playerId: number): { x: number; y: number; since: number } | null;
   /** Puts a sleeping castle back on the map at a free tile. */
   wake(playerId: number, x: number, y: number): void;
-  /** Moves a castle on the map to a free tile: a teleport (Р-145). */
+  /** Moves a castle on the map to a free tile: a teleport (Р-146). */
   moveCastle(playerId: number, x: number, y: number): void;
   /** How many castles are asleep. */
   countAsleep(): number;

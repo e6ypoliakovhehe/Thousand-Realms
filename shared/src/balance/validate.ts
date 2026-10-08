@@ -599,7 +599,7 @@ function checkItems(root: Record<string, any>): void {
       throw new Error(`${path}: neither a speedup, a resource pack, a shield, a queue, crystals nor a teleport`);
     }
   }
-  // The crystal shop sells items into the inventory (Р-145): never resources or crystals, each item once.
+  // The crystal shop sells items into the inventory (Р-146): never resources or crystals, each item once.
   const sold = root.crystals?.items;
   if (!Array.isArray(sold)) throw new Error('crystals.items: expected a list');
   const soldIds = new Set<string>();

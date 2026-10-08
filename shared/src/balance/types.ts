@@ -306,7 +306,7 @@ export type ShieldKind = (typeof SHIELD_KINDS)[number];
 export const QUEUE_KINDS = ['build', 'research'] as const;
 export type QueueKind = (typeof QUEUE_KINDS)[number];
 
-/** A teleport moves the castle: to a random free tile of its zone, or to a tile the player picks (Р-145). */
+/** A teleport moves the castle: to a random free tile of its zone, or to a tile the player picks (Р-146). */
 export const TELEPORT_KINDS = ['random', 'target'] as const;
 export type TeleportKind = (typeof TELEPORT_KINDS)[number];
 
@@ -620,7 +620,7 @@ export interface Balance {
     shields: { hours: number; price: number }[];
     /** Packs of crystals sold for Telegram Stars, the smallest first. */
     packs: { stars: number; crystals: number }[];
-    /** Items the shop sells for crystals into the inventory (Р-145): teleports. */
+    /** Items the shop sells for crystals into the inventory (Р-146): teleports. */
     items: { item: string; price: number }[];
   };
   /**

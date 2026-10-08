@@ -18,7 +18,7 @@ import type { GameStore } from './store.ts';
 
 /**
  * The crystal plate at the top and the shop it opens: finishing orders at once, shields, VIP points and
- * teleports, which go to the inventory (Р-145).
+ * teleports, which go to the inventory (Р-146).
  * Every price is the server's to take; the page shows the price of the moment and asks twice.
  */
 
@@ -228,7 +228,7 @@ export function createShop(options: ShopOptions): Shop {
     });
   }
 
-  /** Items for the inventory (Р-145): teleports. How many the player has is shown beside the name. */
+  /** Items for the inventory (Р-146): teleports. How many the player has is shown beside the name. */
   function itemOffers(city: CityState, crystals: number): Offer[] {
     return balance.crystals.items.map((lot, index) => {
       const def = balance.items[lot.item]!;

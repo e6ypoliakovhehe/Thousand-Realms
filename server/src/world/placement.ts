@@ -85,7 +85,7 @@ export function findSpotNear(world: PlacementWorld, x: number, y: number, radius
 export const OUTSKIRTS_CHUNK_COUNT = OUTSKIRTS_CHUNKS.length;
 
 /**
- * Chunks each zone touches: a teleport looks for its tile in them (Р-145). Counted when first asked, by a
+ * Chunks each zone touches: a teleport looks for its tile in them (Р-146). Counted when first asked, by a
  * few points of each chunk: a chunk the zone only grazes may be missed, which costs nothing but its tiles.
  */
 const zoneChunks = new Map<ZoneId, readonly (readonly [number, number])[]>();
@@ -120,7 +120,7 @@ const ZONE_PROBES = 4;
 
 /**
  * A free buildable tile of the zone that `accept` takes too (not another alliance's land, a road open
- * to the player), for the random teleport (Р-145). Null when none was found in a couple of hundred tries.
+ * to the player), for the random teleport (Р-146). Null when none was found in a couple of hundred tries.
  */
 export function findSpotInZone(
   world: PlacementWorld,

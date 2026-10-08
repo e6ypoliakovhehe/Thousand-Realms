@@ -16,7 +16,7 @@ export interface ItemsScreenOptions {
   store: GameStore;
   /** Speeding up for crystals: the shop. */
   onOpenShop: () => void;
-  /** The teleport to a tile: the map opens for the player to pick it (Р-145). */
+  /** The teleport to a tile: the map opens for the player to pick it (Р-146). */
   onPickTile: () => void;
 }
 

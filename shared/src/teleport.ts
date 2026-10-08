@@ -2,7 +2,7 @@ import { isBuildable } from './map/tiles.ts';
 import { ZONES, inBounds, zoneAt } from './map/zones.ts';
 
 /**
- * Where a teleport may put the castle (Р-145). The same rule for the random teleport, which looks
+ * Where a teleport may put the castle (Р-146). The same rule for the random teleport, which looks
  * for a tile in the castle's own zone, and for the one to a tile the player picks: the server asks
  * it before moving, the map before offering the button. Pure rules: the caller knows the map.
  */
