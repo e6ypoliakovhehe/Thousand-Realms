@@ -566,6 +566,7 @@ export const EN: Record<string, string> = {
   'Академия': 'Academy',
   'Таверна': 'Tavern',
   'Посольство': 'Embassy',
+  'Рынок': 'Market',
   'Командор Роланд': 'Commander Roland',
   'Лучница Элис': 'Archer Alys',
   'Рыцарь Готфрид': 'Knight Godfrey',
@@ -1378,6 +1379,24 @@ export const EN: Record<string, string> = {
   'До {0} не пройти: кругом вода или горы. Разведчик осмотрелся с ближайшего места, {1}, и возвращается домой.': '{0} cannot be reached: water or mountains all around. The scout looked around from the nearest spot, {1}, and is heading home.',
   'Разведчик дошёл до {0}, осмотрелся и возвращается домой.': 'The scout reached {0}, looked around and is heading home.',
   'Разведка тумана: {0}': 'Fog scouting: {0}',
+  // The market (Р-136).
+  'Меняет один ресурс на другой. Чем выше уровень, тем меньше рынок берёт за обмен и тем больше можно обменять за день': 'Trades one resource for another. The higher the level, the smaller the market\'s fee and the more you can trade in a day',
+  'Сначала постройте рынок': 'Build a market first',
+  'Рынок больше не берёт сегодня': 'The market takes no more today',
+  'Слишком мало для обмена': 'Too little to trade',
+  'Такой обмен невозможен': 'This trade is not possible',
+  'Получено: {0} {1}': 'Received: {0} {1}',
+  'Обмен': 'Trade',
+  'за обмен {0}, {1} в день': 'fee {0}, {1} a day',
+  'Сколько отдать': 'How much to give',
+  'Всё': 'All',
+  'Обменять': 'Trade',
+  'Отдать': 'Give',
+  'Получить': 'Get',
+  'Рынок меняет один ресурс на другой и берёт за обмен {0}. Золото и камень дороже провианта и дерева.': 'The market trades one resource for another and keeps {0} of each trade. Gold and stone are worth more than food and wood.',
+  'Курс: 100 → {0}': 'Rate: 100 → {0}',
+  'Сегодня можно отдать ещё {0} из {1}': 'You can give {0} more of {1} today',
+  'Лимит на сегодня исчерпан. Новый — через {0}': 'Today\'s limit is used up. A new one in {0}',
 };
 
 /** English nouns for counts, keyed by the first of the three Russian forms: [one, many]. */

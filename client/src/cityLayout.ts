@@ -77,8 +77,9 @@ export const GATE_Y = CITY / 2;
 const GATE_SIZE = 1.4;
 
 /**
- * Places inside the wall: the castle in the middle, the rest along the wall. The two free corners
- * at the bottom are kept for buildings the game does not have yet.
+ * Places inside the wall: the castle in the middle, the rest along the wall. The market (Р-136) takes
+ * the left corner at the bottom, the stable stepped aside for it; the right corner is kept for a
+ * building the game does not have yet.
  */
 export const FIXED_SPOTS: Record<FixedBuilding, Spot> = {
   castle: { x: 4, y: 4, size: 4, height: 4.2 },
@@ -90,7 +91,8 @@ export const FIXED_SPOTS: Record<FixedBuilding, Spot> = {
   watchtower: { x: 10.0, y: 2.2, size: 1.2, height: 3.8 },
   barracks: { x: 9.6, y: 4.6, size: 2, height: 1.6 },
   range: { x: 9.6, y: 7.4, size: 2, height: 1 },
-  stable: { x: 3.2, y: 9.9, size: 2, height: 1.3 },
+  stable: { x: 4.0, y: 9.9, size: 2, height: 1.3 },
+  market: { x: 1.6, y: 10.0, size: 1.6, height: 1.3 },
   siegeWorkshop: { x: 6.8, y: 9.9, size: 2, height: 1.5 },
   wall: { x: CITY + WALL_THICK + 0.5 - GATE_SIZE, y: GATE_Y - GATE_SIZE / 2, size: GATE_SIZE, height: 2 },
 };
@@ -114,7 +116,6 @@ export const FILLER_SPOTS: readonly Filler[] = [
   { x: 5.5, y: 0.5, w: 0.9, d: 0.7, along: 'x', kind: 'house' },
   { x: 1.6, y: 0.6, w: 0.8, d: 0.7, along: 'y', kind: 'tall' },
   { x: 9.7, y: 0.6, w: 0.9, d: 0.7, along: 'x', kind: 'ell' },
-  { x: 1.3, y: 10.2, w: 0.9, d: 0.7, along: 'x', kind: 'stall' },
   { x: 9.9, y: 10.1, w: 0.9, d: 0.7, along: 'y', kind: 'turret' },
   { x: 5.6, y: 1.5, w: 0.8, d: 0.7, along: 'y', kind: 'house' },
   { x: 3.0, y: 2.7, w: 0.8, d: 0.6, along: 'x', kind: 'tall' },
@@ -306,7 +307,8 @@ export function cityLanes(): (readonly [number, number])[][] {
     const s = FIXED_SPOTS[id];
     const cx = s.x + s.size / 2;
     const cy = s.y + s.size / 2;
-    if (s.y + s.size <= 3.65) lanes.push([[cx, s.y + s.size], [cx, 3.65]]);
+    if (s.y >= 8.35 && s.x + s.size <= 3.65) lanes.push([[s.x + s.size, s.y + 0.3], [3.65, 8.35]]);
+    else if (s.y + s.size <= 3.65) lanes.push([[cx, s.y + s.size], [cx, 3.65]]);
     else if (s.x + s.size <= 3.65) lanes.push([[s.x + s.size, cy], [3.65, cy]]);
     else if (s.x >= 8.35) lanes.push([[8.35, cy], [s.x, cy]]);
     else if (s.y >= 8.35) lanes.push([[cx, 8.35], [cx, s.y]]);

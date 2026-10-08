@@ -643,6 +643,7 @@ interface HouseShape {
  * two rows of windows, the roof keeps the height of the spot. The smoke of the chimneys asks here too.
  */
 const HOUSE_SHAPE: Partial<Record<BuildingId, HouseShape>> = {
+  market: { x0: 0, y0: 0, x1: 1.6, y1: 0.75, h: 0.75, rise: 0.4, along: 'x' },
   academy: { x0: 0, y0: 0, x1: 2, y1: 2, h: 1.3, rise: 0.9, along: 'y' },
   embassy: { x0: 0, y0: 0, x1: 2, y1: 2, h: 1.1, rise: 0.5, along: 'x' },
   heroHall: { x0: 0, y0: 0, x1: 2, y1: 2, h: 1.2, rise: 0.6, along: 'x' },
@@ -929,6 +930,23 @@ const B: Record<Exclude<BuildingId, 'castle'>, Draw> = {
       [f0x, f0y - 5],
       [f1x, f1y - 5],
     ]);
+  },
+  market(p, look, x, y) {
+    const { tier } = look;
+    // A paved square; the guild house at the back, two stalls before it, goods between them.
+    p.face(C.path, [
+      [x, y, 0.005],
+      [x + 1.6, y, 0.005],
+      [x + 1.6, y + 1.6, 0.005],
+      [x, y + 1.6, 0.005],
+    ]);
+    const s = shapeAt('market', x, y);
+    house(p, look, s.x0, s.y0, s.x1, s.y1, { h: s.h, rise: s.rise, along: s.along, storeys: 1, doorW: 0.24, annex: null });
+    stall(p, tier, x + 0.06, y + 0.95, x + 0.72, y + 1.5, tier.banner);
+    stall(p, tier, x + 0.88, y + 0.95, x + 1.54, y + 1.5, C.gold);
+    const [bx, by] = p.at(x + 0.8, y + 1.5);
+    p.ellipse(C.wheatDark, bx, by - 2, 3.2, 2.4);
+    p.ellipse(C.wheat, bx - 0.5, by - 3, 2.4, 1.7);
   },
   stable(p, look, x, y) {
     const s = shapeAt('stable', x, y);
@@ -2001,6 +2019,39 @@ function fillerWall(f: Filler): number {
   return 0.5 + ((f.x * 7 + f.y * 3) % 1) * 0.15;
 }
 
+/** A market stall on the tiles x0…x1 × y0…y1: four posts, an awning striped in `cloth` sloping to +y, goods under it. */
+function stall(p: Painter, tier: Tier, x0: number, y0: number, x1: number, y1: number, cloth: string): void {
+  const ah = 0.45;
+  for (const [px, py] of [
+    [x0 + 0.08, y0 + 0.08],
+    [x1 - 0.08, y0 + 0.08],
+    [x1 - 0.08, y1 - 0.08],
+    [x0 + 0.08, y1 - 0.08],
+  ] as const) {
+    const [ax, ay] = p.at(px, py);
+    p.rect(tier.trim, ax - 0.9, ay - ah * HZ, 1.8, ah * HZ);
+  }
+  block(p, x0 + 0.1, y0 + 0.2, x1 - 0.1, y0 + 0.5, 0.2, C.plank, C.plankDark, C.timber);
+  const [c1x, c1y] = p.at(x0 + 0.3, y1 - 0.25);
+  p.rect(C.plank, c1x - 3, c1y - 6, 6, 6);
+  p.ellipse(C.plankDark, c1x, c1y - 6, 3, 1.4);
+  const [c2x, c2y] = p.at(x1 - 0.3, y1 - 0.25);
+  p.ellipse(C.wheatDark, c2x, c2y - 2, 3.5, 2.6);
+  p.ellipse(C.wheat, c2x - 0.5, c2y - 3, 2.6, 1.8);
+  const stripes = 6;
+  for (let i = 0; i < stripes; i++) {
+    const xa = x0 - 0.08 + ((x1 - x0 + 0.16) * i) / stripes;
+    const xb = x0 - 0.08 + ((x1 - x0 + 0.16) * (i + 1)) / stripes;
+    p.face(i % 2 ? C.cream : cloth, [
+      [xa, y0 - 0.08, ah + 0.16],
+      [xb, y0 - 0.08, ah + 0.16],
+      [xb, y1 + 0.12, ah - 0.02],
+      [xa, y1 + 0.12, ah - 0.02],
+    ]);
+  }
+  leftFace(p, C.eave, x0 - 0.08, x1 + 0.08, y1 + 0.12, ah - 0.06, 0.04);
+}
+
 /**
  * A filler house of its kind: a plain house, a tall two-storey one, an L-shaped one with a wing,
  * a market stall under a striped awning, or a square turret-house with a pyramid roof.
@@ -2027,39 +2078,9 @@ export function drawFiller(ctx: Ctx, f: Filler, picture: Picture, look: Look): v
         house(p, { tier, step: 0 }, f.x, ym - 0.05, xw, y1, { h: h - 0.06, rise: 0.24, along: 'y', storeys: 1, doorW: 0.18, eave: 0.1, annex: null });
         break;
       }
-      case 'stall': {
-        // Four posts, a striped awning sloping to +y, goods under it.
-        const ah = 0.45;
-        for (const [px, py] of [
-          [f.x + 0.08, f.y + 0.08],
-          [x1 - 0.08, f.y + 0.08],
-          [x1 - 0.08, y1 - 0.08],
-          [f.x + 0.08, y1 - 0.08],
-        ] as const) {
-          const [ax, ay] = p.at(px, py);
-          p.rect(tier.trim, ax - 0.9, ay - ah * HZ, 1.8, ah * HZ);
-        }
-        block(p, f.x + 0.1, f.y + 0.2, x1 - 0.1, f.y + 0.5, 0.2, C.plank, C.plankDark, C.timber);
-        const [c1x, c1y] = p.at(f.x + 0.3, y1 - 0.25);
-        p.rect(C.plank, c1x - 3, c1y - 6, 6, 6);
-        p.ellipse(C.plankDark, c1x, c1y - 6, 3, 1.4);
-        const [c2x, c2y] = p.at(x1 - 0.3, y1 - 0.25);
-        p.ellipse(C.wheatDark, c2x, c2y - 2, 3.5, 2.6);
-        p.ellipse(C.wheat, c2x - 0.5, c2y - 3, 2.6, 1.8);
-        const stripes = 6;
-        for (let i = 0; i < stripes; i++) {
-          const xa = f.x - 0.08 + ((f.w + 0.16) * i) / stripes;
-          const xb = f.x - 0.08 + ((f.w + 0.16) * (i + 1)) / stripes;
-          p.face(i % 2 ? C.cream : tier.banner, [
-            [xa, f.y - 0.08, ah + 0.16],
-            [xb, f.y - 0.08, ah + 0.16],
-            [xb, y1 + 0.12, ah - 0.02],
-            [xa, y1 + 0.12, ah - 0.02],
-          ]);
-        }
-        leftFace(p, C.eave, f.x - 0.08, x1 + 0.08, y1 + 0.12, ah - 0.06, 0.04);
+      case 'stall':
+        stall(p, tier, f.x, f.y, x1, y1, tier.banner);
         break;
-      }
       case 'turret': {
         // A square turret-house under a steep pyramid roof.
         const side = Math.min(f.w, f.d);

@@ -11,6 +11,7 @@ import type {
   AllianceView,
   ChatResponse,
   CityResponse,
+  TradeResponse,
   InvoiceResponse,
   ShopStatusResponse,
   AccountResponse,
@@ -663,6 +664,15 @@ export function createApp(deps: AppDeps): Server {
         const outcome = game.demolish(session.playerId, numberOf(body.plot));
         if (!outcome.ok) throw new HttpError(outcome.reason === 'bad_plot' ? 400 : 409, outcome.reason);
         return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/market/trade') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        // No await between here and the response: the rules run and the city is saved as one step.
+        const outcome = game.trade(session.playerId, body.give, body.get, body.amount);
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'bad_trade' ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, { ...outcome.view, got: outcome.got } satisfies TradeResponse);
       }
 
       if (method === 'POST' && path === '/api/march/gather') {
