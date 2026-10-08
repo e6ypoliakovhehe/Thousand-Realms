@@ -4288,7 +4288,7 @@
       ]
     },
     "heroHall": {
-      "name": "Зал героев",
+      "name": "Таверна",
       "unlockCastleLevel": 4,
       "levels": [
         {
@@ -5925,7 +5925,7 @@
     },
     {
       "id": "heroHall1",
-      "title": "Постройте зал героев",
+      "title": "Постройте таверну",
       "goal": {
         "building": "heroHall",
         "level": 1

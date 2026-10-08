@@ -323,7 +323,7 @@ function buildReport(balance: Balance): string {
   lines.push('## Герои');
   lines.push('');
   lines.push(
-    `Зал героев открывается на ${balance.buildings.heroHall.unlockCastleLevel} уровне замка. Герой ведёт один поход за раз и усиливает ` +
+    `Таверна открывается на ${balance.buildings.heroHall.unlockCastleLevel} уровне замка. Герой ведёт один поход за раз и усиливает ` +
       'атаку и защиту воинов своего типа; пока он дома, он так же усиливает оборону замка. ' +
       `Опыт — ${balance.heroes.xpPerKill} за каждого поверженного врага, умноженный на ранг воина (чудовище считается первым рангом).`,
   );
@@ -354,7 +354,7 @@ function buildReport(balance: Balance): string {
       `${balance.heroes.gear.slots.armor.name.toLowerCase()} — их защиту. Куётся в зале героев за ресурсы, сразу; у каждого героя своё.`,
   );
   lines.push('');
-  lines.push('| Уровень | Нужен зал героев | Бонус | Цена |');
+  lines.push('| Уровень | Нужна таверна | Бонус | Цена |');
   lines.push('| --- | --- | --- | --- |');
   balance.heroes.gear.levels.forEach((level, i) => {
     lines.push(`| ${i + 1} | ${level.hallLevel} | +${level.pct} % | ${bagText(balance, level.cost)} |`);
