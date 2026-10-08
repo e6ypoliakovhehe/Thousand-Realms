@@ -24,6 +24,8 @@ import type { AnticheatStore } from './anticheatStore.ts';
 import { STATS_SCHEMA, createStatsStore } from './statsStore.ts';
 import type { StatsStore } from './statsStore.ts';
 import { ALLIANCE_SCHEMA, createAllianceStore } from './allianceStore.ts';
+import { DM_SCHEMA, ERASE_DM, createDmStore } from './dmStore.ts';
+import type { DmStore } from './dmStore.ts';
 import type { AllianceStore, MessageRow } from './allianceStore.ts';
 
 /**
@@ -222,6 +224,8 @@ export interface StoredNode extends NodeState {
 export interface Store {
   /** Alliances: members, requests, help, chat. */
   alliances: AllianceStore;
+  /** Private conversations of two players (Р-142). */
+  dms: DmStore;
   /** Ways into accounts, e-mail codes, browsers that take notifications (Р-092, Р-093). */
   accounts: AccountStore;
   /** The journal of actions, transfers between players and the pairs the search found (Р-101). */
@@ -1017,6 +1021,7 @@ export const MIGRATIONS: readonly string[] = [
   UPDATE bosses SET fighters_left = (fighters_left + 9) / 10;
   UPDATE transfers SET amount = (amount + 9) / 10 WHERE kind = 'reinforce';
 `,
+  DM_SCHEMA,
 ];
 
 /** An announcement of the owner, in both languages of the game. */
@@ -1255,6 +1260,7 @@ export function openStore(path: string): Store {
     ...ERASE_ACCOUNT,
     ...ERASE_ANTICHEAT,
     ...ERASE_FEEDBACK,
+    ...ERASE_DM,
     'DELETE FROM cities WHERE player_id = ?',
     'DELETE FROM players WHERE id = ?',
   ].map((sql) => db.prepare(sql));
@@ -1537,6 +1543,7 @@ export function openStore(path: string): Store {
 
   const store: Store = {
     alliances: createAllianceStore(db),
+    dms: createDmStore(db),
     accounts: createAccountStore(db),
     anticheat: createAnticheatStore(db),
     feedback: createFeedbackStore(db),

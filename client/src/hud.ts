@@ -70,6 +70,8 @@ export interface Hud {
   openShop(): void;
   /** Opens the sheet "Сообщить о баге" (from the settings). */
   openFeedback(): void;
+  /** Opens a private conversation with the owner of the castle on the tile (Р-142). */
+  writeTo(x: number, y: number): void;
 }
 
 const RESOURCE_ICONS: Record<ResourceId, IconId> = { food: 'i-food', wood: 'i-wood', stone: 'i-stone', gold: 'i-gold' };
@@ -669,6 +671,9 @@ export function createHud(options: HudOptions): Hud {
     },
     openFeedback() {
       feedback.open();
+    },
+    writeTo(x, y) {
+      chats.writeTo(x, y);
     },
   };
 }

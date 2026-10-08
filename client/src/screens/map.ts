@@ -32,6 +32,7 @@ import { heroesAtHome, suggestHero } from '../../../shared/src/heroes.ts';
 import type { BattleHero } from '../../../shared/src/heroes.ts';
 import { heroLine, heroNames } from '../heroText.ts';
 import { el } from '../dom.ts';
+import { icon } from '../icons.ts';
 import { ApiError } from '../api.ts';
 import type { Api } from '../api.ts';
 import { clampCamera, minZoom, screenToWorld } from '../camera.ts';
@@ -62,6 +63,8 @@ export interface MapScreenOptions {
   showDensity?: boolean;
   /** Told twice a second which tile is in the middle of the screen: the HUD shows it. */
   onView?: (x: number, y: number, zone: string) => void;
+  /** The player wants to write to the owner of the castle on the tile (Р-142). */
+  onWrite?: (x: number, y: number) => void;
 }
 
 export interface MapScreen {
@@ -332,6 +335,16 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
   infoSecond.hidden = true;
   info.append(infoSecond);
   infoSecond.addEventListener('click', () => pendingSecond?.());
+  /** Another player's castle: a private message to its owner (Р-142), in the corner of the panel. */
+  let writeTarget: { x: number; y: number } | null = null;
+  const infoWrite = el('button', 'info-write');
+  infoWrite.type = 'button';
+  infoWrite.hidden = true;
+  infoWrite.append(icon('i-chat'), el('span', '', t('Написать')));
+  info.append(infoWrite);
+  infoWrite.addEventListener('click', () => {
+    if (writeTarget) options.onWrite?.(writeTarget.x, writeTarget.y);
+  });
 
   // ---- The army picker: which soldiers go on the march. Lives inside the info panel.
   const pickerToggle = el('button', 'link-button', t('Состав войска'));
@@ -432,6 +445,8 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
   }
 
   function showInfo(text: string, action?: InfoAction, second?: InfoAction): void {
+    infoWrite.hidden = !writeTarget || !options.onWrite;
+    info.classList.toggle('info-has-write', !infoWrite.hidden);
     infoSecond.hidden = !second;
     pendingSecond = second ? second.run : null;
     if (second) {
@@ -1274,6 +1289,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
   /** The panel for a castle: one's own shield, or an attack on someone else's. */
   function showCastle(x: number, y: number, tile: number): void {
     const castle = renderer.castleAt(x, y);
+    writeTarget = castle && !castle.mine && game ? { x, y } : null;
     if (!castle) return showInfo(t`Свободная земля · ${formatCoords(x, y)}`);
     const zone = t(ZONES[zoneAt(x, y)].name);
     if (!game || !home) return showInfo(t`Замок игрока ${castle.name}, ур. ${castle.level} · ${formatCoords(x, y)} · ${zone}`);
@@ -1459,6 +1475,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
         rallyMode = false;
       }
       tappedNode = null;
+      writeTarget = null;
       const tile = renderer.tileAt(x, y);
       const zone = zoneAt(x, y);
       renderer.setSelected({ x, y });

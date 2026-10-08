@@ -15,6 +15,7 @@ import type {
   AllianceView,
   ChatMessageView,
   CityResponse,
+  DmChatView,
   TradeResponse,
   LoginResponse,
   MapStateResponse,
@@ -196,6 +197,15 @@ export interface Api {
   /** Messages of the world chat newer than `afterId`: every player reads it. */
   worldChat(afterId: number): Promise<ChatMessageView[]>;
   sayWorld(text: string): Promise<void>;
+  /** The player's private conversations (Р-142), the newest word first. */
+  dmList(): Promise<DmChatView[]>;
+  /** Opens a conversation with the owner of the castle on (x, y), or with the writer of a chat message. */
+  dmOpen(target: { x: number; y: number } | { message: number }): Promise<DmChatView>;
+  /** Words of a conversation newer than `afterId`; the server counts them read. */
+  dmMessages(chatId: number, afterId: number): Promise<ChatMessageView[]>;
+  dmSay(chatId: number, text: string): Promise<void>;
+  /** Closes (or opens again) the way for the other side to write to the player. */
+  dmBlock(chatId: number, on: boolean): Promise<DmChatView>;
   /** Sends a bug report or an idea to the owner (Р-109); the release of the page is added here. */
   sendFeedback(report: FeedbackRequest): Promise<void>;
   /** The player's latest reports and the owner's answers. */
@@ -615,6 +625,21 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     },
     async sayWorld(text) {
       await authed<{ id: number }>('/api/world/chat', { method: 'POST', body: JSON.stringify({ text }) });
+    },
+    async dmList() {
+      return (await authed<{ chats: DmChatView[] }>('/api/dm', { method: 'GET' })).chats;
+    },
+    async dmOpen(target) {
+      return (await authed<{ chat: DmChatView }>('/api/dm/open', { method: 'POST', body: JSON.stringify(target) })).chat;
+    },
+    async dmMessages(chatId, afterId) {
+      return (await authed<{ messages: ChatMessageView[] }>(`/api/dm/messages?chat=${chatId}&after=${afterId}`, { method: 'GET' })).messages;
+    },
+    async dmSay(chatId, text) {
+      await authed<{ id: number }>('/api/dm/say', { method: 'POST', body: JSON.stringify({ chat: chatId, text }) });
+    },
+    async dmBlock(chatId, on) {
+      return (await authed<{ chat: DmChatView }>('/api/dm/block', { method: 'POST', body: JSON.stringify({ chat: chatId, on }) })).chat;
     },
     mapState(cx, cy) {
       return authed<MapStateResponse>(`/api/map/state/${cx}/${cy}`, { method: 'GET' });
