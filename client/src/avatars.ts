@@ -11,17 +11,17 @@ import type { StockAvatar } from '../../shared/src/avatars.ts';
 
 /** The emblems: the same pen as the icons (Р-063), a little more detail, since the tile is larger. */
 export const AVATAR_ART: Record<StockAvatar, string> = {
-  helm: '<path d="M5.5 20.5V11a6.5 6.5 0 0 1 13 0v9.5z"/><path d="M7.5 13h9"/><path d="M12 13v7.5"/><path d="M9 16.5v1.5M15 16.5v1.5"/><path d="M12 4.5V2.5"/>',
+  helm: '<path d="M5.5 20.5V10a6.5 6.5 0 0 1 13 0v10.5z"/><path d="M8.5 10h7v2.5h-2v6h-3v-6h-2z"/><path d="M12 3.5V2"/>',
   crown: '<path d="M5 19.5h14"/><path d="M5.5 16.5 4 7.5l4.5 3.5L12 5l3.5 6L20 7.5l-1.5 9z"/><circle cx="12" cy="13.5" r="1.2"/>',
   shield: '<path d="M12 3 5 5.5v6c0 4.5 3 8 7 9.5 4-1.5 7-5 7-9.5v-6z"/><path d="m8 13.5 4-3.5 4 3.5"/><path d="m8 17 4-3.5 4 3.5"/>',
   swords: '<path d="M4.5 3.5 15 14M19.5 3.5 9 14"/><path d="m13 16 3.5-3.5M11 16l-3.5-3.5"/><path d="m15.8 16.3 3.7 3.7M8.2 16.3 4.5 20"/>',
   tower: '<path d="M7 21V9.5h10V21z"/><path d="M6 9.5v-5h2.5v2h2v-2h3v2h2v-2H18v5"/><path d="M10.5 21v-3a1.5 1.5 0 0 1 3 0v3"/><path d="M12 12v2.5"/>',
   bow: '<path d="M8 3c6.5 3 6.5 15 0 18"/><path d="M8 3v18"/><path d="M4 12h16"/><path d="m17.5 9.5 2.5 2.5-2.5 2.5"/><path d="m4 12-1.5-1.5M4 12l-1.5 1.5"/>',
-  wizard: '<path d="M3.5 19.5h17"/><path d="M6.5 19.5 11.5 3.5l3 6.5-1.5 1.5 4.5 8"/><path d="M8.3 15.5h8"/><circle cx="12" cy="11.5" r="1"/>',
+  wizard: '<path d="M3.5 18.5c3.5 1.8 13.5 1.8 17 0"/><path d="M6.8 18.4 11 4c1.8.2 4 1.6 5.2 3.6l-2.6-.4 3.6 11.2"/><path d="m11.8 10.5.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6z"/>',
   horse: '<path d="M6.5 20.5h12"/><path d="M8.5 20.5c0-4 3.5-5.5 3.5-8.5l-4 1.5-1.5-2L11 6l1-3 1.8 2.3C17.5 6.5 18.5 11 17.5 20.5"/><circle cx="12.6" cy="8.6" r=".7"/>',
-  axe: '<path d="M12 3.5v17.5"/><path d="M12 6C9 4.3 5.8 5.3 4.5 8.5 5.8 11.5 9 12.3 12 10.8"/><path d="M12 6c3-1.7 6.2-.7 7.5 2.5-1.3 3-4.5 3.8-7.5 2.3"/>',
-  hammer: '<path d="M12 9.5V21"/><rect x="5.5" y="4.5" width="13" height="5" rx="1"/><path d="M10 13h4M10.5 21h3"/>',
-  moon: '<path d="M15 3.5a8.5 8.5 0 1 0 5.5 14A7 7 0 0 1 15 3.5z"/><path d="M6.5 4.5v3.5M4.8 6.3h3.5"/>',
+  axe: '<path d="M3.5 20.5 18.5 5.5"/><path d="M11 13 5 12.8C3.2 9.4 6.4 4.2 11.2 3l4.8 5z"/>',
+  hammer: '<path d="M13.7 3.2 20.8 10.3 17.3 13.8 10.2 6.7z"/><path d="M13.7 10.3 4.5 19.5"/>',
+  moon: '<path d="M15 3.5a8.5 8.5 0 1 0 5.5 14A7 7 0 0 1 15 3.5z"/><path d="m6.5 3.5.6 1.6 1.6.6-1.6.6-.6 1.6-.6-1.6-1.6-.6 1.6-.6z"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
   tree: '<path d="M8 15.5a4 4 0 0 1-.6-7.9 5 5 0 0 1 9.2 0 4 4 0 0 1-.6 7.9z"/><path d="M12 21v-8"/><path d="m12 15.5-2-2M12 14.5l2-2"/><path d="M9 21h6"/>',
   torch: '<path d="M10.5 11.5h3l-1 9.5h-1z"/><path d="M9 9h6l-1.5 2.5h-3z"/><path d="M12 2.5c2.2 2 2.8 3.8 1.7 6.5h-3.4C9.2 6.3 9.8 4.5 12 2.5z"/>',
