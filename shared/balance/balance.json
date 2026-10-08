@@ -1,5 +1,5 @@
 {
-  "version": 25,
+  "version": 26,
   "maxLevel": 30,
   "resources": {
     "food": {
@@ -6974,7 +6974,7 @@
     "respawnSec": 1800
   },
   "heroes": {
-    "xpPerKill": 1,
+    "xpPerKill": 10,
     "xpByLevel": [
       0,
       30,
@@ -7192,68 +7192,68 @@
     "chatKeep": 200,
     "kickBanHours": 24,
     "reinforceCapacityByEmbassyLevel": [
-      60,
-      120,
-      200,
-      300,
-      420,
-      560,
-      720,
-      900,
-      1100,
-      1400,
-      1600,
-      1700,
-      1900,
-      2100,
-      2400,
-      2600,
-      2900,
-      3200,
-      3600,
-      4000,
-      4400,
-      4900,
-      5400,
-      6000,
-      6700,
-      7400,
-      8300,
-      9200,
-      10000,
-      11000
+      6,
+      12,
+      20,
+      30,
+      42,
+      56,
+      72,
+      90,
+      110,
+      140,
+      160,
+      170,
+      190,
+      210,
+      240,
+      260,
+      290,
+      320,
+      360,
+      400,
+      440,
+      490,
+      540,
+      600,
+      670,
+      740,
+      830,
+      920,
+      1000,
+      1100
     ],
     "rallyCapacityByEmbassyLevel": [
-      150,
+      15,
+      30,
+      50,
+      75,
+      100,
+      130,
+      165,
+      200,
+      240,
       300,
-      500,
-      750,
+      330,
+      360,
+      400,
+      440,
+      480,
+      530,
+      580,
+      640,
+      710,
+      780,
+      860,
+      940,
       1000,
+      1100,
       1300,
-      1650,
-      2000,
-      2400,
-      3000,
-      3300,
-      3600,
-      4000,
-      4400,
-      4800,
-      5300,
-      5800,
-      6400,
-      7100,
-      7800,
-      8600,
-      9400,
-      10000,
-      11000,
-      13000,
-      14000,
-      15000,
-      17000,
-      18000,
-      20000
+      1400,
+      1500,
+      1700,
+      1800,
+      2000
     ],
     "rallyWaitMinutes": [
       5,
@@ -7299,32 +7299,32 @@
   },
   "forts": {
     "fort": {
-      "guards": { "inf3": 450, "inf4": 400, "arc3": 450, "arc4": 400, "cav3": 450, "cav4": 350 },
-      "capacity": 5000,
+      "guards": { "inf3": 45, "inf4": 40, "arc3": 45, "arc4": 40, "cav3": 45, "cav4": 35 },
+      "capacity": 500,
       "radius": 10,
       "productionPct": 5
     },
     "fortress": {
-      "guards": { "inf5": 1700, "inf6": 1300, "arc5": 1700, "arc6": 1300, "cav5": 1700, "cav6": 1300 },
-      "capacity": 15000,
+      "guards": { "inf5": 170, "inf6": 130, "arc5": 170, "arc6": 130, "cav5": 170, "cav6": 130 },
+      "capacity": 1500,
       "radius": 14,
       "productionPct": 10
     },
     "outerGate": {
-      "guards": { "inf2": 300, "inf3": 200, "arc2": 300, "arc3": 200, "cav2": 300, "cav3": 200 },
-      "capacity": 3000,
+      "guards": { "inf2": 30, "inf3": 20, "arc2": 30, "arc3": 20, "cav2": 30, "cav3": 20 },
+      "capacity": 300,
       "radius": 3,
       "productionPct": 0
     },
     "innerGate": {
-      "guards": { "inf4": 600, "inf5": 400, "arc4": 600, "arc5": 400, "cav4": 600, "cav5": 400 },
-      "capacity": 8000,
+      "guards": { "inf4": 60, "inf5": 40, "arc4": 60, "arc5": 40, "cav4": 60, "cav5": 40 },
+      "capacity": 800,
       "radius": 3,
       "productionPct": 0
     },
     "throneGate": {
-      "guards": { "inf5": 1500, "inf6": 1500, "arc5": 1500, "arc6": 1500, "cav5": 1500, "cav6": 1500 },
-      "capacity": 20000,
+      "guards": { "inf5": 150, "inf6": 150, "arc5": 150, "arc6": 150, "cav5": 150, "cav6": 150 },
+      "capacity": 2000,
       "radius": 3,
       "productionPct": 0
     },
@@ -7418,9 +7418,9 @@
     },
     {
       "id": "train10",
-      "title": "Обучите 10 ополченцев на вкладке «Войско»",
+      "title": "Обучите 5 ополченцев на вкладке «Войско»",
       "goal": {
-        "troopsTrained": 10
+        "troopsTrained": 5
       },
       "reward": {
         "food": 31,
@@ -7711,9 +7711,9 @@
     },
     {
       "id": "train100",
-      "title": "Обучите 100 воинов",
+      "title": "Обучите 20 воинов",
       "goal": {
-        "troopsTrained": 100
+        "troopsTrained": 20
       },
       "reward": {
         "food": 85,
@@ -7873,9 +7873,9 @@
     },
     {
       "id": "train500",
-      "title": "Обучите 500 воинов",
+      "title": "Обучите 50 воинов",
       "goal": {
-        "troopsTrained": 500
+        "troopsTrained": 50
       },
       "reward": {
         "food": 270,
@@ -7965,9 +7965,9 @@
     },
     {
       "id": "train2000",
-      "title": "Обучите 2 000 воинов",
+      "title": "Обучите 200 воинов",
       "goal": {
-        "troopsTrained": 2000
+        "troopsTrained": 200
       },
       "reward": {
         "food": 440,
@@ -8128,23 +8128,23 @@
       "counter": "troopsTrained",
       "steps": [
         {
-          "need": 200,
+          "need": 20,
           "hours": 1
         },
         {
-          "need": 2000,
+          "need": 200,
           "hours": 2
         },
         {
-          "need": 10000,
+          "need": 1000,
           "hours": 3
         },
         {
-          "need": 50000,
+          "need": 5000,
           "hours": 4
         },
         {
-          "need": 200000,
+          "need": 20000,
           "hours": 5
         }
       ]
@@ -10682,14 +10682,8 @@
         }
       ]
     },
-    "guards": {
-      "name": "Гвардия",
-      "description": "Открывает воинов 5 ранга",
-      "branch": "military",
-      "effect": {
-        "kind": "troopTier",
-        "tier": 5
-      },
+    "guards": { "name": "Гвардия", "description": "Открывает воинов 5 ранга", "branch": "military", "effect": {
+        "kind": "troopTier", "tier": 5 },
       "levels": [
         {
           "academyLevel": 14,
@@ -10736,16 +10730,16 @@
       "tier": 1,
       "building": "barracks",
       "buildingLevel": 1,
-      "attack": 10,
-      "defense": 14,
-      "health": 32,
+      "attack": 100,
+      "defense": 140,
+      "health": 320,
       "speed": 10,
-      "load": 1,
+      "load": 10,
       "cost": {
-        "food": 1,
-        "wood": 1
+        "food": 10,
+        "wood": 10
       },
-      "trainSec": 12
+      "trainSec": 120
     },
     "inf2": {
       "name": "Мечник",
@@ -10753,16 +10747,16 @@
       "tier": 2,
       "building": "barracks",
       "buildingLevel": 4,
-      "attack": 15,
-      "defense": 21,
-      "health": 48,
+      "attack": 150,
+      "defense": 210,
+      "health": 480,
       "speed": 10,
-      "load": 2,
+      "load": 20,
       "cost": {
-        "food": 2,
-        "wood": 2
+        "food": 20,
+        "wood": 20
       },
-      "trainSec": 19
+      "trainSec": 190
     },
     "inf3": {
       "name": "Латник",
@@ -10770,17 +10764,17 @@
       "tier": 3,
       "building": "barracks",
       "buildingLevel": 7,
-      "attack": 22,
-      "defense": 31,
-      "health": 70,
+      "attack": 220,
+      "defense": 310,
+      "health": 700,
       "speed": 10,
-      "load": 2,
+      "load": 20,
       "cost": {
-        "food": 3,
-        "wood": 2,
-        "stone": 1
+        "food": 30,
+        "wood": 20,
+        "stone": 10
       },
-      "trainSec": 31
+      "trainSec": 310
     },
     "inf4": {
       "name": "Страж короны",
@@ -10788,18 +10782,18 @@
       "tier": 4,
       "building": "barracks",
       "buildingLevel": 10,
-      "attack": 32,
-      "defense": 45,
-      "health": 102,
+      "attack": 320,
+      "defense": 450,
+      "health": 1020,
       "speed": 10,
-      "load": 3,
+      "load": 30,
       "cost": {
-        "food": 5,
-        "wood": 3,
-        "stone": 2,
-        "gold": 1
+        "food": 50,
+        "wood": 30,
+        "stone": 20,
+        "gold": 10
       },
-      "trainSec": 48
+      "trainSec": 480
     },
     "inf5": {
       "name": "Гвардеец",
@@ -10807,18 +10801,18 @@
       "tier": 5,
       "building": "barracks",
       "buildingLevel": 15,
-      "attack": 46,
-      "defense": 65,
-      "health": 148,
+      "attack": 460,
+      "defense": 650,
+      "health": 1480,
       "speed": 10,
-      "load": 3,
+      "load": 30,
       "cost": {
-        "food": 9,
-        "wood": 6,
-        "stone": 3,
-        "gold": 1
+        "food": 90,
+        "wood": 60,
+        "stone": 30,
+        "gold": 10
       },
-      "trainSec": 67
+      "trainSec": 670
     },
     "inf6": {
       "name": "Хранитель трона",
@@ -10826,18 +10820,18 @@
       "tier": 6,
       "building": "barracks",
       "buildingLevel": 22,
-      "attack": 67,
-      "defense": 95,
-      "health": 214,
+      "attack": 670,
+      "defense": 950,
+      "health": 2140,
       "speed": 10,
-      "load": 4,
+      "load": 40,
       "cost": {
-        "food": 15,
-        "wood": 10,
-        "stone": 5,
-        "gold": 3
+        "food": 150,
+        "wood": 100,
+        "stone": 50,
+        "gold": 30
       },
-      "trainSec": 94
+      "trainSec": 940
     },
     "arc1": {
       "name": "Лучник",
@@ -10845,16 +10839,16 @@
       "tier": 1,
       "building": "range",
       "buildingLevel": 1,
-      "attack": 14,
-      "defense": 8,
-      "health": 24,
+      "attack": 140,
+      "defense": 80,
+      "health": 240,
       "speed": 10,
-      "load": 1,
+      "load": 10,
       "cost": {
-        "food": 1,
-        "wood": 1
+        "food": 10,
+        "wood": 10
       },
-      "trainSec": 14
+      "trainSec": 140
     },
     "arc2": {
       "name": "Арбалетчик",
@@ -10862,16 +10856,16 @@
       "tier": 2,
       "building": "range",
       "buildingLevel": 4,
-      "attack": 21,
-      "defense": 12,
-      "health": 36,
+      "attack": 210,
+      "defense": 120,
+      "health": 360,
       "speed": 10,
-      "load": 1,
+      "load": 10,
       "cost": {
-        "food": 1,
-        "wood": 2
+        "food": 10,
+        "wood": 20
       },
-      "trainSec": 22
+      "trainSec": 220
     },
     "arc3": {
       "name": "Егерь",
@@ -10879,17 +10873,17 @@
       "tier": 3,
       "building": "range",
       "buildingLevel": 7,
-      "attack": 31,
-      "defense": 18,
-      "health": 53,
+      "attack": 310,
+      "defense": 180,
+      "health": 530,
       "speed": 10,
-      "load": 2,
+      "load": 20,
       "cost": {
-        "food": 1,
-        "wood": 3,
-        "stone": 1
+        "food": 10,
+        "wood": 30,
+        "stone": 10
       },
-      "trainSec": 36
+      "trainSec": 360
     },
     "arc4": {
       "name": "Меткий стрелок",
@@ -10897,18 +10891,18 @@
       "tier": 4,
       "building": "range",
       "buildingLevel": 10,
-      "attack": 45,
-      "defense": 26,
-      "health": 77,
+      "attack": 450,
+      "defense": 260,
+      "health": 770,
       "speed": 10,
-      "load": 2,
+      "load": 20,
       "cost": {
-        "food": 3,
-        "wood": 4,
-        "stone": 1,
-        "gold": 1
+        "food": 30,
+        "wood": 40,
+        "stone": 10,
+        "gold": 10
       },
-      "trainSec": 56
+      "trainSec": 560
     },
     "arc5": {
       "name": "Длиннолучник",
@@ -10916,18 +10910,18 @@
       "tier": 5,
       "building": "range",
       "buildingLevel": 15,
-      "attack": 65,
-      "defense": 38,
-      "health": 112,
+      "attack": 650,
+      "defense": 380,
+      "health": 1120,
       "speed": 10,
-      "load": 2,
+      "load": 20,
       "cost": {
-        "food": 4,
-        "wood": 7,
-        "stone": 2,
-        "gold": 1
+        "food": 40,
+        "wood": 70,
+        "stone": 20,
+        "gold": 10
       },
-      "trainSec": 78
+      "trainSec": 780
     },
     "arc6": {
       "name": "Соколиный глаз",
@@ -10935,18 +10929,18 @@
       "tier": 6,
       "building": "range",
       "buildingLevel": 22,
-      "attack": 95,
-      "defense": 55,
-      "health": 162,
+      "attack": 950,
+      "defense": 550,
+      "health": 1620,
       "speed": 10,
-      "load": 3,
+      "load": 30,
       "cost": {
-        "food": 6,
-        "wood": 11,
-        "stone": 3,
-        "gold": 2
+        "food": 60,
+        "wood": 110,
+        "stone": 30,
+        "gold": 20
       },
-      "trainSec": 110
+      "trainSec": 1100
     },
     "cav1": {
       "name": "Всадник",
@@ -10954,16 +10948,16 @@
       "tier": 1,
       "building": "stable",
       "buildingLevel": 1,
-      "attack": 13,
-      "defense": 11,
-      "health": 30,
+      "attack": 130,
+      "defense": 110,
+      "health": 300,
       "speed": 16,
-      "load": 1,
+      "load": 10,
       "cost": {
-        "food": 2,
-        "wood": 1
+        "food": 20,
+        "wood": 10
       },
-      "trainSec": 18
+      "trainSec": 180
     },
     "cav2": {
       "name": "Копейщик",
@@ -10971,16 +10965,16 @@
       "tier": 2,
       "building": "stable",
       "buildingLevel": 4,
-      "attack": 20,
-      "defense": 16,
-      "health": 45,
+      "attack": 200,
+      "defense": 160,
+      "health": 450,
       "speed": 16,
-      "load": 2,
+      "load": 20,
       "cost": {
-        "food": 3,
-        "wood": 2
+        "food": 30,
+        "wood": 20
       },
-      "trainSec": 29
+      "trainSec": 290
     },
     "cav3": {
       "name": "Рыцарь",
@@ -10988,17 +10982,17 @@
       "tier": 3,
       "building": "stable",
       "buildingLevel": 7,
-      "attack": 29,
-      "defense": 24,
-      "health": 66,
+      "attack": 290,
+      "defense": 240,
+      "health": 660,
       "speed": 16,
-      "load": 3,
+      "load": 30,
       "cost": {
-        "food": 4,
-        "wood": 3,
-        "stone": 1
+        "food": 40,
+        "wood": 30,
+        "stone": 10
       },
-      "trainSec": 47
+      "trainSec": 470
     },
     "cav4": {
       "name": "Паладин",
@@ -11006,18 +11000,18 @@
       "tier": 4,
       "building": "stable",
       "buildingLevel": 10,
-      "attack": 42,
-      "defense": 35,
-      "health": 96,
+      "attack": 420,
+      "defense": 350,
+      "health": 960,
       "speed": 16,
-      "load": 4,
+      "load": 40,
       "cost": {
-        "food": 7,
-        "wood": 5,
-        "stone": 1,
-        "gold": 1
+        "food": 70,
+        "wood": 50,
+        "stone": 10,
+        "gold": 10
       },
-      "trainSec": 72
+      "trainSec": 720
     },
     "cav5": {
       "name": "Кирасир",
@@ -11025,18 +11019,18 @@
       "tier": 5,
       "building": "stable",
       "buildingLevel": 15,
-      "attack": 61,
-      "defense": 51,
-      "health": 139,
+      "attack": 610,
+      "defense": 510,
+      "health": 1390,
       "speed": 16,
-      "load": 4,
+      "load": 40,
       "cost": {
-        "food": 12,
-        "wood": 8,
-        "stone": 3,
-        "gold": 1
+        "food": 120,
+        "wood": 80,
+        "stone": 30,
+        "gold": 10
       },
-      "trainSec": 101
+      "trainSec": 1010
     },
     "cav6": {
       "name": "Грифоний всадник",
@@ -11044,52 +11038,52 @@
       "tier": 6,
       "building": "stable",
       "buildingLevel": 22,
-      "attack": 88,
-      "defense": 74,
-      "health": 202,
+      "attack": 880,
+      "defense": 740,
+      "health": 2020,
       "speed": 16,
-      "load": 5,
+      "load": 50,
       "cost": {
-        "food": 20,
-        "wood": 13,
-        "stone": 5,
-        "gold": 2
+        "food": 200,
+        "wood": 130,
+        "stone": 50,
+        "gold": 20
       },
-      "trainSec": 141
+      "trainSec": 1410
     }
   },
   "army": {
     "batchByBuildingLevel": [
+      5,
+      5,
+      6,
+      7,
+      8,
+      9,
       10,
+      11,
+      12,
+      14,
       15,
+      17,
+      19,
       20,
+      23,
+      25,
+      27,
       30,
+      33,
+      36,
       40,
-      55,
-      70,
-      90,
-      110,
-      140,
-      150,
-      170,
-      190,
-      200,
-      230,
-      250,
-      270,
-      300,
-      330,
-      360,
-      400,
-      440,
-      480,
-      530,
-      580,
-      640,
-      710,
-      780,
-      860,
-      940
+      44,
+      48,
+      53,
+      58,
+      64,
+      71,
+      78,
+      86,
+      94
     ],
     "marchSlotsByCastleLevel": [
       1,
@@ -11124,36 +11118,36 @@
       5
     ],
     "marchSizeByCastleLevel": [
+      5,
+      8,
+      12,
+      16,
       20,
-      40,
-      70,
+      25,
+      32,
+      43,
+      56,
+      72,
+      80,
+      89,
+      98,
       110,
-      160,
+      120,
+      130,
+      150,
+      170,
+      180,
+      200,
       230,
-      320,
-      430,
-      560,
-      720,
-      800,
-      890,
-      980,
-      1100,
-      1200,
-      1300,
-      1500,
-      1700,
-      1800,
-      2000,
-      2300,
-      2500,
-      2800,
-      3100,
-      3400,
-      3800,
-      4200,
-      4700,
-      5200,
-      5800
+      250,
+      280,
+      310,
+      340,
+      380,
+      420,
+      470,
+      520,
+      580
     ]
   },
   "battle": {
@@ -11228,50 +11222,50 @@
     ],
     "levels": [
       {
-        "count": 6,
-        "attack": 10,
-        "defense": 10,
-        "health": 28,
+        "count": 1,
+        "attack": 100,
+        "defense": 100,
+        "health": 280,
         "reward": {
           "food": 6,
           "wood": 6
         }
       },
       {
-        "count": 7,
-        "attack": 11,
-        "defense": 11,
-        "health": 31,
+        "count": 1,
+        "attack": 110,
+        "defense": 110,
+        "health": 310,
         "reward": {
           "food": 7,
           "wood": 7
         }
       },
       {
-        "count": 9,
-        "attack": 12,
-        "defense": 12,
-        "health": 35,
+        "count": 1,
+        "attack": 120,
+        "defense": 120,
+        "health": 350,
         "reward": {
           "food": 9,
           "wood": 9
         }
       },
       {
-        "count": 11,
-        "attack": 14,
-        "defense": 14,
-        "health": 38,
+        "count": 1,
+        "attack": 140,
+        "defense": 140,
+        "health": 380,
         "reward": {
           "food": 11,
           "wood": 11
         }
       },
       {
-        "count": 13,
-        "attack": 15,
-        "defense": 15,
-        "health": 41,
+        "count": 1,
+        "attack": 150,
+        "defense": 150,
+        "health": 410,
         "reward": {
           "food": 14,
           "wood": 14,
@@ -11279,10 +11273,10 @@
         }
       },
       {
-        "count": 16,
-        "attack": 16,
-        "defense": 16,
-        "health": 45,
+        "count": 2,
+        "attack": 160,
+        "defense": 160,
+        "health": 450,
         "reward": {
           "food": 18,
           "wood": 18,
@@ -11290,10 +11284,10 @@
         }
       },
       {
-        "count": 20,
-        "attack": 17,
-        "defense": 17,
-        "health": 48,
+        "count": 2,
+        "attack": 170,
+        "defense": 170,
+        "health": 480,
         "reward": {
           "food": 22,
           "wood": 22,
@@ -11301,10 +11295,10 @@
         }
       },
       {
-        "count": 24,
-        "attack": 18,
-        "defense": 18,
-        "health": 52,
+        "count": 2,
+        "attack": 180,
+        "defense": 180,
+        "health": 520,
         "reward": {
           "food": 28,
           "wood": 28,
@@ -11312,10 +11306,10 @@
         }
       },
       {
-        "count": 29,
-        "attack": 20,
-        "defense": 20,
-        "health": 55,
+        "count": 3,
+        "attack": 200,
+        "defense": 200,
+        "health": 550,
         "reward": {
           "food": 34,
           "wood": 34,
@@ -11323,10 +11317,10 @@
         }
       },
       {
-        "count": 36,
-        "attack": 21,
-        "defense": 21,
-        "health": 58,
+        "count": 4,
+        "attack": 210,
+        "defense": 210,
+        "health": 580,
         "reward": {
           "food": 43,
           "wood": 43,
@@ -11334,10 +11328,10 @@
         }
       },
       {
-        "count": 44,
-        "attack": 22,
-        "defense": 22,
-        "health": 62,
+        "count": 4,
+        "attack": 220,
+        "defense": 220,
+        "health": 620,
         "reward": {
           "food": 54,
           "wood": 54,
@@ -11345,10 +11339,10 @@
         }
       },
       {
-        "count": 53,
-        "attack": 23,
-        "defense": 23,
-        "health": 65,
+        "count": 5,
+        "attack": 230,
+        "defense": 230,
+        "health": 650,
         "reward": {
           "food": 67,
           "wood": 67,
@@ -11356,10 +11350,10 @@
         }
       },
       {
-        "count": 65,
-        "attack": 24,
-        "defense": 24,
-        "health": 68,
+        "count": 7,
+        "attack": 240,
+        "defense": 240,
+        "health": 680,
         "reward": {
           "food": 84,
           "wood": 84,
@@ -11367,10 +11361,10 @@
         }
       },
       {
-        "count": 80,
-        "attack": 26,
-        "defense": 26,
-        "health": 72,
+        "count": 8,
+        "attack": 260,
+        "defense": 260,
+        "health": 720,
         "reward": {
           "food": 100,
           "wood": 100,
@@ -11378,10 +11372,10 @@
         }
       },
       {
-        "count": 97,
-        "attack": 27,
-        "defense": 27,
-        "health": 75,
+        "count": 10,
+        "attack": 270,
+        "defense": 270,
+        "health": 750,
         "reward": {
           "food": 130,
           "wood": 130,
@@ -11390,10 +11384,10 @@
         }
       },
       {
-        "count": 118,
-        "attack": 28,
-        "defense": 28,
-        "health": 78,
+        "count": 12,
+        "attack": 280,
+        "defense": 280,
+        "health": 780,
         "reward": {
           "food": 160,
           "wood": 160,
@@ -11402,10 +11396,10 @@
         }
       },
       {
-        "count": 145,
-        "attack": 29,
-        "defense": 29,
-        "health": 82,
+        "count": 15,
+        "attack": 290,
+        "defense": 290,
+        "health": 820,
         "reward": {
           "food": 200,
           "wood": 200,
@@ -11414,10 +11408,10 @@
         }
       },
       {
-        "count": 176,
-        "attack": 30,
-        "defense": 30,
-        "health": 85,
+        "count": 18,
+        "attack": 300,
+        "defense": 300,
+        "health": 850,
         "reward": {
           "food": 260,
           "wood": 260,
@@ -11426,10 +11420,10 @@
         }
       },
       {
-        "count": 215,
-        "attack": 32,
-        "defense": 32,
-        "health": 88,
+        "count": 22,
+        "attack": 320,
+        "defense": 320,
+        "health": 880,
         "reward": {
           "food": 320,
           "wood": 320,
@@ -11438,10 +11432,10 @@
         }
       },
       {
-        "count": 262,
-        "attack": 33,
-        "defense": 33,
-        "health": 92,
+        "count": 26,
+        "attack": 330,
+        "defense": 330,
+        "health": 920,
         "reward": {
           "food": 400,
           "wood": 400,
@@ -11450,10 +11444,10 @@
         }
       },
       {
-        "count": 320,
-        "attack": 34,
-        "defense": 34,
-        "health": 95,
+        "count": 32,
+        "attack": 340,
+        "defense": 340,
+        "health": 950,
         "reward": {
           "food": 500,
           "wood": 500,
@@ -11462,10 +11456,10 @@
         }
       },
       {
-        "count": 391,
-        "attack": 35,
-        "defense": 35,
-        "health": 99,
+        "count": 39,
+        "attack": 350,
+        "defense": 350,
+        "health": 990,
         "reward": {
           "food": 620,
           "wood": 620,
@@ -11474,10 +11468,10 @@
         }
       },
       {
-        "count": 477,
-        "attack": 36,
-        "defense": 36,
-        "health": 102,
+        "count": 48,
+        "attack": 360,
+        "defense": 360,
+        "health": 1020,
         "reward": {
           "food": 780,
           "wood": 780,
@@ -11486,10 +11480,10 @@
         }
       },
       {
-        "count": 581,
-        "attack": 38,
-        "defense": 38,
-        "health": 105,
+        "count": 58,
+        "attack": 380,
+        "defense": 380,
+        "health": 1050,
         "reward": {
           "food": 980,
           "wood": 980,
@@ -11498,10 +11492,10 @@
         }
       },
       {
-        "count": 709,
-        "attack": 39,
-        "defense": 39,
-        "health": 109,
+        "count": 71,
+        "attack": 390,
+        "defense": 390,
+        "health": 1090,
         "reward": {
           "food": 1220,
           "wood": 1220,
@@ -11510,10 +11504,10 @@
         }
       },
       {
-        "count": 865,
-        "attack": 40,
-        "defense": 40,
-        "health": 112,
+        "count": 87,
+        "attack": 400,
+        "defense": 400,
+        "health": 1120,
         "reward": {
           "food": 1520,
           "wood": 1520,
@@ -11522,10 +11516,10 @@
         }
       },
       {
-        "count": 1056,
-        "attack": 41,
-        "defense": 41,
-        "health": 115,
+        "count": 106,
+        "attack": 410,
+        "defense": 410,
+        "health": 1150,
         "reward": {
           "food": 1910,
           "wood": 1910,
@@ -11534,10 +11528,10 @@
         }
       },
       {
-        "count": 1288,
-        "attack": 42,
-        "defense": 42,
-        "health": 119,
+        "count": 129,
+        "attack": 420,
+        "defense": 420,
+        "health": 1190,
         "reward": {
           "food": 2380,
           "wood": 2380,
@@ -11546,10 +11540,10 @@
         }
       },
       {
-        "count": 1571,
-        "attack": 44,
-        "defense": 44,
-        "health": 122,
+        "count": 157,
+        "attack": 440,
+        "defense": 440,
+        "health": 1220,
         "reward": {
           "food": 2980,
           "wood": 2980,
@@ -11558,10 +11552,10 @@
         }
       },
       {
-        "count": 1917,
-        "attack": 45,
-        "defense": 45,
-        "health": 125,
+        "count": 192,
+        "attack": 450,
+        "defense": 450,
+        "health": 1250,
         "reward": {
           "food": 3720,
           "wood": 3720,
@@ -11578,10 +11572,10 @@
       {
         "name": "Атаман разбойников",
         "type": "infantry",
-        "count": 400,
-        "attack": 30,
-        "defense": 40,
-        "health": 100,
+        "count": 40,
+        "attack": 300,
+        "defense": 400,
+        "health": 1000,
         "reward": {
           "food": 400,
           "wood": 400,
@@ -11595,10 +11589,10 @@
       {
         "name": "Вожак варгов",
         "type": "cavalry",
-        "count": 900,
-        "attack": 40,
-        "defense": 45,
-        "health": 120,
+        "count": 90,
+        "attack": 400,
+        "defense": 450,
+        "health": 1200,
         "reward": {
           "food": 900,
           "wood": 900,
@@ -11613,10 +11607,10 @@
       {
         "name": "Тролль-великан",
         "type": "infantry",
-        "count": 1800,
-        "attack": 55,
-        "defense": 65,
-        "health": 170,
+        "count": 180,
+        "attack": 550,
+        "defense": 650,
+        "health": 1700,
         "reward": {
           "food": 1800,
           "wood": 1800,
@@ -11631,10 +11625,10 @@
       {
         "name": "Владыка нежити",
         "type": "archers",
-        "count": 3500,
-        "attack": 75,
-        "defense": 80,
-        "health": 220,
+        "count": 350,
+        "attack": 750,
+        "defense": 800,
+        "health": 2200,
         "reward": {
           "food": 3500,
           "wood": 3500,
@@ -11650,10 +11644,10 @@
       {
         "name": "Древний дракон",
         "type": "cavalry",
-        "count": 6000,
-        "attack": 100,
-        "defense": 110,
-        "health": 300,
+        "count": 600,
+        "attack": 1000,
+        "defense": 1100,
+        "health": 3000,
         "reward": {
           "food": 7000,
           "wood": 7000,
@@ -11670,36 +11664,36 @@
   },
   "hospital": {
     "capacityByLevel": [
+      3,
+      5,
+      6,
+      8,
+      11,
+      15,
       20,
-      35,
-      55,
-      80,
-      110,
+      26,
+      33,
+      42,
+      47,
+      53,
+      59,
+      66,
+      74,
+      83,
+      93,
+      100,
+      120,
+      130,
       150,
-      200,
+      160,
+      180,
+      210,
+      230,
       260,
-      330,
-      420,
-      470,
-      530,
-      590,
-      660,
-      740,
-      830,
-      930,
-      1000,
-      1200,
-      1300,
-      1500,
-      1600,
-      1800,
-      2100,
-      2300,
-      2600,
-      2900,
-      3200,
-      3600,
-      4100
+      290,
+      320,
+      360,
+      410
     ],
     "woundedPct": 60,
     "healCostPct": 40,
@@ -12295,7 +12289,7 @@
         "id": "train",
         "title": "Обучить воинов",
         "counter": "troopsTrained",
-        "need": 30,
+        "need": 3,
         "points": 20
       },
       {

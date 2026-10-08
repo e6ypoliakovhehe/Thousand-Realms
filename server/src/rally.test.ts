@@ -48,7 +48,7 @@ function world(): World {
   const at: Record<number, { x: number; y: number }> = {};
   for (let id = 1; id <= 5; id++) {
     store.createPlayerWithCity(id, NAMES[id - 1]!, createCity(balance, clock.now), SPOTS[id - 1]!.x, SPOTS[id - 1]!.y, clock.now);
-    equip(store, clock, id, { buildings: { castle: 6, embassy: 3, hospital: 3, wall: 2, watchtower: 1 }, troops: { inf1: 100, arc1: 40 } });
+    equip(store, clock, id, { buildings: { castle: 6, embassy: 3, hospital: 3, wall: 2, watchtower: 1 }, troops: { inf1: 10, arc1: 4 } });
     at[id] = game.getCity(id).position;
   }
   const allianceId = ok(game.alliance.create(1, 'Стража', 'СТ', true)).view.alliance!.id;
@@ -70,7 +70,7 @@ function ok<T extends { ok: boolean }>(outcome: T): Extract<T, { ok: true }> {
 const rallyOf = (view: { marches: MarchView[] }): MarchView => view.marches.find((m) => m.kind === 'rally')!;
 
 /** Calls a rally of player 1 on the target for 10 minutes. */
-function call(w: World, troops: Record<string, number> = { inf1: 50 }): MarchView {
+function call(w: World, troops: Record<string, number> = { inf1: 5 }): MarchView {
   return rallyOf(ok(w.game.callRally(1, w.at[TARGET]!.x, w.at[TARGET]!.y, troops, undefined, 10)).view);
 }
 
@@ -87,7 +87,7 @@ test('a rally is called on an enemy castle from the embassy, by a member of an a
   const w = world();
   const { game, store, clock, at } = w;
   const { x, y } = at[TARGET]!;
-  const army = { inf1: 50 };
+  const army = { inf1: 5 };
   assert.deepEqual(game.callRally(1, x, y, army, undefined, 7), { ok: false, reason: 'bad_wait' });
   assert.deepEqual(game.callRally(1, x, y, army, undefined, '10'), { ok: false, reason: 'bad_wait' });
   assert.deepEqual(game.callRally(1, x, y, army, undefined, undefined), { ok: false, reason: 'bad_wait' });
@@ -97,11 +97,11 @@ test('a rally is called on an enemy castle from the embassy, by a member of an a
   assert.deepEqual(game.callRally(OUTSIDER, x, y, army, undefined, 10), { ok: false, reason: 'not_in_alliance' });
   assert.deepEqual(game.callRally(1, x, y, { inf1: -1 }, undefined, 10), { ok: false, reason: 'bad_army' });
   assert.deepEqual(game.callRally(1, x, y, {}, undefined, 10), { ok: false, reason: 'no_troops' });
-  assert.deepEqual(game.callRally(1, x, y, { inf1: 100, arc1: 40 }, undefined, 10).ok, true, 'the embassy of level 3 gathers 500');
+  assert.deepEqual(game.callRally(1, x, y, { inf1: 10, arc1: 4 }, undefined, 10).ok, true, 'the embassy of level 3 gathers 50');
   // Without an embassy there is no rally; a small one limits the caller's own army as well.
-  equip(store, clock, 2, { buildings: { castle: 6 }, troops: { inf1: 100 } });
+  equip(store, clock, 2, { buildings: { castle: 6 }, troops: { inf1: 10 } });
   assert.deepEqual(game.callRally(2, x, y, army, undefined, 10), { ok: false, reason: 'no_embassy' });
-  equip(store, clock, 2, { buildings: { castle: 6, embassy: 1 }, troops: { inf1: 200 } });
+  equip(store, clock, 2, { buildings: { castle: 6, embassy: 1 }, troops: { inf1: 20 } });
   const small = balance.alliance.rallyCapacityByEmbassyLevel[0]!;
   assert.deepEqual(game.callRally(2, x, y, { inf1: small + 1 }, undefined, 10), { ok: false, reason: 'march_size' });
   // A shielded castle and one looted not long ago are refused, as for an attack.
@@ -117,7 +117,7 @@ test('the caller waits at home: soldiers out of the castle, the march slot taken
   const { game, store, clock, at } = w;
   const rally = call(w);
   const view = game.getCity(1);
-  assert.deepEqual(view.city.troops, { inf1: 50, arc1: 40 });
+  assert.deepEqual(view.city.troops, { inf1: 5, arc1: 4 });
   assert.deepEqual([rally.state, rally.departAt, rally.nextEventAt, rally.targetName], ['waiting', clock.now + 10 * 60_000, clock.now + 10 * 60_000, 'Глеб']);
   assert.equal(store.countMarches(1, 'army'), 1);
   assert.deepEqual(game.getCity(TARGET).incoming, [], 'the target learns of a rally when it sets out');
@@ -139,14 +139,14 @@ test('the caller waits at home: soldiers out of the castle, the march slot taken
       state: 'waiting',
       departAt: rally.departAt,
       arriveAt: rally.arriveAt,
-      soldiers: 50,
+      soldiers: 5,
       capacity: balance.alliance.rallyCapacityByEmbassyLevel[2],
       members: undefined,
       mine: false,
       joined: false,
     },
   );
-  assert.deepEqual(seen.rallies[0]!.members, [{ name: 'Анна', soldiers: 50, arrived: true, me: false }]);
+  assert.deepEqual(seen.rallies[0]!.members, [{ name: 'Анна', soldiers: 5, arrived: true, me: false }]);
   assert.equal(game.rallies(1).rallies[0]!.mine, true);
   assert.deepEqual(game.rallies(OUTSIDER).rallies, [], 'a stranger sees nothing');
   assert.deepEqual(game.rallies(TARGET).rallies, []);
@@ -162,26 +162,26 @@ test('the caller waits at home: soldiers out of the castle, the march slot taken
 test('joining: allies only, once, in time, as far as the embassy allows; the army waits in the caller\'s castle', () => {
   const w = world();
   const { game, store, clock, at } = w;
-  const rally = call(w, { inf1: 100, arc1: 40 });
-  assert.deepEqual(game.joinRally(OUTSIDER, rally.id, { inf1: 10 }), { ok: false, reason: 'no_rally' });
-  assert.deepEqual(game.joinRally(2, rally.id + 1000, { inf1: 10 }), { ok: false, reason: 'no_rally' });
-  assert.deepEqual(game.joinRally(2, Number.NaN, { inf1: 10 }), { ok: false, reason: 'no_rally' });
-  assert.deepEqual(game.joinRally(1, rally.id, { inf1: 10 }), { ok: false, reason: 'own_rally' });
+  const rally = call(w, { inf1: 10, arc1: 4 });
+  assert.deepEqual(game.joinRally(OUTSIDER, rally.id, { inf1: 1 }), { ok: false, reason: 'no_rally' });
+  assert.deepEqual(game.joinRally(2, rally.id + 1000, { inf1: 1 }), { ok: false, reason: 'no_rally' });
+  assert.deepEqual(game.joinRally(2, Number.NaN, { inf1: 1 }), { ok: false, reason: 'no_rally' });
+  assert.deepEqual(game.joinRally(1, rally.id, { inf1: 1 }), { ok: false, reason: 'own_rally' });
   assert.deepEqual(game.joinRally(2, rally.id, 'all'), { ok: false, reason: 'bad_army' });
   assert.deepEqual(game.joinRally(2, rally.id, { inf1: 0 }), { ok: false, reason: 'no_troops' });
-  // Room is counted with the armies on the road: 140 of 500 are there.
-  const room = balance.alliance.rallyCapacityByEmbassyLevel[2]! - 140;
-  ok(game.joinRally(2, rally.id, { inf1: 100, arc1: 40 }));
+  // Room is counted with the armies on the road: 14 of 50 are there.
+  const room = balance.alliance.rallyCapacityByEmbassyLevel[2]! - 14;
+  ok(game.joinRally(2, rally.id, { inf1: 10, arc1: 4 }));
   assert.deepEqual(game.joinRally(2, rally.id, { inf1: 1 }), { ok: false, reason: 'already_joined' });
-  equip(store, clock, 3, { troops: { inf1: 400 } });
-  assert.deepEqual(game.joinRally(3, rally.id, { inf1: room - 140 + 1 }), { ok: false, reason: 'rally_full' });
+  equip(store, clock, 3, { troops: { inf1: 40 } });
+  assert.deepEqual(game.joinRally(3, rally.id, { inf1: room - 14 + 1 }), { ok: false, reason: 'rally_full' });
   // One who looted the target not long ago cannot join a raid on it.
   equip(store, clock, 3, { raided: { [`${at[TARGET]!.x}:${at[TARGET]!.y}`]: clock.now + 3_600_000 } });
-  assert.deepEqual(game.joinRally(3, rally.id, { inf1: 10 }), { ok: false, reason: 'cooldown' });
+  assert.deepEqual(game.joinRally(3, rally.id, { inf1: 1 }), { ok: false, reason: 'cooldown' });
   equip(store, clock, 3, { raided: {} });
   // An army that would come at the moment the rally sets out or later is refused.
   clock.now = rally.departAt - 1000;
-  assert.deepEqual(game.joinRally(3, rally.id, { inf1: 10 }), { ok: false, reason: 'too_late' });
+  assert.deepEqual(game.joinRally(3, rally.id, { inf1: 1 }), { ok: false, reason: 'too_late' });
   store.close();
 });
 
@@ -190,21 +190,21 @@ test('a rally sets out on time, fights as one army, and shares survivors, wounde
   const { game, store, at, sent } = w;
   equip(store, w.clock, TARGET, {
     buildings: { castle: 6, wall: 1, hospital: 1, watchtower: 1 },
-    troops: { inf1: 30 },
+    troops: { inf1: 3 },
     resources: { food: 20_000, wood: 20_000, stone: 5_000, gold: 0 },
   });
-  const rally = call(w, { inf1: 60, arc1: 30 });
-  const joined2 = rallyOf(ok(game.joinRally(2, rally.id, { inf1: 80, arc1: 20 })).view);
-  const joined3 = rallyOf(ok(game.joinRally(3, rally.id, { arc1: 40 })).view);
+  const rally = call(w, { inf1: 6, arc1: 3 });
+  const joined2 = rallyOf(ok(game.joinRally(2, rally.id, { inf1: 8, arc1: 2 })).view);
+  const joined3 = rallyOf(ok(game.joinRally(3, rally.id, { arc1: 4 })).view);
   assert.deepEqual([joined2.state, joined2.rallyLeader, joined2.targetName, joined2.rallyX], ['going', 'Анна', 'Глеб', at[TARGET]!.x]);
   assert.deepEqual(game.getCity(1).incoming, [], 'allies on their way to the caller are no attack on him');
 
   to(w, Math.max(joined2.arriveAt, joined3.arriveAt));
   assert.deepEqual(game.getCity(2).marches.map((m) => [m.state, m.nextEventAt]), [['stationed', NEVER]]);
   assert.deepEqual(game.rallies(3).rallies[0]!.members.map((m) => [m.name, m.soldiers, m.arrived, m.me]), [
-    ['Анна', 90, true, false],
-    ['Борис', 100, true, false],
-    ['Вера', 40, true, true],
+    ['Анна', 9, true, false],
+    ['Борис', 10, true, false],
+    ['Вера', 4, true, true],
   ]);
   assert.equal(game.getCity(3).alliance!.rallies, undefined, 'nothing more to join');
 
@@ -220,7 +220,7 @@ test('a rally sets out on time, fights as one army, and shares survivors, wounde
   );
   // The target hears of one army: the rally, with all its soldiers (he has a watchtower).
   const alarm = game.getCity(TARGET).incoming;
-  assert.deepEqual(alarm.map((a) => [a.kind, a.attackerName, a.soldiers, a.rally, a.arriveAt]), [['attack', 'Анна', 230, true, marching.arriveAt]]);
+  assert.deepEqual(alarm.map((a) => [a.kind, a.attackerName, a.soldiers, a.rally, a.arriveAt]), [['attack', 'Анна', 23, true, marching.arriveAt]]);
   assert.ok(sent.some((s) => s.to === TARGET && s.event.kind === 'incoming' && s.event.rally === true));
   // On the map the rally is one march; the allies ride along unseen.
   const seen = game.mapMarches(OUTSIDER, 0, 0, 999, 999);
@@ -233,10 +233,10 @@ test('a rally sets out on time, fights as one army, and shares survivors, wounde
   const defenderBefore = before(TARGET);
   const woundedBefore = [1, 2, 3].map((id) => armySize(before(id).wounded));
   to(w, marching.arriveAt);
-  const brought = [{ inf1: 60, arc1: 30 }, { inf1: 80, arc1: 20 }, { arc1: 40 }];
+  const brought = [{ inf1: 6, arc1: 3 }, { inf1: 8, arc1: 2 }, { arc1: 4 }];
   const reports = [1, 2, 3].map((id) => reportsOf(game, id, 'attack')[0]!);
   assert.equal(reports[0]!.outcome, 'won');
-  for (const report of reports) assert.deepEqual(report.rally, { leaderName: 'Анна', members: 3, soldiers: 230 });
+  for (const report of reports) assert.deepEqual(report.rally, { leaderName: 'Анна', members: 3, soldiers: 23 });
   // Every soldier is somewhere: on the way home or lost; the lost of each add up to the battle's.
   const marches = [1, 2, 3].map((id) => game.getCity(id).marches.find((m) => m.kind === 'rally'));
   for (const troop of ['inf1', 'arc1'] as const) {
@@ -288,17 +288,17 @@ test('the caller calls the rally off before it sets out: everybody goes home and
   const w = world();
   const { game, store, sent } = w;
   const rally = call(w);
-  const joined = rallyOf(ok(game.joinRally(2, rally.id, { inf1: 30 })).view);
+  const joined = rallyOf(ok(game.joinRally(2, rally.id, { inf1: 3 })).view);
   to(w, joined.arriveAt);
   sent.length = 0;
   const after = ok(game.recallMarch(1, rally.id)).view;
   assert.deepEqual(after.marches, []);
-  assert.deepEqual(after.city.troops, { inf1: 100, arc1: 40 }, 'the caller\'s army never left');
+  assert.deepEqual(after.city.troops, { inf1: 10, arc1: 4 }, 'the caller\'s army never left');
   const back = rallyOf(game.getCity(2));
   assert.equal(back.state, 'returning');
   assert.deepEqual(sent.map((s) => [s.to, s.event.kind, 'reason' in s.event ? s.event.reason : '']), [[2, 'rally_off', 'cancelled']]);
   to(w, back.returnAt!);
-  assert.deepEqual(game.getCity(2).city.troops, { inf1: 100, arc1: 40 });
+  assert.deepEqual(game.getCity(2).city.troops, { inf1: 10, arc1: 4 });
   assert.equal(store.countMarches(1, 'army') + store.countMarches(2, 'army'), 0);
   assert.deepEqual(game.recallMarch(1, rally.id), { ok: false, reason: 'no_such_march' });
   store.close();
@@ -308,10 +308,10 @@ test('an ally takes his army back before the rally sets out, on the road or from
   const w = world();
   const { game, store } = w;
   const rally = call(w);
-  const going = rallyOf(ok(game.joinRally(2, rally.id, { inf1: 30 })).view);
+  const going = rallyOf(ok(game.joinRally(2, rally.id, { inf1: 3 })).view);
   const turned = rallyOf(ok(game.recallMarch(2, going.id)).view);
   assert.equal(turned.state, 'returning');
-  const waiting = rallyOf(ok(game.joinRally(3, rally.id, { inf1: 30 })).view);
+  const waiting = rallyOf(ok(game.joinRally(3, rally.id, { inf1: 3 })).view);
   to(w, waiting.arriveAt);
   assert.equal(rallyOf(ok(game.recallMarch(3, waiting.id)).view).state, 'returning');
   assert.deepEqual(game.rallies(1).rallies[0]!.members.map((m) => m.name), ['Анна']);
@@ -325,15 +325,15 @@ test('a shield or an alliance at the time of setting out call the rally off', ()
   for (const change of ['shielded', 'allied'] as const) {
     const w = world();
     const { game, store, clock, sent } = w;
-    const rally = call(w, { inf1: 50 });
-    const joined = rallyOf(ok(game.joinRally(2, rally.id, { inf1: 30 })).view);
+    const rally = call(w, { inf1: 5 });
+    const joined = rallyOf(ok(game.joinRally(2, rally.id, { inf1: 3 })).view);
     to(w, joined.arriveAt);
     if (change === 'shielded') equip(store, clock, TARGET, { shieldUntil: rally.departAt + 3_600_000 });
     if (change === 'allied') ok(game.alliance.join(TARGET, game.getCity(1).alliance!.id));
     sent.length = 0;
     to(w, rally.departAt);
     assert.deepEqual(game.getCity(1).marches, [], change);
-    assert.deepEqual(game.getCity(1).city.troops, { inf1: 100, arc1: 40 }, change);
+    assert.deepEqual(game.getCity(1).city.troops, { inf1: 10, arc1: 4 }, change);
     assert.equal(rallyOf(game.getCity(2)).state, 'returning', change);
     const told = sent.filter((s) => s.event.kind === 'rally_off').map((s) => [s.to, 'reason' in s.event ? s.event.reason : '']);
     assert.deepEqual(told, [[2, change], [1, change]], change);
@@ -347,8 +347,8 @@ test('one who looted the target meanwhile does not ride with the rally; the call
   const { game, store, clock, at, sent } = w;
   const key = `${at[TARGET]!.x}:${at[TARGET]!.y}`;
   const rally = call(w);
-  const joined = rallyOf(ok(game.joinRally(2, rally.id, { inf1: 30 })).view);
-  ok(game.joinRally(3, rally.id, { inf1: 30 }));
+  const joined = rallyOf(ok(game.joinRally(2, rally.id, { inf1: 3 })).view);
+  ok(game.joinRally(3, rally.id, { inf1: 3 }));
   to(w, joined.arriveAt + 60_000);
   // Player 2 raided the castle on his own in the meantime.
   equip(store, clock, 2, { raided: { [key]: rally.departAt + 3_600_000 } });
@@ -372,8 +372,8 @@ test('leaving the alliance: the rally one called is off, from another\'s one goe
   const w = world();
   const { game, store } = w;
   const rally = call(w);
-  const joined = rallyOf(ok(game.joinRally(2, rally.id, { inf1: 30 })).view);
-  ok(game.joinRally(3, rally.id, { inf1: 30 }));
+  const joined = rallyOf(ok(game.joinRally(2, rally.id, { inf1: 3 })).view);
+  ok(game.joinRally(3, rally.id, { inf1: 3 }));
   to(w, joined.arriveAt);
   ok(game.alliance.leave(3));
   assert.equal(rallyOf(game.getCity(3)).state, 'returning');
@@ -382,7 +382,7 @@ test('leaving the alliance: the rally one called is off, from another\'s one goe
   ok(game.alliance.transfer(1, w.at[2]!.x, w.at[2]!.y));
   ok(game.alliance.leave(1));
   assert.deepEqual(game.getCity(1).marches, []);
-  assert.deepEqual(game.getCity(1).city.troops, { inf1: 100, arc1: 40 });
+  assert.deepEqual(game.getCity(1).city.troops, { inf1: 10, arc1: 4 });
   assert.equal(rallyOf(game.getCity(2)).state, 'returning');
   store.close();
 });
@@ -390,9 +390,9 @@ test('leaving the alliance: the rally one called is off, from another\'s one goe
 test('a rally that meets a stronger garrison: the dead stay dead, the caller\'s hero comes home alone if all fell', () => {
   const w = world();
   const { game, store, clock } = w;
-  equip(store, clock, TARGET, { buildings: { castle: 6, wall: 6, hospital: 1 }, troops: { inf1: 2000 } });
-  const rally = call(w, { arc1: 10 });
-  const joined = rallyOf(ok(game.joinRally(2, rally.id, { arc1: 10 })).view);
+  equip(store, clock, TARGET, { buildings: { castle: 6, wall: 6, hospital: 1 }, troops: { inf1: 200 } });
+  const rally = call(w, { arc1: 1 });
+  const joined = rallyOf(ok(game.joinRally(2, rally.id, { arc1: 1 })).view);
   to(w, joined.arriveAt);
   to(w, rally.departAt);
   to(w, rallyOf(game.getCity(1)).arriveAt);
@@ -400,7 +400,7 @@ test('a rally that meets a stronger garrison: the dead stay dead, the caller\'s 
     const report = reportsOf(game, id, 'attack')[0]!;
     assert.equal(report.outcome, 'lost');
     assert.deepEqual(report.loot, {});
-    assert.equal(armySize(report.lost), 10);
+    assert.equal(armySize(report.lost), 1);
     assert.deepEqual(game.getCity(id).marches, []);
     assert.equal(store.countMarches(id, 'army'), 0);
   }
@@ -413,9 +413,9 @@ test('an ally who comes over to the target\'s alliance on the way, or loots it m
   const { game, store, clock, at } = w;
   equip(store, clock, TARGET, { troops: {}, resources: { food: 20_000, wood: 20_000, stone: 0, gold: 0 } });
   const theirs = ok(game.alliance.create(TARGET, 'Чужие', 'ЧЖ', true)).view.alliance!.id;
-  const rally = call(w, { inf1: 50 });
-  const joined2 = rallyOf(ok(game.joinRally(2, rally.id, { inf1: 30 })).view);
-  ok(game.joinRally(3, rally.id, { inf1: 30 }));
+  const rally = call(w, { inf1: 5 });
+  const joined2 = rallyOf(ok(game.joinRally(2, rally.id, { inf1: 3 })).view);
+  ok(game.joinRally(3, rally.id, { inf1: 3 }));
   to(w, joined2.arriveAt + 60_000);
   to(w, rally.departAt);
   // On the way player 2 goes over to the target, and player 3 loots it with another army.
@@ -427,7 +427,7 @@ test('an ally who comes over to the target\'s alliance on the way, or loots it m
   assert.deepEqual([reportsOf(game, 2, 'attack')[0]!.outcome, reportsOf(game, 3, 'attack')[0]!.outcome], ['allied', 'cooldown']);
   for (const id of [2, 3]) {
     const back = rallyOf(game.getCity(id));
-    assert.deepEqual([back.state, back.troops, back.loot], ['returning', { inf1: 30 }, null]);
+    assert.deepEqual([back.state, back.troops, back.loot], ['returning', { inf1: 3 }, null]);
   }
   const caller = reportsOf(game, 1, 'attack')[0]!;
   assert.equal(caller.outcome, 'won');
@@ -440,19 +440,19 @@ test('the caller\'s army waiting at home defends his castle; if it falls, the ra
   const w = world();
   const { game, store, clock, at, sent } = w;
   // The caller sends his whole army into the rally: it still stands in his castle and fights there.
-  const rally = call(w, { inf1: 100, arc1: 40 });
-  const joined = rallyOf(ok(game.joinRally(2, rally.id, { inf1: 30 })).view);
+  const rally = call(w, { inf1: 10, arc1: 4 });
+  const joined = rallyOf(ok(game.joinRally(2, rally.id, { inf1: 3 })).view);
   to(w, joined.arriveAt);
-  equip(store, clock, OUTSIDER, { troops: { inf1: 2000 } });
-  const attack = ok(game.sendAttack(OUTSIDER, at[1]!.x, at[1]!.y, { inf1: 230 })).view.marches.find((m) => m.kind === 'attack')!;
+  equip(store, clock, OUTSIDER, { troops: { inf1: 200 } });
+  const attack = ok(game.sendAttack(OUTSIDER, at[1]!.x, at[1]!.y, { inf1: 23 })).view.marches.find((m) => m.kind === 'attack')!;
   sent.length = 0;
   to(w, attack.arriveAt);
   const defense = reportsOf(game, 1, 'defense')[0]!;
-  assert.equal(defense.battle.defender.reduce((sum, g) => sum + g.before, 0), 140, 'the waiting army fought');
+  assert.equal(defense.battle.defender.reduce((sum, g) => sum + g.before, 0), 14, 'the waiting army fought');
   assert.equal(defense.allies, undefined, 'it is not counted as allies');
   const left = game.getCity(1).marches.find((m) => m.kind === 'rally');
   const lost = armySize(defense.lost);
-  assert.equal((left ? armySize(left.troops ?? {}) : 0) + lost, 140, 'every soldier is either still waiting or among the lost');
+  assert.equal((left ? armySize(left.troops ?? {}) : 0) + lost, 14, 'every soldier is either still waiting or among the lost');
   if (!left) {
     assert.equal(rallyOf(game.getCity(2)).state, 'returning');
     assert.ok(sent.some((s) => s.to === 2 && s.event.kind === 'rally_off' && s.event.reason === 'fallen'));
@@ -464,13 +464,13 @@ test('while a rally gathers, strangers see the allies walking to it as reinforce
   const w = world();
   const { game, store } = w;
   const rally = call(w);
-  ok(game.joinRally(2, rally.id, { inf1: 30 }));
+  ok(game.joinRally(2, rally.id, { inf1: 3 }));
   assert.deepEqual(game.mapMarches(TARGET, 0, 0, 999, 999).map((m) => m.kind), ['reinforce']);
   assert.deepEqual(game.mapMarches(OUTSIDER, 0, 0, 999, 999).map((m) => m.kind), ['reinforce']);
   store.close();
 
   const v = world();
-  const attack = ok(v.game.sendAttack(3, v.at[TARGET]!.x, v.at[TARGET]!.y, { inf1: 10 })).view.marches.find((m) => m.kind === 'attack')!;
+  const attack = ok(v.game.sendAttack(3, v.at[TARGET]!.x, v.at[TARGET]!.y, { inf1: 1 })).view.marches.find((m) => m.kind === 'attack')!;
   equip(v.store, v.clock, 3, { raided: { [`${v.at[TARGET]!.x}:${v.at[TARGET]!.y}`]: attack.arriveAt + 3_600_000 } });
   to(v, attack.arriveAt);
   assert.equal(reportsOf(v.game, 3, 'attack')[0]!.outcome, 'cooldown');

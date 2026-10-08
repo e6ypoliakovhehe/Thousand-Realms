@@ -49,20 +49,20 @@ test('an army gathers at a node and brings soldiers and load home', () => {
   const w = world();
   const { game, store, clock } = w;
   game.ensurePlayer(1, 'А');
-  equip(w, 1, { buildings: { ...store.getCity(1)!.city.buildings, castle: 3 }, troops: { inf1: 30 } });
+  equip(w, 1, { buildings: { ...store.getCity(1)!.city.buildings, castle: 3 }, troops: { inf1: 3 } });
   const home = game.getCity(1).position;
   const node = nearestNode(home, 1);
   const before = game.getCity(1).city;
 
-  const sent = game.sendForage(1, node.x, node.y, { inf1: 20 });
+  const sent = game.sendForage(1, node.x, node.y, { inf1: 2 });
   assert.ok(sent.ok, JSON.stringify(sent.ok ? null : sent));
   assert.equal(sent.view.city.foragesSent ?? 0, 0, 'sending alone earns nothing');
-  assert.deepEqual(sent.view.city.troops, { inf1: 10 }, 'the soldiers leave the castle');
+  assert.deepEqual(sent.view.city.troops, { inf1: 1 }, 'the soldiers leave the castle');
   assert.equal(sent.view.city.stamina?.value ?? null, before.stamina?.value ?? null, 'gathering costs no action points');
   const march = sent.view.marches[0]!;
   assert.equal(march.kind, 'forage');
-  assert.equal(march.capacity, armyLoad(balance, { inf1: 20 }));
-  const travel = armyTravelMs(balance, before, { inf1: 20 }, tileDistance(home.x, home.y, node.x, node.y));
+  assert.equal(march.capacity, armyLoad(balance, { inf1: 2 }));
+  const travel = armyTravelMs(balance, before, { inf1: 2 }, tileDistance(home.x, home.y, node.x, node.y));
   assert.equal(march.arriveAt, clock.now + travel);
 
   clock.now = march.arriveAt;
@@ -82,7 +82,7 @@ test('an army gathers at a node and brings soldiers and load home', () => {
   clock.now = loading.gatherUntil! + travel;
   const done = game.getCity(1);
   assert.equal(done.marches.length, 0);
-  assert.deepEqual(done.city.troops, { inf1: 30 }, 'every soldier is back');
+  assert.deepEqual(done.city.troops, { inf1: 3 }, 'every soldier is back');
   assert.equal(done.city.resources.wood, before.resources.wood + amount);
   assert.equal(done.city.resourcesGathered ?? 0, (before.resourcesGathered ?? 0) + amount);
   store.close();
@@ -92,14 +92,14 @@ test('an army sent to gather takes an army slot, and a recall leaves the rest in
   const w = world();
   const { game, store, clock } = w;
   game.ensurePlayer(1, 'А');
-  equip(w, 1, { buildings: { ...store.getCity(1)!.city.buildings, castle: 3 }, troops: { inf1: 200 } });
+  equip(w, 1, { buildings: { ...store.getCity(1)!.city.buildings, castle: 3 }, troops: { inf1: 20 } });
   const home = game.getCity(1).position;
   const node = nearestNode(home, 0);
   const other = nearestNode(home, 0, 1);
-  const sent = game.sendForage(1, node.x, node.y, { inf1: 60 });
+  const sent = game.sendForage(1, node.x, node.y, { inf1: 6 });
   assert.ok(sent.ok, JSON.stringify(sent.ok ? null : sent));
   // Castle 3 has one army slot: it is taken.
-  assert.deepEqual(game.sendForage(1, other.x, other.y, { inf1: 10 }), { ok: false, reason: 'no_free_march' });
+  assert.deepEqual(game.sendForage(1, other.x, other.y, { inf1: 1 }), { ok: false, reason: 'no_free_march' });
   // The caravan is free: it may go to another node, not to this one.
   assert.deepEqual(game.sendGather(1, node.x, node.y), { ok: false, reason: 'already_sent' });
   assert.ok(game.sendGather(1, other.x, other.y).ok);
@@ -125,10 +125,10 @@ test('sending an army to gather is refused when it cannot go', () => {
   const node = nearestNode(home, 0);
   assert.deepEqual(game.sendForage(1, home.x, home.y), { ok: false, reason: 'not_a_node' });
   assert.deepEqual(game.sendForage(1, node.x, node.y), { ok: false, reason: 'no_troops' });
-  equip(w, 1, { troops: { inf1: 5 } });
-  assert.deepEqual(game.sendForage(1, node.x, node.y, { inf1: 6 }), { ok: false, reason: 'no_troops' });
+  equip(w, 1, { troops: { inf1: 1 } });
+  assert.deepEqual(game.sendForage(1, node.x, node.y, { inf1: 2 }), { ok: false, reason: 'no_troops' });
   assert.deepEqual(game.sendForage(1, node.x, node.y, { inf1: -1 }), { ok: false, reason: 'bad_army' });
-  assert.deepEqual(game.sendForage(1, node.x, node.y, { inf1: 5 }, 'nobody'), { ok: false, reason: 'unknown_hero' });
-  assert.ok(game.sendForage(1, node.x, node.y, { inf1: 5 }).ok);
+  assert.deepEqual(game.sendForage(1, node.x, node.y, { inf1: 1 }, 'nobody'), { ok: false, reason: 'unknown_hero' });
+  assert.ok(game.sendForage(1, node.x, node.y, { inf1: 1 }).ok);
   store.close();
 });
