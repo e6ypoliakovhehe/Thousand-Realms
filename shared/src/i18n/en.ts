@@ -1492,6 +1492,22 @@ export const EN: Record<string, string> = {
   'Написать': 'Write',
   '✉️ Игрок {0} написал вам личное сообщение. Прочитать можно в чате игры, вкладка «Личные».':
     '✉️ {0} sent you a private message. Read it in the game chat, on the “Private” tab.',
+  // Avatars (Р-144)
+  'Такого аватара нет.': 'There is no such avatar.',
+  'Картинка не подошла. Попробуйте другую.': 'This picture did not fit. Try another one.',
+  'Свои картинки можно загружать до 5 раз в сутки. Аватары из набора — без ограничений.': 'You can upload your own pictures up to 5 times a day. Avatars from the set have no limit.',
+  'Загрузка своих картинок для вас пока закрыта. Аватары из набора доступны.': 'Uploading your own pictures is closed to you for now. Avatars from the set are available.',
+  'В Telegram нет фото профиля или оно скрыто настройками.': 'Your Telegram profile has no photo, or its settings hide it.',
+  'Сменить аватар': 'Change avatar',
+  'Первая буква имени': 'First letter of the name',
+  'Загрузить своё': 'Upload your own',
+  'Фото из Telegram': 'Photo from Telegram',
+  'Свою картинку видят все игроки. На чужие картинки можно пожаловаться; неподходящую владелец игры уберёт.': 'All players see your picture. Pictures of others can be reported; the owner of the game removes unsuitable ones.',
+  'Масштаб': 'Zoom',
+  'Передвиньте картинку и выберите масштаб.': 'Drag the picture and choose the zoom.',
+  'Поставить': 'Set',
+  'Эту картинку не получилось открыть. Попробуйте JPEG или PNG.': 'This picture could not be opened. Try a JPEG or PNG.',
+  'Пожаловаться на аватар': 'Report avatar',
 };
 
 /** English nouns for counts, keyed by the first of the three Russian forms: [one, many]. */

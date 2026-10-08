@@ -25,6 +25,8 @@ import { STATS_SCHEMA, createStatsStore } from './statsStore.ts';
 import type { StatsStore } from './statsStore.ts';
 import { ALLIANCE_SCHEMA, createAllianceStore } from './allianceStore.ts';
 import { DM_SCHEMA, ERASE_DM, createDmStore } from './dmStore.ts';
+import { AVATAR_SCHEMA, ERASE_AVATAR, createAvatarStore } from './avatarStore.ts';
+import type { AvatarStore } from './avatarStore.ts';
 import type { DmStore } from './dmStore.ts';
 import type { AllianceStore, MessageRow } from './allianceStore.ts';
 
@@ -72,6 +74,8 @@ export interface CityRecord {
 export interface StoredCastle {
   playerId: number;
   name: string;
+  /** What the owner shows as his avatar (Р-144); null for the first letter of his name. */
+  avatar: string | null;
   x: number;
   y: number;
   level: number;
@@ -232,6 +236,8 @@ export interface Store {
   anticheat: AnticheatStore;
   /** Reports players send from the game (Р-109). */
   feedback: FeedbackStore;
+  /** Avatars of players: the choice, uploaded pictures, complaints (Р-144). */
+  avatars: AvatarStore;
   /** What the owner's panel reads: play time, money, crystals, castles, actions (stats.ts). */
   stats: StatsStore;
   /** Runs the function as one transaction: everything it writes is saved together or not at all. */
@@ -1037,6 +1043,7 @@ export const MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX alliance_points_log_of ON alliance_points_log (alliance_id, id);
 `,
+  AVATAR_SCHEMA,
 ];
 
 /** An announcement of the owner, in both languages of the game. */
@@ -1276,6 +1283,7 @@ export function openStore(path: string): Store {
     ...ERASE_ANTICHEAT,
     ...ERASE_FEEDBACK,
     ...ERASE_DM,
+    ...ERASE_AVATAR,
     'DELETE FROM cities WHERE player_id = ?',
     'DELETE FROM players WHERE id = ?',
   ].map((sql) => db.prepare(sql));
@@ -1318,11 +1326,12 @@ export function openStore(path: string): Store {
   );
   const countIn = db.prepare('SELECT COUNT(*) AS n FROM cities WHERE x BETWEEN ? AND ? AND y BETWEEN ? AND ?');
   const selectIn = db.prepare(
-    `SELECT c.player_id, p.name, c.x, c.y, c.shield_until, c.shield_newbie,
+    `SELECT c.player_id, p.name, pa.avatar, c.x, c.y, c.shield_until, c.shield_newbie,
             CASE WHEN c.castle_next_at IS NOT NULL AND c.castle_next_at <= ?
                  THEN c.castle_next_level ELSE c.castle_level END AS level,
             m.alliance_id, a.tag AS alliance_tag
        FROM cities c JOIN players p ON p.id = c.player_id
+       LEFT JOIN player_avatars pa ON pa.player_id = c.player_id
        LEFT JOIN alliance_members m ON m.player_id = c.player_id
        LEFT JOIN alliances a ON a.id = m.alliance_id
       WHERE c.x BETWEEN ? AND ? AND c.y BETWEEN ? AND ?
@@ -1562,6 +1571,7 @@ export function openStore(path: string): Store {
     accounts: createAccountStore(db),
     anticheat: createAnticheatStore(db),
     feedback: createFeedbackStore(db),
+    avatars: createAvatarStore(db),
     stats: createStatsStore(db),
     transaction,
     savepoint,
@@ -1657,6 +1667,7 @@ export function openStore(path: string): Store {
       return (selectIn.all(now, x0, x1, y0, y1) as Row[]).map((row) => ({
         playerId: Number(row.player_id),
         name: String(row.name),
+        avatar: typeof row.avatar === 'string' ? row.avatar : null,
         x: Number(row.x),
         y: Number(row.y),
         level: Number(row.level),

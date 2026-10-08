@@ -148,6 +148,9 @@ import type { Mailer } from './notify/mail.ts';
 import { RANKED_ALLIANCES, RANKED_PLAYERS, buildRankings } from './rankings.ts';
 import type { Rankings } from './rankings.ts';
 import type { AllianceActions } from './alliances.ts';
+import { avatarField } from '../../shared/src/avatars.ts';
+import { createAvatarActions } from './avatars.ts';
+import type { AvatarActions } from './avatars.ts';
 import { createDmActions } from './dms.ts';
 import type { DmActions } from './dms.ts';
 import { ACCOUNT_ID_FROM } from './store/accountStore.ts';
@@ -212,6 +215,8 @@ export interface GameDeps {
   gameLink?: (startParam: string) => string | null;
   /** Sends the codes of e-mail login (Р-092). Absent = no mail. */
   mailer?: Mailer | null;
+  /** Fetches a Telegram user's profile photo for his avatar (Р-144). Absent = no bot. */
+  telegramPhoto?: (telegramId: number) => Promise<Uint8Array | null>;
   /** Local development: with no mailer an e-mail code goes to the log and back to the page. */
   devCodes?: boolean;
   /** Keys the hashes of e-mail codes. Tests may leave it out: a random one is made. */
@@ -291,6 +296,8 @@ export interface Game {
   alliance: AllianceActions;
   /** Private conversations of two players (Р-142). */
   dm: DmActions;
+  /** Avatars: stock, uploaded, from Telegram; complaints about them (Р-144). */
+  avatar: AvatarActions;
   /** Accounts: the ways into an account, e-mail codes, links to Telegram (Р-092). */
   accounts: Accounts;
   /**
@@ -2126,7 +2133,7 @@ export function createGame(deps: GameDeps): Game {
       incoming,
       shutGates: shutGatesFor(playerId),
       position: { x: record.x, y: record.y },
-      player: { id: player.id, name: player.name },
+      player: { id: player.id, name: player.name, ...avatarField(store.avatars.of(playerId)) },
       alliance: mine && toJoin > 0 ? { ...mine, rallies: toJoin } : mine,
       dm: dm.news(playerId),
       guests: store.reinforcementsAt(record.x, record.y).map((march) => ({
@@ -2205,6 +2212,18 @@ export function createGame(deps: GameDeps): Game {
     },
   });
 
+  const avatar = createAvatarActions({
+    store,
+    now,
+    act,
+    seen,
+    canSee,
+    requirePlayer(playerId) {
+      if (!store.getPlayer(playerId)) throw new GameError('unknown_player');
+    },
+    ...(deps.telegramPhoto ? { telegramPhoto: deps.telegramPhoto } : {}),
+  });
+
   // Accounts let players in through game.ensurePlayer, which is made just below.
   let self: Game | null = null;
   const accounts = createAccounts({
@@ -2221,6 +2240,7 @@ export function createGame(deps: GameDeps): Game {
   self = {
     alliance,
     dm,
+    avatar,
     accounts,
     processDue,
     here: seen,
@@ -3016,7 +3036,7 @@ export function createGame(deps: GameDeps): Game {
       const alliance = allianceRank !== undefined ? ranked.alliances[allianceRank - 1] : undefined;
       return {
         at: ranked.at,
-        players: ranked.players.slice(0, RANKED_PLAYERS).map(({ playerId: _id, ...row }) => row),
+        players: ranked.players.slice(0, RANKED_PLAYERS).map(({ playerId: id, ...row }) => ({ ...row, ...avatarField(store.avatars.of(id)) })),
         alliances: ranked.alliances.slice(0, RANKED_ALLIANCES),
         me: rank !== undefined ? { rank, power: ranked.players[rank - 1]!.power } : null,
         myAlliance: alliance ? { rank: alliance.rank, power: alliance.power } : null,
@@ -3256,6 +3276,7 @@ export function createGame(deps: GameDeps): Game {
       const viewerAlliance = store.alliances.membership(viewerId)?.allianceId ?? null;
       const castles: CastleOnMap[] = store.castlesIn(x0, y0, x1, y1, at).filter(visible).map((castle) => ({
         name: castle.name,
+        ...avatarField(castle.avatar),
         x: castle.x,
         y: castle.y,
         level: castle.level,

@@ -55,6 +55,8 @@ import type { StaticFile } from './http/static.ts';
 import { netKey, networkOf } from './anticheat.ts';
 import type { ActionRow } from './store/anticheatStore.ts';
 import { FEEDBACK_BODY_BYTES } from './feedback.ts';
+import type { AvatarOutcome } from './avatars.ts';
+import { AVATAR_MAX_BYTES } from '../../shared/src/avatars.ts';
 import type { Feedback } from './feedback.ts';
 import { PANEL_DAYS } from './stats.ts';
 import type { Dashboard } from './stats.ts';
@@ -131,6 +133,8 @@ const ACCOUNT_STATUS: Record<string, number> = {
 };
 
 const MAX_BODY_BYTES = 64 * 1024;
+/** An avatar comes in base64, a third larger than the picture, with a little JSON around it. */
+const AVATAR_BODY_BYTES = Math.ceil((AVATAR_MAX_BYTES * 4) / 3) + 1024;
 /** The widest area one request for other players' marches may cover, tiles per side. */
 const MAX_MARCHES_SPAN = 150;
 /** Refusals that mean the request itself is malformed, not that the rules forbid it right now. */
@@ -397,6 +401,13 @@ export function createApp(deps: AppDeps): Server {
     sendJson(res, 200, outcome.devCode ? { ok: true, devCode: outcome.devCode } : { ok: true });
   }
 
+  /** An avatar request the server refused: a bad picture is the page's fault, the rest is the state of the game. */
+  function avatarDone(outcome: AvatarOutcome): void {
+    if (outcome.ok) return;
+    const status = outcome.reason.startsWith('bad_') ? 400 : outcome.reason === 'too_many' ? 429 : outcome.reason === 'no_player' ? 404 : 409;
+    throw new HttpError(status, outcome.reason);
+  }
+
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     let url: URL;
     try {
@@ -609,6 +620,32 @@ export function createApp(deps: AppDeps): Server {
         const sent = deps.feedback.send(session.playerId, body);
         if (!sent.ok) throw new HttpError(sent.reason === 'too_many' ? 429 : 400, sent.reason);
         return sendJson(res, 200, { id: sent.id });
+      }
+
+      // Avatars (Р-144): a stock one, a picture of one's own, a Telegram photo; complaints about pictures of others.
+      if (method === 'POST' && path === '/api/avatar') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        avatarDone(game.avatar.choose(session.playerId, body.avatar));
+        return sendJson(res, 200, game.getCity(session.playerId) satisfies CityResponse);
+      }
+      if (method === 'POST' && path === '/api/avatar/upload') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req, AVATAR_BODY_BYTES);
+        avatarDone(game.avatar.upload(session.playerId, body.image));
+        return sendJson(res, 200, game.getCity(session.playerId) satisfies CityResponse);
+      }
+      if (method === 'GET' && path === '/api/avatar/telegram') {
+        const session = requireSession(req);
+        const photo = await game.avatar.telegramPhoto(session.playerId);
+        if (!photo.ok) throw new HttpError(404, photo.reason);
+        return sendJson(res, 200, { image: photo.image });
+      }
+      if (method === 'POST' && path === '/api/avatar/report') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        avatarDone(game.avatar.report(session.playerId, { x: body.x, y: body.y, message: body.message }));
+        return sendJson(res, 200, { ok: true });
       }
 
       if (method === 'POST' && path === '/api/lang') {
@@ -1118,6 +1155,14 @@ export function createApp(deps: AppDeps): Server {
     }
 
     if (method !== 'GET' && method !== 'HEAD') throw new HttpError(405, 'method_not_allowed');
+    // An uploaded avatar (Р-144). Its key changes with every upload, so the browser keeps it for good.
+    const avatarPath = /^\/avatars\/([0-9a-f]{16})$/.exec(path);
+    if (avatarPath) {
+      const image = game.avatar.image(avatarPath[1]!);
+      if (!image) throw new HttpError(404, 'not_found');
+      const headers = { 'content-type': image.type, 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' };
+      return sendBody(res, 200, headers, method === 'HEAD' ? '' : Buffer.from(image.bytes), false);
+    }
     // The service worker (Р-093) lives at the root so that it serves the whole game; the browser checks it for changes itself.
     if (path === '/sw.js') {
       const worker = await statics.resolve('/client/sw.js');

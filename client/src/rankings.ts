@@ -3,6 +3,7 @@ import { t } from '../../shared/src/i18n.ts';
 import type { RankingsResponse } from '../../shared/src/protocol.ts';
 import type { Api } from './api.ts';
 import { el, setText } from './dom.ts';
+import { avatarEl } from './avatars.ts';
 import { icon } from './icons.ts';
 
 /**
@@ -58,7 +59,9 @@ export function createRankings(options: { api: Api; onOpen: () => void }): Ranki
     if (tab === 'players') {
       setText(mine, data.me ? t`Ваше место: ${data.me.rank}, могущество ${formatHud(data.me.power)}` : t('Ваше место появится при следующем подсчёте.'));
       for (const row of data.players) {
-        list.append(line(row.rank, `${row.tag ? `[${row.tag}] ` : ''}${row.name}`, t`замок ${row.castle}`, row.power, data.me?.rank === row.rank));
+        const item = line(row.rank, `${row.tag ? `[${row.tag}] ` : ''}${row.name}`, t`замок ${row.castle}`, row.power, data.me?.rank === row.rank);
+        item.children[1]!.before(avatarEl(row.avatar, row.name));
+        list.append(item);
       }
     } else {
       setText(mine, data.myAlliance ? t`Место вашего альянса: ${data.myAlliance.rank}, могущество ${formatHud(data.myAlliance.power)}` : t('Вы не в альянсе.'));

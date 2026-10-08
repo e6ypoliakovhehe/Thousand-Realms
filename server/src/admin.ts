@@ -262,6 +262,21 @@ export function mutePlayer(store: Store, playerId: number, arg: string | undefin
   return until;
 }
 
+/** Puts the player's avatar back to the first letter of his name (Р-144); the complaints about his pictures close. */
+export function resetAvatar(store: Store, playerId: number, now: number): void {
+  requirePlayer(store, playerId);
+  store.avatars.set(playerId, null);
+  store.avatars.resolve(playerId, now);
+}
+
+/** Forbids the player to upload avatars for a while, for good, or lets him again. Stock ones stay his to choose. */
+export function banAvatarUploads(store: Store, playerId: number, arg: string | undefined, now: number): number | null {
+  requirePlayer(store, playerId);
+  const until = sanctionUntil(arg, now);
+  store.avatars.setBan(playerId, until);
+  return until;
+}
+
 /** Gives the player another name, which his Telegram name no longer replaces. */
 export function renamePlayer(store: Store, playerId: number, rawName: string): string {
   requirePlayer(store, playerId);

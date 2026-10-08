@@ -6,6 +6,8 @@ import { WORLD_CHAT } from './store/allianceStore.ts';
 import { chatOfDm, dmOfChat } from './store/dmStore.ts';
 import type { DmListRow, DmRow } from './store/dmStore.ts';
 import type { Store } from './store/store.ts';
+import { avatarsOf } from './avatars.ts';
+import { avatarField } from '../../shared/src/avatars.ts';
 
 /**
  * Private conversations of two players (Р-142). A part of the game, like the alliances: it runs inside
@@ -68,6 +70,7 @@ export function createDmActions(ctx: DmContext): DmActions {
   const fromRow = (playerId: number, row: DmListRow): DmChatView => ({
     id: row.id,
     name: row.peerName,
+    ...avatarField(store.avatars.of(row.peerId)),
     text: row.lastText,
     at: row.lastAt,
     mine: row.lastMine,
@@ -80,7 +83,7 @@ export function createDmActions(ctx: DmContext): DmActions {
     const row = db.listOf(playerId, LIST_LIMIT).find((r) => r.id === chat.id);
     if (row) return fromRow(playerId, row);
     const peer = peerOf(chat, playerId);
-    return { id: chat.id, name: store.getPlayer(peer)?.name ?? '', text: '', at: chat.lastAt, mine: false, unread: false, blocked: db.blocks(playerId, peer) };
+    return { id: chat.id, name: store.getPlayer(peer)?.name ?? '', ...avatarField(store.avatars.of(peer)), text: '', at: chat.lastAt, mine: false, unread: false, blocked: db.blocks(playerId, peer) };
   }
 
   function open(playerId: number, peer: number): DmOutcome<{ chat: DmChatView }> {
@@ -160,7 +163,8 @@ export function createDmActions(ctx: DmContext): DmActions {
       const messages = store.alliances.messagesOf(chatOfDm(chat.id), after, balance.alliance.chatKeep);
       const newest = messages[messages.length - 1]?.id ?? 0;
       if (newest > (chat.low === playerId ? chat.lowRead : chat.highRead)) ctx.act(() => db.markRead(chat.id, playerId, newest));
-      return messages.map((m) => ({ id: m.id, name: m.name, text: m.text, at: m.at, mine: m.playerId === playerId }));
+      const avatars = avatarsOf(store, messages);
+      return messages.map((m) => ({ id: m.id, name: m.name, ...avatarField(avatars.get(m.playerId)), text: m.text, at: m.at, mine: m.playerId === playerId }));
     },
 
     block(playerId, chatId, on) {

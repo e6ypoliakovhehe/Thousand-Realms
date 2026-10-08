@@ -13,6 +13,8 @@ import {
   grant,
   grantCrystals,
   mutePlayer,
+  resetAvatar,
+  banAvatarUploads,
   parseGrant,
   playerCard,
   renameAlliance,
@@ -67,6 +69,11 @@ import { troopCount } from '../shared/src/troops.ts';
  *   npm run admin -- chat <номер альянса|world> [сколько]   последние сообщения чата альянса или мира
  *   npm run admin -- delmsg <номер>           удалить сообщение чата (жалобы на него закрываются)
  *   npm run admin -- dismiss <номер>          закрыть жалобы на сообщение, не удаляя его
+ *   npm run admin -- avatars [all]            жалобы на загруженные аватары (Р-144)
+ *   npm run admin -- avatar <игрок>           аватар игрока; картинку кладёт рядом с базой: avatar-<игрок>.webp
+ *   npm run admin -- avatar-reset <игрок>     вернуть аватару первую букву имени (жалобы на него закрываются)
+ *   npm run admin -- avatar-ok <игрок>        закрыть жалобы на аватар, оставив его
+ *   npm run admin -- avatar-ban <игрок> <часы|forever|off>   запретить игроку загружать свои картинки (или разрешить)
  *   npm run admin -- week                     недели астрологов: сейчас, следующая, прошлые
  *   npm run admin -- week <неделя>            назначить следующую неделю (например plague или calm)
  *   npm run admin -- announce                 объявления: что показано сейчас и последние
@@ -121,7 +128,7 @@ function cityLines(balance: Balance, city: CityState): string[] {
 async function main(args: string[]): Promise<void> {
   const [command, ...rest] = args;
   if (!command || command === 'help') {
-    console.log('Команды: players [сколько] · player <номер> · grant <номер> food=1000 inf1=20 · shield <номер> <часы|off> · crystals <номер> [+N|-N причина] · stats · report [дней] · panel · support [all] · answer <номер> <текст> · bugs [all] · bug <номер> · bug-answer <номер> <текст> · delete <номер> yes · ban · mute · rename · alliance-rename · complaints · chat · delmsg · dismiss · week [неделя] · announce · broadcast · backup · sales · refund · errors [clear] · suspects [scan] · suspect-ok · log <номер> [часы] · twins <номер>. Подробно — в начале tools/admin.ts');
+    console.log('Команды: players [сколько] · player <номер> · grant <номер> food=1000 inf1=20 · shield <номер> <часы|off> · crystals <номер> [+N|-N причина] · stats · report [дней] · panel · support [all] · answer <номер> <текст> · bugs [all] · bug <номер> · bug-answer <номер> <текст> · delete <номер> yes · ban · mute · rename · alliance-rename · complaints · chat · delmsg · dismiss · avatars · avatar · avatar-reset · avatar-ok · avatar-ban · week [неделя] · announce · broadcast · backup · sales · refund · errors [clear] · suspects [scan] · suspect-ok · log <номер> [часы] · twins <номер>. Подробно — в начале tools/admin.ts');
     return;
   }
   if (command === 'panel') {
@@ -412,6 +419,38 @@ async function main(args: string[]): Promise<void> {
     } else if (command === 'dismiss') {
       store.resolveComplaints(Number(rest[0]), now);
       console.log('Жалобы на сообщение закрыты.');
+    } else if (command === 'avatars') {
+      const list = store.avatars.complaints(50, rest[0] === 'all');
+      if (list.length === 0) console.log('Жалоб на аватары нет.');
+      for (const c of list.reverse()) {
+        const shown = store.avatars.of(c.authorId) === `u:${c.key}` ? 'показан сейчас' : 'уже сменён';
+        console.log(`${store.getPlayer(c.authorId)?.name ?? '?'} (игрок ${c.authorId}) · жалоб: ${c.reports} · ${when(c.firstAt, now)} · ${shown}${c.resolvedAt !== null ? ' · закрыта' : ''}`);
+      }
+      if (list.some((c) => c.resolvedAt === null)) console.log('Посмотреть: avatar <игрок> · убрать: avatar-reset <игрок> · оставить: avatar-ok <игрок> · запретить загрузку: avatar-ban <игрок> <часы>');
+    } else if (command === 'avatar') {
+      const id = Number(rest[0]);
+      if (!Number.isSafeInteger(id) || !store.getPlayer(id)) throw new AdminError(`Игрока ${rest[0] ?? ''} нет`);
+      const avatar = store.avatars.of(id);
+      const key = avatar?.startsWith('u:') ? avatar.slice(2) : null;
+      const image = key ? store.avatars.image(key) : null;
+      console.log(avatar === null ? 'Аватар: первая буква имени.' : key ? `Аватар: своя картинка ${key}.` : `Аватар: из набора игры, «${avatar}».`);
+      if (image) {
+        const file = resolve(dirname(dbPath), `avatar-${id}.${image.type === 'image/webp' ? 'webp' : 'jpg'}`);
+        writeFileSync(file, image.bytes);
+        console.log(`Картинка: ${file}`);
+      }
+      const banned = store.avatars.bannedUntil(id);
+      if (banned !== null && banned > now) console.log(`Загрузка закрыта до ${new Date(banned).toISOString().slice(0, 16).replace('T', ' ')} UTC.`);
+    } else if (command === 'avatar-reset') {
+      resetAvatar(store, Number(rest[0]), now);
+      console.log('Аватар игрока снова первая буква имени, жалобы закрыты.');
+    } else if (command === 'avatar-ok') {
+      store.avatars.resolve(Number(rest[0]), now);
+      console.log('Жалобы на аватар закрыты.');
+    } else if (command === 'avatar-ban') {
+      const id = Number(rest[0]);
+      const until = banAvatarUploads(store, id, rest[1], now);
+      console.log(until === null ? `Игрок ${id} снова может загружать свои картинки.` : `Загрузка картинок для игрока ${id} закрыта до ${new Date(until).toISOString().slice(0, 16).replace('T', ' ')} UTC.`);
     } else if (command === 'delete') {
       const id = Number(rest[0]);
       if (!store.getPlayer(id)) throw new AdminError(`Игрока ${rest[0] ?? ''} нет`);

@@ -1488,3 +1488,36 @@ test('the owner\'s panel opens with its key only, and the shop counts who opened
     await new Promise<void>((resolve) => panel.close(() => resolve()));
   }
 });
+
+test('avatars over HTTP: a stock one, an uploaded picture served by its key, a report, no Telegram photo without a bot', async () => {
+  const token = await loginAs(8181, 'Аватар');
+  const choose = await fetch(`${base}/api/avatar`, { method: 'POST', headers: authed(token), body: JSON.stringify({ avatar: 'crown' }) });
+  assert.equal(choose.status, 200);
+  assert.equal(((await choose.json()) as CityResponse).player.avatar, 'crown');
+  assert.equal((await fetch(`${base}/api/avatar`, { method: 'POST', headers: authed(token), body: JSON.stringify({ avatar: 'nope' }) })).status, 400);
+
+  const webp =
+    'UklGRrwAAABXRUJQVlA4WAoAAAAIAAAAfwAAfwAAVlA4IF4AAACwBgCdASqAAIAAPm02mUmkIyKhIIgAgA2JaW7hdJlwAAE9tiLxBUc9sReIKjntiLxBUc9sReIKjntiLxBNgAD+/mx9//WpkY+sh//+wd/+g7/9B3+ypjDoOECAAAAARVhJRjgAAABNTQAqAAAACAACAQ8AAgAAAAcAAAAmARAAAgAAAAkAAAAuAAAAAFNweUNhbQAAR1BTLUhFUkUAAA==';
+  const upload = await fetch(`${base}/api/avatar/upload`, { method: 'POST', headers: authed(token), body: JSON.stringify({ image: `data:image/webp;base64,${webp}` }) });
+  assert.equal(upload.status, 200);
+  const avatar = ((await upload.json()) as CityResponse).player.avatar ?? '';
+  assert.match(avatar, /^u:[0-9a-f]{16}$/);
+  const picture = await fetch(`${base}/avatars/${avatar.slice(2)}`);
+  assert.equal(picture.status, 200);
+  assert.equal(picture.headers.get('content-type'), 'image/webp');
+  assert.equal(picture.headers.get('x-content-type-options'), 'nosniff');
+  assert.match(picture.headers.get('cache-control') ?? '', /immutable/);
+  const bytes = Buffer.from(await picture.arrayBuffer());
+  assert.equal(bytes.subarray(0, 4).toString(), 'RIFF');
+  assert.ok(!bytes.includes('SpyCam'), 'no EXIF reaches anybody');
+  assert.equal((await fetch(`${base}/avatars/0000000000000000`)).status, 404);
+  assert.equal((await fetch(`${base}/api/avatar/upload`, { method: 'POST', headers: authed(token), body: JSON.stringify({ image: 'data:image/png;base64,AAAA' }) })).status, 400);
+
+  const other = await loginAs(8182, 'Соседка');
+  const castle = store.getCity(8181)!;
+  const report = await fetch(`${base}/api/avatar/report`, { method: 'POST', headers: authed(other), body: JSON.stringify({ x: castle.x, y: castle.y }) });
+  assert.equal(report.status, 200);
+  assert.ok(store.avatars.complaints(50, false).some((c) => c.authorId === 8181));
+  assert.equal((await fetch(`${base}/api/avatar/report`, { method: 'POST', headers: authed(token), body: JSON.stringify({ x: castle.x, y: castle.y }) })).status, 409, 'not one\'s own');
+  assert.equal((await fetch(`${base}/api/avatar/telegram`, { headers: authed(token) })).status, 404);
+});
