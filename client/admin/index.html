@@ -36,6 +36,25 @@
     </form>
 
     <main id="main" hidden></main>
+    <main id="gifts-main" hidden>
+      <section class="card wide gifts">
+        <h2>Подарки в почту</h2>
+        <p class="dim">Письмо с вложением: игрок нажимает «Забрать» один раз. Компенсация, награда мероприятия — что угодно (Р-144).</p>
+        <form id="gift-form" class="gift-form">
+          <label>Кому <input name="to" placeholder="all — всем, или номера игроков: 12, 40, 517" autocomplete="off" required /></label>
+          <label>Что <input name="gift" placeholder="food=10000 crystals=100 inf1=20 speed_any_1h=2" autocomplete="off" required /></label>
+          <details class="gift-ids"><summary>Что можно вложить</summary><p id="gift-ids" class="dim"></p></details>
+          <label>Заголовок <input name="title" maxlength="80" placeholder="Компенсация за сбой" required /></label>
+          <label>Текст <textarea name="text" rows="3" maxlength="1000" placeholder="Простите за перерыв в игре. Вот небольшой подарок."></textarea></label>
+          <label>Title (English) <input name="titleEn" maxlength="80" placeholder="Можно не писать: тогда английские игроки прочтут русский" /></label>
+          <label>Text (English) <textarea name="textEn" rows="3" maxlength="1000"></textarea></label>
+          <label>Забрать за, часов <input name="hours" inputmode="numeric" placeholder="пусто — без срока" autocomplete="off" /></label>
+          <div class="gift-send"><button class="btn primary" type="submit">Отправить</button><span id="gift-result" class="dim"></span></div>
+        </form>
+        <h3>Последние рассылки</h3>
+        <div id="gift-list"></div>
+      </section>
+    </main>
     <p id="error" class="alert page-error" hidden></p>
     <script type="module" src="/client/admin/admin.ts"></script>
   </body>

@@ -1,6 +1,11 @@
-import type { Balance } from '../../../shared/src/balance/types.ts';
-import { formatDuration } from '../../../shared/src/format.ts';
-import type { StoredReport } from '../../../shared/src/protocol.ts';
+import { RESOURCE_IDS, TROOP_IDS } from '../../../shared/src/balance/types.ts';
+import type { Balance, ResourceId } from '../../../shared/src/balance/types.ts';
+import { formatAmount, formatDuration } from '../../../shared/src/format.ts';
+import type { GiftBag } from '../../../shared/src/gifts.ts';
+import { isBoost, isCrystalPack, isSpeedup } from '../../../shared/src/items.ts';
+import type { GiftLetter, StoredReport } from '../../../shared/src/protocol.ts';
+import { ApiError } from '../api.ts';
+import { SPEEDUP_ICONS, boostIcon, itemName } from '../itemText.ts';
 import type { Api } from '../api.ts';
 import { el, setText } from '../dom.ts';
 import { icon } from '../icons.ts';
@@ -11,10 +16,11 @@ import type { GameStore } from '../store.ts';
 import { t } from '../../../shared/src/i18n.ts';
 
 /**
- * The mail: reports of battles and scouting, the game's own letters (plague, event places) and
- * the owner's announcement. The list shows the subjects; a tap opens the letter with its text
+ * The mail: reports of battles and scouting, the game's own letters (plague, event places), letters
+ * with gifts (Р-144) and the owner's announcement. The list shows the subjects; a tap opens the letter with its text
  * (Р-122). A letter not yet opened carries a dot here and counts on the tab; what was read is
- * remembered on this device.
+ * remembered on this device. A letter with a gift counts as unread until its gift is taken (or its
+ * time is over): that the server knows.
  */
 
 export interface MailScreenOptions {
@@ -50,6 +56,14 @@ const EMPTY_TEXT: Record<Filter, string> = {
 };
 
 const GROUP_ICONS: Record<ReportGroup, IconId> = { battle: 'i-troops', scout: 'i-eye', system: 'i-bell' };
+
+const RESOURCE_ICONS: Record<ResourceId, IconId> = { food: 'i-food', wood: 'i-wood', stone: 'i-stone', gold: 'i-gold' };
+
+const CLAIM_ERRORS: Record<string, string> = {
+  claimed: 'Подарок уже получен.',
+  expired: 'Срок письма вышел: подарок забрать нельзя.',
+  no_gift: 'Такого письма нет.',
+};
 
 const RETRY_MS = 5000;
 const SEEN_KEY = 'thegame.mailSeen';
@@ -99,6 +113,16 @@ export function createMailScreen(options: MailScreenOptions): MailScreen {
   let seen = loadSeen(store.view().lastReportId);
   /** The open letter: a report's id, or 'notice' for the announcement; null shows the list. */
   let opened: number | 'notice' | null = null;
+  /** Letters with gifts, and the newest of them the list was loaded with. */
+  let letters: GiftLetter[] = [];
+  let loadedGiftId = -1;
+  let loadingGifts = false;
+  let giftsFailedAt = -Infinity;
+  /** The open letter with a gift; it takes the place of `opened`. */
+  let openedGift: number | null = null;
+  let claiming = false;
+  /** What the last «Забрать» brought, or why it did not: shown in the open letter. */
+  let claimNote: { id: number; text: string } | null = null;
 
   root.textContent = '';
   root.classList.add('screen-column');
@@ -133,6 +157,9 @@ export function createMailScreen(options: MailScreenOptions): MailScreen {
   root.append(scroll);
 
   const isUnread = (id: number): boolean => id > seen.report && !seen.read.includes(id);
+  /** The gift can still be taken. */
+  const isWaiting = (letter: GiftLetter): boolean => letter.claimedAt === null && (letter.expiresAt === null || letter.expiresAt > store.now());
+  const lastGiftId = (): number => store.view().gifts?.last ?? 0;
   const noticeUnread = (): boolean => {
     const announcement = store.view().announcement;
     return announcement ? announcement.id > seen.notice : false;
@@ -184,10 +211,27 @@ export function createMailScreen(options: MailScreenOptions): MailScreen {
     }
   }
 
+  async function loadGifts(): Promise<void> {
+    if (loadingGifts || performance.now() - giftsFailedAt < RETRY_MS) return;
+    loadingGifts = true;
+    const upTo = lastGiftId();
+    try {
+      letters = await api.gifts();
+      loadedGiftId = upTo;
+      render();
+    } catch {
+      giftsFailedAt = performance.now();
+    } finally {
+      loadingGifts = false;
+    }
+  }
+
   /** The list is fetched when it is shown, and in the background when a new report is unread. */
   function maybeLoad(): void {
     const last = store.view().lastReportId;
     if (last !== loadedReportId && (visible || last > seen.report)) void load();
+    // Letters with gifts are counted by the server; their list is wanted only on the screen.
+    if (visible && lastGiftId() !== loadedGiftId) void loadGifts();
   }
 
   function ageText(at: number): string {
@@ -200,29 +244,134 @@ export function createMailScreen(options: MailScreenOptions): MailScreen {
     if (opened === 'notice' && !announcement) opened = null;
     const report = typeof opened === 'number' ? reports.find((r) => r.id === opened) : undefined;
     if (typeof opened === 'number' && !report) opened = null;
-    const reading = opened !== null;
+    const gift = openedGift === null ? undefined : letters.find((l) => l.id === openedGift);
+    if (!gift) openedGift = null;
+    const reading = opened !== null || gift !== undefined;
     for (const part of [title, tabs, readAll, list]) part.hidden = reading;
     letter.hidden = !reading;
+    if (gift) return renderGift(gift);
     if (reading) return renderLetter(report ?? null);
 
     for (const [id, button] of tabButtons) button.classList.toggle('research-tab-on', id === filter);
     list.textContent = '';
     const withNotice = announcement !== null && (filter === 'all' || filter === 'system');
-    if (withNotice) list.append(row('notice', 'i-info', t('Объявление'), 'plain', null, noticeUnread()));
+    if (withNotice) list.append(row('i-info', t('Объявление'), 'plain', null, noticeUnread(), () => openLetter('notice')));
     const shown = reports.filter((stored) => filter === 'all' || groupOf(stored.report) === filter);
     readAll.hidden = !(noticeUnread() || reports.some((r) => isUnread(r.id)));
-    if (shown.length === 0 && !withNotice) {
+    // Gifts still to take stand on top; the others take their place by time among the reports.
+    const gifts = filter === 'all' || filter === 'system' ? letters : [];
+    const waiting = gifts.filter(isWaiting);
+    const rest = gifts.filter((l) => !isWaiting(l));
+    if (shown.length === 0 && !withNotice && gifts.length === 0) {
       list.append(el('div', 'locked-row', t(EMPTY_TEXT[filter])));
       return;
     }
+    for (const gift of waiting) list.append(giftRow(gift));
+    let next = 0;
     for (const { id, at, report: body } of shown) {
+      while (next < rest.length && rest[next]!.at >= at) list.append(giftRow(rest[next++]!));
       const text = describeReport(balance, body);
-      list.append(row(id, GROUP_ICONS[groupOf(body)], text.title, text.tone, at, isUnread(id)));
+      list.append(row(GROUP_ICONS[groupOf(body)], text.title, text.tone, at, isUnread(id), () => openLetter(id)));
+    }
+    while (next < rest.length) list.append(giftRow(rest[next++]!));
+  }
+
+  /** A letter with a gift in the list: bright while the gift waits to be taken. */
+  function giftRow(gift: GiftLetter): HTMLElement {
+    return row('i-gift', gift.title, isWaiting(gift) ? 'good' : 'plain', gift.at, isWaiting(gift), () => {
+      openedGift = gift.id;
+      claimNote = null;
+    });
+  }
+
+  /** One line per thing the gift holds: an icon, its name and how many. */
+  function giftItems(gift: GiftBag): HTMLElement {
+    const box = el('div', 'gift-items');
+    const line = (iconId: IconId, name: string, count: number, tone = ''): void => {
+      const item = el('div', 'gift-item');
+      const square = el('span', `gift-item-icon${tone ? ` ${tone}` : ''}`);
+      square.append(icon(iconId));
+      item.append(square, el('span', 'gift-item-name', name), el('span', 'gift-item-count', `×${formatAmount(count)}`));
+      box.append(item);
+    };
+    for (const id of RESOURCE_IDS) {
+      const count = gift.resources?.[id] ?? 0;
+      if (count > 0) line(RESOURCE_ICONS[id], balance.resources[id].name, count, `res-${id}`);
+    }
+    if (gift.crystals) line('i-gem', t('Кристаллы'), gift.crystals, 'gift-gem');
+    for (const id of TROOP_IDS) {
+      const count = gift.troops?.[id] ?? 0;
+      if (count > 0) line('i-troops', balance.troops[id].name, count);
+    }
+    for (const [id, count] of Object.entries(gift.items ?? {})) {
+      const def = balance.items[id];
+      if (!def || count <= 0) continue;
+      const iconId: IconId = isSpeedup(def) ? SPEEDUP_ICONS[def.speedup] : isBoost(def) ? boostIcon(def) : isCrystalPack(def) ? 'i-gem' : RESOURCE_ICONS[def.resource];
+      line(iconId, itemName(balance, def), count);
+    }
+    return box;
+  }
+
+  function renderGift(gift: GiftLetter): void {
+    letter.textContent = '';
+    letter.className = `b-row report mail-letter ${isWaiting(gift) ? 'report-good' : 'report-plain'}`;
+    const back = el('button', 'link-button mail-back', t('‹ Все письма'));
+    back.type = 'button';
+    back.addEventListener('click', () => {
+      openedGift = null;
+      render();
+    });
+    const head = el('div', 'b-head');
+    const age = el('span', 'b-level report-age', ageText(gift.at));
+    age.dataset.at = String(gift.at);
+    head.append(el('h3', '', gift.title), age);
+    letter.append(back, head);
+    for (const paragraph of gift.text.split('\n')) if (paragraph.trim()) letter.append(el('p', 'b-effect', paragraph));
+    letter.append(el('p', 'gift-label', t('Вложение')), giftItems(gift.gift));
+    const action = el('div', 'b-action gift-action');
+    if (gift.claimedAt !== null) {
+      action.append(el('span', 'gift-state', t('Получено')));
+    } else if (!isWaiting(gift)) {
+      action.append(el('span', 'gift-state', t('Срок вышел')));
+    } else {
+      if (gift.expiresAt !== null) action.append(el('span', 'gift-state', t`Забрать за ${formatDuration(gift.expiresAt - store.now())}`));
+      const claim = el('button', 'b-button', t('Забрать'));
+      claim.type = 'button';
+      claim.disabled = claiming;
+      claim.addEventListener('click', () => void take(gift));
+      action.append(claim);
+    }
+    letter.append(action);
+    if (claimNote?.id === gift.id) letter.append(el('p', 'b-effect gift-note', claimNote.text));
+  }
+
+  async function take(gift: GiftLetter): Promise<void> {
+    if (claiming) return;
+    claiming = true;
+    render();
+    try {
+      await store.run(() => api.claimGift(gift.id));
+      letters = letters.map((l) => (l.id === gift.id ? { ...l, claimedAt: store.now() } : l));
+      claimNote = { id: gift.id, text: t('Подарок получен: ресурсы и воины — в замке, предметы — в инвентаре.') };
+    } catch (error) {
+      const code = error instanceof ApiError ? error.code : '';
+      claimNote = { id: gift.id, text: t(CLAIM_ERRORS[code] ?? 'Не получилось. Попробуйте ещё раз.') };
+      // The server knows better: the letter may have been taken on another device.
+      void loadGifts();
+    } finally {
+      claiming = false;
+      render();
+      options.onUnread();
     }
   }
 
+  function openLetter(which: number | 'notice'): void {
+    opened = which;
+    markRead(which);
+  }
+
   /** One line of the list: the subject and how long ago; a tap opens the letter. */
-  function row(which: number | 'notice', iconId: IconId, subject: string, tone: string, at: number | null, unread: boolean): HTMLElement {
+  function row(iconId: IconId, subject: string, tone: string, at: number | null, unread: boolean, open: () => void): HTMLElement {
     const button = el('button', `mail-row report-${tone}${unread ? ' mail-unread' : ''}`);
     button.type = 'button';
     const square = el('span', 'mail-row-icon');
@@ -236,8 +385,7 @@ export function createMailScreen(options: MailScreenOptions): MailScreen {
     }
     button.append(square, text);
     button.addEventListener('click', () => {
-      opened = which;
-      markRead(which);
+      open();
       render();
       scroll.scrollTop = 0;
     });
@@ -276,7 +424,7 @@ export function createMailScreen(options: MailScreenOptions): MailScreen {
 
   store.subscribe(() => {
     maybeLoad();
-    if (visible && opened === null) render();
+    if (visible && opened === null && openedGift === null) render();
     options.onUnread();
   });
   maybeLoad();
@@ -285,6 +433,7 @@ export function createMailScreen(options: MailScreenOptions): MailScreen {
     show() {
       // The tab always opens on the list.
       opened = null;
+      openedGift = null;
       visible = true;
       root.hidden = false;
       render();
@@ -300,7 +449,8 @@ export function createMailScreen(options: MailScreenOptions): MailScreen {
     },
     unread() {
       const announcement = store.view().announcement;
-      const notice = announcement && announcement.id > seen.notice ? 1 : 0;
+      // Gifts still to take count as letters not read.
+      const notice = (announcement && announcement.id > seen.notice ? 1 : 0) + (store.view().gifts?.waiting ?? 0);
       if (loadedReportId !== store.view().lastReportId && store.view().lastReportId > seen.report) {
         // Something new came and the list is not here yet.
         return notice > 0 ? notice : true;

@@ -8,6 +8,7 @@ import type { Lang } from './i18n.ts';
 import type { HealBlock } from './hospital.ts';
 import type { BossReport } from './boss.ts';
 import type { FortReport, FortType } from './forts.ts';
+import type { GiftBag } from './gifts.ts';
 import type { HuntReport } from './hunt.ts';
 import type { March } from './march.ts';
 import type { ReinforceReport } from './reinforce.ts';
@@ -440,6 +441,29 @@ export interface CityResponse {
   week: WeekView;
   /** The owner's announcement in the player's language, while it is on. */
   announcement?: { id: number; text: string } | null;
+  /**
+   * Gifts in the mail (Р-144): letters with something still to take, and the id of the newest
+   * letter (0 without any). When `last` grows, the mail asks for its letters. Absent from older servers.
+   */
+  gifts?: { waiting: number; last: number };
+}
+
+/** A letter of the mail with a gift (Р-144), in the player's language. */
+export interface GiftLetter {
+  id: number;
+  at: number;
+  title: string;
+  text: string;
+  gift: GiftBag;
+  /** After this moment it can no longer be taken; null = never. */
+  expiresAt: number | null;
+  /** When the player took it; null while not taken. */
+  claimedAt: number | null;
+}
+
+/** GET /api/gifts: the player's letters with gifts, the newest first. */
+export interface GiftsResponse {
+  letters: GiftLetter[];
 }
 
 /** The week of the astrologers now, and the next one once it is proclaimed (see weeks.ts). Kinds are ids of `balance.weeks.list`. */

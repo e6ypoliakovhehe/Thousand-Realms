@@ -1452,6 +1452,7 @@ test('a database from the previous version is upgraded in place', async () => {
       DROP TABLE star_payments;
       DROP TABLE star_orders;
       DROP TABLE weeks;
+      DROP TABLE gift_letters; DROP TABLE gifts;
       DROP TABLE client_errors;
       DROP TABLE crystal_fund;
       DROP TABLE crystal_ledger;
@@ -1535,6 +1536,7 @@ test('a database from the previous version is upgraded in place', async () => {
       DROP TABLE star_payments;
       DROP TABLE star_orders;
       DROP TABLE weeks;
+      DROP TABLE gift_letters; DROP TABLE gifts;
       DROP TABLE client_errors;
       DROP TABLE crystal_fund;
       DROP TABLE crystal_ledger;
@@ -1621,6 +1623,7 @@ test('a database from the previous version is upgraded in place', async () => {
       DROP TABLE star_payments;
       DROP TABLE star_orders;
       DROP TABLE weeks;
+      DROP TABLE gift_letters; DROP TABLE gifts;
       DROP TABLE client_errors;
       DROP TABLE crystal_fund;
       DROP TABLE crystal_ledger;
@@ -1694,6 +1697,7 @@ test('a database from the previous version is upgraded in place', async () => {
       DROP TABLE star_payments;
       DROP TABLE star_orders;
       DROP TABLE weeks;
+      DROP TABLE gift_letters; DROP TABLE gifts;
       DROP TABLE client_errors;
       DROP TABLE crystal_fund;
       DROP TABLE crystal_ledger;

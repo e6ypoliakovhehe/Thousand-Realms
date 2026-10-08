@@ -28,6 +28,8 @@ import type {
   InvitesResponse,
   EventResponse,
   ReportsResponse,
+  GiftLetter,
+  GiftsResponse,
   InvoiceResponse,
   ShopStatusResponse,
   ShareKind,
@@ -161,6 +163,10 @@ export interface Api {
   /** A link to pay for the pack at this index. `price` is the number of Stars the player saw. */
   invoice(pack: number, price: number): Promise<string>;
   reports(): Promise<StoredReport[]>;
+  /** Letters with gifts (Р-144), the newest first. */
+  gifts(): Promise<GiftLetter[]>;
+  /** Takes what the letter of gift `id` carries. */
+  claimGift(id: number): Promise<CityResponse>;
   /** The strongest players and alliances, and the player's own place. */
   rankings(): Promise<RankingsResponse>;
   claimQuest(): Promise<CityResponse>;
@@ -568,6 +574,12 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     },
     async reports() {
       return (await authed<ReportsResponse>('/api/reports', { method: 'GET' })).reports;
+    },
+    async gifts() {
+      return (await authed<GiftsResponse>('/api/gifts', { method: 'GET' })).letters;
+    },
+    async claimGift(id) {
+      return track(await authed<CityResponse>('/api/gifts/claim', { method: 'POST', body: JSON.stringify({ id }) }));
     },
     async forage(x, y, troops, hero) {
       return track(await authed<CityResponse>('/api/march/forage', { method: 'POST', body: JSON.stringify({ x, y, troops, hero }) }));
