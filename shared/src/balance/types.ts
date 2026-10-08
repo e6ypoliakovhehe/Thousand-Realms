@@ -306,6 +306,10 @@ export type ShieldKind = (typeof SHIELD_KINDS)[number];
 export const QUEUE_KINDS = ['build', 'research'] as const;
 export type QueueKind = (typeof QUEUE_KINDS)[number];
 
+/** A teleport moves the castle: to a random free tile of its zone, or to a tile the player picks (Р-146). */
+export const TELEPORT_KINDS = ['random', 'target'] as const;
+export type TeleportKind = (typeof TELEPORT_KINDS)[number];
+
 /**
  * One kind of item the inventory holds (see items.ts): a speedup takes minutes off a running order,
  * a pack gives resources or crystals when opened, a shield closes the castle and a queue opens for some hours.
@@ -315,7 +319,8 @@ export type ItemDef =
   | { resource: ResourceId; amount: number }
   | { shield: ShieldKind; hours: number }
   | { queue: QueueKind; hours: number }
-  | { crystals: number };
+  | { crystals: number }
+  | { teleport: TeleportKind };
 
 /**
  * What the secret shop can put on its shelf. A bundle is hours of the city's own production of each
@@ -615,6 +620,8 @@ export interface Balance {
     shields: { hours: number; price: number }[];
     /** Packs of crystals sold for Telegram Stars, the smallest first. */
     packs: { stars: number; crystals: number }[];
+    /** Items the shop sells for crystals into the inventory (Р-146): teleports. */
+    items: { item: string; price: number }[];
   };
   /**
    * Power: one number for everything a player has (see power.ts). Soldiers count by their

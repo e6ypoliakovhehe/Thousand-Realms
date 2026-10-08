@@ -1,5 +1,5 @@
 import { RESOURCE_IDS, TRAINING_BUILDINGS } from './balance/types.ts';
-import type { Balance, ItemBag, ItemDef, QueueKind, ResourceBag, ResourceId, SpeedupKind } from './balance/types.ts';
+import type { Balance, ItemBag, ItemDef, QueueKind, ResourceBag, ResourceId, SpeedupKind, TeleportKind } from './balance/types.ts';
 import { BUILD_SLOTS, EXTRA_QUEUES, RESEARCH_SLOTS, addBag, advance, extraQueueUntil, itemQueueCount, itemQueueUntil } from './city.ts';
 import type { BuildSlot, CityState, ResearchSlot } from './city.ts';
 import { isSpeedupTarget, speedupOrder } from './crystals.ts';
@@ -10,7 +10,7 @@ import { shieldLeftMs } from './siege.ts';
  * The inventory: items the city keeps until the player uses them (Р-113). A speedup takes minutes off
  * a running order, a pack of resources pours into the stores when opened; a boost (Р-119) puts up a
  * shield against attacks or against scouts, or opens one more build or research queue, for some hours;
- * a pack of crystals adds to the player's crystals.
+ * a pack of crystals adds to the player's crystals; a teleport moves the castle (Р-146).
  * Items come only from the game's rewards (the reward for coming, the day's chests, events, monsters,
  * bosses, quests); crystals buy none. They lie apart from the stores: a raid never takes them. Pure rules.
  */
@@ -74,6 +74,16 @@ export function crystalItems(balance: Balance): { id: string; crystals: number }
 /** A shield or an extra queue: used whole, for its hours. */
 export function isBoost(def: ItemDef): def is BoostDef {
   return 'shield' in def || 'queue' in def;
+}
+
+/** A teleport: moves the castle to a random free tile of its zone, or to one the player picks (Р-146). */
+export function isTeleport(def: ItemDef): def is Extract<ItemDef, { teleport: TeleportKind }> {
+  return 'teleport' in def;
+}
+
+/** Teleports of the table, in its order. */
+export function teleportItems(balance: Balance): { id: string; teleport: TeleportKind }[] {
+  return Object.entries(balance.items).flatMap(([id, def]) => (isTeleport(def) ? [{ id, ...def }] : []));
 }
 
 /** Speedups of the table, in its order. */
@@ -329,6 +339,23 @@ export function openCrystals(
   // A count only the owner's grant could reach must not overflow the crystals.
   if (!Number.isSafeInteger(def.crystals * count)) return { ok: false, reason: 'bad_item' };
   return { ok: true, crystals: def.crystals * count, city: takeItem(city, id as string, count) };
+}
+
+export type UseTeleportBlock = 'bad_item' | 'no_item';
+
+/**
+ * Takes one teleport of the kind out of the inventory. Where the castle may go, and whether it may
+ * move now, is the server's to check (`teleport.ts` and the marches); it moves the castle in the same step.
+ */
+export function useTeleport(
+  city: CityState,
+  balance: Balance,
+  id: unknown,
+): { ok: true; city: CityState; kind: TeleportKind } | { ok: false; reason: UseTeleportBlock } {
+  const def = itemDef(balance, id);
+  if (!def || !isTeleport(def)) return { ok: false, reason: 'bad_item' };
+  if (itemCount(city, id as string) < 1) return { ok: false, reason: 'no_item' };
+  return { ok: true, kind: def.teleport, city: takeItem(city, id as string, 1) };
 }
 
 /** Items a destroyed monster camp of this level gives. */
