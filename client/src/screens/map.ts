@@ -18,7 +18,7 @@ import { gateNear } from '../../../shared/src/map/borders.ts';
 import { roadBetween } from '../road.ts';
 import { forageCapacity } from '../../../shared/src/forage.ts';
 import { gatherProgressKey, gatherProgressLines, ownGatherAt } from '../gatherProgress.ts';
-import { armyBoost, armyLoadBonus } from '../../../shared/src/bonus.ts';
+import { armyBoost, armyLoadBonus, scoutSlots } from '../../../shared/src/bonus.ts';
 import type { LiveMapChange, PublicMarch } from '../../../shared/src/protocol.ts';
 import type { ScoutReport } from '../../../shared/src/siege.ts';
 import { forecastSiege, isShielded, raidCooldownLeftMs, revealRidden, scoutRoad, scoutTravelMs, shieldLeftMs } from '../../../shared/src/siege.ts';
@@ -119,7 +119,7 @@ const GATHER_ERRORS: Record<string, string> = {
   not_ally: 'Подкрепление можно послать только союзнику',
   no_room: 'В замке союзника нет места для вашего войска: сколько воинов он примет, решает его посольство',
   already_there: 'Ваше войско уже стоит в этом замке или идёт к нему',
-  no_free_scout: 'Разведчик уже в пути',
+  no_free_scout: 'Все разведчики в пути',
   unreachable: 'Горы и вода закрывают дорогу к этому замку',
   hero_away: 'Этот герой уже в походе. Выберите другого или отправьте войско без героя',
   hero_locked: 'Этот герой ещё не пришёл в таверну',
@@ -1235,7 +1235,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     lines.push(
       t`Квадрат ${formatCoords(square.x0, square.y0)} – ${formatCoords(square.x1, square.y1)}: разведчик прочешет его полосами, обходя горы и воду, и вернётся домой.`,
     );
-    const busy = view.marches.filter((m) => m.kind === 'scout').length >= balance.pvp.scoutSlots;
+    const busy = view.marches.filter((m) => m.kind === 'scout').length >= scoutSlots(view.city, balance);
     const send = (area: boolean) => (): void => {
       infoAction.disabled = true;
       infoSecond.disabled = true;
@@ -1259,12 +1259,12 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     showInfo(
       lines.join('\n'),
       {
-        label: busy ? t('Разведчик уже в пути') : t`Разведать точку · дорога ${formatDuration(scoutTravelMs(balance, city, route.length))}`,
+        label: busy ? t('Все разведчики в пути') : t`Разведать точку · дорога ${formatDuration(scoutTravelMs(balance, city, route.length))}`,
         enabled: !busy,
         run: send(false),
       },
       {
-        label: busy ? t('Разведчик уже в пути') : t`Квадрат ${side}×${side} · ${formatDuration(scoutTravelMs(balance, city, sweep.length))}`,
+        label: busy ? t('Все разведчики в пути') : t`Квадрат ${side}×${side} · ${formatDuration(scoutTravelMs(balance, city, sweep.length))}`,
         enabled: !busy,
         run: send(true),
       },
@@ -1302,11 +1302,11 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       return showInfo(lines.join('\n'));
     }
     // A scout rides alone and fast; he may go even when the army may not.
-    const scoutBusy = view.marches.filter((m) => m.kind === 'scout').length >= balance.pvp.scoutSlots;
+    const scoutBusy = view.marches.filter((m) => m.kind === 'scout').length >= scoutSlots(view.city, balance);
     const road = scoutRoute(options.seed, home.x, home.y, x, y);
     const scout: InfoAction = {
       label: scoutBusy
-        ? t('Разведчик уже в пути')
+        ? t('Все разведчики в пути')
         : !road.reached
           ? t('Разведчику не проехать: горы и вода')
           : t`Разведать · дорога ${formatDuration(scoutTravelMs(balance, city, road.length))}`,

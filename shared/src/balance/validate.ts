@@ -54,6 +54,11 @@ export function validateBalance(raw: unknown): Balance {
         asInt(level.capacity, `${levelPath}.capacity`, 1);
         asInt(level.protectedAmount, `${levelPath}.protectedAmount`, 0);
       }
+      if (id === 'scoutCamp') {
+        asInt(level.scouts, `${levelPath}.scouts`, 1);
+        asInt(level.scoutSpeedPct, `${levelPath}.scoutSpeedPct`, 0);
+        asInt(level.scoutSight, `${levelPath}.scoutSight`, 0);
+      }
     });
   }
 

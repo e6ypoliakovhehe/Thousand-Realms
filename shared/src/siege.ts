@@ -11,7 +11,7 @@ import type { BattleHero } from './heroes.ts';
 import { admitWounded, hospitalFree, splitLosses } from './hospital.ts';
 import { armyLoad, armyTravelMs, forecastBattle } from './hunt.ts';
 import type { HuntForecast, ReportHero } from './hunt.ts';
-import { armyBoost, marchSpeedBonus } from './bonus.ts';
+import { armyBoost, scoutSpeedBonus } from './bonus.ts';
 import type { ArmyBoost, TroopBoost } from './bonus.ts';
 import { shareSurvivors } from './reinforce.ts';
 import { roadLength, tileDistance, travelMs, withVia } from './march.ts';
@@ -449,7 +449,7 @@ export function arriveAtCastle(
 
 /** How long a scout rides `distance` tiles from the city. */
 export function scoutTravelMs(balance: Balance, city: CityState, distance: number): number {
-  return travelMs(balance, distance, marchSpeedBonus(city, balance), balance.pvp.scoutSpeedTilesPerMin);
+  return travelMs(balance, distance, scoutSpeedBonus(city, balance), balance.pvp.scoutSpeedTilesPerMin);
 }
 
 /** A scout leaving the castle at `now`. He carries nothing and fights nobody. */
@@ -541,13 +541,14 @@ export function arriveExploring(march: March): March {
 /**
  * What a scout saw on his way: the band along his road and the land around the place where it
  * ended. That is the target, or the nearest place to it he could reach (Р-106). A scout who combed
- * an area saw the wide band along his lanes and is home at the end of his road.
+ * an area saw the wide band along his lanes and is home at the end of his road. `farther`: the tiles
+ * the scout camp of his city adds to what he sees round the end (Р-137).
  */
-export function scoutSight(balance: Balance, march: March, route?: Route): Fog {
+export function scoutSight(balance: Balance, march: March, route?: Route, farther = 0): Fog {
   const fog = emptyFog();
   const road = route ?? { points: [march.fromX, march.fromY, march.toX, march.toY] };
   revealRoad(fog, road, balance);
-  if (!isAreaExplorer(march)) revealCircle(fog, road.points[road.points.length - 2]!, road.points[road.points.length - 1]!, balance.fog.scoutRadius);
+  if (!isAreaExplorer(march)) revealCircle(fog, road.points[road.points.length - 2]!, road.points[road.points.length - 1]!, balance.fog.scoutRadius + farther);
   return fog;
 }
 
