@@ -191,7 +191,7 @@ const game = createGame({
   now,
   // Opens the game itself (the bot's main Mini App), with the parameter in its start data.
   gameLink: (startParam) => (botUsername ? `https://t.me/${botUsername}?startapp=${startParam}` : null),
-  // A player's Telegram photo as his avatar (Р-146): the bot fetches it, the page crops it.
+  // A player's Telegram photo as his avatar (Р-147): the bot fetches it, the page crops it.
   ...(config.botToken && !config.devAuth
     ? {
         telegramPhoto: createTelegramPhoto(

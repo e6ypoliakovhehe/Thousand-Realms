@@ -2,7 +2,7 @@ import { AVATAR_PX } from '../../../shared/src/avatars.ts';
 import type { TelegramCall } from './payments.ts';
 
 /**
- * The player's Telegram profile photo for his avatar (Р-146). The bot asks for the newest photo,
+ * The player's Telegram profile photo for his avatar (Р-147). The bot asks for the newest photo,
  * takes its smallest size that is still at least AVATAR_PX wide and downloads it. The page then crops
  * and shrinks it and uploads it like any picture, so it passes the same checks.
  */

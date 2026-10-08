@@ -5,6 +5,9 @@ import { MAP_SIZE } from '../../../shared/src/map/constants.ts';
 import { OBJECT, RESOURCE_NODE_TYPES, STRONGHOLD_TYPES, describeTile, isBuildable, tileLevel, tileObject, tileSubtype } from '../../../shared/src/map/tiles.ts';
 import { canManage } from '../../../shared/src/alliance.ts';
 import { flagReady } from '../../../shared/src/territory.ts';
+import { itemCount, teleportItems } from '../../../shared/src/items.ts';
+import { teleportTileBlock } from '../../../shared/src/teleport.ts';
+import { TELEPORT_REFUSALS } from '../items.ts';
 import type { FlagOnMap } from '../../../shared/src/protocol.ts';
 import { ZONES, inBounds, zoneAt } from '../../../shared/src/map/zones.ts';
 import { armyTravelMs, forecastBattle, forecastHunt, monsterOf, monsterPower } from '../../../shared/src/hunt.ts';
@@ -71,6 +74,8 @@ export interface MapScreenOptions {
 export interface MapScreen {
   show(): void;
   hide(): void;
+  /** The player is to pick the tile of a teleport (Р-146): the map says how, around the castle. */
+  pickTeleport(): void;
 }
 
 /** How often the fog behind a riding scout is redrawn. */
@@ -183,7 +188,8 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
   const testButton = find<HTMLButtonElement>('#btn-test');
 
   const game = options.game;
-  const home = game ? game.store.view().position : null;
+  // A teleport moves the castle (Р-146): the object is kept and its tile rewritten, the renderer shares it.
+  const home = game ? { ...game.store.view().position } : null;
   const start = home ?? { x: 80, y: 80 };
   const cam: Camera = { x: start.x + 0.5, y: start.y + 0.5, zoom: home ? HOME_ZOOM : 24, viewW: 1, viewH: 1 };
   let dirty = true;
@@ -296,6 +302,14 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
   // channel open the server names the chunks itself.
   let knownMarches = '';
   game?.store.subscribe(() => {
+    const at = game.store.view().position;
+    if (home && (at.x !== home.x || at.y !== home.y)) {
+      home.x = at.x;
+      home.y = at.y;
+      renderer.refreshState();
+      loadFog();
+      if (active) jump(home.x + 0.5, home.y + 0.5, Math.max(cam.zoom, HOME_ZOOM));
+    }
     const signature = game.store
       .view()
       .marches.map((m) => `${m.id}:${m.state}`)
@@ -346,7 +360,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
   infoWrite.addEventListener('click', () => {
     if (writeTarget) options.onWrite?.(writeTarget.x, writeTarget.y);
   });
-  /** The owner of the tapped castle: his avatar beside the words (Р-146), and a complaint about a picture of his own. */
+  /** The owner of the tapped castle: his avatar beside the words (Р-147), and a complaint about a picture of his own. */
   let face: { x: number; y: number; avatar: string | undefined; name: string; mine: boolean } | null = null;
   const infoHead = el('div', 'info-head');
   const infoFace = avatarEl(undefined, '', 'ava-m');
@@ -764,8 +778,9 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     const land = renderer.landAt(x, y);
     if (land) lines.push(land.ours ? t`Земля вашего альянса [${land.tag}]` : t`Земля альянса [${land.tag}]`);
     const mine = game?.store.view().alliance ?? null;
+    const teleport = teleportAction(x, y, tile, lines);
     if (!game || !mine || !canManage(mine.rank) || zone === 'throne' || !isBuildable(tile) || (land && !land.ours)) {
-      return showInfo(lines.join('\n'));
+      return showInfo(lines.join('\n'), teleport);
     }
     const balance = game.balance;
     lines.push(
@@ -777,7 +792,53 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       label: enough ? t('Поставить знамя') : t('Не хватает ресурсов'),
       enabled: enough,
       run: () => flagAction('flag', { x, y }, t`Знамя ставится на ${formatCoords(x, y)}`, x, y),
+    }, teleport);
+  }
+
+  /**
+   * The button that moves the castle to an empty tile with a teleport (Р-146), when the player has one
+   * and the tile can take a castle; why not, in a line, when the tile cannot. Asks once more: the move is
+   * the item. The server checks it all again.
+   */
+  function teleportAction(x: number, y: number, tile: number, lines: string[]): InfoAction | undefined {
+    if (!game || !home) return undefined;
+    const { balance, store, api } = game;
+    const item = teleportItems(balance).find((entry) => entry.teleport === 'target');
+    if (!item || itemCount(store.view().city, item.id) === 0 || !isBuildable(tile)) return undefined;
+    const land = renderer.landAt(x, y);
+    const block = teleportTileBlock({
+      x,
+      y,
+      from: home,
+      tile,
+      occupied: false,
+      landOwner: land && !land.ours ? -1 : null,
+      allianceId: store.view().alliance?.id ?? null,
+      // A tile of the castle's own zone is open to it, whatever its level asks there.
+      castleLevel: zoneAt(x, y) === zoneAt(home.x, home.y) ? Number.MAX_SAFE_INTEGER : castleLevel(store.view().city),
+      reachable: roadTo(x, y) !== null,
     });
+    if (block) {
+      lines.push(t(TELEPORT_REFUSALS[block] ?? 'Сюда замок не перенести.'));
+      return undefined;
+    }
+    const move = (): void => {
+      infoAction.disabled = true;
+      infoSecond.disabled = true;
+      store
+        .run(() => api.teleport(item.id, x, y))
+        .then(() => showInfo(t`Замок перенесён на ${formatCoords(x, y)}.`))
+        .catch((error: unknown) => {
+          const code = error instanceof ApiError ? error.code : '';
+          showInfo(t(TELEPORT_REFUSALS[code] ?? 'Не получилось. Попробуйте ещё раз.'));
+        });
+    };
+    const label = t('Перенести замок сюда');
+    return {
+      label,
+      enabled: true,
+      run: () => showInfo(`${lines.join('\n')}\n${t('Замок переедет вместе со всем, что в нём. Перенести?')}`, { label: t('Точно перенести?'), enabled: true, run: move }),
+    };
   }
 
   /** The panel for a monster camp: how strong it is, what it gives, and what the player's army looks like next to it. */
@@ -1778,6 +1839,10 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
   };
 
   return {
+    pickTeleport() {
+      if (home) jump(home.x + 0.5, home.y + 0.5, HOME_ZOOM);
+      showInfo(t('Нажмите на свободную ровную клетку, которую видно на карте, и выберите «Перенести замок сюда».'));
+    },
     show() {
       if (active) return;
       active = true;

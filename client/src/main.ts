@@ -159,6 +159,10 @@ async function start(): Promise<void> {
     api,
     store,
     onOpenShop: () => hud?.openShop(),
+    onPickTile: () => {
+      select('map');
+      mapScreen.pickTeleport();
+    },
   });
   const researchScreen = createResearchScreen({
     root: byId('screen-research'),

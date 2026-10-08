@@ -70,7 +70,7 @@ import { troopCount } from '../shared/src/troops.ts';
  *   npm run admin -- chat <номер альянса|world> [сколько]   последние сообщения чата альянса или мира
  *   npm run admin -- delmsg <номер>           удалить сообщение чата (жалобы на него закрываются)
  *   npm run admin -- dismiss <номер>          закрыть жалобы на сообщение, не удаляя его
- *   npm run admin -- avatars [all]            жалобы на загруженные аватары (Р-146)
+ *   npm run admin -- avatars [all]            жалобы на загруженные аватары (Р-147)
  *   npm run admin -- avatar <игрок>           аватар игрока; картинку кладёт рядом с базой: avatar-<игрок>.webp
  *   npm run admin -- avatar-reset <игрок>     вернуть аватару первую букву имени (жалобы на него закрываются)
  *   npm run admin -- avatar-ok <игрок>        закрыть жалобы на аватар, оставив его

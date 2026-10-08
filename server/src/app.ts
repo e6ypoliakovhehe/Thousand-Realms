@@ -646,7 +646,7 @@ export function createApp(deps: AppDeps): Server {
         return sendJson(res, 200, { id: sent.id });
       }
 
-      // Avatars (Р-146): a stock one, a picture of one's own, a Telegram photo; complaints about pictures of others.
+      // Avatars (Р-147): a stock one, a picture of one's own, a Telegram photo; complaints about pictures of others.
       if (method === 'POST' && path === '/api/avatar') {
         const session = requireSession(req);
         const body = await readJsonBody(req);
@@ -957,6 +957,22 @@ export function createApp(deps: AppDeps): Server {
         return sendJson(res, 200, outcome.view satisfies CityResponse);
       }
 
+      if (method === 'POST' && path === '/api/items/teleport') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.teleport(session.playerId, body.item, body.x, body.y);
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'bad_item' || outcome.reason === 'bad_tile' ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/shop/item') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.buyItem(session.playerId, body.offer, body.price);
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'bad_offer' || outcome.reason === 'bad_price' ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
       if (method === 'POST' && path === '/api/shop/shield') {
         const session = requireSession(req);
         const body = await readJsonBody(req);
@@ -1192,7 +1208,7 @@ export function createApp(deps: AppDeps): Server {
     }
 
     if (method !== 'GET' && method !== 'HEAD') throw new HttpError(405, 'method_not_allowed');
-    // An uploaded avatar (Р-146). Its key changes with every upload, so the browser keeps it for good.
+    // An uploaded avatar (Р-147). Its key changes with every upload, so the browser keeps it for good.
     const avatarPath = /^\/avatars\/([0-9a-f]{16})$/.exec(path);
     if (avatarPath) {
       const image = game.avatar.image(avatarPath[1]!);

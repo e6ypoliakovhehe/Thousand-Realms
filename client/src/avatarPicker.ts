@@ -8,7 +8,7 @@ import { el, setText } from './dom.ts';
 import type { GameStore } from './store.ts';
 
 /**
- * The avatar in the player's sheet (Р-146): the player as others see him, and a way to change it —
+ * The avatar in the player's sheet (Р-147): the player as others see him, and a way to change it —
  * a stock emblem, the letter of the name, a picture from the device or the Telegram photo. A picture
  * is cropped here to a square by dragging and zooming, shrunk to 128 pixels and encoded as WebP
  * (JPEG where the browser cannot), so that what leaves the device is small and has no metadata.

@@ -1,5 +1,5 @@
 /**
- * Avatars of players (Р-146). A player shows one of three things: the first letter of his name
+ * Avatars of players (Р-147). A player shows one of three things: the first letter of his name
  * (everybody who never chose), one of the stock pictures below, or a picture of his own. What the
  * server keeps and sends is a short string:
  *   - a stock id, like `helm`;

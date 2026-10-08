@@ -2,7 +2,7 @@ import { STOCK_AVATARS, uploadKey } from '../../shared/src/avatars.ts';
 import type { StockAvatar } from '../../shared/src/avatars.ts';
 
 /**
- * Avatars of players (Р-146) on the page. A stock avatar is an emblem drawn like the icons of the
+ * Avatars of players (Р-147) on the page. A stock avatar is an emblem drawn like the icons of the
  * game (24 grid, white line, no fill) on a dark tile of its own tint; an uploaded one is the
  * picture at `/avatars/<key>`; a player who never chose shows the first letter of his name.
  * Every place that shows a player (the top of the screen, chats, the alliance, the map, the

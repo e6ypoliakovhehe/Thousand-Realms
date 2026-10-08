@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { AvatarImage, AvatarType } from '../avatarImage.ts';
 
 /**
- * Avatars of players (Р-146). The player's choice lies in `player_avatars` (no row or null: the first
+ * Avatars of players (Р-147). The player's choice lies in `player_avatars` (no row or null: the first
  * letter of his name). An uploaded picture lies in `avatar_images` under a random key; when the player
  * chooses another avatar, its bytes are dropped and the row stays a day to count uploads. Players
  * report pictures of others; the owner looks at them and puts the avatar back to the letter.
@@ -41,7 +41,7 @@ export interface AvatarStore {
 }
 
 export const AVATAR_SCHEMA = `
-  -- Avatars of players (Р-146): a stock id or "u:<key>" of an uploaded picture; null = the first letter.
+  -- Avatars of players (Р-147): a stock id or "u:<key>" of an uploaded picture; null = the first letter.
   -- banned_until: the owner forbade the player to upload pictures until then.
   CREATE TABLE IF NOT EXISTS player_avatars (
     player_id INTEGER PRIMARY KEY,

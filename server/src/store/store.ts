@@ -76,7 +76,7 @@ export interface CityRecord {
 export interface StoredCastle {
   playerId: number;
   name: string;
-  /** What the owner shows as his avatar (Р-146); null for the first letter of his name. */
+  /** What the owner shows as his avatar (Р-147); null for the first letter of his name. */
   avatar: string | null;
   x: number;
   y: number;
@@ -240,7 +240,7 @@ export interface Store {
   feedback: FeedbackStore;
   /** Gifts in the mail: resources, items, soldiers, crystals the player takes once (Р-144). */
   gifts: GiftStore;
-  /** Avatars of players: the choice, uploaded pictures, complaints (Р-146). */
+  /** Avatars of players: the choice, uploaded pictures, complaints (Р-147). */
   avatars: AvatarStore;
   /** What the owner's panel reads: play time, money, crystals, castles, actions (stats.ts). */
   stats: StatsStore;
@@ -503,6 +503,8 @@ export interface Store {
   asleepAt(playerId: number): { x: number; y: number; since: number } | null;
   /** Puts a sleeping castle back on the map at a free tile. */
   wake(playerId: number, x: number, y: number): void;
+  /** Moves a castle on the map to a free tile: a teleport (Р-146). */
+  moveCastle(playerId: number, x: number, y: number): void;
   /** How many castles are asleep. */
   countAsleep(): number;
 
@@ -2400,6 +2402,10 @@ export function openStore(path: string): Store {
         deleteAsleep.run(playerId);
         moveCity.run(x, y, playerId);
       });
+    },
+
+    moveCastle(playerId, x, y) {
+      moveCity.run(x, y, playerId);
     },
 
     countAsleep() {

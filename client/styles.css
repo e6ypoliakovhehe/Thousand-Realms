@@ -3775,7 +3775,7 @@ body:not(.probe) #info {
   min-width: 70px;
 }
 
-/* Avatars (Р-146): a stock emblem on a tinted tile, a picture of the player's own, or the first letter of the name. */
+/* Avatars (Р-147): a stock emblem on a tinted tile, a picture of the player's own, or the first letter of the name. */
 .ava {
   position: relative;
   flex: none;
@@ -3951,7 +3951,7 @@ body:not(.probe) #info {
   min-width: 0;
 }
 
-/* The map's panel: the owner's avatar beside the words about his castle (Р-146). */
+/* The map's panel: the owner's avatar beside the words about his castle (Р-147). */
 .info-head {
   display: flex;
   align-items: flex-start;
