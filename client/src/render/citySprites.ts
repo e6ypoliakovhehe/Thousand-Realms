@@ -1768,6 +1768,8 @@ export interface View {
 }
 
 const TREE_CELL = 42;
+/** The side of a square of ground that holds one patch of other grass, in picture units. */
+const PATCH_CELL = 90;
 
 function tree(p: Painter, x: number, y: number, r: number, b: (typeof BIOMES)[Biome]): void {
   p.ellipse(C.shadow, x + r * 0.25, y + r * 0.95, r * 0.95, r * 0.32);
@@ -1865,6 +1867,17 @@ export function drawSurroundings(ctx: Ctx, view: View, picture: Picture, biome: 
       const [px, py] = p.at(c + (tx - c) * d, c + (ty - c) * d);
       p.rect(C.foam, px, py, 6 + (i % 3) * 3, 1.4, 0.7, 0.8);
     }
+    // Patches of other grass: the meadow is not one colour. Like the trees, they belong to cells of
+    // the ground, so they stay in place when the player pans.
+    for (let cy = Math.floor(top / PATCH_CELL) - 1; cy <= Math.ceil(bottom / PATCH_CELL) + 1; cy++) {
+      for (let cx = Math.floor(left / PATCH_CELL) - 1; cx <= Math.ceil(right / PATCH_CELL) + 1; cx++) {
+        const x = (cx + cellNoise(cx, cy, 9)) * PATCH_CELL;
+        const y = (cy + cellNoise(cx, cy, 8)) * PATCH_CELL;
+        const tile = unproject(x * K, y * K, picture);
+        if (insideCity(tile.x, tile.y, -MOAT_TO - 0.3)) continue;
+        p.ellipse(cellNoise(cx, cy, 4) < 0.5 ? b.grassDark : b.grassLight, x, y, 18 + cellNoise(cx, cy, 5) * 26, 7 + cellNoise(cx, cy, 6) * 10);
+      }
+    }
     // Roads of the yard: the main road from the gate as far as the screen looks, the road along the
     // moat round the front corner, the cart road from the front corner and its fork; a footpath from
     // every plot to the nearest road.
@@ -1886,14 +1899,6 @@ export function drawSurroundings(ctx: Ctx, view: View, picture: Picture, biome: 
       for (let k = 1; k < path.length; k++) lanePiece(p, path[k - 1]!, path[k]!, 0.3);
     }
     const nearPlot = (tx: number, ty: number, by: number): boolean => plotBoxes.some((box) => tx > box.x0 - by && tx < box.x1 + by && ty > box.y0 - by && ty < box.y1 + by);
-    // Patches of other grass: the meadow is not one colour.
-    for (let i = 0; i < 40; i++) {
-      const x = left + cellNoise(i, 9, 3) * (right - left);
-      const y = top + cellNoise(i, 8, 4) * (bottom - top);
-      const tile = unproject(x * K, y * K, picture);
-      if (insideCity(tile.x, tile.y, -MOAT_TO - 0.3)) continue;
-      p.ellipse(i % 2 ? b.grassDark : b.grassLight, x, y, 18 + cellNoise(i, 7, 5) * 26, 7 + cellNoise(i, 6, 6) * 10);
-    }
     const fromX = Math.floor(left / TREE_CELL) - 1;
     const toX = Math.ceil(right / TREE_CELL) + 1;
     const fromY = Math.floor(top / TREE_CELL) - 1;
