@@ -3166,8 +3166,10 @@ export function createGame(deps: GameDeps): Game {
         if (!letter) return { ok: false, reason: 'no_gift' };
         if (letter.claimedAt !== null) return { ok: false, reason: 'claimed' };
         if (letter.gift.expiresAt !== null && letter.gift.expiresAt <= view.now) return { ok: false, reason: 'expired' };
-        // What the sender checked when it was sent; an item id that has left the tables since is dropped.
-        const gift = cleanGift(baseBalance, letter.gift.bag) ?? {};
+        // What the sender checked when it was sent; an item id that has left the tables since is dropped, the rest stays.
+        const bag = letter.gift.bag;
+        const items = Object.fromEntries(Object.entries(bag.items ?? {}).filter(([item]) => Object.hasOwn(baseBalance.items, item)));
+        const gift = cleanGift(baseBalance, { ...bag, items }) ?? {};
         if (!store.gifts.markClaimed(playerId, letter.gift.id, view.now)) return { ok: false, reason: 'claimed' };
         if (gift.crystals) {
           const credited = store.changeCrystals({ playerId, delta: gift.crystals, reason: 'gift', ref: `${letter.gift.id}:${playerId}`, note: `письмо ${letter.gift.id}`, at: view.now });

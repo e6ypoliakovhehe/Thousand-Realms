@@ -52,7 +52,7 @@ export function parseGiftBag(balance: Balance, tokens: string[]): GiftBag {
     if (key === 'crystals') raw.crystals = (raw.crystals ?? 0) + Number(count);
     else if ((RESOURCE_IDS as readonly string[]).includes(key)) add(raw.resources);
     else if ((TROOP_IDS as readonly string[]).includes(key)) add(raw.troops);
-    else if (key in balance.items) add(raw.items);
+    else if (Object.hasOwn(balance.items, key)) add(raw.items);
     else throw new GiftError(`Нет ни ресурса, ни воина, ни предмета с именем «${key}»`);
   }
   const gift = cleanGift(balance, raw);

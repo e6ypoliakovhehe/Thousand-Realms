@@ -27,6 +27,7 @@ test('the owner names who gets it and what: all or numbers, resources, soldiers,
   const bag = parseGiftBag(balance, ['food=1000', 'crystals=50', 'inf1=10', 'speed_any_1h=2', 'food=500']);
   assert.deepEqual(bag, { resources: { food: 1500 }, items: { speed_any_1h: 2 }, troops: { inf1: 10 }, crystals: 50 });
   assert.equal(giftWords(bag), 'food=1500 inf1=10 speed_any_1h=2 crystals=50');
+  assert.throws(() => parseGiftBag(balance, ['constructor=1']), /constructor/);
   for (const bad of [[], ['food'], ['food=-1'], ['food=0'], ['mana=5'], ['crystals=1000000']]) assert.throws(() => parseGiftBag(balance, bad), GiftError, bad.join(' '));
 });
 
@@ -85,6 +86,17 @@ test('a gift to all reaches every castle of the moment, in the player\'s languag
   assert.deepEqual(game.claimGift(3, sent.id), { ok: false, reason: 'expired' });
   const summary = store.gifts.get(sent.id)!;
   assert.deepEqual([summary.letters, summary.claimed, summary.gift.audience], [3, 1, 'all']);
+  store.close();
+});
+
+test('an item that has left the tables is dropped from a letter; the rest of it is still taken', () => {
+  const { store, clock, game } = world(1);
+  const sent = sendGift(store, balance, { to: [1], ru: words('Т'), en: words(''), bag: { crystals: 7 }, hours: null }, clock.now);
+  // As if the tables lost an item after the sending.
+  store.gifts.send({ to: [1], at: clock.now, expiresAt: null, source: 'owner', ru: words('Старое'), en: words(''), bag: { crystals: 5, items: { gone_item: 1 } } });
+  const before = game.getCity(1).crystals;
+  assert.ok(game.claimGift(1, sent.id + 1).ok);
+  assert.equal(game.getCity(1).crystals, before + 5);
   store.close();
 });
 
