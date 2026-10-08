@@ -1,5 +1,5 @@
 import { TROOP_TYPES } from './balance/types.ts';
-import type { Balance, ResearchEffect, ResearchId, ResourceId, TroopStat, TroopType } from './balance/types.ts';
+import type { Balance, BuildingLevel, ResearchEffect, ResearchId, ResourceId, TroopStat, TroopType } from './balance/types.ts';
 import type { CityState } from './city.ts';
 import { vipRow } from './vip.ts';
 
@@ -63,6 +63,30 @@ export function caravanCapacityBonus(city: CityState, balance: Balance): number 
 
 export function marchSpeedBonus(city: CityState, balance: Balance): number {
   return sumBonus(city, balance, (effect) => effect.kind === 'marchSpeed') + vipBonus(city, balance, 'marchSpeedPct');
+}
+
+// ---- The scout camp (Р-137)
+
+/** The row of the scout camp's table at its level; null without a camp. */
+function scoutCampRow(city: CityState, balance: Balance): BuildingLevel | null {
+  const level = city.buildings.scoutCamp ?? 0;
+  const levels = balance.buildings.scoutCamp.levels;
+  return level >= 1 ? (levels[Math.min(level, levels.length) - 1] ?? null) : null;
+}
+
+/** How many scouts the city may have out at once: never fewer than without a camp. */
+export function scoutSlots(city: CityState, balance: Balance): number {
+  return Math.max(balance.pvp.scoutSlots, scoutCampRow(city, balance)?.scouts ?? 0);
+}
+
+/** How much faster the city's scouts ride: the march speed of the city and its scout camp, as a fraction. */
+export function scoutSpeedBonus(city: CityState, balance: Balance): number {
+  return marchSpeedBonus(city, balance) + (scoutCampRow(city, balance)?.scoutSpeedPct ?? 0) / 100;
+}
+
+/** How many tiles farther the city's scouts see round the place they rode to. */
+export function scoutSightBonus(city: CityState, balance: Balance): number {
+  return scoutCampRow(city, balance)?.scoutSight ?? 0;
 }
 
 // ---- The art of war (Р-108): research of the military tab of the academy.

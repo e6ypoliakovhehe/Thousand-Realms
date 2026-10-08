@@ -376,3 +376,33 @@ test('a scout sent to a tile writes a letter when he gets there; only the newest
   assert.deepEqual(letters.map((r) => (r.kind === 'explore' ? r.x : -1)), [90, 85, 80, 75, 70]);
   assert.ok(letters.every((r) => r.kind === 'explore' && !r.area && r.outcome === 'done'));
 });
+
+test('the scout camp sends more scouts at once, faster, and they see farther round the place (Р-137)', () => {
+  const plain = world();
+  const camp = world();
+  const level = 15;
+  const row = balance.buildings.scoutCamp.levels[level - 1]!;
+  const record = camp.store.getCity(1)!;
+  camp.store.saveCity(1, { ...record.city, buildings: { ...record.city.buildings, scoutCamp: level } }, T0);
+
+  // Without a camp one scout at a time, as before; with it as many as its level says.
+  ok(plain.game.sendExplore(1, HOMES[2]!.x, HOMES[2]!.y));
+  assert.deepEqual(plain.game.sendExplore(1, 10, 10), { ok: false, reason: 'no_free_scout' });
+  const first = ok(camp.game.sendExplore(1, HOMES[2]!.x, HOMES[2]!.y)).view.marches.find((m) => m.kind === 'scout')!;
+  for (let i = 1; i < row.scouts!; i++) ok(camp.game.sendExplore(1, 10 + i, 10));
+  assert.deepEqual(camp.game.sendExplore(1, 5, 5), { ok: false, reason: 'no_free_scout' });
+
+  // He rides faster by the camp's share.
+  const slow = plain.game.getCity(1).marches[0]!;
+  const ride = (m: { arriveAt: number; departAt: number }) => m.arriveAt - m.departAt;
+  assert.ok(Math.abs(ride(slow) / ride(first) - (1 + row.scoutSpeedPct! / 100)) < 0.01, `${ride(slow)} vs ${ride(first)}`);
+
+  // And sees farther round the tile he rode to (the fog opens by cells of 5, so a little inside the edge).
+  const edge = { x: HOMES[2]!.x, y: HOMES[2]!.y + balance.fog.scoutRadius + row.scoutSight! - 3 };
+  for (const w of [plain, camp]) {
+    w.clock.now = (w === plain ? slow : first).arriveAt;
+    w.game.processDue();
+  }
+  assert.ok(sees(fogOf(camp, 1), edge.x, edge.y), 'the camp scout sees the far edge');
+  assert.ok(!sees(fogOf(plain, 1), edge.x, edge.y), 'a plain scout does not');
+});

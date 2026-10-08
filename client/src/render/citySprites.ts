@@ -274,6 +274,18 @@ function drawMarket(ctx: Ctx, x: number, y: number, s: number): void {
   rect(ctx, C.plank, x + s * 0.44, y + s * 0.72, s * 0.12, s * 0.12);
 }
 
+/** Two tents and a campfire, a pennant on a pole: scouts sleep light. */
+function drawScoutCamp(ctx: Ctx, x: number, y: number, s: number): void {
+  shadow(ctx, x, y, s);
+  poly(ctx, C.roofGreen, [x + s * 0.06, y + s * 0.78, x + s * 0.28, y + s * 0.4, x + s * 0.5, y + s * 0.78]);
+  poly(ctx, C.door, [x + s * 0.22, y + s * 0.78, x + s * 0.28, y + s * 0.6, x + s * 0.34, y + s * 0.78]);
+  poly(ctx, C.clothShade, [x + s * 0.46, y + s * 0.84, x + s * 0.68, y + s * 0.46, x + s * 0.9, y + s * 0.84]);
+  poly(ctx, C.door, [x + s * 0.62, y + s * 0.84, x + s * 0.68, y + s * 0.66, x + s * 0.74, y + s * 0.84]);
+  disc(ctx, C.plankDark, x + s * 0.44, y + s * 0.9, s * 0.06);
+  poly(ctx, C.straw, [x + s * 0.4, y + s * 0.9, x + s * 0.44, y + s * 0.78, x + s * 0.48, y + s * 0.9]);
+  flag(ctx, C.roofGreen, x + s * 0.8, y + s * 0.08, y + s * 0.46, s);
+}
+
 /** The builder's hut: a small plank house, a ladder against it, a heap of boards and a hammer's handle. */
 function drawBuilderHut(ctx: Ctx, x: number, y: number, s: number): void {
   shadow(ctx, x, y, s);
@@ -302,6 +314,7 @@ const DRAW: Record<Exclude<BuildingId, 'castle'>, (ctx: Ctx, x: number, y: numbe
   heroHall: drawHeroHall,
   embassy: drawEmbassy,
   market: drawMarket,
+  scoutCamp: drawScoutCamp,
   builderHut: drawBuilderHut,
 };
 
