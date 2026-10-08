@@ -20,6 +20,8 @@ import type { AccountStore } from './accountStore.ts';
 import { ANTICHEAT_SCHEMA, ERASE_ANTICHEAT, createAnticheatStore } from './anticheatStore.ts';
 import { ERASE_FEEDBACK, FEEDBACK_SCHEMA, createFeedbackStore } from './feedbackStore.ts';
 import type { FeedbackStore } from './feedbackStore.ts';
+import { ERASE_GIFTS, GIFT_SCHEMA, createGiftStore } from './giftStore.ts';
+import type { GiftStore } from './giftStore.ts';
 import type { AnticheatStore } from './anticheatStore.ts';
 import { STATS_SCHEMA, createStatsStore } from './statsStore.ts';
 import type { StatsStore } from './statsStore.ts';
@@ -88,7 +90,7 @@ export interface CrystalChange {
   playerId: number;
   /** Positive: crystals come in; negative: they are spent. Never zero. */
   delta: number;
-  /** Why: 'admin', 'speedup', 'shield', 'vip', 'stars', 'item' (a pack of crystals from the inventory, Р-119), 'secret_shop' (Р-139). */
+  /** Why: 'admin', 'speedup', 'shield', 'vip', 'stars', 'item' (a pack of crystals from the inventory, Р-119), 'secret_shop' (Р-139), 'gift' (a gift in the mail, Р-144). */
   reason: string;
   /** What the change is about: an order, a payment. A payment reference is credited once. */
   ref?: string | null;
@@ -232,6 +234,8 @@ export interface Store {
   anticheat: AnticheatStore;
   /** Reports players send from the game (Р-109). */
   feedback: FeedbackStore;
+  /** Gifts in the mail: resources, items, soldiers, crystals the player takes once (Р-144). */
+  gifts: GiftStore;
   /** What the owner's panel reads: play time, money, crystals, castles, actions (stats.ts). */
   stats: StatsStore;
   /** Runs the function as one transaction: everything it writes is saved together or not at all. */
@@ -1037,6 +1041,7 @@ export const MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX alliance_points_log_of ON alliance_points_log (alliance_id, id);
 `,
+  GIFT_SCHEMA,
 ];
 
 /** An announcement of the owner, in both languages of the game. */
@@ -1276,6 +1281,7 @@ export function openStore(path: string): Store {
     ...ERASE_ANTICHEAT,
     ...ERASE_FEEDBACK,
     ...ERASE_DM,
+    ...ERASE_GIFTS,
     'DELETE FROM cities WHERE player_id = ?',
     'DELETE FROM players WHERE id = ?',
   ].map((sql) => db.prepare(sql));
@@ -1562,6 +1568,7 @@ export function openStore(path: string): Store {
     accounts: createAccountStore(db),
     anticheat: createAnticheatStore(db),
     feedback: createFeedbackStore(db),
+    gifts: createGiftStore(db),
     stats: createStatsStore(db),
     transaction,
     savepoint,

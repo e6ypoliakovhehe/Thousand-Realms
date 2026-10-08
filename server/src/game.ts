@@ -68,9 +68,11 @@ import type {
   RankingsResponse,
   EventResponse,
   InvitesResponse,
+  GiftLetter,
   StoredReport,
   WeekView,
 } from '../../shared/src/protocol.ts';
+import { cleanGift, takeGift } from '../../shared/src/gifts.ts';
 import { arriveAsReinforcement, leaveCastle, planReinforce, reinforceCapacity } from '../../shared/src/reinforce.ts';
 import {
   arriveAtRally,
@@ -238,6 +240,7 @@ export interface CityView {
   crystals: number;
   week: WeekView;
   announcement: { id: number; text: string } | null;
+  gifts: { waiting: number; last: number };
 }
 
 export type UpgradeOutcome = { ok: true; view: CityView } | { ok: false; reason: UpgradeBlock | 'unknown_building' };
@@ -266,6 +269,8 @@ export type ChestOutcome = { ok: true; view: CityView; reward: ResourceBag } | {
 export type InvitesOutcome = { ok: true; view: CityView; reward: ResourceBag; friends: number } | { ok: false; reason: 'nothing_ready' };
 export type LoginOutcome = { ok: true; view: CityView; reward: ResourceBag } | { ok: false; reason: 'claimed' };
 export type ClaimOutcome = { ok: true; view: CityView } | { ok: false; reason: 'no_quest' | 'not_done' };
+/** Refusals of a gift in the mail: no such letter, taken already, its time is over. */
+export type GiftOutcome = { ok: true; view: CityView } | { ok: false; reason: 'no_gift' | 'claimed' | 'expired' };
 /** Refusals of the shop: `bad_price` = the request named no price; `price_changed` = it is higher than the one named. */
 type ShopBlock = 'not_enough_crystals' | 'bad_price' | 'price_changed';
 export type SpeedupOutcome = { ok: true; view: CityView; price: number } | { ok: false; reason: SpeedupBlock | 'unknown_order' | ShopBlock };
@@ -420,6 +425,10 @@ export interface Game {
   sendForage(playerId: number, x: number, y: number, troops?: unknown, hero?: unknown): ForageOutcome;
   /** Pays the reward of the finished quest and opens the next one. */
   claimQuest(playerId: number): ClaimOutcome;
+  /** The player's letters with gifts, the newest first, in his language (Р-144). */
+  gifts(playerId: number): GiftLetter[];
+  /** Takes what the letter of gift `id` carries: once, while its time lasts. */
+  claimGift(playerId: number, id: unknown): GiftOutcome;
   /** Opens the day's chest number `index`, if the day's tasks have earned it. */
   openChest(playerId: number, index: unknown): ChestOutcome;
   /** Pays the next step of the feat `id`, if the city's counter has reached it. */
@@ -450,6 +459,8 @@ const BANNER_COUNT = 5;
 /** A march event that failed is tried again after this pause, so one bad event never blocks the rest. */
 const EVENT_RETRY_MS = 60_000;
 const REPORTS_SHOWN = 20;
+/** Letters with gifts the mail shows (Р-144): those still to take and the latest taken ones. */
+const GIFT_LETTERS_SHOWN = 30;
 /** Letters of scouts in the fog kept in the mail: the newest ones (Р-106). */
 const EXPLORE_LETTERS_KEPT = 5;
 /** Other players' marches sent to the map in one answer. */
@@ -2140,6 +2151,7 @@ export function createGame(deps: GameDeps): Game {
       crystals: store.crystals(playerId),
       week: weekView(at),
       announcement: announcementFor(playerId, at),
+      gifts: store.gifts.waiting(playerId, at),
     };
   }
 
@@ -3134,6 +3146,37 @@ export function createGame(deps: GameDeps): Game {
         if (!result.ok) return { ok: false, reason: result.reason };
         saveCity(playerId, result.city, view.now);
         return { ok: true, view: { ...view, city: result.city } };
+      });
+    },
+
+    gifts(playerId) {
+      seen(playerId);
+      const en = store.playerLang(playerId) === 'en';
+      return store.gifts.lettersOf(playerId, GIFT_LETTERS_SHOWN).map(({ gift, claimedAt }) => {
+        const words = en && gift.en.title ? gift.en : gift.ru;
+        return { id: gift.id, at: gift.createdAt, title: words.title, text: words.text, gift: gift.bag, expiresAt: gift.expiresAt, claimedAt };
+      });
+    },
+
+    claimGift(playerId, id) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const letter = typeof id === 'number' && Number.isSafeInteger(id) ? store.gifts.letter(playerId, id) : null;
+        if (!letter) return { ok: false, reason: 'no_gift' };
+        if (letter.claimedAt !== null) return { ok: false, reason: 'claimed' };
+        if (letter.gift.expiresAt !== null && letter.gift.expiresAt <= view.now) return { ok: false, reason: 'expired' };
+        // What the sender checked when it was sent; an item id that has left the tables since is dropped, the rest stays.
+        const bag = letter.gift.bag;
+        const items = Object.fromEntries(Object.entries(bag.items ?? {}).filter(([item]) => Object.hasOwn(baseBalance.items, item)));
+        const gift = cleanGift(baseBalance, { ...bag, items }) ?? {};
+        if (!store.gifts.markClaimed(playerId, letter.gift.id, view.now)) return { ok: false, reason: 'claimed' };
+        if (gift.crystals) {
+          const credited = store.changeCrystals({ playerId, delta: gift.crystals, reason: 'gift', ref: `${letter.gift.id}:${playerId}`, note: `письмо ${letter.gift.id}`, at: view.now });
+          if (!credited.ok) throw new GameError('unknown_player');
+        }
+        saveCity(playerId, takeGift(view.city, gift), view.now);
+        return { ok: true, view: loadView(playerId) };
       });
     },
 

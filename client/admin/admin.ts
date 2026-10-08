@@ -1,4 +1,5 @@
 import type { Dashboard, DashboardDay } from '../../server/src/stats.ts';
+import type { OwnerGiftView } from '../../server/src/gifts.ts';
 
 /**
  * The owner's panel (Р-116): retention, money and what players do, in one page. The key comes in
@@ -44,6 +45,7 @@ const ACTIONS: Record<string, string> = {
   'daily/login': 'награда за вход',
   'feat/claim': 'награда подвига',
   'quest/claim': 'награда задания',
+  'gifts/claim': 'подарок из почты',
   'event/goal': 'цель мероприятия',
   'invites/message': 'приглашение сообщением',
   'invites/shared': 'история с приглашением',
@@ -70,6 +72,7 @@ const CRYSTALS: Record<string, string> = {
   shield: 'щиты',
   admin: 'от владельца',
   item: 'из предметов',
+  gift: 'подарки в почте',
 };
 
 const numberFormat = new Intl.NumberFormat('ru-RU');
@@ -319,6 +322,7 @@ function render(data: Dashboard): void {
 
 function showLogin(message: string | null): void {
   $('main').hidden = true;
+  $('gifts-main').hidden = true;
   $('controls').hidden = true;
   $('login').hidden = false;
   $('login-error').hidden = message === null;
@@ -350,6 +354,7 @@ async function load(): Promise<void> {
     $('controls').hidden = false;
     drawPeriods();
     render(data);
+    void loadGifts();
   } catch (error) {
     $('error').hidden = false;
     $('error').textContent = `Не удалось загрузить: ${error instanceof Error ? error.message : String(error)}`;
@@ -358,6 +363,85 @@ async function load(): Promise<void> {
     $('refresh').classList.remove('busy');
   }
 }
+
+// ---- Gifts in the mail (Р-144)
+
+function moment(ms: number): string {
+  return new Date(ms).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+}
+
+function drawGifts(gifts: OwnerGiftView[]): void {
+  const now = Date.now();
+  $('gift-list').innerHTML =
+    gifts.length === 0
+      ? '<p class="empty">Подарков ещё не рассылали.</p>'
+      : `<div class="scroll"><table><thead><tr><th>№</th><th>Когда</th><th>Кому</th><th>Письмо</th><th>Забрали</th><th>Срок</th><th></th></tr></thead><tbody>${gifts
+          .map((g) => {
+            const open = g.expiresAt === null || g.expiresAt > now;
+            const term = g.expiresAt === null ? 'без срока' : open ? `до ${moment(g.expiresAt)}` : 'закрыт';
+            return `<tr><td>${g.id}</td><td>${moment(g.at)}</td><td>${g.audience === 'all' ? 'всем' : 'списку'}</td><td>${esc(g.title)}<div class="dim">${esc(g.gift)}</div></td><td>${n(g.claimed)} из ${n(g.letters)}</td><td>${term}</td><td>${
+              open ? `<button class="btn" type="button" data-close="${g.id}">Закрыть</button>` : ''
+            }</td></tr>`;
+          })
+          .join('')}</tbody></table></div>`;
+}
+
+async function giftRequest(path: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(path, { ...init, headers: { 'x-admin-key': key ?? '', 'content-type': 'application/json' }, cache: 'no-store' });
+}
+
+async function loadGifts(): Promise<void> {
+  try {
+    const res = await giftRequest('/api/admin/gifts');
+    if (!res.ok) return;
+    const data = (await res.json()) as { gifts: OwnerGiftView[]; ids: string[] };
+    $('gift-ids').textContent = data.ids.join(' · ');
+    drawGifts(data.gifts);
+    $('gifts-main').hidden = false;
+  } catch {
+    // The panel without its gifts is still the panel.
+  }
+}
+
+$('gift-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const form = event.target as HTMLFormElement;
+  const body = Object.fromEntries(new FormData(form).entries());
+  const result = $('gift-result');
+  if (String(body.to).trim() === 'all' && !confirm(`Отправить «${String(body.title)}» всем игрокам?`)) return;
+  const button = form.querySelector('button')!;
+  button.disabled = true;
+  result.className = 'dim';
+  result.textContent = 'Отправляю…';
+  void giftRequest('/api/admin/gifts', { method: 'POST', body: JSON.stringify(body) })
+    .then(async (res) => {
+      const data = (await res.json()) as { id?: number; players?: number; missing?: number[]; message?: string; error?: string };
+      if (!res.ok) {
+        result.className = 'alert';
+        result.textContent = data.message ?? `Сервер ответил ${res.status}`;
+        return;
+      }
+      result.className = 'ok';
+      result.textContent = `Подарок №${data.id} в почте у ${n(data.players ?? 0)} игроков.${data.missing?.length ? ` Таких игроков нет: ${data.missing.join(', ')}.` : ''}`;
+      form.reset();
+      await loadGifts();
+    })
+    .catch((error: unknown) => {
+      result.className = 'alert';
+      result.textContent = `Не удалось: ${error instanceof Error ? error.message : String(error)}`;
+    })
+    .finally(() => {
+      button.disabled = false;
+    });
+});
+
+$('gift-list').addEventListener('click', (event) => {
+  const button = (event.target as HTMLElement).closest<HTMLElement>('[data-close]');
+  if (!button) return;
+  const id = Number(button.dataset.close);
+  if (!confirm(`Закрыть подарок №${id}? Кто не забрал, уже не заберёт.`)) return;
+  void giftRequest('/api/admin/gifts/close', { method: 'POST', body: JSON.stringify({ id }) }).then(() => loadGifts());
+});
 
 $('login').addEventListener('submit', (event) => {
   event.preventDefault();

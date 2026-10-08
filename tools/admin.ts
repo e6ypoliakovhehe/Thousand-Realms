@@ -23,6 +23,7 @@ import {
   weekLines,
 } from '../server/src/admin.ts';
 import { createGame } from '../server/src/game.ts';
+import { GiftError, giftLine, parseGiftBag, parseRecipients, sendGift } from '../server/src/gifts.ts';
 import { createPayments, telegramCall } from '../server/src/notify/payments.ts';
 import { buildReport, dayOf, formatReport } from '../server/src/analytics.ts';
 import { configFromEnv } from '../server/src/config.ts';
@@ -73,6 +74,10 @@ import { troopCount } from '../shared/src/troops.ts';
  *   npm run admin -- announce [часы] "текст" ["text in English"]   показать всем строку в игре (по умолчанию 72 ч)
  *   npm run admin -- announce off <номер>     снять объявление
  *   npm run admin -- broadcast <номер>        разослать объявление ботом игрокам, заходившим за 30 дней
+ *   npm run admin -- gift                     подарки в почте (Р-144): последние рассылки, кто сколько забрал
+ *   npm run admin -- gift <all|номера через запятую> food=1000 crystals=50 inf1=10 speed_any_1h=2 --title "Заголовок"
+ *        [--text "Текст письма"] [--title-en "Title"] [--text-en "Text"] [--hours 72]   разослать письмо с подарком
+ *   npm run admin -- gift off <номер>         закрыть подарок: кто не забрал, уже не заберёт
  *   npm run admin -- backup                   сделать резервную копию базы сейчас
  *   npm run admin -- sales [сколько]          покупки кристаллов за Stars, последние первыми
  *   npm run admin -- refund <платёж> [номер Telegram]   вернуть Stars (и забрать оставшиеся кристаллы)
@@ -88,7 +93,7 @@ const rootDir = fileURLToPath(new URL('../', import.meta.url));
 const envPath = resolve(rootDir, '.env');
 if (existsSync(envPath)) process.loadEnvFile(envPath);
 
-const CRYSTAL_REASONS: Record<string, string> = { admin: 'от владельца', speedup: 'ускорение', shield: 'щит', stars: 'покупка за Stars', stars_refund: 'возврат Stars' };
+const CRYSTAL_REASONS: Record<string, string> = { admin: 'от владельца', speedup: 'ускорение', shield: 'щит', stars: 'покупка за Stars', stars_refund: 'возврат Stars', item: 'из предметов', gift: 'подарок в почте' };
 const KINDS: Record<string, string> = { gather: 'обоз', hunt: 'охота', attack: 'нападение', scout: 'разведчик', reinforce: 'подкрепление' };
 const STATES: Record<string, string> = { going: 'идёт к цели', gathering: 'грузится', stationed: 'стоит в замке союзника', returning: 'возвращается' };
 const RANKS: Record<number, string> = { 5: 'R5, лидер', 4: 'R4, офицер', 3: 'R3', 2: 'R2', 1: 'R1' };
@@ -121,7 +126,7 @@ function cityLines(balance: Balance, city: CityState): string[] {
 async function main(args: string[]): Promise<void> {
   const [command, ...rest] = args;
   if (!command || command === 'help') {
-    console.log('Команды: players [сколько] · player <номер> · grant <номер> food=1000 inf1=20 · shield <номер> <часы|off> · crystals <номер> [+N|-N причина] · stats · report [дней] · panel · support [all] · answer <номер> <текст> · bugs [all] · bug <номер> · bug-answer <номер> <текст> · delete <номер> yes · ban · mute · rename · alliance-rename · complaints · chat · delmsg · dismiss · week [неделя] · announce · broadcast · backup · sales · refund · errors [clear] · suspects [scan] · suspect-ok · log <номер> [часы] · twins <номер>. Подробно — в начале tools/admin.ts');
+    console.log('Команды: players [сколько] · player <номер> · grant <номер> food=1000 inf1=20 · shield <номер> <часы|off> · crystals <номер> [+N|-N причина] · stats · report [дней] · panel · support [all] · answer <номер> <текст> · bugs [all] · bug <номер> · bug-answer <номер> <текст> · delete <номер> yes · ban · mute · rename · alliance-rename · complaints · chat · delmsg · dismiss · week [неделя] · announce · broadcast · gift [кому что --title …] · gift off <номер> · backup · sales · refund · errors [clear] · suspects [scan] · suspect-ok · log <номер> [часы] · twins <номер>. Подробно — в начале tools/admin.ts');
     return;
   }
   if (command === 'panel') {
@@ -223,6 +228,43 @@ async function main(args: string[]): Promise<void> {
       if (!Number.isSafeInteger(id)) throw new AdminError('Номер объявления: npm run admin -- broadcast <номер>');
       const queued = broadcast(store, id, now);
       console.log(`В очереди бота: ${fmt(queued)} сообщений. Сервер отправит их в течение минуты после запуска очереди, около 20 в секунду.`);
+    } else if (command === 'gift') {
+      if (rest[0] === 'off') {
+        const id = Number(rest[1]);
+        if (!Number.isSafeInteger(id) || !store.gifts.close(id, now)) throw new AdminError(`Открытого подарка ${rest[1] ?? ''} нет`);
+        console.log(`Подарок ${id} закрыт: кто не забрал, уже не заберёт.`);
+      } else if (rest.length > 0) {
+        const flags: Record<string, string> = {};
+        const tokens: string[] = [];
+        for (let i = 1; i < rest.length; i++) {
+          const arg = rest[i]!;
+          if (arg.startsWith('--')) {
+            if (!['--title', '--text', '--title-en', '--text-en', '--hours'].includes(arg)) throw new AdminError(`Не знаю «${arg}»: --title, --text, --title-en, --text-en, --hours`);
+            flags[arg] = rest[++i] ?? '';
+          } else tokens.push(arg);
+        }
+        const hours = flags['--hours'] === undefined ? null : Number(flags['--hours']);
+        const sent = sendGift(
+          store,
+          balance,
+          {
+            to: parseRecipients(rest[0]),
+            bag: parseGiftBag(balance, tokens),
+            hours,
+            ru: { title: flags['--title'] ?? '', text: flags['--text'] ?? '' },
+            en: { title: flags['--title-en'] ?? '', text: flags['--text-en'] ?? '' },
+          },
+          now,
+        );
+        console.log(`Подарок ${sent.id} в почте у ${fmt(sent.players.length)} игроков${hours === null ? ', без срока' : `, забрать можно ${formatDuration(hours * 3_600_000)}`}.`);
+        if (sent.missing.length > 0) console.log(`Таких игроков нет: ${sent.missing.join(', ')}`);
+        if (!flags['--title-en']) console.log('Английского текста нет: игроки на английском увидят русский.');
+        console.log('Игроки увидят письмо, когда их страница в следующий раз спросит сервер; из панели /admin — сразу.');
+      } else {
+        const list = store.gifts.list(15);
+        if (list.length === 0) console.log('Подарков ещё не рассылали.');
+        for (const summary of list) console.log(giftLine(summary, now));
+      }
     } else if (command === 'backup') {
       const dir = resolve(rootDir, process.env.BACKUP_DIR || 'data/backups');
       const keep = Number(process.env.BACKUP_KEEP || 12);
@@ -435,7 +477,7 @@ async function main(args: string[]): Promise<void> {
 }
 
 main(process.argv.slice(2)).catch((error: unknown) => {
-  if (error instanceof AdminError) {
+  if (error instanceof AdminError || error instanceof GiftError) {
     console.error(error.message);
     process.exit(1);
   }

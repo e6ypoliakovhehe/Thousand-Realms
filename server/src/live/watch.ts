@@ -4,6 +4,7 @@ import type { March } from '../../../shared/src/march.ts';
 import type { AllianceStore } from '../store/allianceStore.ts';
 import { dmOfChat } from '../store/dmStore.ts';
 import type { DmStore } from '../store/dmStore.ts';
+import type { GiftStore } from '../store/giftStore.ts';
 import type { Store } from '../store/store.ts';
 import type { Live } from './hub.ts';
 
@@ -190,10 +191,21 @@ export function watchStore(store: Store, live: Live): Store {
     },
   };
 
+  // A gift in the mail (Р-144): every page it went to asks for its city and sees the new letter.
+  const gifts: GiftStore = {
+    ...store.gifts,
+    send(gift) {
+      const sent = store.gifts.send(gift);
+      for (const playerId of sent.players) live.player(playerId);
+      return sent;
+    },
+  };
+
   return {
     ...store,
     alliances,
     dms,
+    gifts,
 
     createPlayerWithCity(id, name, city, x, y, now) {
       store.createPlayerWithCity(id, name, city, x, y, now);
