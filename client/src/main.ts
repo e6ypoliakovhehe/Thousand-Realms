@@ -199,6 +199,7 @@ async function start(): Promise<void> {
     store,
     onOpenCity: () => select('city'),
     onChatSeen: (allianceId, messageId) => onChatSeen(allianceId, messageId),
+    onWrite: (x, y) => hud?.writeTo(x, y),
   });
   const mapScreen = createMapScreen({
     root: byId('screen-map'),
@@ -207,6 +208,7 @@ async function start(): Promise<void> {
     mode: t('сервер'),
     game: { balance, api, store },
     onView: (x, y, zone) => hud?.setCenter(x, y, zone),
+    onWrite: (x, y) => hud?.writeTo(x, y),
   });
 
   const settingsScreen = createSettingsScreen({

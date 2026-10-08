@@ -38,7 +38,9 @@ export type NotifyEvent =
   // The event has ended and the player took a rewarded place in it; `event` is its Russian name.
   | { kind: 'event_place'; event: string; place: number }
   // A friend who came by the player's invitation has grown his castle: the reward waits in the game.
-  | { kind: 'friend_grew'; friendName: string; castle: number };
+  | { kind: 'friend_grew'; friendName: string; castle: number }
+  // A private message (Р-142): who wrote, never what.
+  | { kind: 'letter'; fromName: string };
 
 /**
  * Why a rally goes on without the player's army. `cancelled`: the caller called it off. `left`: the
@@ -87,7 +89,10 @@ export function notifyKey(event: NotifyEvent): string {
                   `${event.hostName}:${event.outcome}`
                 : event.kind === 'guard_sent_home'
                   ? event.hostName
-                  : '';
+                  : event.kind === 'letter'
+                    ? // One message a while per writer: a lively conversation is not a stream of them.
+                      event.fromName
+                    : '';
   return `${event.kind}:${subject}`;
 }
 
@@ -184,6 +189,7 @@ function compose(event: NotifyEvent): string {
   if (event.kind === 'friend_grew') {
     return t`🤝 Ваш друг ${nameOf(event.friendName)} отстроил замок ${event.castle} уровня. Награда за приглашение ждёт в игре.`;
   }
+  if (event.kind === 'letter') return t`✉️ Игрок ${nameOf(event.fromName)} написал вам личное сообщение. Прочитать можно в чате игры, вкладка «Личные».`;
   if (event.kind === 'plague_struck') {
     return t`☠️ Астрологи ошиблись: пришла неделя чумы. Чума унесла ${counted(event.lost, SOLDIERS)} из вашего войска.`;
   }

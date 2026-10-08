@@ -10,6 +10,7 @@ import type {
   AllianceListResponse,
   AllianceView,
   ChatResponse,
+  DmListResponse,
   CityResponse,
   TradeResponse,
   AllianceShopResponse,
@@ -1049,6 +1050,46 @@ export function createApp(deps: AppDeps): Server {
         const said = game.alliance.sayWorld(session.playerId, body.text);
         if (!said.ok) throw new HttpError(said.reason.startsWith('bad_') ? 400 : 409, said.reason);
         return sendJson(res, 200, { id: said.id });
+      }
+
+      // Private conversations (Р-142). A conversation is named by its id, the other player never.
+      if (method === 'GET' && path === '/api/dm') {
+        const session = requireSession(req);
+        return sendJson(res, 200, { chats: game.dm.list(session.playerId) } satisfies DmListResponse);
+      }
+
+      if (method === 'GET' && path === '/api/dm/messages') {
+        const session = requireSession(req);
+        const chat = url.searchParams.get('chat') ?? '';
+        const after = url.searchParams.get('after') ?? '0';
+        const messages = game.dm.messages(
+          session.playerId,
+          /^\d{1,15}$/.test(chat) ? Number(chat) : Number.NaN,
+          /^\d{1,15}$/.test(after) ? Number(after) : Number.NaN,
+        );
+        if (!messages) throw new HttpError(404, 'no_chat');
+        return sendJson(res, 200, { messages } satisfies ChatResponse);
+      }
+
+      if (method === 'POST' && path.startsWith('/api/dm/')) {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const id = session.playerId;
+        const action = path.slice('/api/dm/'.length);
+        const outcome =
+          action === 'open'
+            ? body.message !== undefined
+              ? game.dm.openByMessage(id, body.message)
+              : game.dm.openAt(id, body.x, body.y)
+            : action === 'say'
+              ? game.dm.say(id, body.chat, body.text)
+              : action === 'block'
+                ? game.dm.block(id, body.chat, body.on)
+                : null;
+        if (!outcome) throw new HttpError(404, 'not_found');
+        if (!outcome.ok) throw new HttpError(outcome.reason.startsWith('bad_') ? 400 : outcome.reason === 'no_chat' ? 404 : 409, outcome.reason);
+        const { ok: _ok, ...answer } = outcome;
+        return sendJson(res, 200, answer);
       }
 
       if (method === 'POST' && path.startsWith('/api/alliance/')) {

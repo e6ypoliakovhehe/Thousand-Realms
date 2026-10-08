@@ -199,6 +199,49 @@ export interface ChatResponse {
   messages: ChatMessageView[];
 }
 
+/**
+ * A private conversation (Р-142) as one of its sides sees it. It is named by its own id: the other
+ * player's id never reaches the page.
+ */
+export interface DmChatView {
+  id: number;
+  /** The other player's name. */
+  name: string;
+  /** The newest word, empty while there is none. */
+  text: string;
+  at: number;
+  mine: boolean;
+  unread: boolean;
+  /** The player has closed the way for the other one to write to him. */
+  blocked: boolean;
+}
+
+export interface DmListResponse {
+  chats: DmChatView[];
+}
+
+export interface DmChatResponse {
+  chat: DmChatView;
+}
+
+/** Error codes of the /api/dm requests with status 409 (400 for the `bad_` ones, 404 for `no_chat`). */
+export type DmError =
+  | 'bad_text'
+  | 'bad_target'
+  | 'no_chat'
+  /** There is no castle on the tile, or no such message any more. */
+  | 'no_player'
+  | 'self'
+  | 'fogged'
+  | 'too_fast'
+  | 'muted'
+  /** The other player has closed the way for the player. */
+  | 'blocked'
+  /** The player himself has closed the way for the other one: he opens it first. */
+  | 'you_blocked'
+  /** Too many new conversations today. */
+  | 'too_many_new';
+
 /** Error codes of the /api/alliance/* requests with status 409 (400 for the `bad_` ones). */
 export type AllianceError =
   | 'in_alliance'
@@ -382,6 +425,11 @@ export interface CityResponse {
   player: PlayerInfo;
   /** The player's alliance, or null. */
   alliance: MyAlliance | null;
+  /**
+   * Private conversations (Р-142): how many have words the player has not read, and the newest message
+   * of all of them, so a page knows when to ask again. Absent from an older server.
+   */
+  dm?: { unread: number; lastId: number };
   /** Soldiers of allies standing in the player's castle. */
   guests: GuestView[];
   /** How many soldiers of allies the castle holds at most: its embassy decides. */

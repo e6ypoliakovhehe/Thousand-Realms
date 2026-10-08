@@ -1470,6 +1470,28 @@ export const EN: Record<string, string> = {
   'Куплено: {0}. Предмет в инвентаре': 'Bought: {0}. The item is in the inventory',
   'Очки выданы': 'Points given',
   'Точно выдать каждому?': 'Give to everyone?',
+  // Private conversations (Р-142)
+  'Этого разговора уже нет': 'This conversation is gone',
+  'Этого игрока уже нет': 'This player is gone',
+  'Игрок закрыл вам дорогу: писать ему нельзя': 'This player has blocked you: you cannot write to them',
+  'Вы заблокировали этого игрока. Разблокируйте, чтобы написать': 'You have blocked this player. Unblock them to write',
+  'На сегодня новых разговоров хватит: продолжите завтра': 'That is enough new conversations for today: carry on tomorrow',
+  'Замок скрыт туманом': 'The castle is hidden by the fog',
+  'Личные': 'Private',
+  '‹ Назад': '‹ Back',
+  'Не получилось открыть разговор': 'Could not open the conversation',
+  'Личных разговоров пока нет. Нажмите на сообщение игрока в чате или на его замок на карте, чтобы написать ему.':
+    'No private conversations yet. Tap a player’s message in the chat or their castle on the map to write to them.',
+  'Пока ни слова': 'Not a word yet',
+  'Написать лично': 'Write privately',
+  'Разблокировать': 'Unblock',
+  'Заблокировать': 'Block',
+  'Личное сообщение': 'Private message',
+  'Игрок заблокирован: он не сможет вам писать': 'Player blocked: they cannot write to you',
+  'Игрок разблокирован': 'Player unblocked',
+  'Написать': 'Write',
+  '✉️ Игрок {0} написал вам личное сообщение. Прочитать можно в чате игры, вкладка «Личные».':
+    '✉️ {0} sent you a private message. Read it in the game chat, on the “Private” tab.',
 };
 
 /** English nouns for counts, keyed by the first of the three Russian forms: [one, many]. */
