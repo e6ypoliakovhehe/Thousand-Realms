@@ -55,6 +55,7 @@ test('a new identity leaves no trail to the old one for other players; the owner
   assert.ok(fromFour.ok);
   assert.ok(game.dm.block(4, fromFour.chat.id, true).ok);
   store.addReferral(2, 1, clock.now);
+  store.avatars.set(2, 'u:picture');
   assert.equal(game.invites(1).friends.length, 1);
   assert.ok(game.buySecretFixed(2, ITEM, 2000).ok);
 
@@ -78,6 +79,7 @@ test('a new identity leaves no trail to the old one for other players; the owner
   assert.equal(store.dms.blocks(4, 2), false);
   assert.equal(game.invites(1).friends.length, 0);
   assert.equal(game.invites(2).invitedBy, null);
+  assert.equal(store.avatars.of(2), null, 'the avatar is the first letter of the new name');
   // The city is the same city: army, items bought, but the item is spent and the cooldown runs.
   assert.equal(changed.view.city.troops?.inf1, 50);
   assert.equal(changed.view.city.items?.[ITEM] ?? 0, 0);

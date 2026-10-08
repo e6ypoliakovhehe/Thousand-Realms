@@ -637,7 +637,7 @@ function checkItems(root: Record<string, any>): void {
     if (value === undefined) return;
     for (const [id, count] of Object.entries(asObject(value, path))) {
       if (!(id in items)) throw new Error(`${path}.${id}: unknown item`);
-      // A new identity is only bought, for crystals, in the secret shop (Р-147): no reward gives it.
+      // A new identity is only bought, for crystals, in the secret shop (Р-148): no reward gives it.
       if ('identity' in items[id]) throw new Error(`${path}.${id}: a change of identity is not a reward`);
       asInt(count, `${path}.${id}`, 1);
     }

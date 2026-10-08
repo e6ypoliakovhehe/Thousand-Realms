@@ -22,7 +22,20 @@ import type { ResearchBlock } from './research.ts';
 export interface PlayerInfo {
   id: number;
   name: string;
+  /** The avatar (Р-147): a stock id or `u:<key>` of an uploaded picture; absent for the first letter of the name. */
+  avatar?: string;
 }
+
+/** Why the server would not change an avatar or take a report about one (Р-147). */
+export type AvatarError =
+  | 'bad_avatar'
+  | 'bad_image'
+  | 'too_many'
+  | 'upload_closed'
+  | 'no_photo'
+  | 'no_player'
+  | 'self'
+  | 'not_uploaded';
 
 export interface LoginResponse {
   token: string;
@@ -118,6 +131,8 @@ export interface AllianceInfo {
 /** A member or an applicant. He is told from the others by where his castle stands. */
 export interface AllianceMemberView {
   name: string;
+  /** The avatar (Р-147): a stock id or `u:<key>` of an uploaded picture; absent for the first letter of the name. */
+  avatar?: string;
   rank: AllianceRank;
   x: number;
   y: number;
@@ -191,6 +206,8 @@ export interface AllianceListResponse {
 export interface ChatMessageView {
   id: number;
   name: string;
+  /** The avatar (Р-147): a stock id or `u:<key>` of an uploaded picture; absent for the first letter of the name. */
+  avatar?: string;
   text: string;
   /** Server time, milliseconds. */
   at: number;
@@ -209,6 +226,8 @@ export interface DmChatView {
   id: number;
   /** The other player's name. */
   name: string;
+  /** The avatar (Р-147): a stock id or `u:<key>` of an uploaded picture; absent for the first letter of the name. */
+  avatar?: string;
   /** The newest word, empty while there is none. */
   text: string;
   at: number;
@@ -323,6 +342,8 @@ export interface FlagOnMap {
 /** A player's castle as other players see it on the map. Account ids never leave the server. */
 export interface CastleOnMap {
   name: string;
+  /** The avatar (Р-147): a stock id or `u:<key>` of an uploaded picture; absent for the first letter of the name. */
+  avatar?: string;
   x: number;
   y: number;
   level: number;
@@ -606,7 +627,7 @@ export type AllianceShopResponse = CityResponse & { bought: ItemBag };
 /** Error codes of POST /api/secret-shop/* with status 409 (400 for `bad_lot`). */
 export type SecretShopError = SecretShopBlock | 'not_enough_crystals';
 
-/** Error codes of POST /api/identity with status 409 (Р-147); 400 `not_confirmed` without the word. */
+/** Error codes of POST /api/identity with status 409 (Р-148); 400 `not_confirmed` without the word. */
 export type IdentityError = IdentityBlock | 'army_out' | 'under_attack' | 'leader_must_transfer' | 'map_full';
 
 /** Error codes of POST /api/research/start with status 409. */
@@ -821,6 +842,8 @@ export type JoinRallyError =
 export interface RankedPlayer {
   rank: number;
   name: string;
+  /** The avatar (Р-147): a stock id or `u:<key>` of an uploaded picture; absent for the first letter of the name. */
+  avatar?: string;
   /** Tag of his alliance, or null. */
   tag: string | null;
   castle: number;

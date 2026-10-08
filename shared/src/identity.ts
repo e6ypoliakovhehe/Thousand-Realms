@@ -4,7 +4,7 @@ import { t } from './i18n.ts';
 import { itemCount, itemDef } from './items.ts';
 
 /**
- * The change of identity (Р-147): an item bought only in the secret shop, for crystals. Using it the
+ * The change of identity (Р-148): an item bought only in the secret shop, for crystals. Using it the
  * player starts over under another name: the castle moves far away, he leaves his alliance, his words
  * in the shared chats and his private conversations are erased. Other players lose every link between
  * the old name and the new one; the owner of the game keeps it (payments, refunds, moderation).

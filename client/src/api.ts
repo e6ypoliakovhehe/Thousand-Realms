@@ -112,9 +112,9 @@ export interface Api {
   buySecretLot(shelf: { window: number; refreshes: number }, index: number, offer: string, price: number): Promise<CityResponse>;
   /** New items in the secret shop now, for `price` crystals. */
   refreshSecretShop(shelf: { window: number; refreshes: number }, price: number): Promise<CityResponse>;
-  /** Buys a lot always on the secret shop's shelf for `price` crystals (Р-147). */
+  /** Buys a lot always on the secret shop's shelf for `price` crystals (Р-148). */
   buySecretFixed(offer: string, price: number): Promise<CityResponse>;
-  /** Uses a change of identity (Р-147): a new name, a new place, no alliance, the chats forgotten. */
+  /** Uses a change of identity (Р-148): a new name, a new place, no alliance, the chats forgotten. */
   changeIdentity(item: string): Promise<CityResponse>;
   research(research: string): Promise<CityResponse>;
   gather(x: number, y: number): Promise<CityResponse>;
@@ -210,6 +210,14 @@ export interface Api {
   say(text: string): Promise<void>;
   /** Reports a message of the alliance chat or of the world chat to the owner of the game. */
   reportMessage(id: number): Promise<void>;
+  /** Shows a stock avatar, or the first letter of the name for null (Р-147). */
+  setAvatar(avatar: string | null): Promise<CityResponse>;
+  /** Shows a picture of the player's own: a 128×128 WebP or JPEG as a `data:` address. */
+  uploadAvatar(image: string): Promise<CityResponse>;
+  /** The player's Telegram photo as a `data:` address, for the page to crop. */
+  telegramPhoto(): Promise<string>;
+  /** Reports the uploaded avatar of the owner of a castle, or of the writer of a chat message. */
+  reportAvatar(target: { x: number; y: number } | { message: number }): Promise<void>;
   /** Messages of the world chat newer than `afterId`: every player reads it. */
   worldChat(afterId: number): Promise<ChatMessageView[]>;
   sayWorld(text: string): Promise<void>;
@@ -656,6 +664,18 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     },
     async reportMessage(id) {
       await authed<unknown>('/api/alliance/chat/report', { method: 'POST', body: JSON.stringify({ id }) });
+    },
+    setAvatar(avatar) {
+      return authed<CityResponse>('/api/avatar', { method: 'POST', body: JSON.stringify({ avatar }) });
+    },
+    uploadAvatar(image) {
+      return authed<CityResponse>('/api/avatar/upload', { method: 'POST', body: JSON.stringify({ image }) });
+    },
+    async telegramPhoto() {
+      return (await authed<{ image: string }>('/api/avatar/telegram', { method: 'GET' })).image;
+    },
+    async reportAvatar(target) {
+      await authed<unknown>('/api/avatar/report', { method: 'POST', body: JSON.stringify(target) });
     },
     async worldChat(afterId) {
       return (await authed<{ messages: ChatMessageView[] }>(`/api/world/chat?after=${afterId}`, { method: 'GET' })).messages;

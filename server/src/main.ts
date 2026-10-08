@@ -20,6 +20,7 @@ import type { PaymentProblem } from './ownerAlerts.ts';
 import { createPayments, telegramCall } from './notify/payments.ts';
 import { createFeedback, ownerText } from './feedback.ts';
 import { createInviteShare } from './notify/share.ts';
+import { createTelegramPhoto, telegramDownload } from './notify/telegramPhoto.ts';
 import { openStore } from './store/store.ts';
 import { createLive } from './live/hub.ts';
 import { watchStore } from './live/watch.ts';
@@ -190,6 +191,15 @@ const game = createGame({
   now,
   // Opens the game itself (the bot's main Mini App), with the parameter in its start data.
   gameLink: (startParam) => (botUsername ? `https://t.me/${botUsername}?startapp=${startParam}` : null),
+  // A player's Telegram photo as his avatar (Р-147): the bot fetches it, the page crops it.
+  ...(config.botToken && !config.devAuth
+    ? {
+        telegramPhoto: createTelegramPhoto(
+          telegramCall(config.botToken, (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(15_000) })),
+          telegramDownload(config.botToken),
+        ),
+      }
+    : {}),
   onEventError: (march, error) => {
     console.error(`march ${march.id} (${march.state}) failed and will be retried:`, error);
     owner?.alert('march_event', `Событие марша ${march.id} (${march.state}) не исполнилось, сервер будет пробовать снова: ${firstLine(error)}. Подробности — в журнале сервера.`);

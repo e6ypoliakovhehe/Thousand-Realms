@@ -30,7 +30,7 @@ export interface SecretShopOptions {
   onStale: () => void;
   onBuy: (shelf: Shelf, index: number, lot: ShopLot) => Promise<boolean>;
   onRefresh: (shelf: Shelf, price: number) => Promise<boolean>;
-  /** A lot always on the shelf (Р-147), for crystals. */
+  /** A lot always on the shelf (Р-148), for crystals. */
   onBuyFixed: (lot: FixedLot) => Promise<boolean>;
   /** Not enough crystals: the crystal shop. */
   onOpenShop: () => void;

@@ -1526,8 +1526,8 @@ export const EN: Record<string, string> = {
   'На замок идёт чужое войско или разведчик. Дождитесь, пока оно дойдёт или повернёт.': 'An enemy army or scout is heading for your castle. Wait until it arrives or turns back.',
   'Вы лидер альянса: сначала передайте лидерство.': 'You lead an alliance: hand the leadership over first.',
   'Сейчас нет свободного места для замка. Попробуйте позже.': 'There is no free spot for the castle right now. Try again later.',
-  'Начните заново под другим именем. Вы получите новое случайное имя, замок переедет далеко, в случайное место той же земли, вы выйдете из альянса. Ваши сообщения в общем чате и чате альянса сотрутся, личные переписки и блокировки удалятся, аватар станет обычным. Ни имя, ни место, ни переписка не приведут к прежней личности. Всё ваше остаётся: здания, войско, герои, ресурсы, предметы, кристаллы и VIP, поэтому могущество и очки мероприятия прежние.':
-    'Start over under another name. You get a new random name, your castle moves far away to a random spot of the same land, and you leave your alliance. Your messages in the world and alliance chats are erased, private conversations and blocks are deleted, and your avatar becomes a plain one. Neither your name, your place nor your conversations lead back to the old you. Everything you own stays: buildings, army, heroes, resources, items, crystals and VIP, so your power and event points stay the same too.',
+  'Начните заново под другим именем. Вы получите новое случайное имя, замок переедет далеко, в случайное место той же земли, вы выйдете из альянса. Ваши сообщения в общем чате и чате альянса сотрутся, личные переписки и блокировки удалятся, аватар станет буквой имени. Ни имя, ни место, ни переписка не приведут к прежней личности. Всё ваше остаётся: здания, войско, герои, ресурсы, предметы, кристаллы и VIP, поэтому могущество и очки мероприятия прежние.':
+    'Start over under another name. You get a new random name, your castle moves far away to a random spot of the same land, and you leave your alliance. Your messages in the world and alliance chats are erased, private conversations and blocks are deleted, and your avatar becomes the first letter of your name. Neither your name, your place nor your conversations lead back to the old you. Everything you own stays: buildings, army, heroes, resources, items, crystals and VIP, so your power and event points stay the same too.',
   'Особые': 'Special',
   'Через {0}': 'In {0}',
   'Использовать': 'Use',
@@ -1566,6 +1566,22 @@ export const EN: Record<string, string> = {
   'Куплено. Предмет лежит в инвентаре.': 'Bought. The item is in your inventory.',
   'Телепорт ложится в инвентарь. Замок переезжает, когда все войска дома и на него никто не идёт.':
     'A teleport goes to your inventory. The castle moves when all your troops are home and nobody is marching on it.',
+  // Avatars (Р-147)
+  'Такого аватара нет.': 'There is no such avatar.',
+  'Картинка не подошла. Попробуйте другую.': 'This picture did not fit. Try another one.',
+  'Свои картинки можно загружать до 5 раз в сутки. Аватары из набора — без ограничений.': 'You can upload your own pictures up to 5 times a day. Avatars from the set have no limit.',
+  'Загрузка своих картинок для вас пока закрыта. Аватары из набора доступны.': 'Uploading your own pictures is closed to you for now. Avatars from the set are available.',
+  'В Telegram нет фото профиля или оно скрыто настройками.': 'Your Telegram profile has no photo, or its settings hide it.',
+  'Сменить аватар': 'Change avatar',
+  'Первая буква имени': 'First letter of the name',
+  'Загрузить своё': 'Upload your own',
+  'Фото из Telegram': 'Photo from Telegram',
+  'Свою картинку видят все игроки. На чужие картинки можно пожаловаться; неподходящую владелец игры уберёт.': 'All players see your picture. Pictures of others can be reported; the owner of the game removes unsuitable ones.',
+  'Масштаб': 'Zoom',
+  'Передвиньте картинку и выберите масштаб.': 'Drag the picture and choose the zoom.',
+  'Поставить': 'Set',
+  'Эту картинку не получилось открыть. Попробуйте JPEG или PNG.': 'This picture could not be opened. Try a JPEG or PNG.',
+  'Пожаловаться на аватар': 'Report avatar',
 };
 
 /** English nouns for counts, keyed by the first of the three Russian forms: [one, many]. */

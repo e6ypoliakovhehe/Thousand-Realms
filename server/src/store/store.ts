@@ -27,6 +27,8 @@ import { STATS_SCHEMA, createStatsStore } from './statsStore.ts';
 import type { StatsStore } from './statsStore.ts';
 import { ALLIANCE_SCHEMA, createAllianceStore } from './allianceStore.ts';
 import { DM_SCHEMA, ERASE_DM, createDmStore } from './dmStore.ts';
+import { AVATAR_SCHEMA, ERASE_AVATAR, createAvatarStore } from './avatarStore.ts';
+import type { AvatarStore } from './avatarStore.ts';
 import type { DmStore } from './dmStore.ts';
 import type { AllianceStore, MessageRow } from './allianceStore.ts';
 
@@ -74,6 +76,8 @@ export interface CityRecord {
 export interface StoredCastle {
   playerId: number;
   name: string;
+  /** What the owner shows as his avatar (Р-147); null for the first letter of his name. */
+  avatar: string | null;
   x: number;
   y: number;
   level: number;
@@ -236,6 +240,8 @@ export interface Store {
   feedback: FeedbackStore;
   /** Gifts in the mail: resources, items, soldiers, crystals the player takes once (Р-144). */
   gifts: GiftStore;
+  /** Avatars of players: the choice, uploaded pictures, complaints (Р-147). */
+  avatars: AvatarStore;
   /** What the owner's panel reads: play time, money, crystals, castles, actions (stats.ts). */
   stats: StatsStore;
   /** Runs the function as one transaction: everything it writes is saved together or not at all. */
@@ -345,7 +351,7 @@ export interface Store {
   /** Erases the player and everything that is his. His marches must be dealt with first. */
   deletePlayer(id: number): void;
   /**
-   * The player becomes somebody else (Р-147): a new name, locked; the castle on a new tile; his words in
+   * The player becomes somebody else (Р-148): a new name, locked; the castle on a new tile; his words in
    * the world chat and the alliances' chats gone; his private conversations and the blocks on either
    * side gone; his requests to alliances withdrawn; the invitations that tied him to others cut; his
    * invitation code dropped. The owner's record of the change is kept in `identity_changes`. His
@@ -1055,8 +1061,9 @@ export const MIGRATIONS: readonly string[] = [
   CREATE INDEX alliance_points_log_of ON alliance_points_log (alliance_id, id);
 `,
   GIFT_SCHEMA,
+  AVATAR_SCHEMA,
   `
-  -- The change of identity (Р-147): players see the new name only, the owner keeps every old one here.
+  -- The change of identity (Р-148): players see the new name only, the owner keeps every old one here.
   -- An invitation is cut by a change of either side: the other one no longer sees the name.
   CREATE TABLE identity_changes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1094,7 +1101,7 @@ export interface InvitedFriend {
   rewardedAt: number | null;
 }
 
-/** A change of identity (Р-147), as the game asks the store for it. */
+/** A change of identity (Р-148), as the game asks the store for it. */
 export interface IdentityChange {
   playerId: number;
   name: string;
@@ -1333,10 +1340,11 @@ export function openStore(path: string): Store {
     ...ERASE_FEEDBACK,
     ...ERASE_DM,
     ...ERASE_GIFTS,
+    ...ERASE_AVATAR,
     'DELETE FROM cities WHERE player_id = ?',
     'DELETE FROM players WHERE id = ?',
   ].map((sql) => db.prepare(sql));
-  // A change of identity (Р-147): what other players could tie to the old name goes, the owner's record stays.
+  // A change of identity (Р-148): what other players could tie to the old name goes, the owner's record stays.
   const insertIdentityChange = db.prepare(
     'INSERT INTO identity_changes (player_id, at, old_name, new_name, old_x, old_y, new_x, new_y) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
   );
@@ -1351,6 +1359,9 @@ export function openStore(path: string): Store {
     'UPDATE referrals SET severed_at = ?2 WHERE (invitee_id = ?1 OR inviter_id = ?1) AND severed_at IS NULL',
     'DELETE FROM invite_codes WHERE player_id = ?1',
     'DELETE FROM invite_pending WHERE inviter_id = ?1',
+    // His avatar goes back to the first letter of the new name; a picture he uploaded is no longer served.
+    'UPDATE player_avatars SET avatar = NULL WHERE player_id = ?1',
+    'UPDATE avatar_images SET bytes = NULL WHERE player_id = ?1',
   ].map((sql) => ({ statement: db.prepare(sql), withTime: sql.includes('?2') }));
   // A session of an account that is gone leaves no trace.
   const insertActivity = db.prepare('INSERT OR IGNORE INTO activity (player_id, day) SELECT id, ? FROM players WHERE id = ?');
@@ -1391,11 +1402,12 @@ export function openStore(path: string): Store {
   );
   const countIn = db.prepare('SELECT COUNT(*) AS n FROM cities WHERE x BETWEEN ? AND ? AND y BETWEEN ? AND ?');
   const selectIn = db.prepare(
-    `SELECT c.player_id, p.name, c.x, c.y, c.shield_until, c.shield_newbie,
+    `SELECT c.player_id, p.name, pa.avatar, c.x, c.y, c.shield_until, c.shield_newbie,
             CASE WHEN c.castle_next_at IS NOT NULL AND c.castle_next_at <= ?
                  THEN c.castle_next_level ELSE c.castle_level END AS level,
             m.alliance_id, a.tag AS alliance_tag
        FROM cities c JOIN players p ON p.id = c.player_id
+       LEFT JOIN player_avatars pa ON pa.player_id = c.player_id
        LEFT JOIN alliance_members m ON m.player_id = c.player_id
        LEFT JOIN alliances a ON a.id = m.alliance_id
       WHERE c.x BETWEEN ? AND ? AND c.y BETWEEN ? AND ?
@@ -1636,6 +1648,7 @@ export function openStore(path: string): Store {
     anticheat: createAnticheatStore(db),
     feedback: createFeedbackStore(db),
     gifts: createGiftStore(db),
+    avatars: createAvatarStore(db),
     stats: createStatsStore(db),
     transaction,
     savepoint,
@@ -1731,6 +1744,7 @@ export function openStore(path: string): Store {
       return (selectIn.all(now, x0, x1, y0, y1) as Row[]).map((row) => ({
         playerId: Number(row.player_id),
         name: String(row.name),
+        avatar: typeof row.avatar === 'string' ? row.avatar : null,
         x: Number(row.x),
         y: Number(row.y),
         level: Number(row.level),
@@ -1983,7 +1997,6 @@ export function openStore(path: string): Store {
         updateLockedName.run(name, playerId);
         moveCity.run(x, y, playerId);
         for (const { statement, withTime } of forgetIdentity) withTime ? statement.run(playerId, at) : statement.run(playerId);
-        // Avatar (when it exists) goes back to the stock one here.
         return { peers, chats };
       });
     },

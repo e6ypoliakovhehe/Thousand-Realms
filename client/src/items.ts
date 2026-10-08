@@ -55,7 +55,7 @@ const REFUSALS: Record<string, string> = {
   army_out: 'Ваше войско в походе или стоит у союзника: щит можно, когда оно повернёт домой.',
 };
 
-/** Why the server would not give a new identity (Р-147), by its code. */
+/** Why the server would not give a new identity (Р-148), by its code. */
 const IDENTITY_REFUSALS: Record<string, string> = {
   no_item: 'Предмета «Смена личности» уже нет.',
   cooldown: 'Личность меняли недавно: подождите конца паузы.',
@@ -65,9 +65,9 @@ const IDENTITY_REFUSALS: Record<string, string> = {
   map_full: 'Сейчас нет свободного места для замка. Попробуйте позже.',
 };
 
-/** What a change of identity does (Р-147): the description of the item. */
+/** What a change of identity does (Р-148): the description of the item. */
 const IDENTITY_TEXT =
-  'Начните заново под другим именем. Вы получите новое случайное имя, замок переедет далеко, в случайное место той же земли, вы выйдете из альянса. Ваши сообщения в общем чате и чате альянса сотрутся, личные переписки и блокировки удалятся, аватар станет обычным. Ни имя, ни место, ни переписка не приведут к прежней личности. Всё ваше остаётся: здания, войско, герои, ресурсы, предметы, кристаллы и VIP, поэтому могущество и очки мероприятия прежние.';
+  'Начните заново под другим именем. Вы получите новое случайное имя, замок переедет далеко, в случайное место той же земли, вы выйдете из альянса. Ваши сообщения в общем чате и чате альянса сотрутся, личные переписки и блокировки удалятся, аватар станет буквой имени. Ни имя, ни место, ни переписка не приведут к прежней личности. Всё ваше остаётся: здания, войско, герои, ресурсы, предметы, кристаллы и VIP, поэтому могущество и очки мероприятия прежние.';
 /** Why the server would not move the castle, by its code (Р-146). */
 export const TELEPORT_REFUSALS: Record<string, string> = {
   no_item: 'Таких предметов уже нет.',
@@ -295,7 +295,7 @@ export function createItems(options: ItemsOptions): ItemsSheet {
     return row;
   }
 
-  /** The change of identity (Р-147): two confirmations, then a new name and place; the page starts over. */
+  /** The change of identity (Р-148): two confirmations, then a new name and place; the page starts over. */
   function identityRow(city: CityState, id: string, now: number): HTMLElement | null {
     const count = itemCount(city, id);
     if (count === 0) return null;
