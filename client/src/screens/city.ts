@@ -17,6 +17,7 @@ import { icon } from '../icons.ts';
 import type { IconId } from '../icons.ts';
 import type { GameStore } from '../store.ts';
 import { createCityScene } from './cityScene.ts';
+import { createBuildersPanel } from './builders.ts';
 import { createMarketPanel } from './market.ts';
 import { createSecretShopPanel } from './secretShop.ts';
 import type { SceneAction, SceneMenu, SceneSpot } from './cityScene.ts';
@@ -88,6 +89,7 @@ const ROLES: Record<BuildingId, { text: string; soon?: boolean }> = {
   secretShop: { text: 'Каждые 8 часов привозит свой товар: наборы ресурсов и предметы со скидкой. Чем выше уровень, тем больше товаров' },
   market: { text: 'Меняет один ресурс на другой. Чем выше уровень, тем меньше рынок берёт за обмен и тем больше можно обменять за день' },
   scoutCamp: { text: 'Отсюда выезжают разведчики. Уровень даёт больше разведчиков в пути разом, быструю езду и обзор дальше вокруг цели' },
+  builderHut: { text: 'Здесь живут строители: в хижине видны все очереди стройки и как открыть ещё. Каждый уровень немного ускоряет стройку' },
   embassy: { text: 'Позволяет основать альянс. Каждый уровень — ещё одно нажатие помощи союзников и больше места для их подкреплений в вашем замке' },
 };
 
@@ -152,7 +154,7 @@ interface NeedRefs {
   met: (view: CityState) => boolean;
 }
 
-type SheetKind = 'upgrade' | 'info' | 'build' | 'market' | 'secretShop';
+type SheetKind = 'upgrade' | 'info' | 'build' | 'market' | 'builders' | 'secretShop';
 
 /** How long the "pull it down?" question waits for the second tap. */
 const DEMOLISH_CONFIRM_MS = 4000;
@@ -197,6 +199,8 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
   sheetHead.append(sheetTitle, sheetLevel, sheetClose);
   const sheetBody = el('div', 'city-sheet-body');
   sheet.append(sheetHead, sheetBody);
+
+  const builders = createBuildersPanel({ balance, onOpenShop: options.onOpenShop, onOpenItems: options.onOpenItems });
 
   const market = createMarketPanel({
     balance,
@@ -343,6 +347,8 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
         return [{ id: 'trade', icon: 'i-trade', label: t('Обмен'), run: () => openSheet('market') }];
       case 'scoutCamp':
         return [{ id: 'scout', icon: 'i-map', label: t('Разведать'), run: options.onOpenMap }];
+      case 'builderHut':
+        return [{ id: 'queues', icon: 'i-build', label: t('Очереди'), run: () => openSheet('builders') }];
       case 'secretShop':
         return [{ id: 'lots', icon: 'i-key', label: t('Товары'), run: () => openSheet('secretShop') }];
       case 'embassy':
@@ -420,6 +426,12 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
     if (id === 'scoutCamp') {
       if (!current) return t`${t(ROLES[id].text)}. ${scoutText(next)}`;
       return next ? `${scoutText(current)} → ${scoutText(next)}` : scoutText(current);
+    }
+    if (id === 'builderHut') {
+      const now = current ? t`стройка быстрее на ${formatShare((current.buildSpeedPct ?? 0) / 100)}` : '';
+      const then = next ? t`стройка быстрее на ${formatShare((next.buildSpeedPct ?? 0) / 100)}` : '';
+      if (!current) return t`${t(ROLES[id].text)}. ${then}`;
+      return next ? `${now} → ${then}` : now;
     }
     if (id === 'secretShop') {
       const now = current ? t`товаров: ${current.slots ?? 0}` : '';
@@ -555,6 +567,11 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
       sheetBody.append(market.element);
       return;
     }
+    if (sheetKind === 'builders') {
+      setText(sheetLevel, t`ур. ${standing.level}`);
+      sheetBody.append(builders.element);
+      return;
+    }
     if (sheetKind === 'secretShop') {
       setText(sheetLevel, t`ур. ${standing.level}`);
       sheetBody.append(secretShop.element);
@@ -579,8 +596,7 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
       const position = store.view().position;
       sheetBody.append(el('p', 'up-effect', t`Замок на клетке ${formatCoords(position.x, position.y)}`));
     }
-    const numeric =
-      balance.buildings[standing.id].produces !== undefined || standing.id === 'warehouse' || standing.id === 'market' || standing.id === 'scoutCamp' || standing.id === 'secretShop';
+    const numeric = balance.buildings[standing.id].produces !== undefined || ['warehouse', 'market', 'scoutCamp', 'builderHut', 'secretShop'].includes(standing.id);
     if (standing.level > 0 && numeric) sheetBody.append(el('p', 'up-effect up-now', effectText(standing.id, standing.level, view).split(' → ')[0]!));
     sheetBody.append(levelTable(standing.id, standing.level, view));
   }
@@ -599,7 +615,7 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
     const def = balance.buildings[id];
     const k = def.produces ? 1 + productionBonus(view, balance, def.produces) : 1;
     const effectHead =
-      def.produces ? t('В час') : id === 'warehouse' ? t('Предел') : id === 'market' ? t('Обмен') : id === 'scoutCamp' ? t('Разведчики · скорость · обзор') : id === 'secretShop' ? t('Товаров') : '';
+      def.produces ? t('В час') : id === 'warehouse' ? t('Предел') : id === 'market' ? t('Обмен') : id === 'builderHut' ? t('Стройка') : id === 'scoutCamp' ? t('Разведчики · скорость · обзор') : id === 'secretShop' ? t('Товаров') : '';
     const table = el('table', 'up-table');
     const head = el('tr');
     head.append(el('th', '', t('Ур.')));
@@ -613,6 +629,7 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
       else if (id === 'warehouse') line.append(el('td', 'hud-num', formatCompact(row.capacity ?? 0)));
       else if (id === 'market') line.append(el('td', 'hud-num', `${formatShare((row.feePct ?? 0) / 100)} · ${formatCompact(row.dailyLimit ?? 0)}`));
       else if (id === 'scoutCamp') line.append(el('td', 'hud-num', `${row.scouts ?? 0} · +${row.scoutSpeedPct ?? 0} % · +${row.scoutSight ?? 0}`));
+      else if (id === 'builderHut') line.append(el('td', 'hud-num', `+${formatShare((row.buildSpeedPct ?? 0) / 100)}`));
       else if (id === 'secretShop') line.append(el('td', 'hud-num', String(row.slots ?? 0)));
       line.append(el('td', 'hud-num', `+${formatCompact(Math.round(levelPower(balance, row)))}`));
       line.append(el('td', 'hud-num', formatDuration(buildTimeSec(view, balance, row.timeSec) * 1000)));
@@ -761,6 +778,7 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
     document.body.classList.toggle('city-sheet-open', sheetKind !== null && !root.hidden);
 
     if (sheetKind === 'market') market.update(view, now, busy);
+    if (sheetKind === 'builders') builders.update(view, now);
     if (sheetKind === 'secretShop') secretShop.update(view, store.view().crystals, now, busy);
     renderDefence(view, now);
     store.poll();

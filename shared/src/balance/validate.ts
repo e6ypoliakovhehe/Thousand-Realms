@@ -67,6 +67,13 @@ export function validateBalance(raw: unknown): Balance {
         asInt(level.scoutSpeedPct, `${levelPath}.scoutSpeedPct`, 0);
         asInt(level.scoutSight, `${levelPath}.scoutSight`, 0);
       }
+      if (id === 'builderHut') {
+        const pct = asInt(level.buildSpeedPct, `${levelPath}.buildSpeedPct`, 0);
+        if (pct > 100) throw new Error(`${levelPath}.buildSpeedPct: at most 100`);
+        // A higher level never builds slower than the one below.
+        const below = i > 0 ? (def.levels[i - 1] as { buildSpeedPct: number }) : null;
+        if (below && pct < below.buildSpeedPct) throw new Error(`${levelPath}: builds slower than the level below`);
+      }
       if (id === 'secretShop') {
         asInt(level.slots, `${levelPath}.slots`, 1);
         const below = i > 0 ? (def.levels[i - 1] as { slots: number }) : null;

@@ -28,6 +28,7 @@ export const BUILDING_IDS = [
   'embassy',
   'market',
   'scoutCamp',
+  'builderHut',
   'secretShop',
 ] as const;
 export type BuildingId = (typeof BUILDING_IDS)[number];
@@ -64,6 +65,8 @@ export interface BuildingLevel {
   scoutSpeedPct?: number;
   /** Scout camp: how many tiles farther its scouts see round the place they rode to. */
   scoutSight?: number;
+  /** Builder's hut (Р-138): how much faster everything is built, in percent. */
+  buildSpeedPct?: number;
   /** Secret shop: how many lots its assortment holds. */
   slots?: number;
   /**
