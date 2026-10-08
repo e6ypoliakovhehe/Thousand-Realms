@@ -34,6 +34,8 @@ import { WORLD_CHAT } from './store/allianceStore.ts';
 import { dmOfChat } from './store/dmStore.ts';
 import type { AllianceListRow, HelpRow, PointsKind } from './store/allianceStore.ts';
 import type { Store } from './store/store.ts';
+import { avatarsOf } from './avatars.ts';
+import { avatarField } from '../../shared/src/avatars.ts';
 
 /**
  * Alliances on the server: founding, joining and leaving, ranks, help with orders, the chat.
@@ -188,7 +190,7 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
         leaderName: members.find((m) => m.rank === LEADER_RANK)?.name ?? '',
         notice: row.notice,
         rank: membership.rank,
-        roster: members.map((m) => ({ name: m.name, rank: m.rank, x: m.x, y: m.y, castleLevel: m.castleLevel, me: m.playerId === playerId })),
+        roster: members.map((m) => ({ name: m.name, ...avatarField(store.avatars.of(m.playerId)), rank: m.rank, x: m.x, y: m.y, castleLevel: m.castleLevel, me: m.playerId === playerId })),
         requests: canManage(membership.rank)
           ? db.requestsOf(row.id).map((r) => ({ name: r.name, x: r.x, y: r.y, castleLevel: r.castleLevel }))
           : [],
@@ -227,7 +229,9 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
 
   function read(playerId: number, chatId: number, afterId: unknown): ChatMessageView[] {
     const after = isTile(afterId) ? afterId : 0;
-    return db.messagesOf(chatId, after, balance.alliance.chatKeep).map((m) => ({ id: m.id, name: m.name, text: m.text, at: m.at, mine: m.playerId === playerId }));
+    const messages = db.messagesOf(chatId, after, balance.alliance.chatKeep);
+    const avatars = avatarsOf(store, messages);
+    return messages.map((m) => ({ id: m.id, name: m.name, ...avatarField(avatars.get(m.playerId)), text: m.text, at: m.at, mine: m.playerId === playerId }));
   }
 
   /** The forts the alliance holds, from the oldest capture. */

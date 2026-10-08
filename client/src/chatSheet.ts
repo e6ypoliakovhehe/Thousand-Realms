@@ -5,6 +5,7 @@ import type { ChatMessageView, DmChatView } from '../../shared/src/protocol.ts';
 import { ApiError } from './api.ts';
 import type { Api } from './api.ts';
 import { el, setText } from './dom.ts';
+import { avatarEl, isUploaded } from './avatars.ts';
 import { icon } from './icons.ts';
 import type { GameStore } from './store.ts';
 
@@ -257,7 +258,7 @@ export function createChatSheet(options: ChatSheetOptions): ChatSheet {
   }
 
   function renderDmList(): void {
-    const signature = `list:${dmChats.map((c) => `${c.id}.${c.at}.${c.unread ? 1 : 0}.${c.text}`).join()}`;
+    const signature = `list:${dmChats.map((c) => `${c.id}.${c.at}.${c.unread ? 1 : 0}.${c.avatar ?? ''}.${c.text}`).join()}`;
     if (signature === boxSignature) return;
     boxSignature = signature;
     box.textContent = '';
@@ -272,7 +273,7 @@ export function createChatSheet(options: ChatSheetOptions): ChatSheet {
       const text = el('span', 'mail-row-text');
       const said = chat.text ? (chat.mine ? `${t('Вы')}: ${chat.text}` : chat.text) : t('Пока ни слова');
       text.append(el('span', 'mail-row-subject', chat.name), el('span', 'chat-dm-last', said));
-      row.append(text);
+      row.append(avatarEl(chat.avatar, chat.name, 'ava-m'), text);
       if (chat.at > 0) row.append(el('span', 'mail-row-age', t`${formatDuration(Math.max(0, store.now() - chat.at))} назад`));
       row.addEventListener('click', () => enterDm(chat));
       box.append(row);
@@ -281,7 +282,7 @@ export function createChatSheet(options: ChatSheetOptions): ChatSheet {
 
   function line(message: ChatMessageView): HTMLElement {
     const row = el('div', message.mine ? 'chat-line chat-mine' : 'chat-line');
-    row.append(el('span', 'chat-name', message.mine ? t('Вы') : message.name), el('span', 'chat-text', message.text));
+    row.append(avatarEl(message.avatar, message.name), el('span', 'chat-name', message.mine ? t('Вы') : message.name), el('span', 'chat-text', message.text));
     if (message.mine) return row;
     // A tap on another's message offers to write to him in private and to report it to the owner of the game.
     const actions = el('div', 'chat-actions');
@@ -298,6 +299,25 @@ export function createChatSheet(options: ChatSheetOptions): ChatSheet {
     const report = el('button', 'chat-report', t('Пожаловаться'));
     report.type = 'button';
     actions.append(report);
+    // A picture of the writer's own may be reported apart from his words (Р-144).
+    if (isUploaded(message.avatar)) {
+      const reportAvatar = el('button', 'chat-report', t('Пожаловаться на аватар'));
+      reportAvatar.type = 'button';
+      reportAvatar.addEventListener('click', () => {
+        reportAvatar.disabled = true;
+        api
+          .reportAvatar({ message: message.id })
+          .then(() => {
+            showToast(t('Жалоба отправлена. Спасибо!'));
+            actions.hidden = true;
+          })
+          .catch((error: unknown) => showToast(errorText(error, t('Не получилось отправить'))))
+          .finally(() => {
+            reportAvatar.disabled = false;
+          });
+      });
+      actions.append(reportAvatar);
+    }
     row.addEventListener('click', (event) => {
       if (!(event.target instanceof Node && actions.contains(event.target))) actions.hidden = !actions.hidden;
     });

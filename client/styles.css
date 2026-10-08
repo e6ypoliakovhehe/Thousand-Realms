@@ -3783,3 +3783,195 @@ body:not(.probe) #info {
 .secret-lot .shop-buy {
   min-width: 70px;
 }
+
+/* Avatars (Р-147): a stock emblem on a tinted tile, a picture of the player's own, or the first letter of the name. */
+.ava {
+  position: relative;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  background: linear-gradient(160deg, var(--ava-a, #3b4757), var(--ava-b, #232a34));
+  color: var(--hud-fg);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.ava-in {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  overflow: hidden;
+}
+
+.ava-in img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ava-pic {
+  background: var(--hud-solid);
+}
+
+.ava-art {
+  width: 66%;
+  height: 66%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ava-s {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  font-size: 11px;
+}
+
+.ava-m {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  font-size: 17px;
+}
+
+.ava-l {
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  font-size: 27px;
+}
+
+.ava-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hud-line);
+}
+
+.ava-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ava-head-text {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.ava-name {
+  max-width: 100%;
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ava-change {
+  flex: none;
+  min-height: 34px;
+}
+
+.ava-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ava-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+  gap: 6px;
+}
+
+.ava-choice {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.ava-choice-on {
+  border-color: var(--hud-fg);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.ava-note,
+.ava-message {
+  margin: 0;
+  color: var(--hud-dim);
+  font-size: 13px;
+}
+
+.ava-message {
+  color: var(--alert);
+}
+
+.ava-crop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.ava-crop-view {
+  width: 200px;
+  height: 200px;
+  border-radius: 40px;
+  background: rgba(255, 255, 255, 0.06);
+  touch-action: none;
+  cursor: grab;
+}
+
+.ava-zoom {
+  width: 200px;
+  accent-color: var(--hud-fg);
+}
+
+.ava-crop .hud-sheet-row {
+  align-self: stretch;
+}
+
+/* In the chats the avatar stands before the name, in the line of the text. */
+.chat-line .ava {
+  margin: -3px 6px -3px 0;
+}
+
+.ava-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* The map's panel: the owner's avatar beside the words about his castle (Р-147). */
+.info-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  align-self: stretch;
+}
+
+.info-report {
+  align-self: flex-start;
+}
+
+.ava[hidden] {
+  display: none;
+}

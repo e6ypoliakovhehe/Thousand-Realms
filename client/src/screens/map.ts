@@ -35,6 +35,7 @@ import { heroesAtHome, suggestHero } from '../../../shared/src/heroes.ts';
 import type { BattleHero } from '../../../shared/src/heroes.ts';
 import { heroLine, heroNames } from '../heroText.ts';
 import { el } from '../dom.ts';
+import { avatarEl, isUploaded, paintAvatar } from '../avatars.ts';
 import { icon } from '../icons.ts';
 import { ApiError } from '../api.ts';
 import type { Api } from '../api.ts';
@@ -359,6 +360,30 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
   infoWrite.addEventListener('click', () => {
     if (writeTarget) options.onWrite?.(writeTarget.x, writeTarget.y);
   });
+  /** The owner of the tapped castle: his avatar beside the words (Р-147), and a complaint about a picture of his own. */
+  let face: { x: number; y: number; avatar: string | undefined; name: string; mine: boolean } | null = null;
+  const infoHead = el('div', 'info-head');
+  const infoFace = avatarEl(undefined, '', 'ava-m');
+  infoHead.append(infoFace);
+  info.insertBefore(infoHead, infoText);
+  infoHead.append(infoText);
+  const infoReport = el('button', 'link-button info-report', t('Пожаловаться на аватар'));
+  infoReport.type = 'button';
+  infoReport.hidden = true;
+  info.insertBefore(infoReport, infoAction);
+  infoReport.addEventListener('click', () => {
+    if (!face || !game) return;
+    infoReport.disabled = true;
+    game.api
+      .reportAvatar({ x: face.x, y: face.y })
+      .then(() => {
+        infoReport.textContent = t('Жалоба отправлена. Спасибо!');
+      })
+      .catch(() => {
+        infoReport.disabled = false;
+        infoReport.textContent = t('Не получилось отправить');
+      });
+  });
 
   // ---- The army picker: which soldiers go on the march. Lives inside the info panel.
   const pickerToggle = el('button', 'link-button', t('Состав войска'));
@@ -459,6 +484,9 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
   }
 
   function showInfo(text: string, action?: InfoAction, second?: InfoAction): void {
+    infoFace.hidden = !face;
+    if (face) paintAvatar(infoFace, face.avatar, face.name);
+    infoReport.hidden = !face || face.mine || !game || !isUploaded(face.avatar);
     infoWrite.hidden = !writeTarget || !options.onWrite;
     info.classList.toggle('info-has-write', !infoWrite.hidden);
     infoSecond.hidden = !second;
@@ -1351,6 +1379,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
   function showCastle(x: number, y: number, tile: number): void {
     const castle = renderer.castleAt(x, y);
     writeTarget = castle && !castle.mine && game ? { x, y } : null;
+    face = castle ? { x, y, avatar: castle.avatar, name: castle.name, mine: castle.mine } : null;
     if (!castle) return showInfo(t`Свободная земля · ${formatCoords(x, y)}`);
     const zone = t(ZONES[zoneAt(x, y)].name);
     if (!game || !home) return showInfo(t`Замок игрока ${castle.name}, ур. ${castle.level} · ${formatCoords(x, y)} · ${zone}`);
@@ -1537,6 +1566,9 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       }
       tappedNode = null;
       writeTarget = null;
+      face = null;
+      infoReport.disabled = false;
+      infoReport.textContent = t('Пожаловаться на аватар');
       const tile = renderer.tileAt(x, y);
       const zone = zoneAt(x, y);
       renderer.setSelected({ x, y });

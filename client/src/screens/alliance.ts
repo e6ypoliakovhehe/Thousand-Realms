@@ -16,6 +16,7 @@ import { marchSizeOf, armyMarchSlots, armySize, clampArmy } from '../../../share
 import { ApiError } from '../api.ts';
 import type { Api } from '../api.ts';
 import { el, setText } from '../dom.ts';
+import { avatarEl } from '../avatars.ts';
 import { icon } from '../icons.ts';
 import type { GameStore } from '../store.ts';
 import { t } from '../../../shared/src/i18n.ts';
@@ -611,7 +612,9 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
       for (const member of alliance.roster) {
         const row = el('article', 'b-row');
         const head = el('div', 'b-head');
-        head.append(el('h3', '', member.me ? t`${member.name} (вы)` : member.name), el('span', 'b-level', rankText(member.rank)));
+        const who = el('h3', 'ava-who');
+        who.append(avatarEl(member.avatar, member.name), member.me ? t`${member.name} (вы)` : member.name);
+        head.append(who, el('span', 'b-level', rankText(member.rank)));
         row.append(head, el('div', 'b-note', t`Замок ур. ${member.castleLevel} · клетка ${formatCoords(member.x, member.y)}`));
         const at = { x: member.x, y: member.y };
         const actions = el('div', 'info-links');
