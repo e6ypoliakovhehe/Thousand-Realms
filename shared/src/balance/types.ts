@@ -108,6 +108,8 @@ export const RESEARCH_IDS = [
   'packs',
   'guards',
   'throneGuards',
+  'scholarship',
+  'mining',
 ] as const;
 export type ResearchId = (typeof RESEARCH_IDS)[number];
 
@@ -132,6 +134,7 @@ export type ResearchEffect =
   | { kind: 'hospitalCapacity' }
   | { kind: 'marchSize' }
   | { kind: 'armyLoad' }
+  | { kind: 'researchSpeed' }
   | { kind: 'troopTier'; tier: number };
 
 export interface ResearchLevel {
@@ -145,12 +148,25 @@ export interface ResearchLevel {
   power?: number;
 }
 
+/** A research that must reach this level before another one can be started at all (Р-143). */
+export interface ResearchRequirement {
+  research: ResearchId;
+  level: number;
+}
+
 export interface ResearchDef {
   name: string;
   /** One line for the player: what gets better. */
   description: string;
   branch: ResearchBranch;
   effect: ResearchEffect;
+  /**
+   * The node's place in its tab's tree (Р-143): columns go left to right, rows top to bottom.
+   * What a node requires stands in a column to its left.
+   */
+  tree: { col: number; row: number };
+  /** Every one of these must be reached to start level 1; a level already earned is never taken away. */
+  requires?: ResearchRequirement[];
   /** levels[0] describes level 1. */
   levels: ResearchLevel[];
 }

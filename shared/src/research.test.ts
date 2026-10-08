@@ -3,10 +3,10 @@ import { test } from 'node:test';
 import { loadBalance } from '../../server/src/loadBalance.ts';
 import { RESEARCH_IDS } from './balance/types.ts';
 import { validateBalance } from './balance/validate.ts';
-import { buildSpeedBonus, productionBonus, researchLevel } from './bonus.ts';
+import { buildSpeedBonus, productionBonus, researchLevel, researchSpeedBonus } from './bonus.ts';
 import { advance, buildTimeSec, checkUpgrade, createCity, productionPerHour, startUpgrade } from './city.ts';
 import type { CityState } from './city.ts';
-import { checkResearch, startResearch } from './research.ts';
+import { checkResearch, missingRequirements, researchTimeSec, startResearch } from './research.ts';
 
 const balance = loadBalance();
 
@@ -32,7 +32,7 @@ test('research needs an academy, the academy level of the table, resources and a
   });
   const roads = balance.research.roads.levels[0]!;
   assert.ok(roads.academyLevel > 1);
-  assert.deepEqual(checkResearch(scholar(1), balance, 'roads'), {
+  assert.deepEqual(checkResearch(scholar(1, { research: { wagons: 1 } }), balance, 'roads'), {
     ok: false,
     reason: 'academy_level',
     needAcademy: roads.academyLevel,
@@ -155,7 +155,9 @@ test('every research of the tables can be taken to its last level by a rich city
     buildings: { castle: top, farm: 3, sawmill: 3, academy: top },
   });
   let now = 0;
-  for (const id of RESEARCH_IDS) {
+  // Left to right through the trees, as a player would go.
+  const order = [...RESEARCH_IDS].sort((a, b) => balance.research[a].tree.col - balance.research[b].tree.col);
+  for (const id of order) {
     for (let level = 1; level <= balance.research[id].levels.length; level++) {
       const started = startResearch(city, balance, id, now);
       assert.ok(started.ok, `${id} ${level}`);
@@ -164,6 +166,55 @@ test('every research of the tables can be taken to its last level by a rich city
       assert.equal(researchLevel(city, id), level);
     }
   }
+});
+
+test('a research of the tree opens when what it requires reaches its levels (Р-143)', () => {
+  const masonry = balance.research.masonry;
+  const need = masonry.requires![0]!;
+  const academy = masonry.levels[0]!.academyLevel;
+  assert.deepEqual(checkResearch(scholar(academy), balance, 'masonry'), {
+    ok: false,
+    reason: 'requires',
+    missing: masonry.requires,
+  });
+  assert.deepEqual(missingRequirements(scholar(academy, { research: { [need.research]: need.level - 1 } }), balance, 'masonry'), [need]);
+  assert.ok(checkResearch(scholar(academy, { research: { [need.research]: need.level } }), balance, 'masonry').ok);
+  // A level earned before the tree stays the player's, and the next one is not locked either.
+  assert.deepEqual(missingRequirements(scholar(academy, { research: { masonry: 1 } }), balance, 'masonry'), []);
+  assert.ok(checkResearch(scholar(academy + 5, { research: { masonry: 1 } }), balance, 'masonry').ok);
+  // Every tree starts somewhere: some research of each tab needs nothing.
+  for (const branch of ['economy', 'military'] as const) {
+    assert.ok(RESEARCH_IDS.some((id) => balance.research[id].branch === branch && !balance.research[id].requires), branch);
+  }
+});
+
+test('scholarship shortens every research, like architecture a build', () => {
+  const city = scholar(10, { research: { scholarship: 4 } });
+  const bonus = balance.research.scholarship.levels[3]!.bonusPct / 100;
+  assert.equal(researchSpeedBonus(city, balance), bonus);
+  const table = balance.research.farming.levels[0]!.timeSec;
+  assert.equal(researchTimeSec(city, balance, table), Math.ceil(table / (1 + bonus)));
+  const check = checkResearch(city, balance, 'farming');
+  assert.ok(check.ok);
+  assert.equal(check.timeSec, Math.ceil(table / (1 + bonus)));
+  const started = startResearch(city, balance, 'farming', 0);
+  assert.ok(started.ok);
+  assert.equal(started.order.finishAt, check.timeSec * 1000);
+});
+
+test('the tree never asks for more academy than the research itself, and never goes round in a loop', () => {
+  const backwards = structuredClone(balance) as any;
+  backwards.research.farming.requires = [{ research: 'architecture', level: 1 }];
+  assert.throws(() => validateBalance(backwards), /research\.farming\.requires\[0\]: must stand in a column to the left/);
+  const late = structuredClone(balance) as any;
+  late.research.wagons.requires = [{ research: 'forestry', level: 10 }];
+  assert.throws(() => validateBalance(late), /needs a higher academy/);
+  const crowded = structuredClone(balance) as any;
+  crowded.research.forestry.tree = { ...crowded.research.farming.tree };
+  assert.throws(() => validateBalance(crowded), /another research stands there/);
+  const otherTab = structuredClone(balance) as any;
+  otherTab.research.drill.requires = [{ research: 'farming', level: 1 }];
+  assert.throws(() => validateBalance(otherTab), /same tab/);
 });
 
 test('broken research tables are refused', () => {
