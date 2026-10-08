@@ -17,6 +17,7 @@ import type {
   InvitesClaimResponse,
   InvitesResponse,
   CityResponse,
+  TradeResponse,
   LoginResponse,
   MapMarchesResponse,
   MapStateResponse,
@@ -504,6 +505,28 @@ test('the yard over HTTP: a building goes to the plot named, a plot is a number,
   assert.equal((await post('/api/city/upgrade', { building: 'farm', plot: 1 })).status, 200);
   assert.equal((await fetch(`${base}/api/city/demolish`, { method: 'POST', body: '{"plot":1}' })).status, 401);
   clock = NOW_MS;
+});
+
+test('the market over HTTP: a trade moves the resources and is written down; a wrong one is refused', async () => {
+  const token = await loginAs(1006, 'Рынок');
+  const post = (body: unknown): Promise<Response> =>
+    fetch(`${base}/api/market/trade`, { method: 'POST', headers: authed(token), body: JSON.stringify(body) });
+  const none = await post({ give: 'food', get: 'wood', amount: 10 });
+  assert.deepEqual([none.status, await none.json()], [409, { error: 'no_market' }]);
+  const city = store.getCity(1006)!.city;
+  store.saveCity(1006, { ...city, buildings: { ...city.buildings, castle: 5, market: 1 }, resources: { food: 1000, wood: 0, stone: 0, gold: 0 } }, clock);
+  for (const body of [{ give: 'food', get: 'food', amount: 10 }, { give: 'food', get: 'wood', amount: '10' }, { give: 'food', get: 'wood' }, { give: 'gems', get: 'wood', amount: 1 }]) {
+    const res = await post(body);
+    assert.deepEqual([res.status, await res.json()], [400, { error: 'bad_trade' }], JSON.stringify(body));
+  }
+  const res = await post({ give: 'food', get: 'wood', amount: 100 });
+  assert.equal(res.status, 200);
+  const answer = (await res.json()) as TradeResponse;
+  assert.equal(answer.got, 100 - balance.buildings.market.levels[0]!.feePct!);
+  assert.equal(answer.city.resources.food, 900);
+  assert.equal(store.getCity(1006)!.city.resources.wood, answer.got, 'the trade is written down');
+  const over = await post({ give: 'food', get: 'wood', amount: balance.buildings.market.levels[0]!.dailyLimit! });
+  assert.deepEqual([over.status, await over.json()], [409, { error: 'limit' }]);
 });
 
 test('a session for a player the database does not know is refused', async () => {

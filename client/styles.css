@@ -1540,6 +1540,100 @@ body.city-sheet-open .hud-float {
   color: var(--hud-dim);
 }
 
+.market {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.market-pick {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.market-res {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 7px 4px;
+  border: 1px solid var(--hud-line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--hud-fg);
+  font: inherit;
+  font-size: 12px;
+}
+
+.market-res .icon,
+.market-gets-icon .icon {
+  width: 20px;
+  height: 20px;
+  color: var(--tone, var(--hud-dim));
+}
+
+.market-res.active {
+  border-color: var(--tone, var(--hud-fg));
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.market-amount {
+  display: flex;
+  gap: 6px;
+}
+
+.market-input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--hud-line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--hud-fg);
+  font: inherit;
+  font-size: 15px;
+}
+
+.market-input::-webkit-outer-spin-button,
+.market-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.market-input {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.market-quick {
+  flex: none;
+  min-width: 44px;
+  height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--hud-fg);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.market-quick:disabled {
+  color: var(--hud-dim);
+}
+
+.market-gets {
+  flex: 1;
+  font-size: 15px;
+}
+
+.market-gets-icon {
+  display: grid;
+}
+
 .up-table-box {
   overflow-x: auto;
 }

@@ -4868,6 +4868,365 @@
           "power": 224450
         }
       ]
+    },
+    "market": {
+      "name": "Рынок",
+      "unlockCastleLevel": 5,
+      "levels": [
+        {
+          "cost": {
+            "food": 4,
+            "wood": 4
+          },
+          "timeSec": 3,
+          "feePct": 30,
+          "dailyLimit": 300,
+          "power": 0.35
+        },
+        {
+          "cost": {
+            "food": 5,
+            "wood": 5
+          },
+          "timeSec": 5,
+          "feePct": 29,
+          "dailyLimit": 350,
+          "power": 0.7
+        },
+        {
+          "cost": {
+            "food": 11,
+            "wood": 11
+          },
+          "timeSec": 13,
+          "feePct": 29,
+          "dailyLimit": 400,
+          "power": 1.8
+        },
+        {
+          "cost": {
+            "food": 19,
+            "wood": 19
+          },
+          "timeSec": 25,
+          "feePct": 28,
+          "dailyLimit": 480,
+          "power": 4.2
+        },
+        {
+          "cost": {
+            "food": 130,
+            "wood": 130
+          },
+          "timeSec": 480,
+          "feePct": 27,
+          "dailyLimit": 560,
+          "power": 35
+        },
+        {
+          "cost": {
+            "food": 223,
+            "wood": 223,
+            "stone": 61
+          },
+          "timeSec": 1920,
+          "feePct": 27,
+          "dailyLimit": 600,
+          "power": 91
+        },
+        {
+          "cost": {
+            "food": 366,
+            "wood": 366,
+            "stone": 140
+          },
+          "timeSec": 5400,
+          "feePct": 26,
+          "dailyLimit": 780,
+          "power": 203.5
+        },
+        {
+          "cost": {
+            "food": 584,
+            "wood": 584,
+            "stone": 267
+          },
+          "timeSec": 14400,
+          "feePct": 25,
+          "dailyLimit": 1200,
+          "power": 430
+        },
+        {
+          "cost": {
+            "food": 956,
+            "wood": 956,
+            "stone": 452
+          },
+          "timeSec": 28800,
+          "feePct": 24,
+          "dailyLimit": 1600,
+          "power": 915
+        },
+        {
+          "cost": {
+            "food": 1470,
+            "wood": 1470,
+            "stone": 670
+          },
+          "timeSec": 57600,
+          "feePct": 24,
+          "dailyLimit": 2800,
+          "power": 1805
+        },
+        {
+          "cost": {
+            "food": 1890,
+            "wood": 1890,
+            "stone": 930,
+            "gold": 38
+          },
+          "timeSec": 63000,
+          "feePct": 23,
+          "dailyLimit": 3200,
+          "power": 2374
+        },
+        {
+          "cost": {
+            "food": 2400,
+            "wood": 2400,
+            "stone": 1220,
+            "gold": 54
+          },
+          "timeSec": 69300,
+          "feePct": 22,
+          "dailyLimit": 4100,
+          "power": 3037
+        },
+        {
+          "cost": {
+            "food": 3070,
+            "wood": 3070,
+            "stone": 1540,
+            "gold": 80
+          },
+          "timeSec": 81000,
+          "feePct": 22,
+          "dailyLimit": 4800,
+          "power": 3880
+        },
+        {
+          "cost": {
+            "food": 3940,
+            "wood": 3940,
+            "stone": 1980,
+            "gold": 120
+          },
+          "timeSec": 86400,
+          "feePct": 21,
+          "dailyLimit": 5700,
+          "power": 4990
+        },
+        {
+          "cost": {
+            "food": 5060,
+            "wood": 5060,
+            "stone": 2530,
+            "gold": 170
+          },
+          "timeSec": 91800,
+          "feePct": 20,
+          "dailyLimit": 7100,
+          "power": 6410
+        },
+        {
+          "cost": {
+            "food": 6460,
+            "wood": 6460,
+            "stone": 3230,
+            "gold": 230
+          },
+          "timeSec": 103500,
+          "feePct": 20,
+          "dailyLimit": 9200,
+          "power": 8190
+        },
+        {
+          "cost": {
+            "food": 8290,
+            "wood": 8290,
+            "stone": 4130,
+            "gold": 320
+          },
+          "timeSec": 109800,
+          "feePct": 19,
+          "dailyLimit": 11000,
+          "power": 10515
+        },
+        {
+          "cost": {
+            "food": 10600,
+            "wood": 10600,
+            "stone": 5310,
+            "gold": 450
+          },
+          "timeSec": 120600,
+          "feePct": 18,
+          "dailyLimit": 14000,
+          "power": 13480
+        },
+        {
+          "cost": {
+            "food": 13600,
+            "wood": 13600,
+            "stone": 6780,
+            "gold": 610
+          },
+          "timeSec": 138600,
+          "feePct": 18,
+          "dailyLimit": 16000,
+          "power": 17295
+        },
+        {
+          "cost": {
+            "food": 17400,
+            "wood": 17400,
+            "stone": 8700,
+            "gold": 830
+          },
+          "timeSec": 149400,
+          "feePct": 17,
+          "dailyLimit": 21000,
+          "power": 22165
+        },
+        {
+          "cost": {
+            "food": 22200,
+            "wood": 22200,
+            "stone": 11100,
+            "gold": 1150
+          },
+          "timeSec": 172800,
+          "feePct": 16,
+          "dailyLimit": 24000,
+          "power": 28325
+        },
+        {
+          "cost": {
+            "food": 28500,
+            "wood": 28500,
+            "stone": 14200,
+            "gold": 1570
+          },
+          "timeSec": 196200,
+          "feePct": 16,
+          "dailyLimit": 30000,
+          "power": 36385
+        },
+        {
+          "cost": {
+            "food": 36500,
+            "wood": 36500,
+            "stone": 18200,
+            "gold": 2110
+          },
+          "timeSec": 218700,
+          "feePct": 15,
+          "dailyLimit": 35000,
+          "power": 46655
+        },
+        {
+          "cost": {
+            "food": 46700,
+            "wood": 46700,
+            "stone": 23300,
+            "gold": 2850
+          },
+          "timeSec": 235800,
+          "feePct": 14,
+          "dailyLimit": 44000,
+          "power": 59775
+        },
+        {
+          "cost": {
+            "food": 59800,
+            "wood": 59800,
+            "stone": 29900,
+            "gold": 3840
+          },
+          "timeSec": 259200,
+          "feePct": 13,
+          "dailyLimit": 52000,
+          "power": 76670
+        },
+        {
+          "cost": {
+            "food": 76500,
+            "wood": 76500,
+            "stone": 38100,
+            "gold": 5150
+          },
+          "timeSec": 288000,
+          "feePct": 13,
+          "dailyLimit": 64000,
+          "power": 98125
+        },
+        {
+          "cost": {
+            "food": 97900,
+            "wood": 97900,
+            "stone": 49000,
+            "gold": 6910
+          },
+          "timeSec": 316800,
+          "feePct": 12,
+          "dailyLimit": 76000,
+          "power": 125855
+        },
+        {
+          "cost": {
+            "food": 125000,
+            "wood": 125000,
+            "stone": 62700,
+            "gold": 9220
+          },
+          "timeSec": 345600,
+          "feePct": 11,
+          "dailyLimit": 93000,
+          "power": 160960
+        },
+        {
+          "cost": {
+            "food": 160000,
+            "wood": 160000,
+            "stone": 80000,
+            "gold": 12300
+          },
+          "timeSec": 391500,
+          "feePct": 11,
+          "dailyLimit": 110000,
+          "power": 206150
+        },
+        {
+          "cost": {
+            "food": 205000,
+            "wood": 205000,
+            "stone": 103000,
+            "gold": 16400
+          },
+          "timeSec": 432000,
+          "feePct": 10,
+          "dailyLimit": 140000,
+          "power": 264700
+        }
+      ]
+    }
+  },
+  "market": {
+    "value": {
+      "food": 1,
+      "wood": 1,
+      "stone": 1.25,
+      "gold": 2
     }
   },
   "plots": {

@@ -54,8 +54,20 @@ export function validateBalance(raw: unknown): Balance {
         asInt(level.capacity, `${levelPath}.capacity`, 1);
         asInt(level.protectedAmount, `${levelPath}.protectedAmount`, 0);
       }
+      if (id === 'market') {
+        const fee = asInt(level.feePct, `${levelPath}.feePct`, 0);
+        if (fee >= 100) throw new Error(`${levelPath}.feePct: must be below 100`);
+        asInt(level.dailyLimit, `${levelPath}.dailyLimit`, 1);
+        // A higher level never trades worse than the one below.
+        const below = i > 0 ? (def.levels[i - 1] as { feePct: number; dailyLimit: number }) : null;
+        if (below && (fee > below.feePct || level.dailyLimit < below.dailyLimit)) throw new Error(`${levelPath}: trades worse than the level below`);
+      }
     });
   }
+
+  const market = asObject(root.market, 'market');
+  const values = asObject(market.value, 'market.value');
+  for (const id of RESOURCE_IDS) asPositive(values[id], `market.value.${id}`);
 
   const plots = asObject(root.plots, 'plots');
   const plotCounts = asIntArray(plots.countByCastleLevel, 'plots.countByCastleLevel', maxLevel, 1);
