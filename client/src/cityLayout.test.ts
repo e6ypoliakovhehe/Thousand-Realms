@@ -12,6 +12,7 @@ import {
   FIXED_SPOTS,
   HALF_H,
   HALF_W,
+  OUTSIDE_WALL,
   PLOT_SPOTS,
   WALL,
   WALL_THICK,
@@ -90,6 +91,19 @@ test('buildings with a place of their own stand inside the octagon of the wall, 
   for (const building of FIXED_BUILDINGS) {
     if (building === 'wall') continue;
     const b = box(FIXED_SPOTS[building]);
+    if (OUTSIDE_WALL.includes(building)) {
+      // The builder's hut stands on the grass beyond the moat, off the roads of the yard.
+      for (const [x, y] of [
+        [b.left, b.top],
+        [b.right, b.top],
+        [b.right, b.bottom],
+        [b.left, b.bottom],
+      ]) {
+        assert.ok(!insideCity(x!, y!, -MOAT_TO - 0.3), `${building} keeps off the moat at its corner ${x}:${y}`);
+        assert.ok(nearestRoad([x!, y!], yardRoads()).d > 0.5, `${building} keeps off the roads`);
+      }
+      continue;
+    }
     assert.ok(b.left >= WALL.left && b.top >= WALL.top && b.right <= WALL.right && b.bottom <= WALL.bottom, `${building} is inside the wall`);
     for (const [x, y] of [
       [b.left, b.top],
@@ -174,7 +188,7 @@ test('the yard grows outward as plots open, on both sides of the city, and more 
   for (let i = 0; i < listed; i++) assert.ok(!overlap(plotSpot(i), a), `plot ${i} and plot ${listed} do not overlap`);
   // Every lane inside the city stays inside it.
   for (const lane of cityLanes()) for (const [x, y] of lane) assert.ok(insideCity(x, y, -0.4), `lane point ${x}:${y} is in the city`);
-  assert.ok(cityLanes().length >= 2 + FIXED_BUILDINGS.length - 2);
+  assert.ok(cityLanes().length >= 2 + FIXED_BUILDINGS.length - 2 - OUTSIDE_WALL.length);
 });
 
 test('a tile projected onto the picture comes back as the same tile', () => {

@@ -1,6 +1,6 @@
 import type { BuildingId } from '../../../shared/src/balance/types.ts';
 import type { ZoneId } from '../../../shared/src/map/zones.ts';
-import { CITY, CITY_CORNERS, CUT, GATE_Y, HALF_W, MOAT_FROM, MOAT_TO, WALL_THICK, YARD_FROM, cityLanes, footpathOf, insideCity, nearestRoad, plotSpot, project, unproject, spotFootprint, tileExtent, yardRoads } from '../cityLayout.ts';
+import { CITY, CITY_CORNERS, CUT, FIXED_SPOTS, GATE_Y, HALF_W, MOAT_FROM, MOAT_TO, WALL_THICK, YARD_FROM, cityLanes, footpathOf, insideCity, nearestRoad, plotSpot, project, unproject, spotFootprint, tileExtent, yardRoads } from '../cityLayout.ts';
 import type { Filler, Picture, Spot, Standing } from '../cityLayout.ts';
 import type { Cart, Puff, Walker } from './cityLife.ts';
 import type { Look, Tier } from './cityLook.ts';
@@ -644,6 +644,7 @@ interface HouseShape {
  */
 const HOUSE_SHAPE: Partial<Record<BuildingId, HouseShape>> = {
   market: { x0: 0, y0: 0, x1: 1.6, y1: 0.75, h: 0.75, rise: 0.4, along: 'x' },
+  builderHut: { x0: 0.1, y0: 0, x1: 1.2, y1: 0.7, h: 0.55, rise: 0.35, along: 'x' },
   academy: { x0: 0, y0: 0, x1: 2, y1: 2, h: 1.3, rise: 0.9, along: 'y' },
   embassy: { x0: 0, y0: 0, x1: 2, y1: 2, h: 1.1, rise: 0.5, along: 'x' },
   heroHall: { x0: 0, y0: 0, x1: 2, y1: 2, h: 1.2, rise: 0.6, along: 'x' },
@@ -990,6 +991,32 @@ const B: Record<Exclude<BuildingId, 'castle'>, Draw> = {
     p.ellipse(C.crimson, fx, fy - 2.5, 2.2, 3);
     p.ellipse(C.glow, fx, fy - 2, 1.2, 1.8);
     tent(p, x + 0.66, y + 0.7, x + 1.12, y + 1.12, 0.38, '#6B8E4E', '#56763E');
+  },
+  builderHut(p, look, x, y) {
+    // A low timber hut at the back of its spot; before it a stack of boards, a ladder against the wall and a pile of stones.
+    const s = shapeAt('builderHut', x, y);
+    house(p, look, s.x0, s.y0, s.x1, s.y1, { h: s.h, rise: s.rise, along: s.along, storeys: 1, doorW: 0.24, windows: [], plain: true, annex: null });
+    for (let i = 0; i < 3; i++) block(p, x + 0.12, y + 0.92, x + 0.72, y + 1.18, 0.07, C.plank, C.plankDark, C.timber, i * 0.07);
+    const [l0x, l0y] = p.at(x + 0.95, s.y1 + 0.02, 0);
+    const [l1x, l1y] = p.at(x + 0.95, s.y1 + 0.02, s.h + 0.05);
+    for (const dx of [-1.6, 1.6]) {
+      p.line(C.timber, 0.9, [
+        [l0x + dx, l0y],
+        [l1x + dx * 0.7, l1y],
+      ]);
+    }
+    for (let k = 1; k < 5; k++) {
+      const t = k / 5;
+      const ry = l0y + (l1y - l0y) * t;
+      const half = 1.6 - 0.48 * t;
+      p.line(C.timber, 0.7, [
+        [l0x - half, ry],
+        [l0x + half, ry],
+      ]);
+    }
+    const [sx, sy] = p.at(x + 0.95, y + 1.05, 0);
+    p.ellipse(C.stoneShade, sx, sy - 1.5, 3.4, 2);
+    p.ellipse(C.stone, sx - 0.6, sy - 2.6, 2.4, 1.6);
   },
   stable(p, look, x, y) {
     const s = shapeAt('stable', x, y);
@@ -1959,6 +1986,9 @@ export function drawSurroundings(ctx: Ctx, view: View, picture: Picture, biome: 
       const path = footpathOf(s, roads);
       for (let k = 1; k < path.length; k++) lanePiece(p, path[k - 1]!, path[k]!, 0.3);
     }
+    // The builder's hut stands outside the wall too (Р-138): nothing grows on its spot either.
+    const hut = FIXED_SPOTS.builderHut;
+    plotBoxes.push({ x0: hut.x, y0: hut.y, x1: hut.x + hut.size, y1: hut.y + hut.size });
     const nearPlot = (tx: number, ty: number, by: number): boolean => plotBoxes.some((box) => tx > box.x0 - by && tx < box.x1 + by && ty > box.y0 - by && ty < box.y1 + by);
     const fromX = Math.floor(left / TREE_CELL) - 1;
     const toX = Math.ceil(right / TREE_CELL) + 1;

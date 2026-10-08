@@ -93,10 +93,15 @@ export const FIXED_SPOTS: Record<FixedBuilding, Spot> = {
   range: { x: 9.6, y: 7.2, size: 2, height: 1 },
   stable: { x: 4.0, y: 9.9, size: 2, height: 1.3 },
   market: { x: 1.6, y: 10.0, size: 1.6, height: 1.3 },
+  // Outside the wall, on the grass beyond the moat, as in Rise of Kingdoms (Р-138).
+  builderHut: { x: 2.4, y: -3.9, size: 1.3, height: 1.0 },
   siegeWorkshop: { x: 6.8, y: 9.9, size: 2, height: 1.5 },
   scoutCamp: { x: 9.6, y: 10.0, size: 1.2, height: 3.0 },
   wall: { x: CITY + WALL_THICK + 0.5 - GATE_SIZE, y: GATE_Y - GATE_SIZE / 2, size: GATE_SIZE, height: 2 },
 };
+
+/** Buildings that have a place of their own outside the wall, beyond the moat: no lane of the city leads to them. */
+export const OUTSIDE_WALL: readonly FixedBuilding[] = ['builderHut'];
 
 /** What a filler house is: a plain house, a tall one, an L-shaped one, a market stall or a turret-house. */
 export type FillerKind = 'house' | 'tall' | 'ell' | 'stall' | 'turret';
@@ -304,7 +309,7 @@ export function cityLanes(): (readonly [number, number])[][] {
     ],
   ];
   for (const id of FIXED_BUILDINGS) {
-    if (id === 'castle' || id === 'wall') continue;
+    if (id === 'castle' || id === 'wall' || OUTSIDE_WALL.includes(id)) continue;
     const s = FIXED_SPOTS[id];
     const cx = s.x + s.size / 2;
     const cy = s.y + s.size / 2;

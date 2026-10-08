@@ -28,6 +28,7 @@ export const BUILDING_IDS = [
   'embassy',
   'market',
   'scoutCamp',
+  'builderHut',
 ] as const;
 export type BuildingId = (typeof BUILDING_IDS)[number];
 
@@ -63,6 +64,8 @@ export interface BuildingLevel {
   scoutSpeedPct?: number;
   /** Scout camp: how many tiles farther its scouts see round the place they rode to. */
   scoutSight?: number;
+  /** Builder's hut (Р-138): how much faster everything is built, in percent. */
+  buildSpeedPct?: number;
   /**
    * Power this level adds. Kept from the prices before the denomination (Р-103), so power does not
    * shrink with the numbers; without it the level counts by its cost (power.resourcesPerPoint).

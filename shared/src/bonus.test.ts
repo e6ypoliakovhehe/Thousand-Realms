@@ -4,8 +4,8 @@ import { loadBalance } from '../../server/src/loadBalance.ts';
 import { RESEARCH_IDS, TROOP_TYPES } from './balance/types.ts';
 import type { ResearchId, TroopBag } from './balance/types.ts';
 import { resolveBattle, survivors, troopGroups } from './battle.ts';
-import { NO_BOOST, armyBoost, hospitalBonus, marchSizeBonus, scoutSightBonus, scoutSlots, scoutSpeedBonus, tierOpen, tierResearch, trainSpeedBonus } from './bonus.ts';
-import { createCity } from './city.ts';
+import { NO_BOOST, armyBoost, buildSpeedBonus, builderHutBonus, hospitalBonus, marchSizeBonus, scoutSightBonus, scoutSlots, scoutSpeedBonus, tierOpen, tierResearch, trainSpeedBonus } from './bonus.ts';
+import { buildTimeSec, createCity } from './city.ts';
 import type { CityState } from './city.ts';
 import { armyGroups, withResearch } from './heroes.ts';
 import { hospitalCapacity } from './hospital.ts';
@@ -191,4 +191,24 @@ test('the scout camp: more scouts, faster and farther-seeing with its level; wit
     before = now;
   }
   assert.equal(before.slots, levels[levels.length - 1]!.scouts);
+});
+
+test("the builder's hut speeds up building a little, more with every few levels, and adds to research and VIP (Р-138)", () => {
+  const levels = balance.buildings.builderHut.levels;
+  assert.equal(levels.length, balance.maxLevel);
+  assert.equal(balance.buildings.builderHut.unlockCastleLevel, 2);
+  for (let i = 1; i < levels.length; i++) assert.ok(levels[i]!.buildSpeedPct! >= levels[i - 1]!.buildSpeedPct!);
+  // Modest: well below the architecture research and VIP 10 together.
+  assert.equal(levels[levels.length - 1]!.buildSpeedPct, 10);
+
+  const city = { ...createCity(balance, 0), buildings: { castle: 10 } };
+  assert.equal(builderHutBonus(city, balance), 0);
+  const withHut = { ...city, buildings: { castle: 10, builderHut: 30 } };
+  assert.equal(builderHutBonus(withHut, balance), 0.1);
+  assert.equal(buildSpeedBonus(withHut, balance), buildSpeedBonus(city, balance) + 0.1);
+  // Levels past the table read its last row; a broken level reads as none.
+  assert.equal(builderHutBonus({ ...city, buildings: { builderHut: 99 } }, balance), 0.1);
+  assert.equal(builderHutBonus({ ...city, buildings: { builderHut: Number.NaN } }, balance), 0);
+  // Every build of the city is shorter with the hut.
+  assert.ok(buildTimeSec(withHut, balance, 10_000) < buildTimeSec(city, balance, 10_000));
 });
