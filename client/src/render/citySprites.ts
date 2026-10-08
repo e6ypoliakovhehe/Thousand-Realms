@@ -274,6 +274,17 @@ function drawMarket(ctx: Ctx, x: number, y: number, s: number): void {
   rect(ctx, C.plank, x + s * 0.44, y + s * 0.72, s * 0.12, s * 0.12);
 }
 
+/** The builder's hut: a small plank house, a ladder against it, a heap of boards and a hammer's handle. */
+function drawBuilderHut(ctx: Ctx, x: number, y: number, s: number): void {
+  shadow(ctx, x, y, s);
+  house(ctx, x, y, s, { left: 0.16, top: 0.42, w: 0.44, h: 0.4, wall: C.plank, roof: C.earthDark });
+  line(ctx, C.plankDark, s * 0.03, [x + s * 0.64, y + s * 0.84, x + s * 0.54, y + s * 0.3]);
+  line(ctx, C.plankDark, s * 0.03, [x + s * 0.74, y + s * 0.84, x + s * 0.64, y + s * 0.3]);
+  for (let i = 1; i < 5; i++) line(ctx, C.plankDark, s * 0.02, [x + s * (0.64 - i * 0.02), y + s * (0.84 - i * 0.11), x + s * (0.74 - i * 0.02), y + s * (0.84 - i * 0.11)]);
+  rect(ctx, C.plank, x + s * 0.7, y + s * 0.78, s * 0.2, s * 0.04);
+  rect(ctx, C.plankDark, x + s * 0.72, y + s * 0.74, s * 0.18, s * 0.04);
+}
+
 const DRAW: Record<Exclude<BuildingId, 'castle'>, (ctx: Ctx, x: number, y: number, s: number) => void> = {
   farm: drawFarm,
   sawmill: drawSawmill,
@@ -291,6 +302,7 @@ const DRAW: Record<Exclude<BuildingId, 'castle'>, (ctx: Ctx, x: number, y: numbe
   heroHall: drawHeroHall,
   embassy: drawEmbassy,
   market: drawMarket,
+  builderHut: drawBuilderHut,
 };
 
 /** A building that stands. */

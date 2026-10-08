@@ -4,8 +4,9 @@ import type { CityState } from './city.ts';
 import { vipRow } from './vip.ts';
 
 /**
- * Bonuses a city has earned: from research, from VIP status, production also from the forts of the
- * player's alliance, and the march size also from the centre of the player's alliance. The research
+ * Bonuses a city has earned: from research, from VIP status, build speed also from the builder's
+ * hut, production also from the forts of the player's alliance, and the march size also from the
+ * centre of the player's alliance. The research
  * of the military tab makes troops stronger (`armyBoost`), trains and heals them, and opens tiers. Later sources
  * add here, and every rule keeps asking this one place.
  * A bonus is a fraction: 0.15 means +15 %.
@@ -45,7 +46,15 @@ function fortBonus(city: CityState): number {
 }
 
 export function buildSpeedBonus(city: CityState, balance: Balance): number {
-  return sumBonus(city, balance, (effect) => effect.kind === 'buildSpeed') + vipBonus(city, balance, 'buildSpeedPct');
+  return sumBonus(city, balance, (effect) => effect.kind === 'buildSpeed') + vipBonus(city, balance, 'buildSpeedPct') + builderHutBonus(city, balance);
+}
+
+/** The builder's hut (Р-138) speeds up every build a little; no hut, no bonus. */
+export function builderHutBonus(city: CityState, balance: Balance): number {
+  const level = city.buildings.builderHut ?? 0;
+  const levels = balance.buildings.builderHut.levels;
+  if (!(level >= 1) || levels.length === 0) return 0;
+  return (levels[Math.min(Math.floor(level), levels.length) - 1]?.buildSpeedPct ?? 0) / 100;
 }
 
 export function caravanCapacityBonus(city: CityState, balance: Balance): number {

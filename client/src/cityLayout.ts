@@ -26,15 +26,16 @@ export interface Spot {
 export const SCENE_WIDTH = 100;
 
 /** The wall runs around the inner city; the yard lies below it. */
-export const WALL = { left: 3, top: 3, right: 97, bottom: 51 } as const;
+export const WALL = { left: 3, top: 3, right: 97, bottom: 66 } as const;
 
 const COLUMNS = [12, 31, 50, 69, 88] as const;
-const ROWS = [12, 27, 42] as const;
+const ROWS = [12, 27, 42, 57] as const;
 const SIDE = 13;
 
 /**
- * Places inside the wall: three rows of five, the castle in the middle of the first two.
- * The left corner of the last row is the market's; the right one is kept for a building the game does not have yet.
+ * Places inside the wall: four rows of five, the castle in the middle of the first two, the gate in
+ * the middle of the last. The left corner of the third row is the market's; the right one is kept for a
+ * building the game does not have yet. The last row has the builder's hut and room for three more.
  */
 export const FIXED_SPOTS: Record<FixedBuilding, Spot> = {
   castle: { x: COLUMNS[2], y: 18.5, size: 24 },
@@ -49,11 +50,12 @@ export const FIXED_SPOTS: Record<FixedBuilding, Spot> = {
   stable: { x: COLUMNS[1], y: ROWS[2], size: SIDE },
   siegeWorkshop: { x: COLUMNS[3], y: ROWS[2], size: SIDE },
   market: { x: COLUMNS[0], y: ROWS[2], size: SIDE },
+  builderHut: { x: COLUMNS[0], y: ROWS[3], size: SIDE },
   // The wall is the whole ring; its place on the picture is the gate.
-  wall: { x: COLUMNS[2], y: 44.5, size: SIDE },
+  wall: { x: COLUMNS[2], y: 59.5, size: SIDE },
 };
 
-const YARD_TOP = 62;
+const YARD_TOP = 77;
 const YARD_ROW = 15;
 const PLOTS_PER_ROW = COLUMNS.length;
 

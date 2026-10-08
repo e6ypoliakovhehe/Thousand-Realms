@@ -62,6 +62,13 @@ export function validateBalance(raw: unknown): Balance {
         const below = i > 0 ? (def.levels[i - 1] as { feePct: number; dailyLimit: number }) : null;
         if (below && (fee > below.feePct || level.dailyLimit < below.dailyLimit)) throw new Error(`${levelPath}: trades worse than the level below`);
       }
+      if (id === 'builderHut') {
+        const pct = asInt(level.buildSpeedPct, `${levelPath}.buildSpeedPct`, 0);
+        if (pct > 100) throw new Error(`${levelPath}.buildSpeedPct: at most 100`);
+        // A higher level never builds slower than the one below.
+        const below = i > 0 ? (def.levels[i - 1] as { buildSpeedPct: number }) : null;
+        if (below && pct < below.buildSpeedPct) throw new Error(`${levelPath}: builds slower than the level below`);
+      }
     });
   }
 

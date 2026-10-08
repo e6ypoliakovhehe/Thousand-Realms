@@ -27,6 +27,7 @@ export const BUILDING_IDS = [
   'heroHall',
   'embassy',
   'market',
+  'builderHut',
 ] as const;
 export type BuildingId = (typeof BUILDING_IDS)[number];
 
@@ -56,6 +57,8 @@ export interface BuildingLevel {
   feePct?: number;
   /** Market: how much the player may give in trades in a day, all resources together. */
   dailyLimit?: number;
+  /** Builder's hut (Р-138): how much faster everything is built, in percent. */
+  buildSpeedPct?: number;
   /**
    * Power this level adds. Kept from the prices before the denomination (Р-103), so power does not
    * shrink with the numbers; without it the level counts by its cost (power.resourcesPerPoint).

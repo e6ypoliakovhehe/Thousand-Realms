@@ -5219,6 +5219,327 @@
           "power": 264700
         }
       ]
+    },
+    "builderHut": {
+      "name": "Хижина строителя",
+      "unlockCastleLevel": 2,
+      "levels": [
+        {
+          "cost": {
+            "food": 3,
+            "wood": 3
+          },
+          "timeSec": 3,
+          "buildSpeedPct": 1,
+          "power": 0.3
+        },
+        {
+          "cost": {
+            "food": 5,
+            "wood": 5
+          },
+          "timeSec": 4,
+          "buildSpeedPct": 1,
+          "power": 0.6
+        },
+        {
+          "cost": {
+            "food": 9,
+            "wood": 9
+          },
+          "timeSec": 10,
+          "buildSpeedPct": 1,
+          "power": 1.5
+        },
+        {
+          "cost": {
+            "food": 17,
+            "wood": 17
+          },
+          "timeSec": 20,
+          "buildSpeedPct": 2,
+          "power": 3.6
+        },
+        {
+          "cost": {
+            "food": 100,
+            "wood": 100
+          },
+          "timeSec": 380,
+          "buildSpeedPct": 2,
+          "power": 29
+        },
+        {
+          "cost": {
+            "food": 190,
+            "wood": 190,
+            "stone": 53
+          },
+          "timeSec": 1560,
+          "buildSpeedPct": 2,
+          "power": 76.5
+        },
+        {
+          "cost": {
+            "food": 302,
+            "wood": 302,
+            "stone": 120
+          },
+          "timeSec": 4500,
+          "buildSpeedPct": 3,
+          "power": 169
+        },
+        {
+          "cost": {
+            "food": 517,
+            "wood": 517,
+            "stone": 217
+          },
+          "timeSec": 11700,
+          "buildSpeedPct": 3,
+          "power": 375
+        },
+        {
+          "cost": {
+            "food": 827,
+            "wood": 827,
+            "stone": 375
+          },
+          "timeSec": 23400,
+          "buildSpeedPct": 3,
+          "power": 785
+        },
+        {
+          "cost": {
+            "food": 1250,
+            "wood": 1250,
+            "stone": 580
+          },
+          "timeSec": 45900,
+          "buildSpeedPct": 4,
+          "power": 1540
+        },
+        {
+          "cost": {
+            "food": 1600,
+            "wood": 1600,
+            "stone": 800,
+            "gold": 32
+          },
+          "timeSec": 52200,
+          "buildSpeedPct": 4,
+          "power": 2016
+        },
+        {
+          "cost": {
+            "food": 2050,
+            "wood": 2050,
+            "stone": 1020,
+            "gold": 48
+          },
+          "timeSec": 57600,
+          "buildSpeedPct": 4,
+          "power": 2584
+        },
+        {
+          "cost": {
+            "food": 2620,
+            "wood": 2620,
+            "stone": 1310,
+            "gold": 70
+          },
+          "timeSec": 63000,
+          "buildSpeedPct": 5,
+          "power": 3310
+        },
+        {
+          "cost": {
+            "food": 3360,
+            "wood": 3360,
+            "stone": 1660,
+            "gold": 99
+          },
+          "timeSec": 69300,
+          "buildSpeedPct": 5,
+          "power": 4239.5
+        },
+        {
+          "cost": {
+            "food": 4290,
+            "wood": 4290,
+            "stone": 2140,
+            "gold": 140
+          },
+          "timeSec": 74700,
+          "buildSpeedPct": 5,
+          "power": 5430
+        },
+        {
+          "cost": {
+            "food": 5500,
+            "wood": 5500,
+            "stone": 2750,
+            "gold": 200
+          },
+          "timeSec": 81000,
+          "buildSpeedPct": 6,
+          "power": 6975
+        },
+        {
+          "cost": {
+            "food": 7040,
+            "wood": 7040,
+            "stone": 3520,
+            "gold": 280
+          },
+          "timeSec": 91800,
+          "buildSpeedPct": 6,
+          "power": 8940
+        },
+        {
+          "cost": {
+            "food": 8990,
+            "wood": 8990,
+            "stone": 4510,
+            "gold": 380
+          },
+          "timeSec": 98100,
+          "buildSpeedPct": 6,
+          "power": 11435
+        },
+        {
+          "cost": {
+            "food": 11500,
+            "wood": 11500,
+            "stone": 5760,
+            "gold": 510
+          },
+          "timeSec": 109800,
+          "buildSpeedPct": 7,
+          "power": 14635
+        },
+        {
+          "cost": {
+            "food": 14700,
+            "wood": 14700,
+            "stone": 7360,
+            "gold": 700
+          },
+          "timeSec": 120600,
+          "buildSpeedPct": 7,
+          "power": 18730
+        },
+        {
+          "cost": {
+            "food": 18800,
+            "wood": 18800,
+            "stone": 9440,
+            "gold": 960
+          },
+          "timeSec": 138600,
+          "buildSpeedPct": 7,
+          "power": 24000
+        },
+        {
+          "cost": {
+            "food": 24100,
+            "wood": 24100,
+            "stone": 12100,
+            "gold": 1310
+          },
+          "timeSec": 155700,
+          "buildSpeedPct": 8,
+          "power": 30805
+        },
+        {
+          "cost": {
+            "food": 30900,
+            "wood": 30900,
+            "stone": 15500,
+            "gold": 1790
+          },
+          "timeSec": 172800,
+          "buildSpeedPct": 8,
+          "power": 39545
+        },
+        {
+          "cost": {
+            "food": 39700,
+            "wood": 39700,
+            "stone": 19800,
+            "gold": 2400
+          },
+          "timeSec": 189900,
+          "buildSpeedPct": 8,
+          "power": 50800
+        },
+        {
+          "cost": {
+            "food": 50600,
+            "wood": 50600,
+            "stone": 25300,
+            "gold": 3260
+          },
+          "timeSec": 207000,
+          "buildSpeedPct": 9,
+          "power": 64880
+        },
+        {
+          "cost": {
+            "food": 64600,
+            "wood": 64600,
+            "stone": 32300,
+            "gold": 4350
+          },
+          "timeSec": 230400,
+          "buildSpeedPct": 9,
+          "power": 82925
+        },
+        {
+          "cost": {
+            "food": 82900,
+            "wood": 82900,
+            "stone": 41600,
+            "gold": 5860
+          },
+          "timeSec": 253800,
+          "buildSpeedPct": 9,
+          "power": 106630
+        },
+        {
+          "cost": {
+            "food": 106000,
+            "wood": 106000,
+            "stone": 53100,
+            "gold": 7810
+          },
+          "timeSec": 276300,
+          "buildSpeedPct": 10,
+          "power": 136455
+        },
+        {
+          "cost": {
+            "food": 136000,
+            "wood": 136000,
+            "stone": 67800,
+            "gold": 10400
+          },
+          "timeSec": 311400,
+          "buildSpeedPct": 10,
+          "power": 175100
+        },
+        {
+          "cost": {
+            "food": 174000,
+            "wood": 174000,
+            "stone": 87000,
+            "gold": 13900
+          },
+          "timeSec": 345600,
+          "buildSpeedPct": 10,
+          "power": 224450
+        }
+      ]
     }
   },
   "market": {
