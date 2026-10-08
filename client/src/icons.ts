@@ -73,6 +73,8 @@ export const ICONS = {
   'i-demolish': '<path d="M4 9.5C7 5.5 13 4 19 6"/><path d="M11.5 6.2 18 20"/>',
   /** Trade at the market: one thing goes, another comes. */
   'i-trade': '<path d="M4 8.5h15M15.5 5l3.5 3.5-3.5 3.5"/><path d="M20 15.5H5M8.5 12 5 15.5 8.5 19"/>',
+  /** The secret shop: a key. */
+  'i-key': '<circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5M16 7l2.5 2.5M13.5 9.5 15.5 11.5"/>',
   'i-exit': '<path d="M14 4H6v16h8"/><path d="M11 12h9M17 8.5l3.5 3.5-3.5 3.5"/>',
   // A report to the owner (Р-109): a beetle, and a picture attached to it.
   'i-bug': '<ellipse cx="12" cy="14.5" rx="5" ry="5.5"/><path d="M9.5 9.5a2.5 2.5 0 0 1 5 0M12 11v9M7 13H4M20 13h-3M7.3 17.3 5 19M16.7 17.3 19 19M8 10.5 5.5 8M16 10.5 18.5 8"/>',

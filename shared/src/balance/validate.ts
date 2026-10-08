@@ -62,6 +62,11 @@ export function validateBalance(raw: unknown): Balance {
         const below = i > 0 ? (def.levels[i - 1] as { feePct: number; dailyLimit: number }) : null;
         if (below && (fee > below.feePct || level.dailyLimit < below.dailyLimit)) throw new Error(`${levelPath}: trades worse than the level below`);
       }
+      if (id === 'secretShop') {
+        asInt(level.slots, `${levelPath}.slots`, 1);
+        const below = i > 0 ? (def.levels[i - 1] as { slots: number }) : null;
+        if (below && level.slots < below.slots) throw new Error(`${levelPath}.slots: fewer than the level below`);
+      }
     });
   }
 
@@ -466,7 +471,60 @@ export function validateBalance(raw: unknown): Balance {
   });
   checkFeats(root.feats);
   checkItems(root);
+  checkSecretShop(root);
   return raw as Balance;
+}
+
+/**
+ * The secret shop (Р-137): a bundle names resources and what may pay for it, an item lot names known
+ * items and a list price in crystals. Crystals never buy resources: no resource or crystal packs for crystals.
+ */
+function checkSecretShop(root: Record<string, any>): void {
+  const shop = asObject(root.secretShop, 'secretShop');
+  asInt(shop.refreshHours, 'secretShop.refreshHours', 1);
+  if (24 % shop.refreshHours !== 0) throw new Error('secretShop.refreshHours: must divide a day');
+  if (!Array.isArray(shop.refreshCrystals)) throw new Error('secretShop.refreshCrystals: expected a list');
+  shop.refreshCrystals.forEach((price: unknown, i: number) => asInt(price, `secretShop.refreshCrystals[${i}]`, 1));
+  const offers = asObject(shop.offers, 'secretShop.offers');
+  const kinds = { bundle: 0, item: 0 };
+  for (const [id, raw] of Object.entries(offers)) {
+    const path = `secretShop.offers.${id}`;
+    const offer = asObject(raw, path);
+    asInt(offer.weight, `${path}.weight`, 1);
+    if (offer.minCastle !== undefined) asInt(offer.minCastle, `${path}.minCastle`, 1);
+    if (!Array.isArray(offer.discountPct) || offer.discountPct.length === 0) throw new Error(`${path}.discountPct: expected a list`);
+    offer.discountPct.forEach((pct: unknown, i: number) => {
+      if (asInt(pct, `${path}.discountPct[${i}]`, 1) > 90) throw new Error(`${path}.discountPct[${i}]: at most 90`);
+    });
+    if ('hours' in offer) {
+      const hours = asObject(offer.hours, `${path}.hours`);
+      if (Object.keys(hours).length === 0) throw new Error(`${path}.hours: expected a resource`);
+      for (const [res, h] of Object.entries(hours)) {
+        if (!isResourceId(res)) throw new Error(`${path}.hours.${res}: unknown resource`);
+        asPositive(h, `${path}.hours.${res}`);
+      }
+      if (!Array.isArray(offer.pay) || offer.pay.length === 0) throw new Error(`${path}.pay: expected a list`);
+      for (const res of offer.pay) {
+        if (!isResourceId(res)) throw new Error(`${path}.pay: unknown resource`);
+        if (res in hours) throw new Error(`${path}.pay.${res}: a bundle is not paid in its own resource`);
+      }
+      kinds.bundle++;
+    } else if ('items' in offer) {
+      const items = asObject(offer.items, `${path}.items`);
+      if (Object.keys(items).length === 0) throw new Error(`${path}.items: expected an item`);
+      for (const [item, count] of Object.entries(items)) {
+        const def = root.items[item];
+        if (!def) throw new Error(`${path}.items.${item}: unknown item`);
+        if ('resource' in def || 'crystals' in def) throw new Error(`${path}.items.${item}: crystals buy neither resources nor crystals`);
+        asInt(count, `${path}.items.${item}`, 1);
+      }
+      asInt(offer.crystals, `${path}.crystals`, 1);
+      kinds.item++;
+    } else {
+      throw new Error(`${path}: neither a bundle nor items`);
+    }
+  }
+  if (kinds.bundle === 0 || kinds.item === 0) throw new Error('secretShop.offers: expected both bundles and items');
 }
 
 /** The items table, and every bag of items a reward gives names items of it. */

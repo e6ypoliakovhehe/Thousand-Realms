@@ -274,6 +274,16 @@ function drawMarket(ctx: Ctx, x: number, y: number, s: number): void {
   rect(ctx, C.plank, x + s * 0.44, y + s * 0.72, s * 0.12, s * 0.12);
 }
 
+/** A narrow house with a dark awning, a lantern by the door and chests outside. */
+function drawSecretShop(ctx: Ctx, x: number, y: number, s: number): void {
+  shadow(ctx, x, y, s);
+  house(ctx, x, y, s, { left: 0.2, top: 0.3, w: 0.6, h: 0.5, wall: C.plankDark, roof: C.roofBlue, door: true });
+  poly(ctx, C.door, [x + s * 0.16, y + s * 0.56, x + s * 0.84, y + s * 0.56, x + s * 0.78, y + s * 0.64, x + s * 0.22, y + s * 0.64]);
+  disc(ctx, C.straw, x + s * 0.3, y + s * 0.7, s * 0.04);
+  rect(ctx, C.plank, x + s * 0.6, y + s * 0.74, s * 0.16, s * 0.1);
+  rect(ctx, C.roofGold, x + s * 0.6, y + s * 0.77, s * 0.16, s * 0.02);
+}
+
 const DRAW: Record<Exclude<BuildingId, 'castle'>, (ctx: Ctx, x: number, y: number, s: number) => void> = {
   farm: drawFarm,
   sawmill: drawSawmill,
@@ -291,6 +301,7 @@ const DRAW: Record<Exclude<BuildingId, 'castle'>, (ctx: Ctx, x: number, y: numbe
   heroHall: drawHeroHall,
   embassy: drawEmbassy,
   market: drawMarket,
+  secretShop: drawSecretShop,
 };
 
 /** A building that stands. */

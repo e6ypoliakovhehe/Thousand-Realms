@@ -7,6 +7,8 @@ import { addBag, advance, castleLevel, buildOrders, createCity, demolishPlot, fi
 import type { CityState, DemolishBlock, UpgradeBlock } from '../../shared/src/city.ts';
 import { trade } from '../../shared/src/market.ts';
 import type { TradeBlock } from '../../shared/src/market.ts';
+import { buyLot, openShop, refreshShop } from '../../shared/src/secretShop.ts';
+import type { SecretShopBlock, ShopSeed } from '../../shared/src/secretShop.ts';
 import { CHUNKS_PER_SIDE, CHUNK_SIZE } from '../../shared/src/map/constants.ts';
 import { tileAt } from '../../shared/src/map/generator.ts';
 import { areaRoute, scoutRoute } from '../../shared/src/map/route.ts';
@@ -194,6 +196,11 @@ export interface GameDeps {
    * do not have: nobody may know the weeks before the astrologers proclaim them. Tests may leave it out.
    */
   weekSeed?: (week: number) => number;
+  /**
+   * The seed of a player's assortment in the secret shop (Р-137). Like the week's, it must depend on
+   * a secret: a player who knew it would know what an early refresh brings. Tests may leave it out.
+   */
+  shopSeed?: (playerId: number, window: number, refreshes: number) => number;
   /** Told about a city whose finished orders could not be written down. It is looked at again later. */
   onNoticeError?: (playerId: number, error: unknown) => void;
   /** The link that opens the game with a start parameter; absent or null while the bot is unknown. */
@@ -228,6 +235,7 @@ export interface CityView {
 
 export type UpgradeOutcome = { ok: true; view: CityView } | { ok: false; reason: UpgradeBlock | 'unknown_building' };
 export type DemolishOutcome = { ok: true; view: CityView } | { ok: false; reason: DemolishBlock };
+export type SecretShopOutcome = { ok: true; view: CityView } | { ok: false; reason: SecretShopBlock | 'not_enough_crystals' };
 export type TradeOutcome = { ok: true; view: CityView; got: number } | { ok: false; reason: TradeBlock };
 export type ResearchOutcome = { ok: true; view: CityView } | { ok: false; reason: ResearchBlock | 'unknown_research' };
 export type RecallOutcome = { ok: true; view: CityView } | { ok: false; reason: RecallError };
@@ -321,6 +329,12 @@ export interface Game {
   demolish(playerId: number, plot: number): DemolishOutcome;
   /** Gives the market `amount` of one resource for another (Р-136). The inputs are the player's: anything odd is refused. */
   trade(playerId: number, give: unknown, get: unknown, amount: unknown): TradeOutcome;
+  /** Shows the secret shop's assortment: rolls and keeps a new one when the old one's time is over (Р-137). */
+  openSecretShop(playerId: number): SecretShopOutcome;
+  /** Buys lot `index` of the secret shop, which the player saw as `offer` for at most `maxPrice`. */
+  buySecretLot(playerId: number, index: unknown, offer: unknown, maxPrice: unknown): SecretShopOutcome;
+  /** A new assortment of the secret shop now, for crystals. */
+  refreshSecretShop(playerId: number, maxPrice: unknown): SecretShopOutcome;
   /** Starts the next level of a research in the academy. */
   research(playerId: number, research: string): ResearchOutcome;
   /** Calls a march home before it has finished its trip; a reinforcement also from the castle it stands in. */
@@ -2124,6 +2138,11 @@ export function createGame(deps: GameDeps): Game {
     return store.changeCrystals({ playerId, delta: -price, reason, at, toFund: fundShare(balance, price) }).ok;
   }
 
+  /** The seeds of a player's assortments in the secret shop. */
+  function shopSeedOf(playerId: number): ShopSeed {
+    return (window, refreshes) => (deps.shopSeed ? deps.shopSeed(playerId, window, refreshes) : hashCoords(worldSeed, playerId & 0x7fffffff, window, 311 + refreshes));
+  }
+
   /** The price the player agreed to: a whole number of crystals, or nothing at all. */
   function agreedPrice(value: unknown): number | null {
     return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
@@ -2280,6 +2299,41 @@ export function createGame(deps: GameDeps): Game {
         if (!result.ok) return { ok: false, reason: result.reason };
         saveCity(playerId, result.city, view.now);
         return { ok: true, view: { ...view, city: result.city }, got: result.got };
+      });
+    },
+
+    openSecretShop(playerId) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const result = openShop(view.city, balance, view.now, shopSeedOf(playerId));
+        if (!result.ok) return { ok: false, reason: result.reason };
+        if (result.city.secretShop !== view.city.secretShop) saveCity(playerId, result.city, view.now);
+        return { ok: true, view: { ...view, city: result.city } };
+      });
+    },
+
+    buySecretLot(playerId, index, offer, maxPrice) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const result = buyLot(view.city, balance, index, offer, maxPrice, view.now, shopSeedOf(playerId));
+        if (!result.ok) return { ok: false, reason: result.reason };
+        if (!spendCrystals(playerId, result.crystals, 'secret_shop', view.now)) return { ok: false, reason: 'not_enough_crystals' };
+        saveCity(playerId, result.city, view.now);
+        return { ok: true, view: loadView(playerId) };
+      });
+    },
+
+    refreshSecretShop(playerId, maxPrice) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const result = refreshShop(view.city, balance, maxPrice, view.now, shopSeedOf(playerId));
+        if (!result.ok) return { ok: false, reason: result.reason };
+        if (!spendCrystals(playerId, result.price, 'secret_shop', view.now)) return { ok: false, reason: 'not_enough_crystals' };
+        saveCity(playerId, result.city, view.now);
+        return { ok: true, view: loadView(playerId) };
       });
     },
 

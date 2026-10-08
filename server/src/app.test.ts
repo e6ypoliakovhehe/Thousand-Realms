@@ -529,6 +529,57 @@ test('the market over HTTP: a trade moves the resources and is written down; a w
   assert.deepEqual([over.status, await over.json()], [409, { error: 'limit' }]);
 });
 
+test('the secret shop over HTTP: the shelf is kept, a lot sells once for resources or crystals, a refresh costs crystals', async () => {
+  const token = await loginAs(1009, 'Лавка');
+  const post = (path: string, body: unknown = {}): Promise<Response> =>
+    fetch(`${base}/api/secret-shop/${path}`, { method: 'POST', headers: authed(token), body: JSON.stringify(body) });
+  const none = await post('open');
+  assert.deepEqual([none.status, await none.json()], [409, { error: 'no_shop' }]);
+  const city = store.getCity(1009)!.city;
+  store.saveCity(1009, { ...city, buildings: { ...city.buildings, castle: 12, secretShop: 1 }, resources: { food: 1e6, wood: 1e6, stone: 1e6, gold: 1e6 } }, clock);
+  const opened = await post('open');
+  assert.equal(opened.status, 200);
+  const shop = ((await opened.json()) as CityResponse).city.secretShop!;
+  assert.equal(shop.lots.length, balance.buildings.secretShop.levels[0]!.slots);
+  assert.deepEqual(store.getCity(1009)!.city.secretShop, shop, 'the shelf is written down as rolled');
+  assert.deepEqual(((await (await post('open')).json()) as CityResponse).city.secretShop, shop, 'and the same shelf comes back');
+
+  const b = shop.lots.findIndex((l) => l.pay !== 'crystals');
+  const bundle = shop.lots[b]!;
+  for (const body of [{ index: 99, offer: bundle.offer, price: bundle.price }, { index: b, offer: 'other', price: bundle.price }, { index: '0', offer: bundle.offer, price: bundle.price }]) {
+    const res = await post('buy', body);
+    assert.deepEqual([res.status, await res.json()], [400, { error: 'bad_lot' }], JSON.stringify(body));
+  }
+  const cheap = await post('buy', { index: b, offer: bundle.offer, price: bundle.price - 1 });
+  assert.deepEqual([cheap.status, await cheap.json()], [409, { error: 'price_changed' }]);
+  const bought = await post('buy', { index: b, offer: bundle.offer, price: bundle.price });
+  assert.equal(bought.status, 200);
+  const after = ((await bought.json()) as CityResponse).city;
+  assert.equal(after.resources[bundle.pay as 'food'], 1e6 - bundle.price);
+  for (const [id, count] of Object.entries(bundle.items)) assert.equal(store.getCity(1009)!.city.items?.[id], count);
+  const twice = await post('buy', { index: b, offer: bundle.offer, price: bundle.price });
+  assert.deepEqual([twice.status, await twice.json()], [409, { error: 'sold' }]);
+
+  const c = shop.lots.findIndex((l) => l.pay === 'crystals');
+  const lot = shop.lots[c]!;
+  const poor = await post('buy', { index: c, offer: lot.offer, price: lot.price });
+  assert.deepEqual([poor.status, await poor.json()], [409, { error: 'not_enough_crystals' }]);
+  assert.equal(store.getCity(1009)!.city.secretShop!.lots[c]!.bought, undefined, 'nothing is saved without the crystals');
+  store.changeCrystals({ playerId: 1009, delta: lot.price + 20, reason: 'admin', at: clock });
+  const paid = await post('buy', { index: c, offer: lot.offer, price: lot.price });
+  assert.equal(paid.status, 200);
+  assert.equal(((await paid.json()) as CityResponse).crystals, 20);
+
+  const refreshed = await post('refresh', { price: balance.secretShop.refreshCrystals[0] });
+  assert.equal(refreshed.status, 200);
+  const fresh = ((await refreshed.json()) as CityResponse);
+  assert.equal(fresh.crystals, 20 - balance.secretShop.refreshCrystals[0]!);
+  assert.equal(fresh.city.secretShop!.refreshes, 1);
+  assert.ok(fresh.city.secretShop!.lots.every((l) => !l.bought));
+  const broke = await post('refresh', { price: balance.secretShop.refreshCrystals[1] });
+  assert.deepEqual([broke.status, await broke.json()], [409, { error: 'not_enough_crystals' }]);
+});
+
 test('a session for a player the database does not know is refused', async () => {
   const { issueSession } = await import('./auth/session.ts');
   const ghost = issueSession(999_999, config.sessionSecret, Math.floor(clock / 1000), 3600);

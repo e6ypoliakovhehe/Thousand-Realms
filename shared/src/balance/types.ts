@@ -27,6 +27,7 @@ export const BUILDING_IDS = [
   'heroHall',
   'embassy',
   'market',
+  'secretShop',
 ] as const;
 export type BuildingId = (typeof BUILDING_IDS)[number];
 
@@ -56,6 +57,8 @@ export interface BuildingLevel {
   feePct?: number;
   /** Market: how much the player may give in trades in a day, all resources together. */
   dailyLimit?: number;
+  /** Secret shop: how many lots its assortment holds. */
+  slots?: number;
   /**
    * Power this level adds. Kept from the prices before the denomination (Р-103), so power does not
    * shrink with the numbers; without it the level counts by its cost (power.resourcesPerPoint).
@@ -288,6 +291,22 @@ export type ItemDef =
   | { queue: QueueKind; hours: number }
   | { crystals: number };
 
+/**
+ * What the secret shop can put on its shelf. A bundle is hours of the city's own production of each
+ * resource, packed into resource packs and paid in one of `pay`; an item lot is items paid in crystals,
+ * at a list price. Either is sold below its worth by one of `discountPct`.
+ */
+export type ShopOfferDef = (
+  | { hours: ResourceBag; pay: ResourceId[] }
+  | { items: ItemBag; crystals: number }
+) & {
+  discountPct: number[];
+  /** How likely the offer is to come up, against the others of its kind. */
+  weight: number;
+  /** The castle level from which the offer comes up. */
+  minCastle?: number;
+};
+
 /** Item id -> how many. */
 export type ItemBag = Record<string, number>;
 
@@ -363,6 +382,14 @@ export interface Balance {
   /** The market (Р-136): what a unit of each resource is worth when traded for another. */
   market: {
     value: Record<ResourceId, number>;
+  };
+  /** The secret shop (Р-137): an assortment of its own for every player, new every few hours. */
+  secretShop: {
+    /** The assortment is new every this many hours, counted from midnight UTC. */
+    refreshHours: number;
+    /** Crystals for each paid early refresh within one assortment, in order; past the list, none. */
+    refreshCrystals: number[];
+    offers: Record<string, ShopOfferDef>;
   };
   /** Key = target castle level; value = buildings that must be at least that level. */
   castleRequirements: Record<string, Partial<Record<BuildingId, number>>>;

@@ -5219,6 +5219,327 @@
           "power": 264700
         }
       ]
+    },
+    "secretShop": {
+      "name": "Секретная лавка",
+      "unlockCastleLevel": 7,
+      "levels": [
+        {
+          "cost": {
+            "food": 4,
+            "wood": 4
+          },
+          "timeSec": 3,
+          "slots": 4,
+          "power": 0.35
+        },
+        {
+          "cost": {
+            "food": 5,
+            "wood": 5
+          },
+          "timeSec": 5,
+          "slots": 4,
+          "power": 0.7
+        },
+        {
+          "cost": {
+            "food": 11,
+            "wood": 11
+          },
+          "timeSec": 13,
+          "slots": 4,
+          "power": 1.8
+        },
+        {
+          "cost": {
+            "food": 19,
+            "wood": 19
+          },
+          "timeSec": 25,
+          "slots": 4,
+          "power": 4.2
+        },
+        {
+          "cost": {
+            "food": 130,
+            "wood": 130
+          },
+          "timeSec": 480,
+          "slots": 5,
+          "power": 35
+        },
+        {
+          "cost": {
+            "food": 223,
+            "wood": 223,
+            "stone": 61
+          },
+          "timeSec": 1920,
+          "slots": 5,
+          "power": 91
+        },
+        {
+          "cost": {
+            "food": 366,
+            "wood": 366,
+            "stone": 140
+          },
+          "timeSec": 5400,
+          "slots": 5,
+          "power": 203.5
+        },
+        {
+          "cost": {
+            "food": 584,
+            "wood": 584,
+            "stone": 267
+          },
+          "timeSec": 14400,
+          "slots": 5,
+          "power": 430
+        },
+        {
+          "cost": {
+            "food": 956,
+            "wood": 956,
+            "stone": 452
+          },
+          "timeSec": 28800,
+          "slots": 5,
+          "power": 915
+        },
+        {
+          "cost": {
+            "food": 1470,
+            "wood": 1470,
+            "stone": 670
+          },
+          "timeSec": 57600,
+          "slots": 6,
+          "power": 1805
+        },
+        {
+          "cost": {
+            "food": 1890,
+            "wood": 1890,
+            "stone": 930,
+            "gold": 38
+          },
+          "timeSec": 63000,
+          "slots": 6,
+          "power": 2374
+        },
+        {
+          "cost": {
+            "food": 2400,
+            "wood": 2400,
+            "stone": 1220,
+            "gold": 54
+          },
+          "timeSec": 69300,
+          "slots": 6,
+          "power": 3037
+        },
+        {
+          "cost": {
+            "food": 3070,
+            "wood": 3070,
+            "stone": 1540,
+            "gold": 80
+          },
+          "timeSec": 81000,
+          "slots": 6,
+          "power": 3880
+        },
+        {
+          "cost": {
+            "food": 3940,
+            "wood": 3940,
+            "stone": 1980,
+            "gold": 120
+          },
+          "timeSec": 86400,
+          "slots": 6,
+          "power": 4990
+        },
+        {
+          "cost": {
+            "food": 5060,
+            "wood": 5060,
+            "stone": 2530,
+            "gold": 170
+          },
+          "timeSec": 91800,
+          "slots": 6,
+          "power": 6410
+        },
+        {
+          "cost": {
+            "food": 6460,
+            "wood": 6460,
+            "stone": 3230,
+            "gold": 230
+          },
+          "timeSec": 103500,
+          "slots": 6,
+          "power": 8190
+        },
+        {
+          "cost": {
+            "food": 8290,
+            "wood": 8290,
+            "stone": 4130,
+            "gold": 320
+          },
+          "timeSec": 109800,
+          "slots": 6,
+          "power": 10515
+        },
+        {
+          "cost": {
+            "food": 10600,
+            "wood": 10600,
+            "stone": 5310,
+            "gold": 450
+          },
+          "timeSec": 120600,
+          "slots": 6,
+          "power": 13480
+        },
+        {
+          "cost": {
+            "food": 13600,
+            "wood": 13600,
+            "stone": 6780,
+            "gold": 610
+          },
+          "timeSec": 138600,
+          "slots": 6,
+          "power": 17295
+        },
+        {
+          "cost": {
+            "food": 17400,
+            "wood": 17400,
+            "stone": 8700,
+            "gold": 830
+          },
+          "timeSec": 149400,
+          "slots": 7,
+          "power": 22165
+        },
+        {
+          "cost": {
+            "food": 22200,
+            "wood": 22200,
+            "stone": 11100,
+            "gold": 1150
+          },
+          "timeSec": 172800,
+          "slots": 7,
+          "power": 28325
+        },
+        {
+          "cost": {
+            "food": 28500,
+            "wood": 28500,
+            "stone": 14200,
+            "gold": 1570
+          },
+          "timeSec": 196200,
+          "slots": 7,
+          "power": 36385
+        },
+        {
+          "cost": {
+            "food": 36500,
+            "wood": 36500,
+            "stone": 18200,
+            "gold": 2110
+          },
+          "timeSec": 218700,
+          "slots": 7,
+          "power": 46655
+        },
+        {
+          "cost": {
+            "food": 46700,
+            "wood": 46700,
+            "stone": 23300,
+            "gold": 2850
+          },
+          "timeSec": 235800,
+          "slots": 7,
+          "power": 59775
+        },
+        {
+          "cost": {
+            "food": 59800,
+            "wood": 59800,
+            "stone": 29900,
+            "gold": 3840
+          },
+          "timeSec": 259200,
+          "slots": 7,
+          "power": 76670
+        },
+        {
+          "cost": {
+            "food": 76500,
+            "wood": 76500,
+            "stone": 38100,
+            "gold": 5150
+          },
+          "timeSec": 288000,
+          "slots": 7,
+          "power": 98125
+        },
+        {
+          "cost": {
+            "food": 97900,
+            "wood": 97900,
+            "stone": 49000,
+            "gold": 6910
+          },
+          "timeSec": 316800,
+          "slots": 7,
+          "power": 125855
+        },
+        {
+          "cost": {
+            "food": 125000,
+            "wood": 125000,
+            "stone": 62700,
+            "gold": 9220
+          },
+          "timeSec": 345600,
+          "slots": 7,
+          "power": 160960
+        },
+        {
+          "cost": {
+            "food": 160000,
+            "wood": 160000,
+            "stone": 80000,
+            "gold": 12300
+          },
+          "timeSec": 391500,
+          "slots": 7,
+          "power": 206150
+        },
+        {
+          "cost": {
+            "food": 205000,
+            "wood": 205000,
+            "stone": 103000,
+            "gold": 16400
+          },
+          "timeSec": 432000,
+          "slots": 8,
+          "power": 264700
+        }
+      ]
     }
   },
   "market": {
@@ -5227,6 +5548,294 @@
       "wood": 1,
       "stone": 1.25,
       "gold": 2
+    }
+  },
+  "secretShop": {
+    "refreshHours": 8,
+    "refreshCrystals": [
+      20,
+      40,
+      80,
+      160
+    ],
+    "offers": {
+      "food": {
+        "hours": {
+          "food": 4
+        },
+        "pay": [
+          "wood",
+          "stone",
+          "gold"
+        ],
+        "discountPct": [
+          20,
+          30,
+          40
+        ],
+        "weight": 10
+      },
+      "wood": {
+        "hours": {
+          "wood": 4
+        },
+        "pay": [
+          "food",
+          "stone",
+          "gold"
+        ],
+        "discountPct": [
+          20,
+          30,
+          40
+        ],
+        "weight": 10
+      },
+      "stone": {
+        "hours": {
+          "stone": 4
+        },
+        "pay": [
+          "food",
+          "wood",
+          "gold"
+        ],
+        "discountPct": [
+          20,
+          30,
+          40
+        ],
+        "weight": 8
+      },
+      "gold": {
+        "hours": {
+          "gold": 3
+        },
+        "pay": [
+          "food",
+          "wood",
+          "stone"
+        ],
+        "discountPct": [
+          20,
+          30,
+          40
+        ],
+        "weight": 6,
+        "minCastle": 10
+      },
+      "builder": {
+        "hours": {
+          "wood": 3,
+          "stone": 3
+        },
+        "pay": [
+          "food",
+          "gold"
+        ],
+        "discountPct": [
+          25,
+          35,
+          50
+        ],
+        "weight": 5
+      },
+      "granary": {
+        "hours": {
+          "food": 6
+        },
+        "pay": [
+          "wood",
+          "stone"
+        ],
+        "discountPct": [
+          30,
+          40,
+          50
+        ],
+        "weight": 3
+      },
+      "treasury": {
+        "hours": {
+          "gold": 6
+        },
+        "pay": [
+          "food",
+          "wood",
+          "stone"
+        ],
+        "discountPct": [
+          30,
+          40,
+          50
+        ],
+        "weight": 2,
+        "minCastle": 10
+      },
+      "speed_any_1h": {
+        "items": {
+          "speed_any_1h": 1
+        },
+        "crystals": 60,
+        "discountPct": [
+          20,
+          30,
+          40,
+          50
+        ],
+        "weight": 8
+      },
+      "speed_build_1h": {
+        "items": {
+          "speed_build_1h": 3
+        },
+        "crystals": 180,
+        "discountPct": [
+          20,
+          30,
+          40,
+          50
+        ],
+        "weight": 8
+      },
+      "speed_research_1h": {
+        "items": {
+          "speed_research_1h": 3
+        },
+        "crystals": 180,
+        "discountPct": [
+          20,
+          30,
+          40,
+          50
+        ],
+        "weight": 7
+      },
+      "speed_train_1h": {
+        "items": {
+          "speed_train_1h": 2
+        },
+        "crystals": 120,
+        "discountPct": [
+          20,
+          30,
+          40,
+          50
+        ],
+        "weight": 6
+      },
+      "speed_heal_1h": {
+        "items": {
+          "speed_heal_1h": 2
+        },
+        "crystals": 120,
+        "discountPct": [
+          20,
+          30,
+          40
+        ],
+        "weight": 4
+      },
+      "speed_any_8h": {
+        "items": {
+          "speed_any_8h": 1
+        },
+        "crystals": 480,
+        "discountPct": [
+          30,
+          40,
+          50
+        ],
+        "weight": 4,
+        "minCastle": 10
+      },
+      "speed_build_8h": {
+        "items": {
+          "speed_build_8h": 1
+        },
+        "crystals": 480,
+        "discountPct": [
+          30,
+          40,
+          50
+        ],
+        "weight": 3,
+        "minCastle": 12
+      },
+      "speed_any_24h": {
+        "items": {
+          "speed_any_24h": 1
+        },
+        "crystals": 1440,
+        "discountPct": [
+          40,
+          50,
+          60
+        ],
+        "weight": 1,
+        "minCastle": 15
+      },
+      "shield_attack_24h": {
+        "items": {
+          "shield_attack_24h": 1
+        },
+        "crystals": 250,
+        "discountPct": [
+          20,
+          30,
+          40
+        ],
+        "weight": 4
+      },
+      "shield_scout_24h": {
+        "items": {
+          "shield_scout_24h": 1
+        },
+        "crystals": 150,
+        "discountPct": [
+          20,
+          30,
+          40
+        ],
+        "weight": 3
+      },
+      "queue_build_24h": {
+        "items": {
+          "queue_build_24h": 1
+        },
+        "crystals": 200,
+        "discountPct": [
+          20,
+          30,
+          40
+        ],
+        "weight": 4
+      },
+      "queue_research_24h": {
+        "items": {
+          "queue_research_24h": 1
+        },
+        "crystals": 200,
+        "discountPct": [
+          20,
+          30,
+          40
+        ],
+        "weight": 3
+      },
+      "queue_build_7d": {
+        "items": {
+          "queue_build_7d": 1
+        },
+        "crystals": 1000,
+        "discountPct": [
+          40,
+          50,
+          60
+        ],
+        "weight": 1,
+        "minCastle": 12
+      }
     }
   },
   "plots": {

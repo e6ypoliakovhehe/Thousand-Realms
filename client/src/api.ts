@@ -101,6 +101,12 @@ export interface Api {
   demolish(plot: number): Promise<CityResponse>;
   /** Gives the market `amount` of one resource for another; the answer says what came back. */
   trade(give: string, get: string, amount: number): Promise<TradeResponse>;
+  /** The secret shop's current assortment: the server rolls a new one when the old one's time is over (Р-137). */
+  openSecretShop(): Promise<CityResponse>;
+  /** Buys a lot of the secret shop, seen as `offer` for `price`. */
+  buySecretLot(index: number, offer: string, price: number): Promise<CityResponse>;
+  /** A new assortment of the secret shop now, for `price` crystals. */
+  refreshSecretShop(price: number): Promise<CityResponse>;
   research(research: string): Promise<CityResponse>;
   gather(x: number, y: number): Promise<CityResponse>;
   /** Sends an army to gather at a resource node (А-10). Without `troops` the server picks the strongest soldiers. */
@@ -456,6 +462,15 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     },
     async trade(give, get, amount) {
       return track(await authed<TradeResponse>('/api/market/trade', { method: 'POST', body: JSON.stringify({ give, get, amount }) }));
+    },
+    async openSecretShop() {
+      return track(await authed<CityResponse>('/api/secret-shop/open', { method: 'POST', body: '{}' }));
+    },
+    async buySecretLot(index, offer, price) {
+      return track(await authed<CityResponse>('/api/secret-shop/buy', { method: 'POST', body: JSON.stringify({ index, offer, price }) }));
+    },
+    async refreshSecretShop(price) {
+      return track(await authed<CityResponse>('/api/secret-shop/refresh', { method: 'POST', body: JSON.stringify({ price }) }));
     },
     async research(research) {
       return track(await authed<CityResponse>('/api/research/start', { method: 'POST', body: JSON.stringify({ research }) }));

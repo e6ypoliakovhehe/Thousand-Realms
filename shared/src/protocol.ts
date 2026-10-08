@@ -2,6 +2,7 @@ import type { AllianceRank, AskHelpBlock, HelpKind } from './alliance.ts';
 import type { ItemBag, ResourceBag, TroopBag } from './balance/types.ts';
 import type { CityState, DemolishBlock, UpgradeBlock } from './city.ts';
 import type { TradeBlock } from './market.ts';
+import type { SecretShopBlock } from './secretShop.ts';
 import type { ForgeBlock, HeroBlock, HireBlock } from './heroes.ts';
 import type { Lang } from './i18n.ts';
 import type { HealBlock } from './hospital.ts';
@@ -519,6 +520,9 @@ export type TradeError = TradeBlock;
 
 /** POST /api/market/trade: the city after the trade and what the market gave. */
 export type TradeResponse = CityResponse & { got: number };
+
+/** Error codes of POST /api/secret-shop/* with status 409 (400 for `bad_lot`). */
+export type SecretShopError = SecretShopBlock | 'not_enough_crystals';
 
 /** Error codes of POST /api/research/start with status 409. */
 export type ResearchError = ResearchBlock;

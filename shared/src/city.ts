@@ -1,4 +1,5 @@
 import { RESOURCE_IDS, isProductionBuilding } from './balance/types.ts';
+import type { SecretShopState } from './secretShop.ts';
 import type {
   Balance,
   BuildingId,
@@ -170,6 +171,8 @@ export interface CityState {
   vipPoints?: number;
   /** The market: how much the player gave in trades on this UTC day (see market.ts). */
   market?: { day: number; given: number };
+  /** The secret shop's assortment as it was rolled (see secretShop.ts). */
+  secretShop?: SecretShopState;
 }
 
 export type UpgradeBlock =

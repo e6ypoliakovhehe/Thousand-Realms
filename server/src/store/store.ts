@@ -86,7 +86,7 @@ export interface CrystalChange {
   playerId: number;
   /** Positive: crystals come in; negative: they are spent. Never zero. */
   delta: number;
-  /** Why: 'admin', 'speedup', 'shield', 'vip', 'stars', 'item' (a pack of crystals from the inventory, Р-119). */
+  /** Why: 'admin', 'speedup', 'shield', 'vip', 'stars', 'item' (a pack of crystals from the inventory, Р-119), 'secret_shop' (Р-137). */
   reason: string;
   /** What the change is about: an order, a payment. A payment reference is credited once. */
   ref?: string | null;
