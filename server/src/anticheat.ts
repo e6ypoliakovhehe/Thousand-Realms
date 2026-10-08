@@ -39,6 +39,8 @@ const SUICIDE_DEFENDER_SHARE = 0.1;
 const SUICIDES_MIN = 2;
 const HELPS_MIN = 10;
 const REINFORCE_MIN = 2;
+/** Alliance points a leader gave one member (Р-143): from this many they count, if most of his gifts went to him. */
+const POINTS_MIN = 500;
 /** The giver came to the game on this many days of the window and still did not defend. */
 const ACTIVE_DAYS_MIN = 3;
 
@@ -71,9 +73,10 @@ interface PairFacts {
   helps: number;
   reinforcements: number;
   soldiers: number;
+  points: number;
 }
 
-const fresh = (): PairFacts => ({ raids: 0, freeRaids: 0, loot: 0, suicides: 0, helps: 0, reinforcements: 0, soldiers: 0 });
+const fresh = (): PairFacts => ({ raids: 0, freeRaids: 0, loot: 0, suicides: 0, helps: 0, reinforcements: 0, soldiers: 0, points: 0 });
 const keyOf = (giver: number, receiver: number): string => `${giver}>${receiver}`;
 /** "1 раз", "3 раза", "5 раз". */
 function times(n: number): string {
@@ -94,6 +97,7 @@ export function findFeeders(input: SearchInput): Finding[] {
   };
   const lootLost = new Map<number, number>();
   const helpsGiven = new Map<number, number>();
+  const pointsGiven = new Map<number, number>();
 
   for (const t of input.transfers) {
     if (t.fromId === t.toId) continue;
@@ -118,6 +122,9 @@ export function findFeeders(input: SearchInput): Finding[] {
       const facts = factsOf(t.fromId, t.toId);
       facts.reinforcements++;
       facts.soldiers += t.amount;
+    } else if (t.kind === 'points') {
+      factsOf(t.fromId, t.toId).points += t.amount;
+      pointsGiven.set(t.fromId, (pointsGiven.get(t.fromId) ?? 0) + t.amount);
     }
   }
 
@@ -170,6 +177,12 @@ export function findFeeders(input: SearchInput): Finding[] {
     if (facts.reinforcements >= REINFORCE_MIN) {
       transfer += 1;
       reasons.push(`присылал подкрепления ${times(facts.reinforcements)}, ${fmt(facts.soldiers)} воинов`);
+    }
+    // A leader who pours the alliance's treasury into one member: the alliance may be his second accounts.
+    const pointsAll = pointsGiven.get(giverId) ?? 0;
+    if (facts.points >= POINTS_MIN && facts.points / pointsAll >= ONLY_HIM_SHARE) {
+      transfer += 2;
+      reasons.push(`отдал ему ${fmt(facts.points)} очков альянса из ${fmt(pointsAll)}`);
     }
     const invite = invitedBy.get(giverId);
     if (invite?.inviterId === receiverId) {

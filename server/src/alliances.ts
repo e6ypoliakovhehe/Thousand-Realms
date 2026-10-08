@@ -11,9 +11,14 @@ import {
   cleanAllianceName,
   cleanAllianceTag,
   cleanText,
+  canSetRank,
+  isAllianceRank,
   isHelpKind,
+  LEADER_RANK,
+  NEWCOMER_RANK,
   upgradeCenter,
 } from '../../shared/src/alliance.ts';
+import { addAllyPoints, giftBlock, helpReward } from '../../shared/src/allianceShop.ts';
 import type { AllianceRank } from '../../shared/src/alliance.ts';
 import type { Balance, BuildingId, ResearchId } from '../../shared/src/balance/types.ts';
 import { addBag, advance } from '../../shared/src/city.ts';
@@ -27,7 +32,7 @@ import type { AllianceError, AllianceInfo, AllianceView, ChatMessageView, HelpVi
 import type { NotifyEvent } from './notify/messages.ts';
 import { WORLD_CHAT } from './store/allianceStore.ts';
 import { dmOfChat } from './store/dmStore.ts';
-import type { AllianceListRow, HelpRow } from './store/allianceStore.ts';
+import type { AllianceListRow, HelpRow, PointsKind } from './store/allianceStore.ts';
 import type { Store } from './store/store.ts';
 
 /**
@@ -100,6 +105,12 @@ export interface AllianceActions {
   upgradeCenter(playerId: number): AllianceOutcome;
   /** Trophies of a killed boss go to the treasury of the alliance. */
   addTrophies(allianceId: number, trophies: number): void;
+  /** Alliance points the alliance earned go to its treasury (Р-143); `name` is who earned them. */
+  earnPoints(allianceId: number, kind: Exclude<PointsKind, 'gift'>, amount: number, name: string): void;
+  /** The leader gives points from the treasury to the member on (x, y). */
+  givePoints(playerId: number, x: unknown, y: unknown, amount: unknown): AllianceOutcome;
+  /** The leader gives each member, himself included, the same number of points from the treasury. */
+  givePointsAll(playerId: number, amount: unknown): AllianceOutcome;
   say(playerId: number, text: unknown): ChatOutcome;
   /** The player reports a message of his alliance's chat, of the world chat or of his private conversation to the owner of the game. */
   report(playerId: number, messageId: unknown): { ok: true } | { ok: false; reason: AllianceError };
@@ -174,7 +185,7 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
         open: row.open,
         members: members.length,
         maxMembers: balance.alliance.maxMembers,
-        leaderName: members.find((m) => m.rank === 'leader')?.name ?? '',
+        leaderName: members.find((m) => m.rank === LEADER_RANK)?.name ?? '',
         notice: row.notice,
         rank: membership.rank,
         roster: members.map((m) => ({ name: m.name, rank: m.rank, x: m.x, y: m.y, castleLevel: m.castleLevel, me: m.playerId === playerId })),
@@ -188,6 +199,8 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
         fortPct: holdPct(balance, heldForts(row.id).map((fort) => fort.type)),
         centerLevel: row.centerLevel,
         trophies: row.trophies,
+        points: row.points,
+        pointsLog: db.pointsLog(row.id),
       },
       applied: [],
       canFound: founding,
@@ -264,9 +277,9 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
     db.markHelpGiven(row.id, helperId);
     // For the search of second accounts (Р-101): only written down.
     store.anticheat.logTransfer({ at, kind: 'help', fromId: helperId, toId: row.playerId, amount: 1 });
-    // The helper's own count, for the day's tasks.
+    // The helper's own count, for the day's tasks, and his own alliance points for it, up to a cap a day (Р-143).
     const helper = store.getCity(helperId);
-    if (helper) ctx.saveCity(helperId, { ...helper.city, helpsGiven: (helper.city.helpsGiven ?? 0) + 1 }, at);
+    if (helper) ctx.saveCity(helperId, helpReward({ ...helper.city, helpsGiven: (helper.city.helpsGiven ?? 0) + 1 }, balance, at), at);
     if (applied.count >= applied.max || applied.finishAt <= at) db.removeHelp(row.id);
     else db.bumpHelp(row.id, applied.finishAt, applied.count);
     return true;
@@ -341,7 +354,7 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
         const tagKey = allianceNameKey(tag);
         if (db.tagTaken(tagKey)) return refuse('tag_taken');
         const id = db.create({ name, nameKey, tag, tagKey, open: open !== false, now: now() });
-        db.addMember(id, playerId, 'leader', now());
+        db.addMember(id, playerId, LEADER_RANK, now());
         db.removeRequestsOf(playerId);
         return done(playerId);
       });
@@ -357,7 +370,7 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
         if (db.bannedUntil(row.id, playerId, now()) !== null) return refuse('banned');
         if (db.countMembers(row.id) >= balance.alliance.maxMembers) return refuse('full');
         if (row.open) {
-          db.addMember(row.id, playerId, 'member', now());
+          db.addMember(row.id, playerId, NEWCOMER_RANK, now());
           db.removeRequestsOf(playerId);
           ctx.joined(playerId);
           return done(playerId);
@@ -385,7 +398,7 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
       return ctx.act(() => {
         const membership = db.membership(playerId);
         if (!membership) return refuse('not_in_alliance');
-        if (membership.rank === 'leader') {
+        if (membership.rank === LEADER_RANK) {
           // The leader leaves last: an alliance is never left without one.
           if (db.countMembers(membership.allianceId) > 1) return refuse('leader_must_transfer');
           detach(playerId);
@@ -417,8 +430,9 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
       return ctx.act(() => {
         const found = pair(playerId, x, y);
         if (!found.ok) return found;
-        if (found.rank !== 'leader') return refuse('no_rights');
-        if (rank !== 'officer' && rank !== 'member') return refuse('bad_rank');
+        // R5 is passed on only whole, by `transfer`.
+        if (!isAllianceRank(rank) || rank === LEADER_RANK) return refuse('bad_rank');
+        if (!canSetRank(found.rank, found.targetRank, rank)) return refuse('no_rights');
         db.setRank(found.targetId, rank);
         return done(playerId);
       });
@@ -429,10 +443,10 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
       return ctx.act(() => {
         const found = pair(playerId, x, y);
         if (!found.ok) return found;
-        if (found.rank !== 'leader') return refuse('no_rights');
-        // The old leader steps down first: there are never two.
-        db.setRank(playerId, 'officer');
-        db.setRank(found.targetId, 'leader');
+        if (found.rank !== LEADER_RANK) return refuse('no_rights');
+        // The old leader steps down to R4 first: there are never two.
+        db.setRank(playerId, 4);
+        db.setRank(found.targetId, LEADER_RANK);
         return done(playerId);
       });
     },
@@ -451,7 +465,7 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
           return refuse('no_request');
         }
         if (db.countMembers(membership.allianceId) >= balance.alliance.maxMembers) return refuse('full');
-        db.addMember(membership.allianceId, targetId, 'member', now());
+        db.addMember(membership.allianceId, targetId, NEWCOMER_RANK, now());
         db.removeRequestsOf(targetId);
         ctx.joined(targetId);
         const row = db.byId(membership.allianceId);
@@ -562,6 +576,56 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
 
     addTrophies(allianceId, trophies) {
       if (trophies > 0 && db.byId(allianceId)) db.addTrophies(allianceId, trophies);
+    },
+
+    earnPoints(allianceId, kind, amount, name) {
+      if (amount > 0 && db.byId(allianceId)) db.addPoints(allianceId, amount, { at: now(), kind, name, amount });
+    },
+
+    givePoints(playerId, x, y, amount) {
+      ctx.seen(playerId);
+      return ctx.act(() => {
+        const mine = db.membership(playerId);
+        const row = mine ? db.byId(mine.allianceId) : null;
+        if (!mine || !row) return refuse('not_in_alliance');
+        // The leader may give to himself too: he is a member like the others.
+        const targetId = ownerAt(x, y);
+        if (targetId === null || db.membership(targetId)?.allianceId !== row.id) return refuse('no_member');
+        const block = giftBlock(mine.rank, row.points, amount, 1);
+        if (block) return refuse(block);
+        const points = amount as number;
+        const target = store.getCity(targetId);
+        if (!target) return refuse('no_member');
+        const at = now();
+        db.addPoints(row.id, -points, { at, kind: 'gift', name: ctx.requirePlayer(targetId).name, amount: points });
+        ctx.saveCity(targetId, addAllyPoints(target.city, points), at);
+        // For the search of second accounts (Р-101): only written down.
+        store.anticheat.logTransfer({ at, kind: 'points', fromId: playerId, toId: targetId, amount: points });
+        return done(playerId);
+      });
+    },
+
+    givePointsAll(playerId, amount) {
+      ctx.seen(playerId);
+      return ctx.act(() => {
+        const mine = db.membership(playerId);
+        const row = mine ? db.byId(mine.allianceId) : null;
+        if (!mine || !row) return refuse('not_in_alliance');
+        const members = db.members(row.id);
+        const block = giftBlock(mine.rank, row.points, amount, members.length);
+        if (block) return refuse(block);
+        const points = amount as number;
+        const at = now();
+        // A gift to everybody is one line of the journal, with no name.
+        db.addPoints(row.id, -points * members.length, { at, kind: 'gift', name: '', amount: points });
+        for (const member of members) {
+          const target = store.getCity(member.playerId);
+          if (!target) continue;
+          ctx.saveCity(member.playerId, addAllyPoints(target.city, points), at);
+          store.anticheat.logTransfer({ at, kind: 'points', fromId: playerId, toId: member.playerId, amount: points });
+        }
+        return done(playerId);
+      });
     },
 
     say(playerId, rawText) {

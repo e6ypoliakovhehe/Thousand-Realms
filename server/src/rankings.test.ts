@@ -36,9 +36,9 @@ test('the strongest players and alliances, the viewer\'s own place, no account i
   });
   const small = store.alliances.create({ name: 'Малые', nameKey: 'малые', tag: 'MAL', tagKey: 'mal', open: true, now: NOW });
   const big = store.alliances.create({ name: 'Большие', nameKey: 'большие', tag: 'BIG', tagKey: 'big', open: true, now: NOW });
-  store.alliances.addMember(small, 1, 'leader', NOW);
-  store.alliances.addMember(small, 3, 'member', NOW);
-  store.alliances.addMember(big, 2, 'leader', NOW);
+  store.alliances.addMember(small, 1, 5, NOW);
+  store.alliances.addMember(small, 3, 1, NOW);
+  store.alliances.addMember(big, 2, 5, NOW);
 
   const view = game.rankings(1);
   assert.deepEqual(view.players.map((p) => p.name), ['Сильный', 'Средний', 'Слабый', 'Пустой']);

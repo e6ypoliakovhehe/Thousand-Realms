@@ -199,6 +199,8 @@ test('players from before the analytics count as active on the day they came and
       ALTER TABLE players DROP COLUMN sessions_from;
       DROP TABLE alliance_flags;
       DROP TABLE feedback; DROP TABLE fog; DROP TABLE forts; DROP TABLE bosses;
+      DROP TABLE alliance_points_log;
+      ALTER TABLE alliances DROP COLUMN points;
       ALTER TABLE alliances DROP COLUMN center_level;
       ALTER TABLE alliances DROP COLUMN trophies;
       DROP TABLE asleep;

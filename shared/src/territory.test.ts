@@ -15,7 +15,7 @@ const flag = (id: number, allianceId: number, x: number, y: number, readyAt = 0)
 const place = (overrides: Partial<Parameters<typeof flagBlock>[1]> = {}) =>
   flagBlock(balance, {
     allianceId: 1,
-    rank: 'officer',
+    rank: 4,
     members: 10,
     x: 100,
     y: 100,
@@ -61,8 +61,8 @@ test('where two squares overlap, the tile belongs to the banner built first', ()
 test('who may put up a banner, and where', () => {
   assert.equal(place(), null);
   assert.equal(place({ allianceId: null, rank: null }), 'no_alliance');
-  assert.equal(place({ rank: 'member' }), 'not_allowed');
-  assert.equal(place({ rank: 'leader' }), null);
+  assert.equal(place({ rank: 1 }), 'not_allowed');
+  assert.equal(place({ rank: 5 }), null);
   assert.equal(place({ x: 1.5 }), 'bad_tile');
   assert.equal(place({ x: -1 }), 'bad_tile');
   assert.equal(place({ x: 1000 }), 'bad_tile');

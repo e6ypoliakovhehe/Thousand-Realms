@@ -160,6 +160,10 @@ export function watchStore(store: Store, live: Live): Store {
       helpChanged(helpId);
       live.player(helperId);
     },
+    addPoints(id, amount, line) {
+      a.addPoints(id, amount, line);
+      live.alliance(id);
+    },
     addMessage(allianceId, playerId, name, text, now, keep) {
       const id = a.addMessage(allianceId, playerId, name, text, now, keep);
       // A private conversation's words are told by `noteMessage` below, to its two sides only.
