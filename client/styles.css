@@ -658,6 +658,232 @@ body.probe .screen {
   background: rgba(255, 255, 255, 0.12);
 }
 
+/* The academy's tree (Р-145): one tab scrolls sideways, lines run under the nodes from left to right. */
+.rt-scroll {
+  flex: none;
+  margin: 0 -10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.rt-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.rt-box {
+  position: relative;
+}
+
+.rt-lines {
+  position: absolute;
+  inset: 0;
+  fill: none;
+  stroke: var(--hud-line);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.rt-lines .rt-line-done {
+  stroke: rgba(243, 245, 242, 0.55);
+}
+
+.rt-node {
+  position: absolute;
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  grid-template-rows: 1fr auto auto;
+  column-gap: 7px;
+  row-gap: 3px;
+  padding: 7px 8px 6px;
+  border-radius: 12px;
+  border: 1px solid var(--hud-line);
+  background: var(--hud-solid);
+  color: var(--hud-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rt-node:active {
+  filter: brightness(1.15);
+}
+
+.rt-icon {
+  grid-row: 1 / 3;
+  align-self: center;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  color: var(--tone, var(--hud-fg));
+}
+
+.rt-icon .icon {
+  width: 22px;
+  height: 22px;
+}
+
+.rt-name {
+  align-self: center;
+  font-size: 12px;
+  line-height: 1.2;
+  font-weight: 500;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.rt-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--hud-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.rt-mark {
+  width: 12px;
+  height: 12px;
+}
+
+.rt-track {
+  grid-column: 1 / 3;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.rt-fill {
+  display: block;
+  height: 100%;
+  background: var(--hud-fg);
+  opacity: 0.7;
+}
+
+.rt-locked {
+  opacity: 0.45;
+}
+
+.rt-ready .rt-foot::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--free);
+}
+
+.rt-busy .rt-fill {
+  background: var(--free);
+  opacity: 1;
+}
+
+.rt-maxed .rt-fill {
+  opacity: 0.35;
+}
+
+.rt-on {
+  outline: 2px solid var(--hud-fg);
+  outline-offset: 1px;
+}
+
+/* The sheet of one research, over the bottom of the screen. */
+.rt-shade {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(0, 0, 0, 0.35);
+  z-index: 2;
+}
+
+.rt-sheet {
+  flex: 1;
+  margin: 0 10px 10px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid var(--hud-line);
+  background: var(--hud-solid);
+  color: var(--hud-fg);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 80%;
+  overflow-y: auto;
+}
+
+.rt-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rt-sheet-icon {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  color: var(--tone, var(--hud-fg));
+}
+
+.rt-sheet-name {
+  flex: 1;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.rt-close {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--hud-dim);
+}
+
+.rt-sheet-sub {
+  font-size: 12px;
+  color: var(--hud-dim);
+}
+
+.rt-needs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rt-need {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--hud-line);
+  background: transparent;
+  color: var(--hud-fg);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+
+.rt-need-level {
+  color: var(--alert);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rt-need-done .rt-need-level {
+  color: var(--free);
+}
+
 .b-row {
   padding: 10px 12px;
   border-radius: 10px;
