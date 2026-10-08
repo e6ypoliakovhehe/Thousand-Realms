@@ -159,25 +159,24 @@ test('an area sweep: to the square, through it lane by lane on open ground, and 
   assert.notDeepEqual(areaSquare(500, 300, 100), areaSquare(499, 300, 100));
 });
 
-test('a sweep of a square a ridge cuts combs one side of it and does not ride through the gate lane by lane', () => {
+test('a sweep of a square a ridge cuts combs both sides of it, passing a gate between them, not on every lane', () => {
   // The square X:800–899 Y:200–299 is cut by the ridge of the midlands; the castle is outside, the gate at X:884 Y:365.
   const seed = DEFAULT_WORLD_SEED;
   const from = { x: 901, y: 408 };
   assert.ok(isOpenGround(seed, from.x, from.y));
-  for (const [tx, ty, side] of [
-    [815, 260, 1],
-    [880, 250, 0],
+  for (const [tx, ty] of [
+    [815, 260],
+    [880, 250],
   ] as const) {
     const route = areaRoute(seed, from.x, from.y, tx, ty, 100, 20);
-    assert.equal(where(tx, ty).depth, side);
     for (const [x, y] of crossed(route)) assert.ok(isOpenGround(seed, x, y), `rode over ${x}:${y}`);
-    // Every lane is on the side of the tile, clear of the ridge.
+    // Lanes on both sides, each clear of the ridge.
     const lanes = route.points.filter((_, i) => i % 2 === 0).map((x, i) => [x, route.points[2 * i + 1]!] as const)
       .filter(([x, y]) => x >= 800 && x <= 899 && y >= 200 && y <= 299 && (y - 210) % 20 === 0);
-    assert.ok(lanes.length >= 4, `${tx}:${ty} lane ends ${lanes.length}`);
-    for (const [x, y] of lanes) assert.equal(where(x, y).depth, side, `lane end ${x}:${y}`);
-    // Before: lane after lane through the gate and back, near 2000 tiles; now at most once there and back.
-    assert.ok(route.length < 800, `${tx}:${ty} ${route.length}`);
+    for (const side of [0, 1]) assert.ok(lanes.filter(([x, y]) => where(x, y).depth === side).length >= 4, `${tx}:${ty} side ${side}`);
+    for (const [x, y] of lanes) assert.ok(where(x, y).clear, `lane end ${x}:${y}`);
+    // Before: lane after lane through the gate and back, near 2000 tiles.
+    assert.ok(route.length < 1200, `${tx}:${ty} ${route.length}`);
   }
 });
 
