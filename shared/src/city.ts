@@ -168,6 +168,8 @@ export interface CityState {
   event?: EventState;
   /** VIP points: they only grow, the level follows from them (see vip.ts). */
   vipPoints?: number;
+  /** The market: how much the player gave in trades on this UTC day (see market.ts). */
+  market?: { day: number; given: number };
 }
 
 export type UpgradeBlock =

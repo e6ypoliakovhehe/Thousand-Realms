@@ -1,6 +1,7 @@
 import type { AllianceRank, AskHelpBlock, HelpKind } from './alliance.ts';
 import type { ItemBag, ResourceBag, TroopBag } from './balance/types.ts';
 import type { CityState, DemolishBlock, UpgradeBlock } from './city.ts';
+import type { TradeBlock } from './market.ts';
 import type { ForgeBlock, HeroBlock, HireBlock } from './heroes.ts';
 import type { Lang } from './i18n.ts';
 import type { HealBlock } from './hospital.ts';
@@ -512,6 +513,12 @@ export type UpgradeError = UpgradeBlock;
 
 /** Error codes of POST /api/city/demolish with status 409 (400 for `bad_plot`). */
 export type DemolishError = DemolishBlock;
+
+/** Error codes of POST /api/market/trade with status 409 (400 for `bad_trade`). */
+export type TradeError = TradeBlock;
+
+/** POST /api/market/trade: the city after the trade and what the market gave. */
+export type TradeResponse = CityResponse & { got: number };
 
 /** Error codes of POST /api/research/start with status 409. */
 export type ResearchError = ResearchBlock;

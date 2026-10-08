@@ -26,6 +26,7 @@ export const BUILDING_IDS = [
   'academy',
   'heroHall',
   'embassy',
+  'market',
   'scoutCamp',
 ] as const;
 export type BuildingId = (typeof BUILDING_IDS)[number];
@@ -52,6 +53,10 @@ export interface BuildingLevel {
   capacity?: number;
   /** Warehouse: amount of each resource that cannot be looted. */
   protectedAmount?: number;
+  /** Market: the share of every trade the market keeps, in percent. */
+  feePct?: number;
+  /** Market: how much the player may give in trades in a day, all resources together. */
+  dailyLimit?: number;
   /** Scout camp (Р-137): how many scouts may be out at once. */
   scouts?: number;
   /** Scout camp: how much faster its scouts ride, in percent. */
@@ -361,6 +366,10 @@ export interface Balance {
   plots: {
     /** Plots the player may build on. Index = castle level - 1; never goes down. */
     countByCastleLevel: number[];
+  };
+  /** The market (Р-136): what a unit of each resource is worth when traded for another. */
+  market: {
+    value: Record<ResourceId, number>;
   };
   /** Key = target castle level; value = buildings that must be at least that level. */
   castleRequirements: Record<string, Partial<Record<BuildingId, number>>>;

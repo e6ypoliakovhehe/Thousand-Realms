@@ -255,6 +255,25 @@ function drawEmbassy(ctx: Ctx, x: number, y: number, s: number): void {
   flag(ctx, C.blue, x + s * 0.66, y + s * 0.1, y + s * 0.48, s);
 }
 
+/** Two stalls under striped awnings, sacks and a crate between them. */
+function stall(ctx: Ctx, x: number, y: number, s: number, left: number, cloth: string): void {
+  const l = x + s * left;
+  rect(ctx, C.plankDark, l, y + s * 0.6, s * 0.36, s * 0.22);
+  rect(ctx, C.plank, l - s * 0.02, y + s * 0.58, s * 0.4, s * 0.05);
+  for (let i = 0; i < 4; i++) poly(ctx, i % 2 === 0 ? cloth : C.white, [l - s * 0.04 + i * s * 0.11, y + s * 0.5, l + s * 0.07 + i * s * 0.11, y + s * 0.5, l + s * 0.07 + i * s * 0.11, y + s * 0.36, l + s * 0.02 + i * s * 0.11, y + s * 0.36]);
+  line(ctx, C.door, s * 0.02, [l, y + s * 0.5, l, y + s * 0.82]);
+  line(ctx, C.door, s * 0.02, [l + s * 0.36, y + s * 0.5, l + s * 0.36, y + s * 0.82]);
+}
+
+function drawMarket(ctx: Ctx, x: number, y: number, s: number): void {
+  shadow(ctx, x, y, s);
+  stall(ctx, x, y - s * 0.1, s, 0.1, C.red);
+  stall(ctx, x, y + s * 0.02, s, 0.54, C.blue);
+  disc(ctx, C.straw, x + s * 0.2, y + s * 0.86, s * 0.07);
+  disc(ctx, C.clothShade, x + s * 0.34, y + s * 0.84, s * 0.06);
+  rect(ctx, C.plank, x + s * 0.44, y + s * 0.72, s * 0.12, s * 0.12);
+}
+
 /** Two tents and a campfire, a pennant on a pole: scouts sleep light. */
 function drawScoutCamp(ctx: Ctx, x: number, y: number, s: number): void {
   shadow(ctx, x, y, s);
@@ -283,6 +302,7 @@ const DRAW: Record<Exclude<BuildingId, 'castle'>, (ctx: Ctx, x: number, y: numbe
   academy: drawAcademy,
   heroHall: drawHeroHall,
   embassy: drawEmbassy,
+  market: drawMarket,
   scoutCamp: drawScoutCamp,
 };
 
