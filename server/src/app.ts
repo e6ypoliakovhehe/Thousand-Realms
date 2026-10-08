@@ -12,6 +12,7 @@ import type {
   ChatResponse,
   CityResponse,
   TradeResponse,
+  AllianceShopResponse,
   InvoiceResponse,
   ShopStatusResponse,
   AccountResponse,
@@ -298,6 +299,7 @@ export function createApp(deps: AppDeps): Server {
     ['leave', (id) => game.alliance.leave(id)],
     ['kick', (id, body) => game.alliance.kick(id, body.x, body.y)],
     ['rank', (id, body) => game.alliance.setRank(id, body.x, body.y, body.rank)],
+    ['points/give', (id, body) => (body.all === true ? game.alliance.givePointsAll(id, body.amount) : game.alliance.givePoints(id, body.x, body.y, body.amount))],
     ['transfer', (id, body) => game.alliance.transfer(id, body.x, body.y)],
     ['accept', (id, body) => game.alliance.accept(id, body.x, body.y)],
     ['decline', (id, body) => game.alliance.decline(id, body.x, body.y)],
@@ -664,6 +666,14 @@ export function createApp(deps: AppDeps): Server {
         const outcome = game.demolish(session.playerId, numberOf(body.plot));
         if (!outcome.ok) throw new HttpError(outcome.reason === 'bad_plot' ? 400 : 409, outcome.reason);
         return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/alliance-shop/buy') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.buyAllianceItem(session.playerId, body.item, body.count);
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'no_lot' || outcome.reason === 'bad_count' ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, { ...outcome.view, bought: outcome.items } satisfies AllianceShopResponse);
       }
 
       if (method === 'POST' && path === '/api/market/trade') {

@@ -91,7 +91,7 @@ if (existsSync(envPath)) process.loadEnvFile(envPath);
 const CRYSTAL_REASONS: Record<string, string> = { admin: 'от владельца', speedup: 'ускорение', shield: 'щит', stars: 'покупка за Stars', stars_refund: 'возврат Stars' };
 const KINDS: Record<string, string> = { gather: 'обоз', hunt: 'охота', attack: 'нападение', scout: 'разведчик', reinforce: 'подкрепление' };
 const STATES: Record<string, string> = { going: 'идёт к цели', gathering: 'грузится', stationed: 'стоит в замке союзника', returning: 'возвращается' };
-const RANKS: Record<string, string> = { leader: 'глава', officer: 'офицер', member: 'участник' };
+const RANKS: Record<number, string> = { 5: 'R5, лидер', 4: 'R4, офицер', 3: 'R3', 2: 'R2', 1: 'R1' };
 const fmt = (n: number): string => formatAmount(n).replaceAll(String.fromCharCode(0xa0), ' ');
 const when = (ms: number, now: number): string => `${formatDuration(Math.max(0, now - ms))} назад`;
 

@@ -154,7 +154,7 @@ export interface AllianceView {
     | (AllianceInfo & {
         notice: string;
         rank: AllianceRank;
-        /** Everybody in the alliance: the leader first, then the officers, then by the day of joining. */
+        /** Everybody in the alliance: from R5 down to R1, then by the day of joining. */
         roster: AllianceMemberView[];
         /** Those who asked to join. Shown to the leader and the officers only. */
         requests: AllianceApplicantView[];
@@ -170,6 +170,10 @@ export interface AllianceView {
         /** The forts the alliance holds, and how much they raise the production of every member, in percent. */
         forts: { x: number; y: number; type: FortType; takenAt: number | null }[];
         fortPct: number;
+        /** Alliance points in the treasury, not yet given out by the leader (Р-143). */
+        points: number;
+        /** What came into the treasury and what the leader gave, the newest first. A gift to everybody has no name. */
+        pointsLog: { at: number; kind: 'boss' | 'fort' | 'event' | 'gift'; name: string; amount: number }[];
       })
     | null;
   /** Ids of the alliances the player has asked to join. */
@@ -237,7 +241,10 @@ export type AllianceError =
   | 'not_enough_resources'
   | 'no_such_flag'
   /** The tile of the banner is under the fog of war (Р-106). */
-  | 'fogged';
+  | 'fogged'
+  /** Alliance points (Р-143): a gift that is not a whole positive number, or more than the treasury holds. */
+  | 'bad_amount'
+  | 'not_enough_points';
 
 /** A banner of the player's alliance, as its members see it in the alliance. */
 export interface FlagView {
@@ -520,6 +527,8 @@ export type TradeError = TradeBlock;
 
 /** POST /api/market/trade: the city after the trade and what the market gave. */
 export type TradeResponse = CityResponse & { got: number };
+/** The alliance shop sold these items (Р-143); they are in the city's inventory already. */
+export type AllianceShopResponse = CityResponse & { bought: ItemBag };
 
 /** Error codes of POST /api/secret-shop/* with status 409 (400 for `bad_lot`). */
 export type SecretShopError = SecretShopBlock | 'not_enough_crystals';

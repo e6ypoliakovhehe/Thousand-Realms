@@ -101,6 +101,8 @@ export interface Api {
   demolish(plot: number): Promise<CityResponse>;
   /** Gives the market `amount` of one resource for another; the answer says what came back. */
   trade(give: string, get: string, amount: number): Promise<TradeResponse>;
+  /** Buys an item in the alliance shop for the player's own alliance points (Р-143). */
+  buyAllianceItem(item: string): Promise<CityResponse>;
   /** The secret shop's current assortment: the server rolls a new one when the old one's time is over (Р-139). */
   openSecretShop(): Promise<CityResponse>;
   /** Buys a lot of the shelf the player sees, seen as `offer` for `price`. */
@@ -462,6 +464,9 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     },
     async trade(give, get, amount) {
       return track(await authed<TradeResponse>('/api/market/trade', { method: 'POST', body: JSON.stringify({ give, get, amount }) }));
+    },
+    async buyAllianceItem(item) {
+      return track(await authed<CityResponse>('/api/alliance-shop/buy', { method: 'POST', body: JSON.stringify({ item }) }));
     },
     async openSecretShop() {
       return track(await authed<CityResponse>('/api/secret-shop/open', { method: 'POST', body: '{}' }));

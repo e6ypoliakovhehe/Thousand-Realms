@@ -58,20 +58,28 @@ test('a world of the previous version is brought up to date in the copy only', (
   withDir((dir) => {
     const live = join(dir, 'live.db');
     liveWorld(live);
-    // The last three migrations are undone: the world as it was before refunds counted VIP purchases, before roads
-    // through the gates and before the army denomination (the last one changes data, not the schema).
+    // An alliance of the old ranks: a leader and a member.
+    const before = openStore(live);
+    const allianceId = before.alliances.create({ name: 'Старые', nameKey: 'старые', tag: 'СТ', tagKey: 'ст', open: true, now: NOW });
+    before.alliances.addMember(allianceId, 1, 5, NOW);
+    before.alliances.addMember(allianceId, 2, 1, NOW);
+    before.close();
+    // The last four migrations are undone: the world as it was before refunds counted VIP purchases, before roads
+    // through the gates, before the army denomination (it changes data, not the schema) and before ranks R1–R5.
     const db = new DatabaseSync(live);
     db.exec(`
+      UPDATE alliance_members SET rank = CASE rank WHEN '5' THEN 'leader' ELSE 'member' END;
+      DROP TABLE alliance_points_log; ALTER TABLE alliances DROP COLUMN points;
       ALTER TABLE crystal_ledger DROP COLUMN refund_claimed;
       DROP TRIGGER march_boxes_insert; DROP TRIGGER march_boxes_update; ALTER TABLE marches DROP COLUMN via;
-      PRAGMA user_version = ${MIGRATIONS.length - 3};
+      PRAGMA user_version = ${MIGRATIONS.length - 4};
     `);
     db.close();
     const result = checkUpgrade(live, join(dir, 'copy.db'), balance, SEED, NOW);
     assert.equal(result.ok, true, result.problems.join('; '));
-    assert.equal(result.fromVersion, MIGRATIONS.length - 3);
+    assert.equal(result.fromVersion, MIGRATIONS.length - 4);
     assert.equal(result.toVersion, MIGRATIONS.length);
-    assert.equal(versionOf(live), MIGRATIONS.length - 3, 'the live world was not touched');
+    assert.equal(versionOf(live), MIGRATIONS.length - 4, 'the live world was not touched');
   });
 });
 

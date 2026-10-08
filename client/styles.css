@@ -948,6 +948,22 @@ textarea.text-input {
   overflow-wrap: anywhere;
 }
 
+/* The leader's gift of alliance points (Р-143): whom and how many in one row, the buttons under them. */
+.ally-gift {
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px;
+  gap: 6px;
+}
+
+.ally-gift .text-input {
+  min-width: 0;
+}
+
+.ally-gift .info-links {
+  grid-column: 1 / -1;
+}
+
 .chat-box {
   align-self: stretch;
   max-height: 220px;
