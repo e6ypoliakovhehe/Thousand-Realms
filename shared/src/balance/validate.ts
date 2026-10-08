@@ -485,6 +485,7 @@ export function validateBalance(raw: unknown): Balance {
   checkFeats(root.feats);
   checkItems(root);
   checkSecretShop(root);
+  checkAllianceShop(root);
   return raw as Balance;
 }
 
@@ -538,6 +539,37 @@ function checkSecretShop(root: Record<string, any>): void {
     }
   }
   if (kinds.bundle === 0 || kinds.item === 0) throw new Error('secretShop.offers: expected both bundles and items');
+}
+
+/**
+ * Alliance points and the alliance shop (Р-143): every source pays a whole number, the shop sells
+ * known items once each, never crystals, for a price and with a daily limit.
+ */
+function checkAllianceShop(root: Record<string, any>): void {
+  const points = asObject(root.alliance.points, 'alliance.points');
+  asInt(points.perTrophy, 'alliance.points.perTrophy', 0);
+  const forts = asObject(points.forts, 'alliance.points.forts');
+  for (const type of Object.keys(root.forts).filter((key) => typeof root.forts[key] === 'object')) {
+    asInt(forts[type], `alliance.points.forts.${type}`, 0);
+  }
+  if (!Array.isArray(points.eventGoals)) throw new Error('alliance.points.eventGoals: expected a list');
+  points.eventGoals.forEach((value: unknown, i: number) => asInt(value, `alliance.points.eventGoals[${i}]`, 0));
+  asInt(points.perHelp, 'alliance.points.perHelp', 0);
+  asInt(points.helpDailyCap, 'alliance.points.helpDailyCap', 0);
+  const shop = root.alliance.shop;
+  if (!Array.isArray(shop) || shop.length === 0) throw new Error('alliance.shop: expected a list of lots');
+  const seen = new Set<string>();
+  shop.forEach((raw: unknown, i: number) => {
+    const path = `alliance.shop[${i}]`;
+    const lot = asObject(raw, path);
+    const def = typeof lot.item === 'string' && Object.hasOwn(root.items, lot.item) ? root.items[lot.item] : null;
+    if (!def) throw new Error(`${path}.item: unknown item`);
+    if ('crystals' in def) throw new Error(`${path}.item: the alliance shop sells no crystals`);
+    if (seen.has(lot.item)) throw new Error(`${path}.item: sold twice`);
+    seen.add(lot.item);
+    asInt(lot.price, `${path}.price`, 1);
+    asInt(lot.daily, `${path}.daily`, 1);
+  });
 }
 
 /** The items table, and every bag of items a reward gives names items of it. */
@@ -597,7 +629,7 @@ function checkItems(root: Record<string, any>): void {
 }
 
 /**
- * The academy's trees (Р-143): every node has its own place in its tab, and what it requires is a
+ * The academy's trees (Р-145): every node has its own place in its tab, and what it requires is a
  * level that exists, in the same tab, in a column to the left (so there are no loops), and open at an
  * academy level no higher than the node's own first level: the tree never asks for more academy than the node does.
  */

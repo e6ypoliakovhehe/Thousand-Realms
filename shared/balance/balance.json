@@ -7284,6 +7284,33 @@
       24,
       27,
       30
+    ],
+    "points": {
+      "perTrophy": 20,
+      "forts": { "fort": 300, "fortress": 800, "outerGate": 150, "innerGate": 400, "throneGate": 1000 },
+      "eventGoals": [20, 40, 80, 160, 320],
+      "perHelp": 2,
+      "helpDailyCap": 100
+    },
+    "shop": [
+      { "item": "speed_any_5m", "price": 10, "daily": 10 },
+      { "item": "speed_any_1h", "price": 100, "daily": 3 },
+      { "item": "speed_build_1h", "price": 70, "daily": 3 },
+      { "item": "speed_research_1h", "price": 70, "daily": 3 },
+      { "item": "speed_train_1h", "price": 70, "daily": 3 },
+      { "item": "speed_heal_1h", "price": 50, "daily": 3 },
+      { "item": "pack_food_1000", "price": 15, "daily": 5 },
+      { "item": "pack_wood_1000", "price": 15, "daily": 5 },
+      { "item": "pack_stone_1000", "price": 20, "daily": 5 },
+      { "item": "pack_gold_1000", "price": 35, "daily": 5 },
+      { "item": "pack_food_10000", "price": 120, "daily": 2 },
+      { "item": "pack_wood_10000", "price": 120, "daily": 2 },
+      { "item": "pack_stone_10000", "price": 160, "daily": 2 },
+      { "item": "pack_gold_10000", "price": 300, "daily": 1 },
+      { "item": "shield_scout_24h", "price": 150, "daily": 1 },
+      { "item": "shield_attack_24h", "price": 400, "daily": 1 },
+      { "item": "queue_build_24h", "price": 250, "daily": 1 },
+      { "item": "queue_research_24h", "price": 250, "daily": 1 }
     ]
   },
   "territory": {

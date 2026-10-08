@@ -33,6 +33,7 @@ import { openStore } from './store/store.ts';
 import { clearSky } from './clearSky.ts';
 import { dayOf } from './analytics.ts';
 import { buildDashboard } from './stats.ts';
+import { ownerGifts } from './gifts.ts';
 import type { Dashboard } from './stats.ts';
 import { createFeedback } from './feedback.ts';
 import type { FeedbackRow } from './store/feedbackStore.ts';
@@ -1071,13 +1072,13 @@ test('alliances over HTTP: found, join, talk; nobody without a session, no accou
   assert.deepEqual(list.json.alliances.map((a) => a.id), [id]);
   const joined = await post(friend, '/api/alliance/join', { id });
   assert.equal(joined.status, 200);
-  assert.deepEqual((joined.json as AllianceView).alliance!.roster.map((m) => `${m.name}:${m.rank}:${m.me}`), ['Основатель:leader:false', 'Друг:member:true']);
+  assert.deepEqual((joined.json as AllianceView).alliance!.roster.map((m) => `${m.name}:${m.rank}:${m.me}`), ['Основатель:5:false', 'Друг:1:true']);
   assert.deepEqual((await post(friend, '/api/alliance/join', { id: String(id) })).json, { error: 'in_alliance' });
   assert.deepEqual((await post(stranger, '/api/alliance/join', { id: String(id) })).json, { error: 'no_alliance' });
 
   // The city answer and the map carry the alliance.
   const city = await get<CityResponse>(friend, '/api/city');
-  assert.deepEqual(city.json.alliance, { id, name: 'Первые', tag: 'ПР', rank: 'member', toHelp: 0, waiting: 0, lastMessageId: 0, centerLevel: 0 });
+  assert.deepEqual(city.json.alliance, { id, name: 'Первые', tag: 'ПР', rank: 1, toHelp: 0, waiting: 0, lastMessageId: 0, centerLevel: 0 });
   const p = city.json.position;
   const onMap = await get<MapStateResponse>(leader, `/api/map/state/${Math.floor(p.x / 25)}/${Math.floor(p.y / 25)}`);
   const castle = onMap.json.castles.find((c) => c.x === p.x && c.y === p.y)!;
@@ -1449,6 +1450,45 @@ test('a pinned module is kept under one spelling only: other spellings of its pa
   const release = (await fetch(`${base}/api/health`)).headers.get('x-release')!;
   const res = await fetch(`${base}/client//src/main.ts?r=${release}`);
   assert.equal(res.status, 404);
+});
+
+test('the owner sends a gift from the panel with its key; the player sees the letter and takes it once', async () => {
+  const panel = createApp({ config, game, balance, now, rootDir, stats: () => buildDashboard(store.analyticsRows(), store.stats.rows(0), now(), 7), gifts: ownerGifts(store, balance, now) });
+  await new Promise<void>((done) => panel.listen(0, '127.0.0.1', done));
+  const url = `http://127.0.0.1:${(panel.address() as AddressInfo).port}`;
+  const owner = { 'x-admin-key': config.adminKey, 'content-type': 'application/json' };
+  try {
+    const token = await loginAs(7676, 'Счастливчик');
+    const form = { to: '7676', gift: 'gold=777 crystals=5', title: 'Компенсация', text: '', titleEn: '', textEn: '', hours: '' };
+    assert.equal((await fetch(`${url}/api/admin/gifts`, { method: 'POST', body: JSON.stringify(form) })).status, 401);
+    const wrong = await fetch(`${url}/api/admin/gifts`, { method: 'POST', headers: owner, body: JSON.stringify({ ...form, gift: 'mana=5' }) });
+    assert.equal(wrong.status, 400);
+    assert.match(((await wrong.json()) as { message: string }).message, /mana/);
+    const sent = await fetch(`${url}/api/admin/gifts`, { method: 'POST', headers: owner, body: JSON.stringify(form) });
+    assert.equal(sent.status, 200);
+    const { id } = (await sent.json()) as { id: number };
+    const listed = (await (await fetch(`${url}/api/admin/gifts`, { headers: owner })).json()) as { gifts: { id: number }[]; ids: string[] };
+    assert.equal(listed.gifts[0]!.id, id);
+
+    const city = (await (await fetch(`${base}/api/city`, { headers: authed(token) })).json()) as CityResponse;
+    assert.deepEqual(city.gifts, { waiting: 1, last: id });
+    const { letters } = (await (await fetch(`${base}/api/gifts`, { headers: authed(token) })).json()) as { letters: { id: number; title: string }[] };
+    assert.equal(letters[0]!.title, 'Компенсация');
+    const claim = (): Promise<Response> => fetch(`${base}/api/gifts/claim`, { method: 'POST', headers: authed(token), body: JSON.stringify({ id }) });
+    const taken = await claim();
+    assert.equal(taken.status, 200);
+    const view = (await taken.json()) as CityResponse;
+    assert.equal(view.city.resources.gold, city.city.resources.gold + 777);
+    assert.equal(view.crystals, city.crystals + 5);
+    const again = await claim();
+    assert.equal(again.status, 409);
+    assert.deepEqual(await again.json(), { error: 'claimed' });
+    assert.equal((await fetch(`${url}/api/admin/gifts/close`, { method: 'POST', headers: owner, body: JSON.stringify({ id }) })).status, 200);
+    // The game's own server sends no gifts: the panel's addresses are not there.
+    assert.equal((await fetch(`${base}/api/admin/gifts`, { headers: owner })).status, 404);
+  } finally {
+    await new Promise<void>((resolve) => panel.close(() => resolve()));
+  }
 });
 
 test('the owner\'s panel opens with its key only, and the shop counts who opened it', async () => {

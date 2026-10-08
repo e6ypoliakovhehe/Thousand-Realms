@@ -17,7 +17,7 @@ import type { GameStore } from '../store.ts';
 import { t } from '../../../shared/src/i18n.ts';
 
 /**
- * The research screen: the academy's queue and, for each tab, a tree of researches that scrolls sideways (Р-143).
+ * The research screen: the academy's queue and, for each tab, a tree of researches that scrolls sideways (Р-145).
  * A node opens the sheet with its effect, what it requires, its price and the button.
  * Like the city screen, it advances the city locally with the shared rules and sends every action to the server.
  */

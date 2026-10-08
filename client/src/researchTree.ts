@@ -2,7 +2,7 @@ import { RESEARCH_IDS } from '../../shared/src/balance/types.ts';
 import type { Balance, ResearchBranch, ResearchId } from '../../shared/src/balance/types.ts';
 
 /**
- * Where the academy's tree draws its nodes (Р-143): one tab, columns left to right, rows top to bottom,
+ * Where the academy's tree draws its nodes (Р-145): one tab, columns left to right, rows top to bottom,
  * as the balance table places them. A line goes from what a research requires to the research itself.
  * Pure geometry, so the screen only paints it and a test can check that nothing overlaps.
  */

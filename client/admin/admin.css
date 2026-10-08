@@ -424,3 +424,61 @@ td.heat {
   font-size: 13px;
   margin-top: 8px;
 }
+
+/* Gifts in the mail (Р-144): the form and the last sendings. */
+.gift-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+@media (min-width: 900px) {
+  .gift-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gift-form .gift-ids,
+  .gift-form .gift-send {
+    grid-column: 1 / -1;
+  }
+}
+
+.gift-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--hud-dim);
+}
+
+.gift-form input,
+.gift-form textarea {
+  font: inherit;
+  font-size: 14px;
+  color: var(--hud-fg);
+  background: #0e1217;
+  border: 1px solid var(--hud-line);
+  border-radius: 12px;
+  padding: 9px 11px;
+  resize: vertical;
+}
+
+.gift-ids summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--hud-dim);
+}
+
+.gift-ids p {
+  margin-top: 6px;
+  word-break: break-word;
+}
+
+.gift-send {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.gift-send .ok {
+  color: var(--free);
+}

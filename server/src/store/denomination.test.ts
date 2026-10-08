@@ -47,7 +47,7 @@ test('a world saved before the denomination holds the same worth in the new numb
     // The world as the release before the denomination left it.
     const db = new DatabaseSync(path);
     // Migrations after it are undone too: they add tables, and the denomination is found by its place.
-    db.exec(`DROP TRIGGER march_boxes_insert; DROP TRIGGER march_boxes_update; ALTER TABLE marches DROP COLUMN via; ALTER TABLE activity DROP COLUMN sessions; ALTER TABLE activity DROP COLUMN seconds; ALTER TABLE crystal_ledger DROP COLUMN refund_claimed; DROP TABLE feedback; DROP TABLE fog; DROP TABLE forts; PRAGMA user_version = ${MIGRATIONS.findIndex((sql) => sql.includes('Denomination (Р-103)'))}`);
+    db.exec(`DROP TABLE gift_letters; DROP TABLE gifts; DROP TABLE alliance_points_log; ALTER TABLE alliances DROP COLUMN points; DROP TRIGGER march_boxes_insert; DROP TRIGGER march_boxes_update; ALTER TABLE marches DROP COLUMN via; ALTER TABLE activity DROP COLUMN sessions; ALTER TABLE activity DROP COLUMN seconds; ALTER TABLE crystal_ledger DROP COLUMN refund_claimed; DROP TABLE feedback; DROP TABLE fog; DROP TABLE forts; PRAGMA user_version = ${MIGRATIONS.findIndex((sql) => sql.includes('Denomination (Р-103)'))}`);
     db.close();
 
     store = openStore(path);
@@ -102,7 +102,7 @@ test('a world saved before the army denomination holds every soldier as a whole 
     store.close();
 
     const db = new DatabaseSync(path);
-    db.exec(`PRAGMA user_version = ${MIGRATIONS.findIndex((sql) => sql.includes('army denomination (Р-141)'))}`);
+    db.exec(`DROP TABLE gift_letters; DROP TABLE gifts; DROP TABLE alliance_points_log; ALTER TABLE alliances DROP COLUMN points; PRAGMA user_version = ${MIGRATIONS.findIndex((sql) => sql.includes('army denomination (Р-141)'))}`);
     db.close();
 
     store = openStore(path);

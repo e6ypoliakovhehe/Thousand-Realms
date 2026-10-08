@@ -84,7 +84,7 @@ test('an army out, an alliance or a recent visit keep the castle on the map', ()
     departAt: clock.now, arriveAt: far, gatherUntil: null, returnAt: null, nextEventAt: far,
   });
   const alliance = store.alliances.create({ name: 'Волки', nameKey: 'волки', tag: 'ВЛК', tagKey: 'влк', open: true, now: clock.now });
-  store.alliances.addMember(alliance, 2, 'leader', clock.now);
+  store.alliances.addMember(alliance, 2, 5, clock.now);
   clock.now += 2 * DAY;
   game.getCity(3);
   clock.now += 2 * DAY;

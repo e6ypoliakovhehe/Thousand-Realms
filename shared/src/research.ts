@@ -8,7 +8,7 @@ import type { CityState, ResearchOrder, ResearchSlot } from './city.ts';
  * Research: the second queue of the city. One research at a time, started in the academy; an item
  * opens an extra queue for some hours (Р-119). A finished level is applied by `advance` in city.ts,
  * in time order with the build queue.
- * Each tab of the academy is a tree (Р-143): a research opens when the ones it requires reach their levels.
+ * Each tab of the academy is a tree (Р-145): a research opens when the ones it requires reach their levels.
  */
 
 export type ResearchBlock = 'no_academy' | 'queue_busy' | 'already_researching' | 'max_level' | 'requires' | 'academy_level' | 'resources';

@@ -174,6 +174,7 @@ test('the rally that kills the boss shares its loot, gives the trophies to the a
   }
   assert.ok(reports[0]!.hero === undefined);
   assert.equal(game.alliance.view(2).alliance!.trophies, boss.trophies);
+  assert.equal(game.alliance.view(2).alliance!.points, boss.trophies * balance.alliance.points.perTrophy, 'and points to its treasury (Р-143)');
   // The loot of all three adds up to what the boss gave, as far as the survivors carried it.
   for (const res of RESOURCE_IDS) {
     const total = reports.reduce((sum, report) => sum + (report.loot[res] ?? 0), 0);

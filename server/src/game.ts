@@ -1,4 +1,7 @@
 import { randomBytes } from 'node:crypto';
+import { LEADER_RANK } from '../../shared/src/alliance.ts';
+import { bossPoints, buyShopLot, fortPoints, goalPoints } from '../../shared/src/allianceShop.ts';
+import type { BuyBlock } from '../../shared/src/allianceShop.ts';
 import { BUILDING_IDS, RESEARCH_IDS, RESOURCE_IDS, TROOP_IDS } from '../../shared/src/balance/types.ts';
 import type { Balance, BuildingId, ItemBag, ResearchId, ResourceBag, TroopBag, TroopId } from '../../shared/src/balance/types.ts';
 import { CALM_WEEK } from '../../shared/src/balance/validate.ts';
@@ -65,9 +68,11 @@ import type {
   RankingsResponse,
   EventResponse,
   InvitesResponse,
+  GiftLetter,
   StoredReport,
   WeekView,
 } from '../../shared/src/protocol.ts';
+import { cleanGift, takeGift } from '../../shared/src/gifts.ts';
 import { arriveAsReinforcement, leaveCastle, planReinforce, reinforceCapacity } from '../../shared/src/reinforce.ts';
 import {
   arriveAtRally,
@@ -235,11 +240,13 @@ export interface CityView {
   crystals: number;
   week: WeekView;
   announcement: { id: number; text: string } | null;
+  gifts: { waiting: number; last: number };
 }
 
 export type UpgradeOutcome = { ok: true; view: CityView } | { ok: false; reason: UpgradeBlock | 'unknown_building' };
 export type DemolishOutcome = { ok: true; view: CityView } | { ok: false; reason: DemolishBlock };
 export type SecretShopOutcome = { ok: true; view: CityView } | { ok: false; reason: SecretShopBlock | 'not_enough_crystals' };
+export type AllianceShopOutcome = { ok: true; view: CityView; items: ItemBag } | { ok: false; reason: BuyBlock | 'not_in_alliance' };
 export type TradeOutcome = { ok: true; view: CityView; got: number } | { ok: false; reason: TradeBlock };
 export type ResearchOutcome = { ok: true; view: CityView } | { ok: false; reason: ResearchBlock | 'unknown_research' };
 export type RecallOutcome = { ok: true; view: CityView } | { ok: false; reason: RecallError };
@@ -262,6 +269,8 @@ export type ChestOutcome = { ok: true; view: CityView; reward: ResourceBag } | {
 export type InvitesOutcome = { ok: true; view: CityView; reward: ResourceBag; friends: number } | { ok: false; reason: 'nothing_ready' };
 export type LoginOutcome = { ok: true; view: CityView; reward: ResourceBag } | { ok: false; reason: 'claimed' };
 export type ClaimOutcome = { ok: true; view: CityView } | { ok: false; reason: 'no_quest' | 'not_done' };
+/** Refusals of a gift in the mail: no such letter, taken already, its time is over. */
+export type GiftOutcome = { ok: true; view: CityView } | { ok: false; reason: 'no_gift' | 'claimed' | 'expired' };
 /** Refusals of the shop: `bad_price` = the request named no price; `price_changed` = it is higher than the one named. */
 type ShopBlock = 'not_enough_crystals' | 'bad_price' | 'price_changed';
 export type SpeedupOutcome = { ok: true; view: CityView; price: number } | { ok: false; reason: SpeedupBlock | 'unknown_order' | ShopBlock };
@@ -335,6 +344,8 @@ export interface Game {
   demolish(playerId: number, plot: number): DemolishOutcome;
   /** Gives the market `amount` of one resource for another (Р-136). The inputs are the player's: anything odd is refused. */
   trade(playerId: number, give: unknown, get: unknown, amount: unknown): TradeOutcome;
+  /** Buys `count` (1 without it) of an item in the alliance shop for the player's own alliance points (Р-143). */
+  buyAllianceItem(playerId: number, item: unknown, count: unknown): AllianceShopOutcome;
   /** Shows the secret shop's assortment: rolls and keeps a new one when the old one's time is over (Р-139). */
   openSecretShop(playerId: number): SecretShopOutcome;
   /** Buys lot `index` of the secret shop, which the player saw as `offer` for at most `maxPrice`. */
@@ -414,6 +425,10 @@ export interface Game {
   sendForage(playerId: number, x: number, y: number, troops?: unknown, hero?: unknown): ForageOutcome;
   /** Pays the reward of the finished quest and opens the next one. */
   claimQuest(playerId: number): ClaimOutcome;
+  /** The player's letters with gifts, the newest first, in his language (Р-144). */
+  gifts(playerId: number): GiftLetter[];
+  /** Takes what the letter of gift `id` carries: once, while its time lasts. */
+  claimGift(playerId: number, id: unknown): GiftOutcome;
   /** Opens the day's chest number `index`, if the day's tasks have earned it. */
   openChest(playerId: number, index: unknown): ChestOutcome;
   /** Pays the next step of the feat `id`, if the city's counter has reached it. */
@@ -444,6 +459,8 @@ const BANNER_COUNT = 5;
 /** A march event that failed is tried again after this pause, so one bad event never blocks the rest. */
 const EVENT_RETRY_MS = 60_000;
 const REPORTS_SHOWN = 20;
+/** Letters with gifts the mail shows (Р-144): those still to take and the latest taken ones. */
+const GIFT_LETTERS_SHOWN = 30;
 /** Letters of scouts in the fog kept in the mail: the newest ones (Р-106). */
 const EXPLORE_LETTERS_KEPT = 5;
 /** Other players' marches sent to the map in one answer. */
@@ -1343,7 +1360,10 @@ export function createGame(deps: GameDeps): Game {
     }
     // The trophies go to the alliance the caller is in at the moment of the kill.
     const allianceId = fight?.trophies ? store.alliances.membership(rally.playerId)?.allianceId ?? null : null;
-    if (fight && allianceId !== null) alliance.addTrophies(allianceId, fight.trophies);
+    if (fight && allianceId !== null) {
+      alliance.addTrophies(allianceId, fight.trophies);
+      alliance.earnPoints(allianceId, 'boss', bossPoints(balance, fight.trophies), store.getPlayer(rally.playerId)?.name ?? '');
+    }
 
     const outcome: BossReport['outcome'] = !fight ? 'gone' : !fight.killed ? 'lost' : armySize(fight.left) > 0 ? 'won' : 'draw';
     const shares = shareRally(
@@ -1530,6 +1550,9 @@ export function createGame(deps: GameDeps): Game {
     const taken = fight?.taken ?? false;
     const nobodyLeft = fight !== null && fight.defendersLeft.every((part) => armySize(part) === 0);
     if (fight && taken) store.saveFort(site.x, site.y, { allianceId, takenAt: at, guards: null });
+    // Taken from its monsters, the fort brings points to the treasury (Р-143); taken from another alliance, none:
+    // two friendly alliances passing a fort back and forth must not print points.
+    if (fight && taken && holderId === null && allianceId !== null) alliance.earnPoints(allianceId, 'fort', fortPoints(balance, site.type), leaderName);
     else if (fight && holderId === null) store.saveFort(site.x, site.y, { allianceId: null, takenAt: null, guards: fight.defendersLeft[0] ?? {} });
 
     // The members of the holder who stood guard.
@@ -2128,6 +2151,7 @@ export function createGame(deps: GameDeps): Game {
       crystals: store.crystals(playerId),
       week: weekView(at),
       announcement: announcementFor(playerId, at),
+      gifts: store.gifts.waiting(playerId, at),
     };
   }
 
@@ -2313,6 +2337,18 @@ export function createGame(deps: GameDeps): Game {
         if (!result.ok) return { ok: false, reason: result.reason };
         saveCity(playerId, result.city, view.now);
         return { ok: true, view: { ...view, city: result.city } };
+      });
+    },
+
+    buyAllianceItem(playerId, item, count) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        if (!store.alliances.membership(playerId)) return { ok: false, reason: 'not_in_alliance' };
+        const result = buyShopLot(view.city, balance, item, count, view.now);
+        if (!result.ok) return { ok: false, reason: result.reason };
+        saveCity(playerId, result.city, view.now);
+        return { ok: true, view: { ...view, city: result.city }, items: result.items };
       });
     },
 
@@ -2782,7 +2818,7 @@ export function createGame(deps: GameDeps): Game {
       );
       if (riding) return { ok: false, reason: 'rally_marching' };
       const membership = store.alliances.membership(playerId);
-      if (membership?.rank === 'leader' && store.alliances.countMembers(membership.allianceId) > 1) {
+      if (membership?.rank === LEADER_RANK && store.alliances.countMembers(membership.allianceId) > 1) {
         return { ok: false, reason: 'leader_must_transfer' };
       }
       // Leaving the alliance sends the guards home both ways and calls off rallies that have not set out.
@@ -3113,6 +3149,37 @@ export function createGame(deps: GameDeps): Game {
       });
     },
 
+    gifts(playerId) {
+      seen(playerId);
+      const en = store.playerLang(playerId) === 'en';
+      return store.gifts.lettersOf(playerId, GIFT_LETTERS_SHOWN).map(({ gift, claimedAt }) => {
+        const words = en && gift.en.title ? gift.en : gift.ru;
+        return { id: gift.id, at: gift.createdAt, title: words.title, text: words.text, gift: gift.bag, expiresAt: gift.expiresAt, claimedAt };
+      });
+    },
+
+    claimGift(playerId, id) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const letter = typeof id === 'number' && Number.isSafeInteger(id) ? store.gifts.letter(playerId, id) : null;
+        if (!letter) return { ok: false, reason: 'no_gift' };
+        if (letter.claimedAt !== null) return { ok: false, reason: 'claimed' };
+        if (letter.gift.expiresAt !== null && letter.gift.expiresAt <= view.now) return { ok: false, reason: 'expired' };
+        // What the sender checked when it was sent; an item id that has left the tables since is dropped, the rest stays.
+        const bag = letter.gift.bag;
+        const items = Object.fromEntries(Object.entries(bag.items ?? {}).filter(([item]) => Object.hasOwn(baseBalance.items, item)));
+        const gift = cleanGift(baseBalance, { ...bag, items }) ?? {};
+        if (!store.gifts.markClaimed(playerId, letter.gift.id, view.now)) return { ok: false, reason: 'claimed' };
+        if (gift.crystals) {
+          const credited = store.changeCrystals({ playerId, delta: gift.crystals, reason: 'gift', ref: `${letter.gift.id}:${playerId}`, note: `письмо ${letter.gift.id}`, at: view.now });
+          if (!credited.ok) throw new GameError('unknown_player');
+        }
+        saveCity(playerId, takeGift(view.city, gift), view.now);
+        return { ok: true, view: loadView(playerId) };
+      });
+    },
+
     openChest(playerId, index) {
       seen(playerId);
       return act(() => {
@@ -3152,6 +3219,9 @@ export function createGame(deps: GameDeps): Game {
         const result = takeGoal(view.city, baseBalance, index, view.now);
         if (!result.ok) return { ok: false, reason: result.reason };
         saveCity(playerId, result.city, view.now);
+        // A goal taken by a member brings points to his alliance's treasury (Р-143).
+        const membership = store.alliances.membership(playerId);
+        if (membership) alliance.earnPoints(membership.allianceId, 'event', goalPoints(baseBalance, index as number), store.getPlayer(playerId)?.name ?? '');
         return { ok: true, view: { ...view, city: result.city }, items: result.items };
       });
     },

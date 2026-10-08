@@ -57,7 +57,7 @@ export function builderHutBonus(city: CityState, balance: Balance): number {
   return (levels[Math.min(Math.floor(level), levels.length) - 1]?.buildSpeedPct ?? 0) / 100;
 }
 
-/** Research goes faster (Р-143): the time of every research level is divided by 1 + this bonus, like a build's. */
+/** Research goes faster (Р-145): the time of every research level is divided by 1 + this bonus, like a build's. */
 export function researchSpeedBonus(city: CityState, balance: Balance): number {
   return sumBonus(city, balance, (effect) => effect.kind === 'researchSpeed');
 }

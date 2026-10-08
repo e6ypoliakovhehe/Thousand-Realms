@@ -28,6 +28,8 @@ import type {
   InvitesResponse,
   EventResponse,
   ReportsResponse,
+  GiftLetter,
+  GiftsResponse,
   InvoiceResponse,
   ShopStatusResponse,
   ShareKind,
@@ -102,6 +104,8 @@ export interface Api {
   demolish(plot: number): Promise<CityResponse>;
   /** Gives the market `amount` of one resource for another; the answer says what came back. */
   trade(give: string, get: string, amount: number): Promise<TradeResponse>;
+  /** Buys an item in the alliance shop for the player's own alliance points (Р-143). */
+  buyAllianceItem(item: string): Promise<CityResponse>;
   /** The secret shop's current assortment: the server rolls a new one when the old one's time is over (Р-139). */
   openSecretShop(): Promise<CityResponse>;
   /** Buys a lot of the shelf the player sees, seen as `offer` for `price`. */
@@ -159,6 +163,10 @@ export interface Api {
   /** A link to pay for the pack at this index. `price` is the number of Stars the player saw. */
   invoice(pack: number, price: number): Promise<string>;
   reports(): Promise<StoredReport[]>;
+  /** Letters with gifts (Р-144), the newest first. */
+  gifts(): Promise<GiftLetter[]>;
+  /** Takes what the letter of gift `id` carries. */
+  claimGift(id: number): Promise<CityResponse>;
   /** The strongest players and alliances, and the player's own place. */
   rankings(): Promise<RankingsResponse>;
   claimQuest(): Promise<CityResponse>;
@@ -473,6 +481,9 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     async trade(give, get, amount) {
       return track(await authed<TradeResponse>('/api/market/trade', { method: 'POST', body: JSON.stringify({ give, get, amount }) }));
     },
+    async buyAllianceItem(item) {
+      return track(await authed<CityResponse>('/api/alliance-shop/buy', { method: 'POST', body: JSON.stringify({ item }) }));
+    },
     async openSecretShop() {
       return track(await authed<CityResponse>('/api/secret-shop/open', { method: 'POST', body: '{}' }));
     },
@@ -563,6 +574,12 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     },
     async reports() {
       return (await authed<ReportsResponse>('/api/reports', { method: 'GET' })).reports;
+    },
+    async gifts() {
+      return (await authed<GiftsResponse>('/api/gifts', { method: 'GET' })).letters;
+    },
+    async claimGift(id) {
+      return track(await authed<CityResponse>('/api/gifts/claim', { method: 'POST', body: JSON.stringify({ id }) }));
     },
     async forage(x, y, troops, hero) {
       return track(await authed<CityResponse>('/api/march/forage', { method: 'POST', body: JSON.stringify({ x, y, troops, hero }) }));

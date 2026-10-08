@@ -168,7 +168,7 @@ test('every research of the tables can be taken to its last level by a rich city
   }
 });
 
-test('a research of the tree opens when what it requires reaches its levels (Р-143)', () => {
+test('a research of the tree opens when what it requires reaches its levels (Р-145)', () => {
   const masonry = balance.research.masonry;
   const need = masonry.requires![0]!;
   const academy = masonry.levels[0]!.academyLevel;

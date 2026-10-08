@@ -13,6 +13,7 @@ import type {
   DmListResponse,
   CityResponse,
   TradeResponse,
+  AllianceShopResponse,
   InvoiceResponse,
   ShopStatusResponse,
   AccountResponse,
@@ -32,6 +33,7 @@ import type {
   InvitesMessageResponse,
   InvitesResponse,
   ReportsResponse,
+  GiftsResponse,
 } from '../../shared/src/protocol.ts';
 import { issueSession, verifySession } from './auth/session.ts';
 import type { Session, SessionVia } from './auth/session.ts';
@@ -41,6 +43,8 @@ import { verifyInitData } from './auth/telegram.ts';
 import type { Config } from './config.ts';
 import type { AllianceOutcome, HelpAllOutcome } from './alliances.ts';
 import { GameError } from './game.ts';
+import { GiftError } from './gifts.ts';
+import type { OwnerGifts } from './gifts.ts';
 import type { Live } from './live/hub.ts';
 import type { Game } from './game.ts';
 import { createRateLimiter } from './http/rateLimit.ts';
@@ -88,6 +92,8 @@ export interface AppDeps {
   feedback?: Feedback;
   /** The owner's panel (Р-116): its numbers for the last `days` days. Absent = `/api/admin/…` answers 404. */
   stats?: (days: number) => Dashboard;
+  /** Gifts in the mail sent from the owner's panel (Р-144). Absent = the panel cannot send them. */
+  gifts?: OwnerGifts;
 }
 
 export interface ClientErrorReport {
@@ -299,6 +305,7 @@ export function createApp(deps: AppDeps): Server {
     ['leave', (id) => game.alliance.leave(id)],
     ['kick', (id, body) => game.alliance.kick(id, body.x, body.y)],
     ['rank', (id, body) => game.alliance.setRank(id, body.x, body.y, body.rank)],
+    ['points/give', (id, body) => (body.all === true ? game.alliance.givePointsAll(id, body.amount) : game.alliance.givePoints(id, body.x, body.y, body.amount))],
     ['transfer', (id, body) => game.alliance.transfer(id, body.x, body.y)],
     ['accept', (id, body) => game.alliance.accept(id, body.x, body.y)],
     ['decline', (id, body) => game.alliance.decline(id, body.x, body.y)],
@@ -421,6 +428,25 @@ export function createApp(deps: AppDeps): Server {
           if (!PANEL_DAYS.includes(days)) throw new HttpError(400, 'bad_days');
           res.setHeader('cache-control', 'no-store');
           return sendJson(res, 200, deps.stats(days));
+        }
+        if (deps.gifts && path === '/api/admin/gifts') {
+          res.setHeader('cache-control', 'no-store');
+          if (method === 'GET') return sendJson(res, 200, { gifts: deps.gifts.list(), ids: deps.gifts.ids() });
+          if (method === 'POST') {
+            const body = await readJsonBody(req);
+            try {
+              return sendJson(res, 200, deps.gifts.send(body));
+            } catch (error) {
+              // The words go back to the owner's form as they are.
+              if (error instanceof GiftError) return sendJson(res, 400, { error: 'bad_gift', message: error.message });
+              throw error;
+            }
+          }
+        }
+        if (deps.gifts && method === 'POST' && path === '/api/admin/gifts/close') {
+          const body = await readJsonBody(req);
+          if (!deps.gifts.close(body.id)) throw new HttpError(409, 'not_open');
+          return sendJson(res, 200, { ok: true });
         }
         throw new HttpError(404, 'not_found');
       }
@@ -665,6 +691,14 @@ export function createApp(deps: AppDeps): Server {
         const outcome = game.demolish(session.playerId, numberOf(body.plot));
         if (!outcome.ok) throw new HttpError(outcome.reason === 'bad_plot' ? 400 : 409, outcome.reason);
         return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/alliance-shop/buy') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.buyAllianceItem(session.playerId, body.item, body.count);
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'no_lot' || outcome.reason === 'bad_count' ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, { ...outcome.view, bought: outcome.items } satisfies AllianceShopResponse);
       }
 
       if (method === 'POST' && path === '/api/market/trade') {
@@ -997,6 +1031,19 @@ export function createApp(deps: AppDeps): Server {
         const body = await readJsonBody(req);
         const outcome = game.takeEventGoal(session.playerId, body.goal);
         if (!outcome.ok) throw new HttpError(outcome.reason === 'bad_goal' ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'GET' && path === '/api/gifts') {
+        const session = requireSession(req);
+        return sendJson(res, 200, { letters: game.gifts(session.playerId) } satisfies GiftsResponse);
+      }
+
+      if (method === 'POST' && path === '/api/gifts/claim') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.claimGift(session.playerId, body.id);
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'no_gift' ? 404 : 409, outcome.reason);
         return sendJson(res, 200, outcome.view satisfies CityResponse);
       }
 

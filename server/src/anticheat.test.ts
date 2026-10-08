@@ -110,6 +110,21 @@ test('help and reinforcements count only on top of the rest; help shared with th
   assert.deepEqual(shared, []);
 });
 
+test('a leader who gives most of the alliance points to one member counts toward a pair; points shared with all do not', () => {
+  const gift = (to: number, amount: number, i = 0): TransferRow => ({ at: T0 + i, kind: 'points', fromId: 2, toId: to, amount });
+  const nets = [{ playerId: 1, net: 'n' }, { playerId: 2, net: 'n' }];
+  const createdAt = new Map([[1, 0], [2, 1]]);
+  // Like help, a gift of points counts only on top of the rest: here, an invitation.
+  const referrals = [{ inviteeId: 2, inviterId: 1, rewarded: false }];
+  assert.deepEqual(findFeeders(input({ transfers: [gift(1, 3000), gift(3, 100, 1)], nets, createdAt })), []);
+  const found = findFeeders(input({ transfers: [gift(1, 3000), gift(3, 100, 1)], nets, createdAt, referrals }));
+  assert.equal(found.length, 1);
+  assert.deepEqual([found[0]!.giverId, found[0]!.receiverId], [2, 1]);
+  assert.match(found[0]!.reasons.join(' '), /3 000 очков альянса из 3 100/);
+  // The same points shared with the alliance: no pair stands out.
+  assert.deepEqual(findFeeders(input({ transfers: [gift(1, 600), gift(3, 600, 1), gift(4, 600, 2)], nets, createdAt, referrals })), []);
+});
+
 test('the network fingerprint: one per network, nothing of the address in it, a new secret gives another', () => {
   const a = netKey('203.0.113.7', 's');
   assert.match(a!, /^[A-Za-z0-9_-]{16}$/);

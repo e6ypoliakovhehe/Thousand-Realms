@@ -8,6 +8,7 @@ import type { Lang } from './i18n.ts';
 import type { HealBlock } from './hospital.ts';
 import type { BossReport } from './boss.ts';
 import type { FortReport, FortType } from './forts.ts';
+import type { GiftBag } from './gifts.ts';
 import type { HuntReport } from './hunt.ts';
 import type { March } from './march.ts';
 import type { ReinforceReport } from './reinforce.ts';
@@ -154,7 +155,7 @@ export interface AllianceView {
     | (AllianceInfo & {
         notice: string;
         rank: AllianceRank;
-        /** Everybody in the alliance: the leader first, then the officers, then by the day of joining. */
+        /** Everybody in the alliance: from R5 down to R1, then by the day of joining. */
         roster: AllianceMemberView[];
         /** Those who asked to join. Shown to the leader and the officers only. */
         requests: AllianceApplicantView[];
@@ -170,6 +171,10 @@ export interface AllianceView {
         /** The forts the alliance holds, and how much they raise the production of every member, in percent. */
         forts: { x: number; y: number; type: FortType; takenAt: number | null }[];
         fortPct: number;
+        /** Alliance points in the treasury, not yet given out by the leader (Р-143). */
+        points: number;
+        /** What came into the treasury and what the leader gave, the newest first. A gift to everybody has no name. */
+        pointsLog: { at: number; kind: 'boss' | 'fort' | 'event' | 'gift'; name: string; amount: number }[];
       })
     | null;
   /** Ids of the alliances the player has asked to join. */
@@ -280,7 +285,10 @@ export type AllianceError =
   | 'not_enough_resources'
   | 'no_such_flag'
   /** The tile of the banner is under the fog of war (Р-106). */
-  | 'fogged';
+  | 'fogged'
+  /** Alliance points (Р-143): a gift that is not a whole positive number, or more than the treasury holds. */
+  | 'bad_amount'
+  | 'not_enough_points';
 
 /** A banner of the player's alliance, as its members see it in the alliance. */
 export interface FlagView {
@@ -433,6 +441,29 @@ export interface CityResponse {
   week: WeekView;
   /** The owner's announcement in the player's language, while it is on. */
   announcement?: { id: number; text: string } | null;
+  /**
+   * Gifts in the mail (Р-144): letters with something still to take, and the id of the newest
+   * letter (0 without any). When `last` grows, the mail asks for its letters. Absent from older servers.
+   */
+  gifts?: { waiting: number; last: number };
+}
+
+/** A letter of the mail with a gift (Р-144), in the player's language. */
+export interface GiftLetter {
+  id: number;
+  at: number;
+  title: string;
+  text: string;
+  gift: GiftBag;
+  /** After this moment it can no longer be taken; null = never. */
+  expiresAt: number | null;
+  /** When the player took it; null while not taken. */
+  claimedAt: number | null;
+}
+
+/** GET /api/gifts: the player's letters with gifts, the newest first. */
+export interface GiftsResponse {
+  letters: GiftLetter[];
 }
 
 /** The week of the astrologers now, and the next one once it is proclaimed (see weeks.ts). Kinds are ids of `balance.weeks.list`. */
@@ -568,6 +599,8 @@ export type TradeError = TradeBlock;
 
 /** POST /api/market/trade: the city after the trade and what the market gave. */
 export type TradeResponse = CityResponse & { got: number };
+/** The alliance shop sold these items (Р-143); they are in the city's inventory already. */
+export type AllianceShopResponse = CityResponse & { bought: ItemBag };
 
 /** Error codes of POST /api/secret-shop/* with status 409 (400 for `bad_lot`). */
 export type SecretShopError = SecretShopBlock | 'not_enough_crystals';
