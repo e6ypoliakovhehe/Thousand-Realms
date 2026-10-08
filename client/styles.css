@@ -1596,6 +1596,17 @@ body.city-sheet-open .hud-float {
   font-size: 15px;
 }
 
+.market-input::-webkit-outer-spin-button,
+.market-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.market-input {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
 .market-quick {
   flex: none;
   min-width: 44px;

@@ -29,7 +29,7 @@ const SHARES = [
   { label: '½', share: 0.5 },
 ] as const;
 
-export function createMarketPanel(options: { balance: Balance; onTrade: (give: ResourceId, get: ResourceId, amount: number) => void }): MarketPanel {
+export function createMarketPanel(options: { balance: Balance; onTrade: (give: ResourceId, get: ResourceId, amount: number) => Promise<number | null> }): MarketPanel {
   const { balance } = options;
   let give: ResourceId = 'food';
   let get: ResourceId = 'stone';
@@ -51,6 +51,7 @@ export function createMarketPanel(options: { balance: Balance; onTrade: (give: R
       const have = el('span', 'hud-num');
       button.append(icon(RESOURCE_ICONS[res]), have);
       button.addEventListener('click', () => {
+        done = '';
         if (side === 'give') {
           if (res === get) get = give;
           give = res;
@@ -80,7 +81,10 @@ export function createMarketPanel(options: { balance: Balance; onTrade: (give: R
   input.addEventListener('input', () => {
     const value = Math.floor(Number(input.value));
     amount = Number.isFinite(value) && value > 0 ? value : 0;
-    render(false);
+    // More than can be given is written back as the most there is: the field never promises what the market will not take.
+    const over = amount > most;
+    done = '';
+    render(over);
   });
   field.append(input);
   const quick: { button: HTMLButtonElement; share: number }[] = [];
@@ -103,7 +107,14 @@ export function createMarketPanel(options: { balance: Balance; onTrade: (give: R
   const go = el('button', 'up-go', t('Обменять'));
   go.type = 'button';
   go.addEventListener('click', () => {
-    if (amount > 0) options.onTrade(give, get, amount);
+    if (amount <= 0) return;
+    const to = get;
+    void options.onTrade(give, to, amount).then((got) => {
+      if (got === null) return;
+      amount = 0;
+      done = t`Получено: ${balance.resources[to].name.toLowerCase()} ${formatAmount(got)}`;
+      render();
+    });
   });
   result.append(gets, go);
   const note = el('p', 'up-effect');
@@ -111,6 +122,8 @@ export function createMarketPanel(options: { balance: Balance; onTrade: (give: R
 
   element.append(terms, el('h3', 'up-part', t('Отдать')), givePick.box, field, el('h3', 'up-part', t('Получить')), getPick.box, rate, result, left, note);
 
+  /** What the last trade brought, until the player starts another. */
+  let done = '';
   let lastView: CityState | null = null;
   let lastNow = 0;
   let lastBusy = false;
@@ -138,19 +151,22 @@ export function createMarketPanel(options: { balance: Balance; onTrade: (give: R
     }
     for (const q of quick) q.button.disabled = lastBusy || most <= 0;
     const got = amount > 0 ? quote(balance, fee, give, get, amount) : 0;
-    getsIcon.className = `market-gets-icon res-${get}`;
-    getsIcon.textContent = '';
-    getsIcon.append(icon(RESOURCE_ICONS[get]));
+    if (getsIcon.dataset.res !== get) {
+      getsIcon.dataset.res = get;
+      getsIcon.className = `market-gets-icon res-${get}`;
+      getsIcon.textContent = '';
+      getsIcon.append(icon(RESOURCE_ICONS[get]));
+    }
     setText(getsAmount, `+${formatAmount(got)}`);
     go.disabled = lastBusy || amount <= 0 || got < 1;
+    let warning = '';
     if (rest <= 0) {
       const nextDay = (Math.floor(lastNow / DAY_MS) + 1) * DAY_MS;
-      setText(note, t`Лимит на сегодня исчерпан. Новый — через ${formatDuration(nextDay - lastNow)}`);
+      warning = t`Лимит на сегодня исчерпан. Новый — через ${formatDuration(nextDay - lastNow)}`;
     } else if (amount > 0 && got < 1) {
-      setText(note, t('Слишком мало для обмена'));
-    } else {
-      setText(note, '');
+      warning = t('Слишком мало для обмена');
     }
+    setText(note, [done, warning].filter(Boolean).join('. '));
   }
 
   return {

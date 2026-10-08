@@ -190,16 +190,17 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
 
   const market = createMarketPanel({
     balance,
-    onTrade: (give, get, amount) =>
-      void act(async () => {
-        let got = 0;
-        await store.run(async () => {
+    onTrade: async (give, get, amount) => {
+      let got = 0;
+      const ok = await act(() =>
+        store.run(async () => {
           const answer = await api.trade(give, get, amount);
           got = answer.got;
           return answer;
-        });
-        showToast(t`Получено: ${formatAmount(got)} ${balance.resources[get].name.toLowerCase()}`);
-      }),
+        }),
+      );
+      return ok ? got : null;
+    },
   });
 
   const toast = el('div', 'toast');
