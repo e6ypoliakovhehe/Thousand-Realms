@@ -5220,6 +5220,387 @@
         }
       ]
     },
+    "scoutCamp": {
+      "name": "Лагерь разведчиков",
+      "unlockCastleLevel": 1,
+      "levels": [
+        {
+          "cost": {
+            "food": 3,
+            "wood": 3
+          },
+          "timeSec": 3,
+          "scouts": 1,
+          "scoutSpeedPct": 2,
+          "scoutSight": 0,
+          "power": 0.25
+        },
+        {
+          "cost": {
+            "food": 4,
+            "wood": 4
+          },
+          "timeSec": 4,
+          "scouts": 1,
+          "scoutSpeedPct": 4,
+          "scoutSight": 0,
+          "power": 0.5
+        },
+        {
+          "cost": {
+            "food": 8,
+            "wood": 8
+          },
+          "timeSec": 10,
+          "scouts": 1,
+          "scoutSpeedPct": 6,
+          "scoutSight": 1,
+          "power": 1.3
+        },
+        {
+          "cost": {
+            "food": 14,
+            "wood": 14
+          },
+          "timeSec": 20,
+          "scouts": 1,
+          "scoutSpeedPct": 8,
+          "scoutSight": 1,
+          "power": 3
+        },
+        {
+          "cost": {
+            "food": 86,
+            "wood": 86
+          },
+          "timeSec": 380,
+          "scouts": 2,
+          "scoutSpeedPct": 10,
+          "scoutSight": 1,
+          "power": 24
+        },
+        {
+          "cost": {
+            "food": 160,
+            "wood": 160,
+            "stone": 45
+          },
+          "timeSec": 1560,
+          "scouts": 2,
+          "scoutSpeedPct": 12,
+          "scoutSight": 2,
+          "power": 66
+        },
+        {
+          "cost": {
+            "food": 259,
+            "wood": 259,
+            "stone": 100
+          },
+          "timeSec": 4500,
+          "scouts": 2,
+          "scoutSpeedPct": 14,
+          "scoutSight": 2,
+          "power": 144
+        },
+        {
+          "cost": {
+            "food": 434,
+            "wood": 434,
+            "stone": 180
+          },
+          "timeSec": 11700,
+          "scouts": 2,
+          "scoutSpeedPct": 16,
+          "scoutSight": 2,
+          "power": 315
+        },
+        {
+          "cost": {
+            "food": 659,
+            "wood": 659,
+            "stone": 310
+          },
+          "timeSec": 23400,
+          "scouts": 2,
+          "scoutSpeedPct": 18,
+          "scoutSight": 3,
+          "power": 630
+        },
+        {
+          "cost": {
+            "food": 1060,
+            "wood": 1060,
+            "stone": 480
+          },
+          "timeSec": 45900,
+          "scouts": 2,
+          "scoutSpeedPct": 20,
+          "scoutSight": 3,
+          "power": 1300
+        },
+        {
+          "cost": {
+            "food": 1340,
+            "wood": 1340,
+            "stone": 670,
+            "gold": 27
+          },
+          "timeSec": 52200,
+          "scouts": 2,
+          "scoutSpeedPct": 22,
+          "scoutSight": 3,
+          "power": 1688.5
+        },
+        {
+          "cost": {
+            "food": 1730,
+            "wood": 1730,
+            "stone": 860,
+            "gold": 42
+          },
+          "timeSec": 57600,
+          "scouts": 2,
+          "scoutSpeedPct": 24,
+          "scoutSight": 4,
+          "power": 2181
+        },
+        {
+          "cost": {
+            "food": 2210,
+            "wood": 2210,
+            "stone": 1120,
+            "gold": 58
+          },
+          "timeSec": 63000,
+          "scouts": 2,
+          "scoutSpeedPct": 26,
+          "scoutSight": 4,
+          "power": 2799
+        },
+        {
+          "cost": {
+            "food": 2850,
+            "wood": 2850,
+            "stone": 1410,
+            "gold": 83
+          },
+          "timeSec": 69300,
+          "scouts": 2,
+          "scoutSpeedPct": 28,
+          "scoutSight": 4,
+          "power": 3596.5
+        },
+        {
+          "cost": {
+            "food": 3620,
+            "wood": 3620,
+            "stone": 1820,
+            "gold": 120
+          },
+          "timeSec": 74700,
+          "scouts": 3,
+          "scoutSpeedPct": 30,
+          "scoutSight": 5,
+          "power": 4590
+        },
+        {
+          "cost": {
+            "food": 4640,
+            "wood": 4640,
+            "stone": 2340,
+            "gold": 170
+          },
+          "timeSec": 81000,
+          "scouts": 3,
+          "scoutSpeedPct": 32,
+          "scoutSight": 5,
+          "power": 5895
+        },
+        {
+          "cost": {
+            "food": 5950,
+            "wood": 5950,
+            "stone": 2980,
+            "gold": 230
+          },
+          "timeSec": 91800,
+          "scouts": 3,
+          "scoutSpeedPct": 34,
+          "scoutSight": 5,
+          "power": 7555
+        },
+        {
+          "cost": {
+            "food": 7620,
+            "wood": 7620,
+            "stone": 3810,
+            "gold": 320
+          },
+          "timeSec": 98100,
+          "scouts": 3,
+          "scoutSpeedPct": 36,
+          "scoutSight": 6,
+          "power": 9685
+        },
+        {
+          "cost": {
+            "food": 9730,
+            "wood": 9730,
+            "stone": 4860,
+            "gold": 450
+          },
+          "timeSec": 109800,
+          "scouts": 3,
+          "scoutSpeedPct": 38,
+          "scoutSight": 6,
+          "power": 12385
+        },
+        {
+          "cost": {
+            "food": 12500,
+            "wood": 12500,
+            "stone": 6240,
+            "gold": 610
+          },
+          "timeSec": 120600,
+          "scouts": 3,
+          "scoutSpeedPct": 40,
+          "scoutSight": 6,
+          "power": 15925
+        },
+        {
+          "cost": {
+            "food": 16000,
+            "wood": 16000,
+            "stone": 7970,
+            "gold": 830
+          },
+          "timeSec": 138600,
+          "scouts": 3,
+          "scoutSpeedPct": 42,
+          "scoutSight": 7,
+          "power": 20400
+        },
+        {
+          "cost": {
+            "food": 20400,
+            "wood": 20400,
+            "stone": 10200,
+            "gold": 1120
+          },
+          "timeSec": 155700,
+          "scouts": 3,
+          "scoutSpeedPct": 44,
+          "scoutSight": 7,
+          "power": 26060
+        },
+        {
+          "cost": {
+            "food": 26100,
+            "wood": 26100,
+            "stone": 13100,
+            "gold": 1500
+          },
+          "timeSec": 172800,
+          "scouts": 3,
+          "scoutSpeedPct": 46,
+          "scoutSight": 7,
+          "power": 33400
+        },
+        {
+          "cost": {
+            "food": 33600,
+            "wood": 33600,
+            "stone": 16700,
+            "gold": 2050
+          },
+          "timeSec": 189900,
+          "scouts": 3,
+          "scoutSpeedPct": 48,
+          "scoutSight": 8,
+          "power": 42975
+        },
+        {
+          "cost": {
+            "food": 42900,
+            "wood": 42900,
+            "stone": 21400,
+            "gold": 2750
+          },
+          "timeSec": 207000,
+          "scouts": 4,
+          "scoutSpeedPct": 50,
+          "scoutSight": 8,
+          "power": 54975
+        },
+        {
+          "cost": {
+            "food": 54700,
+            "wood": 54700,
+            "stone": 27400,
+            "gold": 3680
+          },
+          "timeSec": 230400,
+          "scouts": 4,
+          "scoutSpeedPct": 52,
+          "scoutSight": 8,
+          "power": 70240
+        },
+        {
+          "cost": {
+            "food": 70100,
+            "wood": 70100,
+            "stone": 35200,
+            "gold": 4960
+          },
+          "timeSec": 253800,
+          "scouts": 4,
+          "scoutSpeedPct": 54,
+          "scoutSight": 9,
+          "power": 90180
+        },
+        {
+          "cost": {
+            "food": 89900,
+            "wood": 89900,
+            "stone": 44800,
+            "gold": 6620
+          },
+          "timeSec": 276300,
+          "scouts": 4,
+          "scoutSpeedPct": 56,
+          "scoutSight": 9,
+          "power": 115610
+        },
+        {
+          "cost": {
+            "food": 115000,
+            "wood": 115000,
+            "stone": 57600,
+            "gold": 8830
+          },
+          "timeSec": 311400,
+          "scouts": 4,
+          "scoutSpeedPct": 58,
+          "scoutSight": 9,
+          "power": 148215
+        },
+        {
+          "cost": {
+            "food": 147000,
+            "wood": 147000,
+            "stone": 73600,
+            "gold": 11800
+          },
+          "timeSec": 345600,
+          "scouts": 4,
+          "scoutSpeedPct": 60,
+          "scoutSight": 10,
+          "power": 189700
+        }
+      ]
+    },
     "secretShop": {
       "name": "Секретная лавка",
       "unlockCastleLevel": 7,

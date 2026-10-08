@@ -125,7 +125,7 @@ import {
   takeTroops,
 } from '../../shared/src/troops.ts';
 import type { TrainBlock } from '../../shared/src/troops.ts';
-import { NO_BOOST, armyBoost } from '../../shared/src/bonus.ts';
+import { NO_BOOST, armyBoost, scoutSightBonus, scoutSlots } from '../../shared/src/bonus.ts';
 import { isLang, langFromCode } from '../../shared/src/i18n.ts';
 import { DAY_MS, SHARE_MESSAGE, SHARE_STORY, SHOP_OPENED, dayOf, sourceOf } from './analytics.ts';
 import { SITTING_GAP_MS } from './stats.ts';
@@ -1040,10 +1040,12 @@ export function createGame(deps: GameDeps): Game {
       store.deleteMarch(march.id);
       return;
     }
-    // Whatever he was sent for, the scout has seen his road and the land around the tile (Р-106).
-    store.exploreFog(march.playerId, chunkMasks(scoutSight(baseBalance, march, roadOf(march))));
-    // The scout counts for quests once he gets there: sending and recalling at once earns nothing.
     const owner = store.getCity(march.playerId);
+    // Whatever he was sent for, the scout has seen his road and the land around the tile (Р-106);
+    // the scout camp of his city lets him see farther round it (Р-137).
+    const farther = owner ? scoutSightBonus(owner.city, baseBalance) : 0;
+    store.exploreFog(march.playerId, chunkMasks(scoutSight(baseBalance, march, roadOf(march), farther)));
+    // The scout counts for quests once he gets there: sending and recalling at once earns nothing.
     if (owner) saveCity(march.playerId, { ...owner.city, scoutsSent: (owner.city.scoutsSent ?? 0) + 1 }, march.arriveAt);
     // A scout who combed an area ends his road at home.
     if (isAreaExplorer(march)) {
@@ -2643,7 +2645,7 @@ export function createGame(deps: GameDeps): Game {
         if (alliance.allied(playerId, target.playerId)) return { ok: false, reason: 'ally' };
         const defender = advance(target.city, balance, view.now);
         if (isHiddenFromScouts(defender, balance, view.now)) return { ok: false, reason: 'shielded' };
-        if (store.countMarches(playerId, 'scout') >= balance.pvp.scoutSlots) return { ok: false, reason: 'no_free_scout' };
+        if (store.countMarches(playerId, 'scout') >= scoutSlots(view.city, balance)) return { ok: false, reason: 'no_free_scout' };
         // A scout keeps to open ground: a castle mountains and water close off cannot be looked at.
         const route = scoutRoute(worldSeed, view.position.x, view.position.y, x, y);
         if (!route.reached) return { ok: false, reason: 'unreachable' };
@@ -2670,7 +2672,7 @@ export function createGame(deps: GameDeps): Game {
       return act(() => {
         const view = loadView(playerId);
         // Scouts sent into the fog and at castles ride from the same camp.
-        if (store.countMarches(playerId, 'scout') >= balance.pvp.scoutSlots) return { ok: false, reason: 'no_free_scout' };
+        if (store.countMarches(playerId, 'scout') >= scoutSlots(view.city, balance)) return { ok: false, reason: 'no_free_scout' };
         // He rides round mountains and water; where no way leads, as near as he can get (Р-106).
         if (area) {
           // He combs the square lane by lane and rides home: the time is that of the whole road.

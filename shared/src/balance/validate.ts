@@ -62,6 +62,11 @@ export function validateBalance(raw: unknown): Balance {
         const below = i > 0 ? (def.levels[i - 1] as { feePct: number; dailyLimit: number }) : null;
         if (below && (fee > below.feePct || level.dailyLimit < below.dailyLimit)) throw new Error(`${levelPath}: trades worse than the level below`);
       }
+      if (id === 'scoutCamp') {
+        asInt(level.scouts, `${levelPath}.scouts`, 1);
+        asInt(level.scoutSpeedPct, `${levelPath}.scoutSpeedPct`, 0);
+        asInt(level.scoutSight, `${levelPath}.scoutSight`, 0);
+      }
       if (id === 'secretShop') {
         asInt(level.slots, `${levelPath}.slots`, 1);
         const below = i > 0 ? (def.levels[i - 1] as { slots: number }) : null;

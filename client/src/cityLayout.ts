@@ -34,10 +34,11 @@ const SIDE = 13;
 
 /**
  * Places inside the wall: three rows of five, the castle in the middle of the first two.
- * The corners of the last row are the market's and the secret shop's.
+ * The left corner of the last row is the market's, the right one the scout camp's; the secret shop
+ * squeezes in between the castle and the gate.
  */
 export const FIXED_SPOTS: Record<FixedBuilding, Spot> = {
-  castle: { x: COLUMNS[2], y: 18.5, size: 24 },
+  castle: { x: COLUMNS[2], y: 17, size: 21 },
   academy: { x: COLUMNS[0], y: ROWS[0], size: SIDE },
   embassy: { x: COLUMNS[1], y: ROWS[0], size: SIDE },
   heroHall: { x: COLUMNS[3], y: ROWS[0], size: SIDE },
@@ -49,9 +50,10 @@ export const FIXED_SPOTS: Record<FixedBuilding, Spot> = {
   stable: { x: COLUMNS[1], y: ROWS[2], size: SIDE },
   siegeWorkshop: { x: COLUMNS[3], y: ROWS[2], size: SIDE },
   market: { x: COLUMNS[0], y: ROWS[2], size: SIDE },
-  secretShop: { x: COLUMNS[4], y: ROWS[2], size: SIDE },
+  scoutCamp: { x: COLUMNS[4], y: ROWS[2], size: SIDE },
+  secretShop: { x: COLUMNS[2], y: 34, size: 12.5 },
   // The wall is the whole ring; its place on the picture is the gate.
-  wall: { x: COLUMNS[2], y: 44.5, size: SIDE },
+  wall: { x: COLUMNS[2], y: 47.25, size: SIDE },
 };
 
 const YARD_TOP = 62;
