@@ -10,6 +10,7 @@ import {
   FILLER_SPOTS,
   FIXED_BUILDINGS,
   FIXED_SPOTS,
+  FREE_SPOTS,
   HALF_H,
   HALF_W,
   OUTSIDE_WALL,
@@ -152,6 +153,17 @@ test('there is air between the places: no two closer than 0.8 tiles, the keep cl
   for (const f of FILLER_SPOTS) {
     const fs: Spot = { x: f.x, y: f.y, size: Math.max(f.w, f.d), height: 1 };
     for (const id of names) assert.ok(gap(fs, FIXED_SPOTS[id]) >= 0.2, `filler ${f.x}:${f.y} keeps off ${id}`);
+  }
+  // The places kept for buildings to come lie inside the wall, with the same air around them, and no filler house stands there.
+  for (const free of FREE_SPOTS) {
+    for (const [x, y] of [
+      [free.x, free.y],
+      [free.x + free.size, free.y],
+      [free.x + free.size, free.y + free.size],
+      [free.x, free.y + free.size],
+    ]) assert.ok(insideCity(x!, y!), `the free place at ${free.x}:${free.y} is inside the city`);
+    for (const id of names) assert.ok(gap(free, FIXED_SPOTS[id]) >= (id === 'castle' ? 1.5 : 0.8) - 1e-9, `the free place at ${free.x}:${free.y} keeps off ${id}`);
+    for (const f of FILLER_SPOTS) assert.ok(gap({ x: f.x, y: f.y, size: Math.max(f.w, f.d), height: 1 }, free) >= 0.2, `filler ${f.x}:${f.y} keeps off the free place`);
   }
   assert.equal(fillerCount(1), 1);
   assert.ok(fillerCount(12) > fillerCount(3));

@@ -1,4 +1,4 @@
-import { CITY, GATE_Y, YARD_FROM } from '../cityLayout.ts';
+import { CITY, GATE_Y, RING_HI, RING_LO, YARD_FROM } from '../cityLayout.ts';
 
 /**
  * Life in the city (Р-131): townsfolk walking the lanes, carts rolling from the gate to the
@@ -10,14 +10,14 @@ export type Point = readonly [number, number];
 
 /** The lanes of the city as polylines in tiles: the ring around the keep and the lane to the gate. */
 export const RING_LANE: readonly Point[] = [
-  [3.65, 3.65],
-  [8.35, 3.65],
-  [8.35, 8.35],
-  [3.65, 8.35],
-  [3.65, 3.65],
+  [RING_LO, RING_LO],
+  [RING_HI, RING_LO],
+  [RING_HI, RING_HI],
+  [RING_LO, RING_HI],
+  [RING_LO, RING_LO],
 ];
 export const GATE_LANE: readonly Point[] = [
-  [8.35, GATE_Y],
+  [RING_HI, GATE_Y],
   [CITY + 0.2, GATE_Y],
 ];
 /** The road from the gate over the bridge to the fields, along +x. */

@@ -1,6 +1,6 @@
 import type { BuildingId } from '../../../shared/src/balance/types.ts';
 import type { ZoneId } from '../../../shared/src/map/zones.ts';
-import { CITY, CITY_CORNERS, CUT, FIXED_SPOTS, GATE_Y, HALF_W, MOAT_FROM, MOAT_TO, WALL_THICK, YARD_FROM, cityLanes, footpathOf, insideCity, nearestRoad, plotSpot, project, unproject, spotFootprint, tileExtent, yardRoads } from '../cityLayout.ts';
+import { CITY, CITY_CORNERS, CUT, FIXED_SPOTS, GATE_Y, HALF_W, MOAT_FROM, MOAT_TO, OUTSIDE_WALL, RING_HI, WALL_THICK, YARD_FROM, cityLanes, footpathOf, insideCity, nearestRoad, plotSpot, project, unproject, spotFootprint, tileExtent, yardRoads } from '../cityLayout.ts';
 import type { Filler, Picture, Spot, Standing } from '../cityLayout.ts';
 import type { Cart, Puff, Walker } from './cityLife.ts';
 import type { Look, Tier } from './cityLook.ts';
@@ -1804,7 +1804,7 @@ export function drawGround(ctx: Ctx, picture: Picture, tier: Tier): void {
       CITY_CORNERS.map(([x, y]) => [x, y, 0] as Pt3),
     );
     const village = tier.name === 'village';
-    for (let i = 0; i < (village ? 80 : 170); i++) {
+    for (let i = 0; i < (village ? 160 : 340); i++) {
       const tx = 0.3 + cellNoise(i, 1, 11) * (CITY - 0.6);
       const ty = 0.3 + cellNoise(i, 2, 77) * (CITY - 0.6);
       if (!insideCity(tx, ty, 0.3)) continue;
@@ -1824,7 +1824,7 @@ export function drawGround(ctx: Ctx, picture: Picture, tier: Tier): void {
       [CITY - 1.3, GATE_Y + 0.9, 0],
     ], 0.9);
     // A well by the gate lane, a flower bed on the other side.
-    const [wx, wy] = p.at(9.0, 4.6);
+    const [wx, wy] = p.at(RING_HI + 0.65, GATE_Y - 1.4);
     p.ellipse(C.shadow, wx + 3, wy + 1, 8, 4);
     p.ellipse(C.stoneShade, wx, wy, 7, 3.5);
     p.rect(C.stone, wx - 7, wy - 7, 14, 7);
@@ -1838,7 +1838,7 @@ export function drawGround(ctx: Ctx, picture: Picture, tier: Tier): void {
       [wx + 9.5, wy - 19],
     ]);
     if (!village) {
-      const [fx, fy] = p.at(9.0, 7.6);
+      const [fx, fy] = p.at(RING_HI + 0.65, GATE_Y + 1.6);
       p.ellipse(C.grassLight, fx, fy, 12, 6);
       for (let i = 0; i < 7; i++) p.circle(i % 2 ? C.crimson : C.glow, fx - 8 + i * 2.7, fy - 1 + (i % 3) * 1.2, 1.2);
     }
@@ -1986,9 +1986,11 @@ export function drawSurroundings(ctx: Ctx, view: View, picture: Picture, biome: 
       const path = footpathOf(s, roads);
       for (let k = 1; k < path.length; k++) lanePiece(p, path[k - 1]!, path[k]!, 0.3);
     }
-    // The builder's hut stands outside the wall too (Р-138): nothing grows on its spot either.
-    const hut = FIXED_SPOTS.builderHut;
-    plotBoxes.push({ x0: hut.x, y0: hut.y, x1: hut.x + hut.size, y1: hut.y + hut.size });
+    // Buildings outside the wall: nothing grows on their spots either.
+    for (const id of OUTSIDE_WALL) {
+      const s = FIXED_SPOTS[id];
+      plotBoxes.push({ x0: s.x, y0: s.y, x1: s.x + s.size, y1: s.y + s.size });
+    }
     const nearPlot = (tx: number, ty: number, by: number): boolean => plotBoxes.some((box) => tx > box.x0 - by && tx < box.x1 + by && ty > box.y0 - by && ty < box.y1 + by);
     const fromX = Math.floor(left / TREE_CELL) - 1;
     const toX = Math.ceil(right / TREE_CELL) + 1;

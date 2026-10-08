@@ -35,8 +35,8 @@ export const HALF_H = 3.4;
 export const Z_UNIT = (20 * HALF_W) / 24;
 
 /** Tiles per side inside the wall, how much the corners are cut, and how thick the wall is. */
-export const CITY = 12;
-export const CUT = 2;
+export const CITY = 17;
+export const CUT = 3;
 export const WALL_THICK = 0.5;
 
 /** The wall runs around the inner city: tiles 0…CITY on both axes, the corners cut off. */
@@ -77,31 +77,39 @@ export const GATE_Y = CITY / 2;
 const GATE_SIZE = 1.4;
 
 /**
- * Places inside the wall: the castle in the middle, the rest along the wall. The market (Р-136) takes
- * the left corner at the bottom, the stable stepped aside for it; the scout camp (Р-137), small, takes
- * the right corner.
+ * Places inside the wall: the castle in the middle with a square around it, the rest along the
+ * wall with room between them (Р-140: the city grew from 12 to 17 tiles a side so the houses do
+ * not stand shoulder to shoulder). The market (Р-136) and the scout camp (Р-137) take the two
+ * front corners.
  */
 export const FIXED_SPOTS: Record<FixedBuilding, Spot> = {
-  castle: { x: 4, y: 4, size: 4, height: 4.2 },
-  embassy: { x: 3.2, y: 0.4, size: 2, height: 1.6 },
-  heroHall: { x: 6.8, y: 0.4, size: 2, height: 1.8 },
-  academy: { x: 0.4, y: 1.6, size: 2, height: 2.2 },
-  warehouse: { x: 0.4, y: 4.4, size: 2, height: 1.6 },
-  hospital: { x: 0.4, y: 7.2, size: 2, height: 1.6 },
-  watchtower: { x: 10.0, y: 2.2, size: 1.2, height: 3.8 },
-  barracks: { x: 9.6, y: 4.4, size: 2, height: 1.6 },
-  range: { x: 9.6, y: 7.2, size: 2, height: 1 },
-  stable: { x: 4.0, y: 9.9, size: 2, height: 1.3 },
-  market: { x: 1.6, y: 10.0, size: 1.6, height: 1.3 },
-  // Outside the wall, on the grass beyond the moat, as in Rise of Kingdoms (Р-138).
-  builderHut: { x: 2.4, y: -3.9, size: 1.3, height: 1.0 },
-  siegeWorkshop: { x: 6.8, y: 9.9, size: 2, height: 1.5 },
-  scoutCamp: { x: 9.6, y: 10.0, size: 1.2, height: 3.0 },
+  castle: { x: 6.5, y: 6.5, size: 4, height: 4.2 },
+  embassy: { x: 3.8, y: 0.6, size: 2, height: 1.6 },
+  heroHall: { x: 11.4, y: 0.6, size: 2, height: 1.8 },
+  academy: { x: 0.6, y: 3.8, size: 2, height: 2.2 },
+  warehouse: { x: 0.6, y: 7.5, size: 2, height: 1.6 },
+  hospital: { x: 0.6, y: 11.2, size: 2, height: 1.6 },
+  watchtower: { x: 14.9, y: 3.2, size: 1.2, height: 3.8 },
+  barracks: { x: 14.4, y: 5.4, size: 2, height: 1.6 },
+  range: { x: 14.4, y: 9.6, size: 2, height: 1 },
+  stable: { x: 6.2, y: 14.4, size: 2, height: 1.3 },
+  market: { x: 3.4, y: 14.0, size: 1.6, height: 1.3 },
+  // The builder's hut (Р-138) in the middle of the back face, between the embassy and the tavern (Р-140).
+  builderHut: { x: 7.85, y: 0.9, size: 1.3, height: 1.0 },
+  siegeWorkshop: { x: 11.6, y: 14.4, size: 2, height: 1.5 },
+  scoutCamp: { x: 14.4, y: 13.8, size: 1.2, height: 3.0 },
   wall: { x: CITY + WALL_THICK + 0.5 - GATE_SIZE, y: GATE_Y - GATE_SIZE / 2, size: GATE_SIZE, height: 2 },
 };
 
-/** Buildings that have a place of their own outside the wall, beyond the moat: no lane of the city leads to them. */
-export const OUTSIDE_WALL: readonly FixedBuilding[] = ['builderHut'];
+/** Buildings that have a place of their own outside the wall, beyond the moat: no lane of the city leads to them. None now. */
+export const OUTSIDE_WALL: readonly FixedBuilding[] = [];
+
+/**
+ * Places kept free inside the wall for buildings still to come: in the middle of the front face,
+ * between the stable and the siege workshop. No filler house stands on them (tests); a new building
+ * takes one of them.
+ */
+export const FREE_SPOTS: readonly Spot[] = [{ x: 9.0, y: 14.6, size: 1.6, height: 1.5 }];
 
 /** What a filler house is: a plain house, a tall one, an L-shaped one, a market stall or a turret-house. */
 export type FillerKind = 'house' | 'tall' | 'ell' | 'stall' | 'turret';
@@ -119,13 +127,16 @@ export interface Filler {
 
 /** Small houses that fill the free corners of the city: decoration, not places. The first `n` stand at castle level n. */
 export const FILLER_SPOTS: readonly Filler[] = [
-  { x: 5.5, y: 0.5, w: 0.9, d: 0.7, along: 'x', kind: 'house' },
-  { x: 1.6, y: 0.6, w: 0.8, d: 0.7, along: 'y', kind: 'tall' },
-  { x: 9.7, y: 0.6, w: 0.9, d: 0.7, along: 'x', kind: 'ell' },
-  { x: 5.6, y: 1.5, w: 0.8, d: 0.7, along: 'y', kind: 'house' },
-  { x: 3.0, y: 2.7, w: 0.8, d: 0.6, along: 'x', kind: 'tall' },
-  { x: 8.3, y: 2.6, w: 0.8, d: 0.6, along: 'x', kind: 'ell' },
-  { x: 2.75, y: 5.9, w: 0.7, d: 0.9, along: 'y', kind: 'turret' },
+  { x: 7.4, y: 3.6, w: 0.9, d: 0.7, along: 'x', kind: 'house' },
+  { x: 2.0, y: 1.5, w: 0.8, d: 0.7, along: 'y', kind: 'tall' },
+  { x: 14.2, y: 1.2, w: 0.9, d: 0.7, along: 'x', kind: 'ell' },
+  { x: 3.3, y: 9.6, w: 0.8, d: 0.7, along: 'y', kind: 'house' },
+  { x: 4.6, y: 6.7, w: 0.8, d: 0.6, along: 'x', kind: 'tall' },
+  { x: 12.8, y: 11.8, w: 0.8, d: 0.6, along: 'x', kind: 'ell' },
+  { x: 3.4, y: 5.0, w: 0.7, d: 0.9, along: 'y', kind: 'turret' },
+  { x: 8.5, y: 12.0, w: 0.9, d: 0.7, along: 'x', kind: 'house' },
+  { x: 13.3, y: 3.5, w: 0.8, d: 0.7, along: 'y', kind: 'tall' },
+  { x: 3.2, y: 12.9, w: 0.8, d: 0.6, along: 'x', kind: 'house' },
 ];
 
 /** How tall a filler house stands, roof included, for the order of drawing. */
@@ -161,34 +172,34 @@ const PLOT_HEIGHT = 0.9;
  * road and 0.4 from its neighbours (tests).
  */
 export const PLOT_SPOTS: readonly (readonly [number, number])[] = [
-  [15.5, 6.85],
-  [10.9, 15.5],
-  [15.3, 3.15],
-  [17.6, 14.4],
-  [8.3, 15.6],
-  [15.5, 9.4],
-  [19.0, 6.9],
-  [5.7, 15.5],
-  [17.9, 3.15],
-  [12.3, 19.15],
-  [19.0, 9.45],
-  [20.0, 16.8],
-  [3.0, 15.6],
-  [9.6, 19.2],
-  [15.5, 11.9],
-  [20.6, 3.2],
-  [18.4, 21.6],
-  [14.8, 19.15],
-  [21.6, 6.85],
-  [0.4, 15.5],
-  [19.0, 11.95],
-  [7.0, 19.15],
-  [22.5, 19.3],
-  [23.2, 3.15],
-  [4.4, 19.2],
-  [24.2, 6.85],
-  [21.0, 24.2],
-  [1.7, 19.15],
+  [20.5, 9.35],
+  [13.4, 20.5],
+  [20.3, 5.65],
+  [22.6, 19.4],
+  [10.8, 20.6],
+  [20.5, 11.9],
+  [24.0, 9.4],
+  [8.2, 20.5],
+  [22.9, 5.65],
+  [17.3, 24.15],
+  [24.0, 11.95],
+  [25.0, 21.8],
+  [5.5, 20.6],
+  [12.1, 24.2],
+  [20.5, 14.4],
+  [25.6, 5.7],
+  [23.4, 26.6],
+  [19.8, 24.15],
+  [26.6, 9.35],
+  [2.9, 20.5],
+  [24.0, 14.45],
+  [9.5, 24.15],
+  [27.5, 24.3],
+  [28.2, 5.65],
+  [6.9, 24.2],
+  [29.2, 9.35],
+  [26.0, 29.2],
+  [4.2, 24.15],
 ];
 
 /** The place of plot `index` (from 0); plots beyond the list continue outward along the road. */
@@ -196,7 +207,7 @@ export function plotSpot(index: number): Spot {
   const at = PLOT_SPOTS[index];
   if (at) return { x: at[0], y: at[1], size: PLOT_SIZE, height: PLOT_HEIGHT };
   const extra = index - PLOT_SPOTS.length;
-  return { x: 26.8 + Math.floor(extra / 2) * 2.6, y: extra % 2 === 0 ? 3.15 : 6.85, size: PLOT_SIZE, height: PLOT_HEIGHT };
+  return { x: 31.8 + Math.floor(extra / 2) * 2.6, y: extra % 2 === 0 ? GATE_Y - 2.85 : GATE_Y + 0.85, size: PLOT_SIZE, height: PLOT_HEIGHT };
 }
 
 export type Polyline = (readonly [number, number])[];
@@ -226,7 +237,7 @@ export function yardRoads(far = YARD_FROM + 12): Polyline[] {
   const corner4 = ringCorner(4, RING_ROAD);
   const corner5 = ringCorner(5, RING_ROAD);
   const front: readonly [number, number] = [(corner3[0] + corner4[0]) / 2, (corner3[1] + corner4[1]) / 2];
-  const cartEnd = 25;
+  const cartEnd = 30;
   return [
     [
       [CITY + MOAT_TO, GATE_Y],
@@ -237,13 +248,13 @@ export function yardRoads(far = YARD_FROM + 12): Polyline[] {
     [front, [cartEnd, cartEnd]],
     // A farm track off the main road, between the fields on the right.
     [
-      [18.25, GATE_Y + 0.3],
-      [18.25, 12.6],
+      [23.25, GATE_Y + 0.3],
+      [23.25, 17.6],
     ],
     // The lower lane beyond the +y face: from the cart road back along the second row of fields.
     [
-      [18.4, 18.4],
-      [0.5, 18.4],
+      [23.4, 23.4],
+      [3.0, 23.4],
     ],
   ];
 }
@@ -293,31 +304,56 @@ export function footpathOf(spot: Spot, roads = yardRoads()): Polyline {
   return [start, mid, at];
 }
 
-/** The lanes inside the city, as polylines in tiles: the ring around the keep, the lane to the gate, and a lane from each building to the ring. */
+/** The ring lane around the keep runs this far from its walls: from RING_LO to RING_HI on both axes. */
+export const RING_LO = FIXED_SPOTS.castle.x - 0.35;
+export const RING_HI = FIXED_SPOTS.castle.x + FIXED_SPOTS.castle.size + 0.35;
+
+/**
+ * The lanes inside the city, as polylines in tiles: the ring around the keep, the lane to the gate,
+ * and a lane from each building to the ring. A building beside the ring has a straight lane; one
+ * further along the wall turns onto the ring's line; one in a corner cuts across to the ring's corner.
+ */
 export function cityLanes(): (readonly [number, number])[][] {
+  const lo = RING_LO;
+  const hi = RING_HI;
   const lanes: (readonly [number, number])[][] = [
     [
-      [3.65, 3.65],
-      [8.35, 3.65],
-      [8.35, 8.35],
-      [3.65, 8.35],
-      [3.65, 3.65],
+      [lo, lo],
+      [hi, lo],
+      [hi, hi],
+      [lo, hi],
+      [lo, lo],
     ],
     [
-      [8.35, GATE_Y],
+      [hi, GATE_Y],
       [CITY + 0.3, GATE_Y],
     ],
   ];
+  const clamp = (v: number): number => Math.max(lo, Math.min(hi, v));
+  const mid = (lo + hi) / 2;
   for (const id of FIXED_BUILDINGS) {
     if (id === 'castle' || id === 'wall' || OUTSIDE_WALL.includes(id)) continue;
     const s = FIXED_SPOTS[id];
     const cx = s.x + s.size / 2;
     const cy = s.y + s.size / 2;
-    if (s.y >= 8.35 && s.x + s.size <= 3.65) lanes.push([[s.x + s.size, s.y + 0.3], [3.65, 8.35]]);
-    else if (s.y + s.size <= 3.65) lanes.push([[cx, s.y + s.size], [cx, 3.65]]);
-    else if (s.x + s.size <= 3.65) lanes.push([[s.x + s.size, cy], [3.65, cy]]);
-    else if (s.x >= 8.35) lanes.push([[8.35, cy], [s.x, cy]]);
-    else if (s.y >= 8.35) lanes.push([[cx, 8.35], [cx, s.y]]);
+    const dx = cx - mid;
+    const dy = cy - mid;
+    const outside = (v: number): boolean => v < lo || v > hi;
+    if (outside(cx) && outside(cy) && Math.min(Math.abs(dx), Math.abs(dy)) / Math.max(Math.abs(dx), Math.abs(dy)) >= 0.7) {
+      // A corner: from the corner of the place nearest the keep straight to the ring's corner.
+      lanes.push([
+        [dx < 0 ? s.x + s.size : s.x, dy < 0 ? s.y + s.size : s.y],
+        [dx < 0 ? lo : hi, dy < 0 ? lo : hi],
+      ]);
+    } else if (Math.abs(dx) > Math.abs(dy)) {
+      const from = dx < 0 ? s.x + s.size : s.x;
+      const to = dx < 0 ? lo : hi;
+      lanes.push(outside(cy) ? [[from, cy], [to, cy], [to, clamp(cy)]] : [[from, cy], [to, cy]]);
+    } else {
+      const from = dy < 0 ? s.y + s.size : s.y;
+      const to = dy < 0 ? lo : hi;
+      lanes.push(outside(cx) ? [[cx, from], [cx, to], [clamp(cx), to]] : [[cx, from], [cx, to]]);
+    }
   }
   return lanes;
 }
