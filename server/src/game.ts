@@ -5,6 +5,8 @@ import { CALM_WEEK } from '../../shared/src/balance/validate.ts';
 import { applyWeek, drawWeek, plagueCity, plagueLossPct, thinOut, weekAnnounceAt, weekIndex, weekStart } from '../../shared/src/weeks.ts';
 import { addBag, advance, castleLevel, buildOrders, createCity, demolishPlot, finishedOrders, nextOrderEnd, startUpgrade } from '../../shared/src/city.ts';
 import type { CityState, DemolishBlock, UpgradeBlock } from '../../shared/src/city.ts';
+import { trade } from '../../shared/src/market.ts';
+import type { TradeBlock } from '../../shared/src/market.ts';
 import { CHUNKS_PER_SIDE, CHUNK_SIZE } from '../../shared/src/map/constants.ts';
 import { tileAt } from '../../shared/src/map/generator.ts';
 import { areaRoute, scoutRoute } from '../../shared/src/map/route.ts';
@@ -226,6 +228,7 @@ export interface CityView {
 
 export type UpgradeOutcome = { ok: true; view: CityView } | { ok: false; reason: UpgradeBlock | 'unknown_building' };
 export type DemolishOutcome = { ok: true; view: CityView } | { ok: false; reason: DemolishBlock };
+export type TradeOutcome = { ok: true; view: CityView; got: number } | { ok: false; reason: TradeBlock };
 export type ResearchOutcome = { ok: true; view: CityView } | { ok: false; reason: ResearchBlock | 'unknown_research' };
 export type RecallOutcome = { ok: true; view: CityView } | { ok: false; reason: RecallError };
 export type TrainOutcome = { ok: true; view: CityView } | { ok: false; reason: TrainBlock | 'unknown_troop' };
@@ -316,6 +319,8 @@ export interface Game {
   upgrade(playerId: number, building: string, plot?: number): UpgradeOutcome;
   /** Pulls down the production building on a plot of the yard: at once, nothing is paid back. */
   demolish(playerId: number, plot: number): DemolishOutcome;
+  /** Gives the market `amount` of one resource for another (Р-136). The inputs are the player's: anything odd is refused. */
+  trade(playerId: number, give: unknown, get: unknown, amount: unknown): TradeOutcome;
   /** Starts the next level of a research in the academy. */
   research(playerId: number, research: string): ResearchOutcome;
   /** Calls a march home before it has finished its trip; a reinforcement also from the castle it stands in. */
@@ -2264,6 +2269,17 @@ export function createGame(deps: GameDeps): Game {
         if (!result.ok) return { ok: false, reason: result.reason };
         saveCity(playerId, result.city, view.now);
         return { ok: true, view: { ...view, city: result.city } };
+      });
+    },
+
+    trade(playerId, give, get, amount) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const result = trade(view.city, balance, give, get, amount, view.now);
+        if (!result.ok) return { ok: false, reason: result.reason };
+        saveCity(playerId, result.city, view.now);
+        return { ok: true, view: { ...view, city: result.city }, got: result.got };
       });
     },
 

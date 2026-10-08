@@ -16,6 +16,7 @@ const DAY_MS = 86_400_000;
 const ACTIONS: Record<string, string> = {
   'city/upgrade': 'стройка и улучшение',
   'city/demolish': 'снос постройки',
+  'market/trade': 'обмен на рынке',
   'research/start': 'исследование',
   'troops/train': 'обучение войск',
   'hospital/heal': 'лечение',

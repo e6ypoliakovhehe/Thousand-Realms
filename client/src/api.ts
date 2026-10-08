@@ -15,6 +15,7 @@ import type {
   AllianceView,
   ChatMessageView,
   CityResponse,
+  TradeResponse,
   LoginResponse,
   MapStateResponse,
   PublicMarch,
@@ -98,6 +99,8 @@ export interface Api {
   upgrade(building: string, plot?: number): Promise<CityResponse>;
   /** Pulls down the production building on a plot of the yard. */
   demolish(plot: number): Promise<CityResponse>;
+  /** Gives the market `amount` of one resource for another; the answer says what came back. */
+  trade(give: string, get: string, amount: number): Promise<TradeResponse>;
   research(research: string): Promise<CityResponse>;
   gather(x: number, y: number): Promise<CityResponse>;
   /** Sends an army to gather at a resource node (А-10). Without `troops` the server picks the strongest soldiers. */
@@ -341,7 +344,7 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     }
   }
 
-  function track(view: CityResponse): CityResponse {
+  function track<T extends CityResponse>(view: T): T {
     syncedServerNow = view.now;
     syncedAt = performance.now();
     return view;
@@ -450,6 +453,9 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     },
     async demolish(plot) {
       return track(await authed<CityResponse>('/api/city/demolish', { method: 'POST', body: JSON.stringify({ plot }) }));
+    },
+    async trade(give, get, amount) {
+      return track(await authed<TradeResponse>('/api/market/trade', { method: 'POST', body: JSON.stringify({ give, get, amount }) }));
     },
     async research(research) {
       return track(await authed<CityResponse>('/api/research/start', { method: 'POST', body: JSON.stringify({ research }) }));

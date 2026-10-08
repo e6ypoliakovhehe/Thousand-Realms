@@ -3,7 +3,7 @@ import type { Balance, BuildingId, ProductionBuilding, ResourceBag, ResourceId, 
 import { productionBonus } from '../../../shared/src/bonus.ts';
 import { advance, buildOrders, buildTimeSec, buildingLevel, castleLevel, checkUpgrade, researchOrders } from '../../../shared/src/city.ts';
 import type { BuildOrder, BuildSlot, CityState, UpgradeCheck } from '../../../shared/src/city.ts';
-import { counted, formatAmount, formatCompact, formatCoords, formatDuration } from '../../../shared/src/format.ts';
+import { counted, formatAmount, formatCompact, formatCoords, formatDuration, formatShare } from '../../../shared/src/format.ts';
 import { shieldLeftMs } from '../../../shared/src/siege.ts';
 import { defaultPlot, maxPlotCount, plotCount, plotUnlockLevel, plotsOf } from '../../../shared/src/plots.ts';
 import { levelPower } from '../../../shared/src/power.ts';
@@ -17,6 +17,7 @@ import { icon } from '../icons.ts';
 import type { IconId } from '../icons.ts';
 import type { GameStore } from '../store.ts';
 import { createCityScene } from './cityScene.ts';
+import { createMarketPanel } from './market.ts';
 import type { SceneAction, SceneMenu, SceneSpot } from './cityScene.ts';
 import { t } from '../../../shared/src/i18n.ts';
 
@@ -83,6 +84,7 @@ const ROLES: Record<BuildingId, { text: string; soon?: boolean }> = {
   watchtower: { text: 'Показывает, сколько воинов идёт на ваш замок, и замечает разведчиков' },
   academy: { text: 'Открывает исследования на вкладке «Наука»' },
   heroHall: { text: 'Приводит и нанимает героев, куёт им оружие и доспехи; уровень героя не выше уровня таверны. Герой усиливает своих воинов в походе и в обороне замка' },
+  market: { text: 'Меняет один ресурс на другой. Чем выше уровень, тем меньше рынок берёт за обмен и тем больше можно обменять за день' },
   embassy: { text: 'Позволяет основать альянс. Каждый уровень — ещё одно нажатие помощи союзников и больше места для их подкреплений в вашем замке' },
 };
 
@@ -109,6 +111,10 @@ const ERROR_TEXT: Record<string, string> = {
   no_order: 'Заказ уже завершён',
   no_help: 'Помощь альянса недоступна',
   rate_limited: 'Слишком часто. Подождите секунду и повторите',
+  no_market: 'Сначала постройте рынок',
+  limit: 'Рынок больше не берёт сегодня',
+  too_little: 'Слишком мало для обмена',
+  bad_trade: 'Такой обмен невозможен',
 };
 
 /** A building that can be built or raised in the open sheet. */
@@ -136,7 +142,7 @@ interface NeedRefs {
   met: (view: CityState) => boolean;
 }
 
-type SheetKind = 'upgrade' | 'info' | 'build';
+type SheetKind = 'upgrade' | 'info' | 'build' | 'market';
 
 /** How long the "pull it down?" question waits for the second tap. */
 const DEMOLISH_CONFIRM_MS = 4000;
@@ -181,6 +187,20 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
   sheetHead.append(sheetTitle, sheetLevel, sheetClose);
   const sheetBody = el('div', 'city-sheet-body');
   sheet.append(sheetHead, sheetBody);
+
+  const market = createMarketPanel({
+    balance,
+    onTrade: (give, get, amount) =>
+      void act(async () => {
+        let got = 0;
+        await store.run(async () => {
+          const answer = await api.trade(give, get, amount);
+          got = answer.got;
+          return answer;
+        });
+        showToast(t`Получено: ${formatAmount(got)} ${balance.resources[get].name.toLowerCase()}`);
+      }),
+  });
 
   const toast = el('div', 'toast');
   toast.hidden = true;
@@ -300,6 +320,8 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
         return [{ id: 'research', icon: 'i-research', label: t('Наука'), run: options.onOpenResearch }];
       case 'heroHall':
         return [{ id: 'heroes', icon: 'i-star', label: t('Герои'), run: () => options.onOpenArmy('heroes') }];
+      case 'market':
+        return [{ id: 'trade', icon: 'i-trade', label: t('Обмен'), run: () => openSheet('market') }];
       case 'embassy':
         return [{ id: 'alliance', icon: 'i-alliance', label: t('Альянс'), run: options.onOpenAlliance }];
       case 'castle':
@@ -365,6 +387,12 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
       const then = Math.round((next?.productionPerHour ?? 0) * k);
       if (!current) return t`${t(ROLES[id].text)}: +${formatAmount(then)} в час`;
       return next ? t`+${formatAmount(now)} в час → +${formatAmount(then)}` : t`+${formatAmount(now)} в час`;
+    }
+    if (id === 'market') {
+      const now = current ? t`за обмен ${formatShare((current.feePct ?? 0) / 100)}, ${formatAmount(current.dailyLimit ?? 0)} в день` : '';
+      const then = next ? t`за обмен ${formatShare((next.feePct ?? 0) / 100)}, ${formatAmount(next.dailyLimit ?? 0)} в день` : '';
+      if (!current) return t`${t(ROLES[id].text)}. ${then}`;
+      return next ? `${now} → ${then}` : now;
     }
     if (id === 'warehouse') {
       const now = current?.capacity ?? balance.baseStorage;
@@ -483,6 +511,11 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
     }
     const def = balance.buildings[standing.id];
     setText(sheetTitle, def.name);
+    if (sheetKind === 'market') {
+      setText(sheetLevel, t`ур. ${standing.level}`);
+      sheetBody.append(market.element);
+      return;
+    }
     if (sheetKind === 'upgrade') {
       setText(sheetLevel, standing.level === 0 ? t('постройка') : t`ур. ${standing.level} → ${Math.min(balance.maxLevel, standing.level + 1)}`);
       const needList = needsList(standing.id, standing.level + 1);
@@ -502,7 +535,7 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
       const position = store.view().position;
       sheetBody.append(el('p', 'up-effect', t`Замок на клетке ${formatCoords(position.x, position.y)}`));
     }
-    const numeric = balance.buildings[standing.id].produces !== undefined || standing.id === 'warehouse';
+    const numeric = balance.buildings[standing.id].produces !== undefined || standing.id === 'warehouse' || standing.id === 'market';
     if (standing.level > 0 && numeric) sheetBody.append(el('p', 'up-effect up-now', effectText(standing.id, standing.level, view).split(' → ')[0]!));
     sheetBody.append(levelTable(standing.id, standing.level, view));
   }
@@ -520,7 +553,7 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
   function levelTable(id: BuildingId, level: number, view: CityState): HTMLElement {
     const def = balance.buildings[id];
     const k = def.produces ? 1 + productionBonus(view, balance, def.produces) : 1;
-    const effectHead = def.produces ? t('В час') : id === 'warehouse' ? t('Предел') : '';
+    const effectHead = def.produces ? t('В час') : id === 'warehouse' ? t('Предел') : id === 'market' ? t('Обмен') : '';
     const table = el('table', 'up-table');
     const head = el('tr');
     head.append(el('th', '', t('Ур.')));
@@ -532,6 +565,7 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
       line.append(el('td', 'hud-num', String(i + 1)));
       if (def.produces) line.append(el('td', 'hud-num', `+${formatCompact(Math.round((row.productionPerHour ?? 0) * k))}`));
       else if (id === 'warehouse') line.append(el('td', 'hud-num', formatCompact(row.capacity ?? 0)));
+      else if (id === 'market') line.append(el('td', 'hud-num', `${formatShare((row.feePct ?? 0) / 100)} · ${formatCompact(row.dailyLimit ?? 0)}`));
       line.append(el('td', 'hud-num', `+${formatCompact(Math.round(levelPower(balance, row)))}`));
       line.append(el('td', 'hud-num', formatDuration(buildTimeSec(view, balance, row.timeSec) * 1000)));
       table.append(line);
@@ -678,6 +712,7 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
     // The sheet covers the picture; the queues and the quick buttons step aside while it is open.
     document.body.classList.toggle('city-sheet-open', sheetKind !== null && !root.hidden);
 
+    if (sheetKind === 'market') market.update(view, now, busy);
     renderDefence(view, now);
     store.poll();
 
