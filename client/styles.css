@@ -823,6 +823,36 @@ body.probe .screen {
   font-weight: 600;
 }
 
+/* Another player's castle: write to its owner (Р-142). Sits in the corner of the panel. */
+.info-write {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 13px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.info-write[hidden] {
+  display: none;
+}
+
+.info-write .icon {
+  font-size: 16px;
+}
+
+.info-has-write #info-text {
+  padding-right: 112px;
+}
+
 .info-second:disabled {
   color: var(--ink-dim);
   border-color: rgba(255, 255, 255, 0.15);
@@ -2465,6 +2495,95 @@ body:not(.probe) #info {
 
 .chat-toast {
   color: var(--alert);
+}
+
+/* Private conversations (Р-142): a dot for words not read, the list of conversations, the head of an open one. */
+.chat-dot {
+  flex: none;
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--alert);
+  vertical-align: middle;
+}
+
+.chat-dot[hidden] {
+  display: none;
+}
+
+.chat-sheet .chat-dm-row {
+  flex: none;
+  min-height: 48px;
+  padding: 6px 12px;
+  border-color: var(--hud-line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--hud-fg);
+}
+
+.chat-sheet .chat-dm-row .mail-row-subject,
+.chat-sheet .chat-dm-row .mail-row-age {
+  color: var(--hud-dim);
+}
+
+.chat-sheet .chat-dm-row.mail-unread .mail-row-subject {
+  color: var(--hud-fg);
+}
+
+.chat-dm-last {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--hud-dim);
+}
+
+.chat-dm-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+}
+
+.chat-dm-head[hidden] {
+  display: none;
+}
+
+.chat-dm-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  text-align: center;
+}
+
+.chat-sheet .chat-dm-back,
+.chat-sheet .chat-dm-block {
+  flex: none;
+  min-height: 30px;
+  padding: 0 10px;
+  border-color: var(--hud-line);
+  border-radius: 13px;
+  background: transparent;
+  font-size: 12.5px;
+  color: var(--hud-dim);
+}
+
+.chat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chat-actions[hidden] {
+  display: none;
+}
+
+.chat-actions .chat-write {
+  color: var(--hud-fg);
 }
 
 /* The tab bar: four equal cells and the big switch between the city and the map. */
