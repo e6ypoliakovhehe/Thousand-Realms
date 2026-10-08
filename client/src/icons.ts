@@ -47,6 +47,8 @@ export const ICONS = {
   'i-expand': '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
   /** A scout. */
   'i-eye': '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
+  /** A change of identity (Р-145): a mask with two eye holes. */
+  'i-mask': '<path d="M3.5 6.5c2.8-1.3 5.6-2 8.5-2s5.7.7 8.5 2c.3 6.2-2.4 12-8.5 13-6.1-1-8.8-6.8-8.5-13z"/><path d="M7.2 10.5c1-1 2.6-1 3.6 0M13.2 10.5c1-1 2.6-1 3.6 0"/><path d="M9.5 15.5c1.6.9 3.4.9 5 0"/>',
   /** A shield bought in the shop: the castle cannot be attacked. */
   'i-shield': '<path d="M12 3 4.5 6v5.5c0 4.5 3.2 8 7.5 9.5 4.3-1.5 7.5-5 7.5-9.5V6z"/><path d="m8.8 12 2.2 2.2 4.2-4.2"/>',
   /** The week the astrologers proclaimed: a moon and a star. */

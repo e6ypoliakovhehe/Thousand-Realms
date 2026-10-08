@@ -344,6 +344,17 @@ export interface Store {
   refundStarPayment(chargeId: string, at: number, pointsPerCrystal: number): { taken: number; vipTaken: number; payment: StarPayment } | null;
   /** Erases the player and everything that is his. His marches must be dealt with first. */
   deletePlayer(id: number): void;
+  /**
+   * The player becomes somebody else (Р-145): a new name, locked; the castle on a new tile; his words in
+   * the world chat and the alliances' chats gone; his private conversations and the blocks on either
+   * side gone; his requests to alliances withdrawn; the invitations that tied him to others cut; his
+   * invitation code dropped. The owner's record of the change is kept in `identity_changes`. His
+   * marches and his alliance must be dealt with first. Says who had a conversation with him, and which
+   * chats lost words, for the pages to look again.
+   */
+  changeIdentity(change: IdentityChange): { peers: number[]; chats: number[] };
+  /** The player's past identities, the latest first. For the owner. */
+  identityChanges(playerId: number): IdentityChangeRow[];
   /** The player asked the server something on this day (UTC day number, see analytics.ts). */
   markActive(playerId: number, day: number): void;
   /** player → on how many days (UTC) from `day` he came to the game. */
@@ -1042,6 +1053,23 @@ export const MIGRATIONS: readonly string[] = [
   CREATE INDEX alliance_points_log_of ON alliance_points_log (alliance_id, id);
 `,
   GIFT_SCHEMA,
+  `
+  -- The change of identity (Р-145): players see the new name only, the owner keeps every old one here.
+  -- An invitation is cut by a change of either side: the other one no longer sees the name.
+  CREATE TABLE identity_changes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    player_id INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    old_name TEXT NOT NULL,
+    new_name TEXT NOT NULL,
+    old_x INTEGER NOT NULL,
+    old_y INTEGER NOT NULL,
+    new_x INTEGER NOT NULL,
+    new_y INTEGER NOT NULL
+  );
+  CREATE INDEX identity_changes_player ON identity_changes (player_id, id);
+  ALTER TABLE referrals ADD COLUMN severed_at INTEGER;
+`,
 ];
 
 /** An announcement of the owner, in both languages of the game. */
@@ -1062,6 +1090,26 @@ export interface InvitedFriend {
   castle: number;
   at: number;
   rewardedAt: number | null;
+}
+
+/** A change of identity (Р-145), as the game asks the store for it. */
+export interface IdentityChange {
+  playerId: number;
+  name: string;
+  x: number;
+  y: number;
+  at: number;
+}
+
+/** A past identity, as the owner sees it. */
+export interface IdentityChangeRow {
+  at: number;
+  oldName: string;
+  newName: string;
+  oldX: number;
+  oldY: number;
+  newX: number;
+  newY: number;
 }
 
 /** A code the bot heard is kept this long for its sender to open the game. */
@@ -1154,14 +1202,14 @@ export function openStore(path: string): Store {
   const selectCodeOwner = db.prepare('SELECT player_id FROM invite_codes WHERE code = ?');
   const insertReferral = db.prepare('INSERT OR IGNORE INTO referrals (invitee_id, inviter_id, at) VALUES (?, ?, ?)');
   const selectReferrer = db.prepare(
-    'SELECT r.inviter_id, p.name FROM referrals r JOIN players p ON p.id = r.inviter_id WHERE r.invitee_id = ?',
+    'SELECT r.inviter_id, p.name FROM referrals r JOIN players p ON p.id = r.inviter_id WHERE r.invitee_id = ? AND r.severed_at IS NULL',
   );
   const selectFriends = db.prepare(
     `SELECT r.invitee_id, p.name, r.at, r.rewarded_at,
             CASE WHEN c.castle_next_at IS NOT NULL AND c.castle_next_at <= ?
                  THEN c.castle_next_level ELSE c.castle_level END AS castle
        FROM referrals r JOIN players p ON p.id = r.invitee_id JOIN cities c ON c.player_id = r.invitee_id
-      WHERE r.inviter_id = ?
+      WHERE r.inviter_id = ? AND r.severed_at IS NULL
       ORDER BY r.at, r.invitee_id`,
   );
   const markReferralRewarded = db.prepare('UPDATE referrals SET rewarded_at = ? WHERE inviter_id = ? AND invitee_id = ? AND rewarded_at IS NULL');
@@ -1277,6 +1325,7 @@ export function openStore(path: string): Store {
     'DELETE FROM chat_complaints WHERE reporter_id = ? AND resolved_at IS NOT NULL',
     'DELETE FROM asleep WHERE player_id = ?',
     'DELETE FROM fog WHERE player_id = ?',
+    'DELETE FROM identity_changes WHERE player_id = ?',
     ...ERASE_ACCOUNT,
     ...ERASE_ANTICHEAT,
     ...ERASE_FEEDBACK,
@@ -1285,6 +1334,22 @@ export function openStore(path: string): Store {
     'DELETE FROM cities WHERE player_id = ?',
     'DELETE FROM players WHERE id = ?',
   ].map((sql) => db.prepare(sql));
+  // A change of identity (Р-145): what other players could tie to the old name goes, the owner's record stays.
+  const insertIdentityChange = db.prepare(
+    'INSERT INTO identity_changes (player_id, at, old_name, new_name, old_x, old_y, new_x, new_y) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  );
+  const selectIdentityChanges = db.prepare('SELECT * FROM identity_changes WHERE player_id = ? ORDER BY id DESC');
+  const selectDmPeers = db.prepare('SELECT CASE WHEN low_id = ?1 THEN high_id ELSE low_id END AS peer FROM dm_chats WHERE low_id = ?1 OR high_id = ?1');
+  const selectSaidIn = db.prepare('SELECT DISTINCT alliance_id FROM alliance_messages WHERE player_id = ? AND alliance_id >= 0');
+  const forgetIdentity = [
+    // His words in the world chat (0) and the alliances' chats; private conversations are erased whole below.
+    'DELETE FROM alliance_messages WHERE player_id = ?1 AND alliance_id >= 0',
+    ...ERASE_DM,
+    'DELETE FROM alliance_requests WHERE player_id = ?1',
+    'UPDATE referrals SET severed_at = ?2 WHERE (invitee_id = ?1 OR inviter_id = ?1) AND severed_at IS NULL',
+    'DELETE FROM invite_codes WHERE player_id = ?1',
+    'DELETE FROM invite_pending WHERE inviter_id = ?1',
+  ].map((sql) => ({ statement: db.prepare(sql), withTime: sql.includes('?2') }));
   // A session of an account that is gone leaves no trace.
   const insertActivity = db.prepare('INSERT OR IGNORE INTO activity (player_id, day) SELECT id, ? FROM players WHERE id = ?');
   const upsertFog = db.prepare('INSERT INTO fog (player_id, chunk, mask) VALUES (?, ?, ?) ON CONFLICT (player_id, chunk) DO UPDATE SET mask = mask | excluded.mask');
@@ -1903,6 +1968,34 @@ export function openStore(path: string): Store {
       transaction(() => {
         for (const statement of erasePlayer) statement.run(id);
       });
+    },
+
+    changeIdentity({ playerId, name, x, y, at }) {
+      return transaction(() => {
+        const player = selectPlayer.get(playerId) as Row | undefined;
+        const city = selectCity.get(playerId) as Row | undefined;
+        if (!player || !city) throw new Error(`No player ${playerId}`);
+        const peers = (selectDmPeers.all(playerId) as Row[]).map((row) => Number(row.peer));
+        const chats = (selectSaidIn.all(playerId) as Row[]).map((row) => Number(row.alliance_id));
+        insertIdentityChange.run(playerId, at, String(player.name), name, Number(city.x), Number(city.y), x, y);
+        updateLockedName.run(name, playerId);
+        moveCity.run(x, y, playerId);
+        for (const { statement, withTime } of forgetIdentity) withTime ? statement.run(playerId, at) : statement.run(playerId);
+        // Avatar (when it exists) goes back to the stock one here.
+        return { peers, chats };
+      });
+    },
+
+    identityChanges(playerId) {
+      return (selectIdentityChanges.all(playerId) as Row[]).map((row) => ({
+        at: Number(row.at),
+        oldName: String(row.old_name),
+        newName: String(row.new_name),
+        oldX: Number(row.old_x),
+        oldY: Number(row.old_y),
+        newX: Number(row.new_x),
+        newY: Number(row.new_y),
+      }));
     },
 
     markActive(playerId, day) {

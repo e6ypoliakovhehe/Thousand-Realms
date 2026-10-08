@@ -4,6 +4,7 @@ import { formatAmount, formatCompact, formatDuration } from '../../shared/src/fo
 import { t } from '../../shared/src/i18n.ts';
 import { isBoost, isCrystalPack, isSpeedup, packsWorth } from '../../shared/src/items.ts';
 import type { BoostDef } from '../../shared/src/items.ts';
+import { isIdentityItem } from '../../shared/src/identity.ts';
 import type { IconId } from './icons.ts';
 
 /** Items in words: their names and a bag of them in one line (Р-113). */
@@ -18,6 +19,15 @@ export const SPEEDUP_ICONS: Record<SpeedupKind, IconId> = {
 
 export const SHIELD_ICONS: Record<ShieldKind, IconId> = { attack: 'i-shield', scout: 'i-eye' };
 export const QUEUE_ICONS: Record<QueueKind, IconId> = { build: 'i-build', research: 'i-research' };
+
+/** The icon of an item of any kind. */
+export function itemIcon(def: ItemDef): IconId {
+  if (isSpeedup(def)) return SPEEDUP_ICONS[def.speedup];
+  if (isBoost(def)) return boostIcon(def);
+  if (isCrystalPack(def)) return 'i-gem';
+  if (isIdentityItem(def)) return 'i-mask';
+  return `i-${def.resource}`;
+}
 
 export function boostIcon(def: BoostDef): IconId {
   return 'shield' in def ? SHIELD_ICONS[def.shield] : QUEUE_ICONS[def.queue];
@@ -43,6 +53,7 @@ export function itemName(balance: Balance, def: ItemDef): string {
     return def.queue === 'build' ? t`Доп. очередь стройки ${time}` : t`Доп. очередь науки ${time}`;
   }
   if (isCrystalPack(def)) return t`Кристаллы ${formatAmount(def.crystals)}`;
+  if (isIdentityItem(def)) return t('Смена личности');
   return `${balance.resources[def.resource].name} ${formatAmount(def.amount)}`;
 }
 

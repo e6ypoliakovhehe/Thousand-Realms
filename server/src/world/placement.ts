@@ -82,3 +82,22 @@ export function findSpotNear(world: PlacementWorld, x: number, y: number, radius
 }
 
 export const OUTSKIRTS_CHUNK_COUNT = OUTSKIRTS_CHUNKS.length;
+
+const TRIES_IN_ZONE = 20_000;
+
+/**
+ * A free buildable tile of the zone `zone`, at least `away` tiles from (x, y) on either axis: where a
+ * castle goes after a change of identity (Р-145), on land like its old one and far from it. Tiles are
+ * tried at random over the whole map; when none so far is found, any free tile of the zone will do.
+ */
+export function findSpotInZone(world: PlacementWorld, zone: string, x: number, y: number, away: number, rng: () => number): { x: number; y: number } | null {
+  let near: { x: number; y: number } | null = null;
+  for (let i = 0; i < TRIES_IN_ZONE; i++) {
+    const tx = Math.floor(rng() * MAP_SIZE);
+    const ty = Math.floor(rng() * MAP_SIZE);
+    if (zoneAt(tx, ty) !== zone || !isBuildable(tileAt(world.seed, tx, ty)) || world.isOccupied(tx, ty)) continue;
+    if (Math.max(Math.abs(tx - x), Math.abs(ty - y)) >= away) return { x: tx, y: ty };
+    if (!near && (tx !== x || ty !== y)) near = { x: tx, y: ty };
+  }
+  return near;
+}

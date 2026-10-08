@@ -1,15 +1,16 @@
 import { RESOURCE_IDS } from '../../../shared/src/balance/types.ts';
 import type { Balance, ResourceId } from '../../../shared/src/balance/types.ts';
 import type { CityState } from '../../../shared/src/city.ts';
-import { formatAmount, formatCompact, formatDuration } from '../../../shared/src/format.ts';
+import { counted, formatAmount, formatCompact, formatDuration } from '../../../shared/src/format.ts';
 import { t } from '../../../shared/src/i18n.ts';
 import { isBoost, isSpeedup, packsWorth } from '../../../shared/src/items.ts';
-import { nextRefreshAt, refreshPrice, shopWindow } from '../../../shared/src/secretShop.ts';
-import type { ShopLot } from '../../../shared/src/secretShop.ts';
+import { fixedLots, nextRefreshAt, refreshPrice, shopWindow } from '../../../shared/src/secretShop.ts';
+import type { FixedLot, ShopLot } from '../../../shared/src/secretShop.ts';
 import { el, setText } from '../dom.ts';
 import { icon } from '../icons.ts';
 import type { IconId } from '../icons.ts';
-import { SPEEDUP_ICONS, boostIcon, itemName } from '../itemText.ts';
+import { SPEEDUP_ICONS, boostIcon, itemIcon, itemName } from '../itemText.ts';
+import { isIdentityItem } from '../../../shared/src/identity.ts';
 
 /**
  * The secret shop's sheet (Р-139): the lots of the current assortment, each with its discount, the
@@ -29,6 +30,8 @@ export interface SecretShopOptions {
   onStale: () => void;
   onBuy: (shelf: Shelf, index: number, lot: ShopLot) => Promise<boolean>;
   onRefresh: (shelf: Shelf, price: number) => Promise<boolean>;
+  /** A lot always on the shelf (Р-145), for crystals. */
+  onBuyFixed: (lot: FixedLot) => Promise<boolean>;
   /** Not enough crystals: the crystal shop. */
   onOpenShop: () => void;
 }
@@ -41,6 +44,8 @@ export interface Shelf {
 
 const RESOURCE_ICONS: Record<ResourceId, IconId> = { food: 'i-food', wood: 'i-wood', stone: 'i-stone', gold: 'i-gold' };
 
+const DAYS = ['день', 'дня', 'дней'] as const;
+
 /** How long a first tap on a crystal price waits for the second. */
 const CONFIRM_MS = 4000;
 
@@ -50,24 +55,26 @@ export function createSecretShopPanel(options: SecretShopOptions): SecretShopPan
   const intro = el('p', 'up-role', t('Каждые 8 часов у лавки новый товар, свой для каждого игрока. Всё дешевле обычного, каждый лот продаётся один раз. За кристаллы можно сменить предметы раньше, наборы ресурсов ждут нового привоза.'));
   const timer = el('p', 'up-effect up-now hud-num');
   const list = el('div', 'shop-list');
+  const fixedTitle = el('h3', 'shop-title', t('Всегда в продаже'));
+  const fixedList = el('div', 'shop-list');
   const refresh = el('button', 'shop-buy secret-refresh');
   refresh.type = 'button';
   const note = el('p', 'up-effect');
   const refreshRow = el('div', 'secret-refresh-row');
   refreshRow.append(el('span', 'up-effect', t('Новые предметы сейчас')), refresh);
-  element.append(intro, timer, list, refreshRow, note);
+  element.append(intro, timer, list, refreshRow, fixedTitle, fixedList, note);
 
   let city: CityState | null = null;
   let gems = 0;
   let now = 0;
   let busy = false;
-  /** Which button waits for its second tap: a lot's index or 'refresh', and until when. */
-  let confirm: { key: number | 'refresh'; until: number } | null = null;
+  /** Which button waits for its second tap: a lot's index, 'refresh' or a fixed lot's offer, and until when. */
+  let confirm: { key: number | string; until: number } | null = null;
   /** The window the sheet last asked a new assortment for: asked once, not on every tick. */
   let asked = -1;
   let drawn = '';
 
-  function waiting(key: number | 'refresh'): boolean {
+  function waiting(key: number | string): boolean {
     return confirm !== null && confirm.key === key && confirm.until > Date.now();
   }
 
@@ -137,6 +144,46 @@ export function createSecretShopPanel(options: SecretShopOptions): SecretShopPan
     return line;
   }
 
+  /** What a lot always on the shelf does, under its name. */
+  function fixedDetail(lot: FixedLot): string {
+    const [id] = Object.keys(lot.items);
+    const def = id === undefined ? undefined : balance.items[id];
+    return def && isIdentityItem(def) ? t`Новое имя, новое место, ни одного следа. Не чаще раза в ${counted(balance.identity.cooldownDays, DAYS)}.` : t('Предмет в инвентарь');
+  }
+
+  function fixedRow(lot: FixedLot): HTMLElement {
+    const line = el('div', 'shop-row secret-lot secret-fixed');
+    const [id, count] = Object.entries(lot.items)[0]!;
+    const def = balance.items[id]!;
+    const square = el('span', 'shop-row-icon');
+    square.append(icon(itemIcon(def)));
+    const text = el('span', 'shop-row-text');
+    text.append(el('span', 'shop-row-name', itemName(balance, def) + (count > 1 ? ` ×${count}` : '')), el('span', 'shop-row-detail', fixedDetail(lot)));
+    const key = `fixed:${lot.offer}`;
+    const buy = el('button', 'shop-buy');
+    buy.type = 'button';
+    priceTag(buy, 'crystals', lot.price);
+    if (waiting(key)) {
+      buy.classList.add('shop-confirm');
+      buy.prepend(el('span', '', t('Купить?')));
+    }
+    buy.disabled = busy;
+    buy.addEventListener('click', () => {
+      if (gems < lot.price) return options.onOpenShop();
+      if (!waiting(key)) {
+        confirm = { key, until: Date.now() + CONFIRM_MS };
+        drawn = '';
+        return render();
+      }
+      confirm = null;
+      void options.onBuyFixed(lot).then((ok) => {
+        if (ok) setText(note, t`Куплено: ${itemName(balance, def).toLowerCase()}. Ищите в инвентаре.`);
+      });
+    });
+    line.append(square, text, buy);
+    return line;
+  }
+
   function render(): void {
     if (!city) return;
     const shop = city.secretShop;
@@ -155,6 +202,9 @@ export function createSecretShopPanel(options: SecretShopOptions): SecretShopPan
     drawn = key;
     const shelf = { window: shop.window, refreshes: shop.refreshes };
     list.replaceChildren(...shop.lots.map((lot, i) => row(shelf, lot, i)));
+    const fixed = fixedLots(city, balance);
+    fixedList.replaceChildren(...fixed.map(fixedRow));
+    fixedTitle.hidden = fixed.length === 0;
     refreshRow.hidden = price === null;
     if (price !== null) {
       priceTag(refresh, 'crystals', price);

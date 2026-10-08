@@ -2,10 +2,9 @@ import { RESOURCE_IDS, TROOP_IDS } from '../../../shared/src/balance/types.ts';
 import type { Balance, ResourceId } from '../../../shared/src/balance/types.ts';
 import { formatAmount, formatDuration } from '../../../shared/src/format.ts';
 import type { GiftBag } from '../../../shared/src/gifts.ts';
-import { isBoost, isCrystalPack, isSpeedup } from '../../../shared/src/items.ts';
 import type { GiftLetter, StoredReport } from '../../../shared/src/protocol.ts';
 import { ApiError } from '../api.ts';
-import { SPEEDUP_ICONS, boostIcon, itemName } from '../itemText.ts';
+import { itemIcon, itemName } from '../itemText.ts';
 import type { Api } from '../api.ts';
 import { el, setText } from '../dom.ts';
 import { icon } from '../icons.ts';
@@ -306,8 +305,7 @@ export function createMailScreen(options: MailScreenOptions): MailScreen {
     for (const [id, count] of Object.entries(gift.items ?? {})) {
       const def = balance.items[id];
       if (!def || count <= 0) continue;
-      const iconId: IconId = isSpeedup(def) ? SPEEDUP_ICONS[def.speedup] : isBoost(def) ? boostIcon(def) : isCrystalPack(def) ? 'i-gem' : RESOURCE_ICONS[def.resource];
-      line(iconId, itemName(balance, def), count);
+      line(itemIcon(def), itemName(balance, def), count);
     }
     return box;
   }

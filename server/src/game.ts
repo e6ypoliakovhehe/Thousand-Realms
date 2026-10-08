@@ -10,7 +10,7 @@ import { addBag, advance, castleLevel, buildOrders, createCity, demolishPlot, fi
 import type { CityState, DemolishBlock, UpgradeBlock } from '../../shared/src/city.ts';
 import { trade } from '../../shared/src/market.ts';
 import type { TradeBlock } from '../../shared/src/market.ts';
-import { buyLot, openShop, refreshShop } from '../../shared/src/secretShop.ts';
+import { buyFixed, buyLot, openShop, refreshShop } from '../../shared/src/secretShop.ts';
 import type { SecretShopBlock, ShelfSeen, ShopSeed } from '../../shared/src/secretShop.ts';
 import { CHUNKS_PER_SIDE, CHUNK_SIZE } from '../../shared/src/map/constants.ts';
 import { tileAt } from '../../shared/src/map/generator.ts';
@@ -26,7 +26,7 @@ import { arriveAtMonster, monsterOf, planHunt } from '../../shared/src/hunt.ts';
 import { bossNow, bossOf, fightBoss } from '../../shared/src/boss.ts';
 import type { BossReport } from '../../shared/src/boss.ts';
 import { planForage } from '../../shared/src/forage.ts';
-import { inBounds } from '../../shared/src/map/zones.ts';
+import { inBounds, zoneAt } from '../../shared/src/map/zones.ts';
 import {
   arrive,
   caravanSlots,
@@ -54,6 +54,7 @@ import type {
   GuestView,
   IncomingAttack,
   HuntError,
+  IdentityError,
   JoinRallyError,
   MapStateResponse,
   MarchView,
@@ -131,7 +132,8 @@ import {
 } from '../../shared/src/troops.ts';
 import type { TrainBlock } from '../../shared/src/troops.ts';
 import { NO_BOOST, armyBoost, scoutSightBonus, scoutSlots } from '../../shared/src/bonus.ts';
-import { isLang, langFromCode } from '../../shared/src/i18n.ts';
+import { isLang, langFromCode, withLang } from '../../shared/src/i18n.ts';
+import { identityBlock, identityName, takeIdentity } from '../../shared/src/identity.ts';
 import { DAY_MS, SHARE_MESSAGE, SHARE_STORY, SHOP_OPENED, dayOf, sourceOf } from './analytics.ts';
 import { SITTING_GAP_MS } from './stats.ts';
 import type { PlaytimeRow } from './store/statsStore.ts';
@@ -156,7 +158,7 @@ import { ACCOUNT_ID_FROM } from './store/accountStore.ts';
 import { PENDING_INVITE_MS } from './store/store.ts';
 import type { InvitedFriend, Store } from './store/store.ts';
 import type { TransferRow } from './store/anticheatStore.ts';
-import { findCastleSpot, findSpotNear } from './world/placement.ts';
+import { findCastleSpot, findSpotInZone, findSpotNear } from './world/placement.ts';
 import { landDistance, roadLandShare, landTravelMs, territoryOf } from '../../shared/src/territory.ts';
 import type { Flag } from '../../shared/src/territory.ts';
 import { FOG_CELL, FOG_SIDE, addChunkMask, chunkMasks, clipToSight, emptyFog, encodeFog, revealCircle, sees } from '../../shared/src/fog.ts';
@@ -245,6 +247,7 @@ export interface CityView {
 
 export type UpgradeOutcome = { ok: true; view: CityView } | { ok: false; reason: UpgradeBlock | 'unknown_building' };
 export type DemolishOutcome = { ok: true; view: CityView } | { ok: false; reason: DemolishBlock };
+export type IdentityOutcome = { ok: true; view: CityView } | { ok: false; reason: IdentityError };
 export type SecretShopOutcome = { ok: true; view: CityView } | { ok: false; reason: SecretShopBlock | 'not_enough_crystals' };
 export type AllianceShopOutcome = { ok: true; view: CityView; items: ItemBag } | { ok: false; reason: BuyBlock | 'not_in_alliance' };
 export type TradeOutcome = { ok: true; view: CityView; got: number } | { ok: false; reason: TradeBlock };
@@ -352,6 +355,14 @@ export interface Game {
   buySecretLot(playerId: number, shelf: ShelfSeen, index: unknown, offer: unknown, maxPrice: unknown): SecretShopOutcome;
   /** New items in the secret shop now, for crystals; the bundles stay. */
   refreshSecretShop(playerId: number, shelf: ShelfSeen, maxPrice: unknown): SecretShopOutcome;
+  /** Buys a lot always on the secret shop's shelf (Р-145) for at most `maxPrice` crystals. */
+  buySecretFixed(playerId: number, offer: unknown, maxPrice: unknown): SecretShopOutcome;
+  /**
+   * The player uses a change of identity (Р-145): a new name, the castle far away on land like its old
+   * one, out of his alliance, his words in the shared chats and his private conversations erased. Not
+   * while an army of his is out or one is on its way to his castle; a leader of allies hands over first.
+   */
+  changeIdentity(playerId: number, item: unknown): IdentityOutcome;
   /** Starts the next level of a research in the academy. */
   research(playerId: number, research: string): ResearchOutcome;
   /** Calls a march home before it has finished its trip; a reinforcement also from the castle it stands in. */
@@ -2382,6 +2393,53 @@ export function createGame(deps: GameDeps): Game {
         if (!result.ok) return { ok: false, reason: result.reason };
         if (!spendCrystals(playerId, result.crystals, 'secret_shop', view.now)) return { ok: false, reason: 'not_enough_crystals' };
         saveCity(playerId, result.city, view.now);
+        return { ok: true, view: loadView(playerId) };
+      });
+    },
+
+    buySecretFixed(playerId, offer, maxPrice) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const result = buyFixed(view.city, balance, offer, maxPrice, view.now);
+        if (!result.ok) return { ok: false, reason: result.reason };
+        if (!spendCrystals(playerId, result.crystals, 'secret_shop', view.now)) return { ok: false, reason: 'not_enough_crystals' };
+        saveCity(playerId, result.city, view.now);
+        return { ok: true, view: loadView(playerId) };
+      });
+    },
+
+    changeIdentity(playerId, item) {
+      seen(playerId);
+      processDue();
+      const before = loadView(playerId);
+      const blocked = identityBlock(before.city, balance, item, before.now);
+      if (blocked) return { ok: false, reason: blocked };
+      // A march out would lead from the new castle back to the old name, or come home to an empty tile.
+      if (store.marchesOf(playerId).length > 0) return { ok: false, reason: 'army_out' };
+      if (store.incomingAttacks(before.position.x, before.position.y).length > 0) return { ok: false, reason: 'under_attack' };
+      const membership = store.alliances.membership(playerId);
+      if (membership?.rank === LEADER_RANK && store.alliances.countMembers(membership.allianceId) > 1) {
+        return { ok: false, reason: 'leader_must_transfer' };
+      }
+      // Leaving sends the guards home both ways; a leader alone takes his alliance with him.
+      if (membership) alliance.leave(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const taken = takeIdentity(view.city, balance, item, view.now);
+        if (!taken.ok) return { ok: false, reason: taken.reason };
+        const { x, y } = view.position;
+        // The place and the name depend on the player, the world and the moment of the change, never on the clock alone.
+        const rng = createRng(hashCoords(worldSeed, playerId & 0x7fffffff, store.totalCastles(), Math.floor(view.now / 1000) & 0x7fffffff));
+        const spot = findSpotInZone(placementWorld, zoneAt(x, y), x, y, baseBalance.identity.moveTiles, rng);
+        if (!spot) return { ok: false, reason: 'map_full' };
+        const stored = store.playerLang(playerId);
+        const name = withLang(isLang(stored) ? stored : 'ru', () => identityName(rng));
+        for (const guest of store.reinforcementsAt(x, y)) sendHome(guest, view.now);
+        store.changeIdentity({ playerId, name, x: spot.x, y: spot.y, at: view.now });
+        saveCity(playerId, taken.city, view.now);
+        // The rankings name players: the next look counts them again, without the old name.
+        ranked = null;
         return { ok: true, view: loadView(playerId) };
       });
     },
