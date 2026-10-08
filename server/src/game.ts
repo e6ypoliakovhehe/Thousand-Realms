@@ -2422,16 +2422,20 @@ export function createGame(deps: GameDeps): Game {
       if (membership?.rank === LEADER_RANK && store.alliances.countMembers(membership.allianceId) > 1) {
         return { ok: false, reason: 'leader_must_transfer' };
       }
+      // The new place is found before anything changes: a full map refuses with the alliance untouched.
+      const { x, y } = before.position;
+      const rng = createRng(hashCoords(worldSeed, playerId & 0x7fffffff, store.totalCastles(), Math.floor(before.now / 1000) & 0x7fffffff));
+      const zone = zoneAt(x, y);
+      const placed = findSpotInZone(placementWorld, zone, x, y, baseBalance.identity.moveTiles, rng);
+      if (!placed) return { ok: false, reason: 'map_full' };
       // Leaving sends the guards home both ways; a leader alone takes his alliance with him.
-      if (membership) alliance.leave(playerId);
+      if (membership && !alliance.leave(playerId).ok) return { ok: false, reason: 'leader_must_transfer' };
       return act(() => {
         const view = loadView(playerId);
         const taken = takeIdentity(view.city, balance, item, view.now);
         if (!taken.ok) return { ok: false, reason: taken.reason };
-        const { x, y } = view.position;
-        // The place and the name depend on the player, the world and the moment of the change, never on the clock alone.
-        const rng = createRng(hashCoords(worldSeed, playerId & 0x7fffffff, store.totalCastles(), Math.floor(view.now / 1000) & 0x7fffffff));
-        const spot = findSpotInZone(placementWorld, zoneAt(x, y), x, y, baseBalance.identity.moveTiles, rng);
+        // Somebody may have settled on the tile meanwhile.
+        const spot = store.isOccupied(placed.x, placed.y) ? findSpotInZone(placementWorld, zone, x, y, baseBalance.identity.moveTiles, rng) : placed;
         if (!spot) return { ok: false, reason: 'map_full' };
         const stored = store.playerLang(playerId);
         const name = withLang(isLang(stored) ? stored : 'ru', () => identityName(rng));
