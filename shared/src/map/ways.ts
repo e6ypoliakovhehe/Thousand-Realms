@@ -48,8 +48,8 @@ function atDistance(angle: number, distance: number): { x: number; y: number } {
 /** What `where` found for each tile, worked out when first asked: depth in the low bits, 4 when clear, 255 not yet known. */
 const KNOWN = new Uint8Array(MAP_SIZE * MAP_SIZE).fill(255);
 
-/** Which ring the point lies in, and whether it is clear of every ridge. */
-function where(x: number, y: number): { depth: number; clear: boolean } {
+/** Which ring the point lies in (0 in the Outskirts), and whether it is clear of every ridge. */
+export function where(x: number, y: number): { depth: number; clear: boolean } {
   const inside = x >= 0 && y >= 0 && x < MAP_SIZE && y < MAP_SIZE;
   const known = inside ? KNOWN[y * MAP_SIZE + x]! : 255;
   if (known !== 255) return { depth: known & 3, clear: known >= 4 };
