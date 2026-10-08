@@ -16,6 +16,8 @@ import { icon, setIcon } from './icons.ts';
 import type { IconId } from './icons.ts';
 import { createInvites } from './invites.ts';
 import { createPowerPanel } from './powerPanel.ts';
+import { createAvatarPicker } from './avatarPicker.ts';
+import { paintAvatar } from './avatars.ts';
 import { createRankings } from './rankings.ts';
 import { createShop } from './shop.ts';
 import { questsWaiting } from './screens/quests.ts';
@@ -136,10 +138,9 @@ export function createHud(options: HudOptions): Hud {
   const row = el('div', 'hud-row');
   const player = el('button', 'hud-plate hud-player');
   player.type = 'button';
-  const avatar = el('div', 'hud-avatar');
-  const avatarLetter = el('span', 'hud-avatar-letter');
+  const avatar = el('div', 'hud-avatar ava');
   const level = el('span', 'hud-level');
-  avatar.append(avatarLetter, level);
+  avatar.append(level);
   const playerText = el('div', 'hud-player-text');
   const name = el('b', 'hud-name');
   const power = el('span', 'hud-power');
@@ -220,7 +221,9 @@ export function createHud(options: HudOptions): Hud {
   for (const button of [rulesLink, privacyLink, deleteButton, confirmYes, confirmNo]) button.type = 'button';
   // The account: ways in, notifications of the browser, installing the game (Р-092, Р-093).
   const account = createAccountSection({ api, onOpenLink: options.onOpenLink, onLoggedOut: options.onLoggedOut });
-  sheet.append(powerPanel.element, account.root, sheetLinks, deleteButton, confirmBox);
+  // The avatar: stock, a picture of one's own, the Telegram photo (Р-147).
+  const avatarPicker = createAvatarPicker({ api, store });
+  sheet.append(avatarPicker.root, powerPanel.element, account.root, sheetLinks, deleteButton, confirmBox);
   const legal = (page: string): string => `${location.origin}/client/legal/${page}.html${getLang() === 'ru' ? '' : '#en'}`;
   rulesLink.addEventListener('click', () => options.onOpenLink(legal('terms')));
   privacyLink.addEventListener('click', () => options.onOpenLink(legal('privacy')));
@@ -341,6 +344,7 @@ export function createHud(options: HudOptions): Hud {
     feedback.close();
     chats.close();
     sheet.hidden = true;
+    avatarPicker.close();
     weekSheet.hidden = true;
     player.setAttribute('aria-expanded', 'false');
   }
@@ -574,7 +578,8 @@ export function createHud(options: HudOptions): Hud {
 
     const playerName = response.player.name;
     setText(name, playerName);
-    setText(avatarLetter, (Array.from(playerName.trim())[0] ?? '?').toUpperCase());
+    paintAvatar(avatar, response.player.avatar, playerName);
+    if (!sheet.hidden) avatarPicker.render(response);
     setText(level, String(castleLevel(view)));
     const away = response.marches.map((march) => march.troops ?? undefined);
     setText(powerValue, formatHud(cityPower(balance, view, away).total));

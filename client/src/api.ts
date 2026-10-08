@@ -206,6 +206,14 @@ export interface Api {
   say(text: string): Promise<void>;
   /** Reports a message of the alliance chat or of the world chat to the owner of the game. */
   reportMessage(id: number): Promise<void>;
+  /** Shows a stock avatar, or the first letter of the name for null (Р-147). */
+  setAvatar(avatar: string | null): Promise<CityResponse>;
+  /** Shows a picture of the player's own: a 128×128 WebP or JPEG as a `data:` address. */
+  uploadAvatar(image: string): Promise<CityResponse>;
+  /** The player's Telegram photo as a `data:` address, for the page to crop. */
+  telegramPhoto(): Promise<string>;
+  /** Reports the uploaded avatar of the owner of a castle, or of the writer of a chat message. */
+  reportAvatar(target: { x: number; y: number } | { message: number }): Promise<void>;
   /** Messages of the world chat newer than `afterId`: every player reads it. */
   worldChat(afterId: number): Promise<ChatMessageView[]>;
   sayWorld(text: string): Promise<void>;
@@ -646,6 +654,18 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     },
     async reportMessage(id) {
       await authed<unknown>('/api/alliance/chat/report', { method: 'POST', body: JSON.stringify({ id }) });
+    },
+    setAvatar(avatar) {
+      return authed<CityResponse>('/api/avatar', { method: 'POST', body: JSON.stringify({ avatar }) });
+    },
+    uploadAvatar(image) {
+      return authed<CityResponse>('/api/avatar/upload', { method: 'POST', body: JSON.stringify({ image }) });
+    },
+    async telegramPhoto() {
+      return (await authed<{ image: string }>('/api/avatar/telegram', { method: 'GET' })).image;
+    },
+    async reportAvatar(target) {
+      await authed<unknown>('/api/avatar/report', { method: 'POST', body: JSON.stringify(target) });
     },
     async worldChat(afterId) {
       return (await authed<{ messages: ChatMessageView[] }>(`/api/world/chat?after=${afterId}`, { method: 'GET' })).messages;

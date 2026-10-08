@@ -2,6 +2,7 @@ import { castleOrder } from '../../../shared/src/city.ts';
 import type { CityState } from '../../../shared/src/city.ts';
 import type { March } from '../../../shared/src/march.ts';
 import type { AllianceStore } from '../store/allianceStore.ts';
+import type { AvatarStore } from '../store/avatarStore.ts';
 import { dmOfChat } from '../store/dmStore.ts';
 import type { DmStore } from '../store/dmStore.ts';
 import type { GiftStore } from '../store/giftStore.ts';
@@ -201,11 +202,25 @@ export function watchStore(store: Store, live: Live): Store {
     },
   };
 
+  // An avatar (Р-147) is seen in the player's own screens, on his castle and in his alliance's roster.
+  const av = store.avatars;
+  const avatars: AvatarStore = {
+    ...av,
+    set(playerId, avatar) {
+      av.set(playerId, avatar);
+      live.player(playerId);
+      castleTile(playerId);
+      const alliance = allianceOf(playerId);
+      if (alliance !== null) live.alliance(alliance);
+    },
+  };
+
   return {
     ...store,
     alliances,
     dms,
     gifts,
+    avatars,
 
     createPlayerWithCity(id, name, city, x, y, now) {
       store.createPlayerWithCity(id, name, city, x, y, now);
