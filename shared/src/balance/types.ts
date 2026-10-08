@@ -390,7 +390,7 @@ export interface Balance {
   market: {
     value: Record<ResourceId, number>;
   };
-  /** The secret shop (Р-138): an assortment of its own for every player, new every few hours. */
+  /** The secret shop (Р-139): an assortment of its own for every player, new every few hours. */
   secretShop: {
     /** The assortment is new every this many hours, counted from midnight UTC. */
     refreshHours: number;

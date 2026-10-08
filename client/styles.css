@@ -3279,7 +3279,7 @@ body:not(.probe) #info {
   }
 }
 
-/* The secret shop (Р-138): the shop's rows, a discount and the old price before each price. */
+/* The secret shop (Р-139): the shop's rows, a discount and the old price before each price. */
 .secret-shop {
   display: flex;
   flex-direction: column;

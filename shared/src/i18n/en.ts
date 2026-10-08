@@ -1404,7 +1404,7 @@ export const EN: Record<string, string> = {
   'Курс: 100 → {0}': 'Rate: 100 → {0}',
   'Сегодня можно отдать ещё {0} из {1}': 'You can give {0} more of {1} today',
   'Лимит на сегодня исчерпан. Новый — через {0}': 'Today\'s limit is used up. A new one in {0}',
-  // The secret shop (Р-138).
+  // The secret shop (Р-139).
   'Каждые 8 часов привозит свой товар: наборы ресурсов и предметы со скидкой. Чем выше уровень, тем больше товаров': 'Every 8 hours it brings new goods: resource bundles and items at a discount. The higher the level, the more goods',
   'Сначала постройте секретную лавку': 'Build the secret shop first',
   'Товар уже сменился': 'The goods have already changed',

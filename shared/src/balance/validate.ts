@@ -481,7 +481,7 @@ export function validateBalance(raw: unknown): Balance {
 }
 
 /**
- * The secret shop (Р-138): a bundle names resources and what may pay for it, an item lot names known
+ * The secret shop (Р-139): a bundle names resources and what may pay for it, an item lot names known
  * items and a list price in crystals. Crystals never buy resources: no resource or crystal packs for crystals.
  */
 function checkSecretShop(root: Record<string, any>): void {
