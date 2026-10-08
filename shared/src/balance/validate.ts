@@ -1,4 +1,4 @@
-import { BUILDING_IDS, GEAR_SLOTS, HERO_IDS, HERO_SKILLS, RESEARCH_BRANCHES, RESEARCH_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS, TROOP_STATS, TROOP_TYPES, WEEK_SCALES, DAILY_COUNTERS, EVENT_COUNTERS, QUEST_COUNTERS, SPEEDUP_KINDS, SHIELD_KINDS, QUEUE_KINDS, isProductionBuilding } from './types.ts';
+import { BUILDING_IDS, GEAR_SLOTS, HERO_IDS, HERO_SKILLS, RESEARCH_BRANCHES, RESEARCH_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS, TROOP_STATS, TROOP_TYPES, WEEK_SCALES, DAILY_COUNTERS, EVENT_COUNTERS, QUEST_COUNTERS, SPEEDUP_KINDS, SHIELD_KINDS, QUEUE_KINDS, TELEPORT_KINDS, isProductionBuilding } from './types.ts';
 import type { Balance, BuildingId, ResearchId, ResourceBag, ResourceId, TroopType } from './types.ts';
 import { BOSS_LEVELS, MONSTER_KINDS } from '../map/tiles.ts';
 
@@ -592,10 +592,26 @@ function checkItems(root: Record<string, any>): void {
       asInt(def.hours, `${path}.hours`, 1);
     } else if ('crystals' in def) {
       asInt(def.crystals, `${path}.crystals`, 1);
+    } else if ('teleport' in def) {
+      if (!(TELEPORT_KINDS as readonly string[]).includes(def.teleport)) throw new Error(`${path}.teleport: unknown kind`);
     } else {
-      throw new Error(`${path}: neither a speedup, a resource pack, a shield, a queue nor crystals`);
+      throw new Error(`${path}: neither a speedup, a resource pack, a shield, a queue, crystals nor a teleport`);
     }
   }
+  // The crystal shop sells items into the inventory (Р-145): never resources or crystals, each item once.
+  const sold = root.crystals?.items;
+  if (!Array.isArray(sold)) throw new Error('crystals.items: expected a list');
+  const soldIds = new Set<string>();
+  sold.forEach((raw: unknown, i: number) => {
+    const path = `crystals.items[${i}]`;
+    const lot = asObject(raw, path);
+    const def = typeof lot.item === 'string' && Object.hasOwn(items, lot.item) ? items[lot.item] : null;
+    if (!def) throw new Error(`${path}.item: unknown item`);
+    if ('resource' in def || 'crystals' in def) throw new Error(`${path}.item: crystals buy neither resources nor crystals`);
+    if (soldIds.has(lot.item)) throw new Error(`${path}.item: sold twice`);
+    soldIds.add(lot.item);
+    asInt(lot.price, `${path}.price`, 1);
+  });
   const bag = (value: unknown, path: string): void => {
     if (value === undefined) return;
     for (const [id, count] of Object.entries(asObject(value, path))) {

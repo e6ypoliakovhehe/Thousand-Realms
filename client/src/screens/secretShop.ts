@@ -3,13 +3,13 @@ import type { Balance, ResourceId } from '../../../shared/src/balance/types.ts';
 import type { CityState } from '../../../shared/src/city.ts';
 import { formatAmount, formatCompact, formatDuration } from '../../../shared/src/format.ts';
 import { t } from '../../../shared/src/i18n.ts';
-import { isBoost, isSpeedup, packsWorth } from '../../../shared/src/items.ts';
+import { packsWorth } from '../../../shared/src/items.ts';
 import { nextRefreshAt, refreshPrice, shopWindow } from '../../../shared/src/secretShop.ts';
 import type { ShopLot } from '../../../shared/src/secretShop.ts';
 import { el, setText } from '../dom.ts';
 import { icon } from '../icons.ts';
 import type { IconId } from '../icons.ts';
-import { SPEEDUP_ICONS, boostIcon, itemName } from '../itemText.ts';
+import { itemIcon, itemName } from '../itemText.ts';
 
 /**
  * The secret shop's sheet (Р-139): the lots of the current assortment, each with its discount, the
@@ -92,7 +92,7 @@ export function createSecretShopPanel(options: SecretShopOptions): SecretShopPan
     const [id, count] = Object.entries(lot.items)[0]!;
     const def = balance.items[id]!;
     const name = itemName(balance, def) + (count > 1 ? ` ×${count}` : '');
-    const iconId: IconId = isSpeedup(def) ? SPEEDUP_ICONS[def.speedup] : isBoost(def) ? boostIcon(def) : 'i-bag';
+    const iconId: IconId = itemIcon(def);
     return { name, detail: t('Предмет в инвентарь'), icon: iconId, tone: '' };
   }
 

@@ -1500,6 +1500,33 @@ export const EN: Record<string, string> = {
   'Написать': 'Write',
   '✉️ Игрок {0} написал вам личное сообщение. Прочитать можно в чате игры, вкладка «Личные».':
     '✉️ {0} sent you a private message. Read it in the game chat, on the “Private” tab.',
+  // Teleports (Р-145)
+  'Телепорт на случайные координаты': 'Random teleport',
+  'Телепорт на указанные координаты': 'Targeted teleport',
+  'Сначала верните домой все войска, обозы и разведчиков.': 'Bring all your armies, caravans and scouts home first.',
+  'На замок идёт войско или разведчик: переехать сейчас нельзя.': 'An army or a scout is coming at your castle: it cannot move now.',
+  'Свободной клетки не нашлось. Попробуйте ещё раз.': 'No free tile was found. Try again.',
+  'Эта клетка под туманом: сначала разведайте её.': 'This tile is under the fog: scout it first.',
+  'Сюда замок не перенести.': 'The castle cannot move here.',
+  'Замок встаёт только на ровную пустую землю.': 'A castle stands only on flat empty ground.',
+  'Клетка занята.': 'The tile is taken.',
+  'Это земля другого альянса.': 'This is another alliance’s land.',
+  'В эту область замок вашего уровня пока не перенести.': 'A castle of your level cannot move to this region yet.',
+  'Все дороги туда закрыты воротами другого альянса.': 'Every road there passes a gate held by another alliance.',
+  'Переносит замок на случайную свободную клетку вашей области.': 'Moves your castle to a random free tile of your region.',
+  'Переносит замок на клетку, которую вы выберете на карте.': 'Moves your castle to a tile you pick on the map.',
+  'Перемещение замка': 'Castle relocation',
+  'Точно?': 'Sure?',
+  'Замок перенесён на {0}.': 'Castle moved to {0}.',
+  'Перенести замок сюда': 'Move castle here',
+  'Замок переедет вместе со всем, что в нём. Перенести?': 'The castle moves with everything in it. Move?',
+  'Точно перенести?': 'Really move?',
+  'Нажмите на свободную ровную клетку, которую видно на карте, и выберите «Перенести замок сюда».':
+    'Tap a free flat tile you can see on the map and choose “Move castle here”.',
+  'В инвентаре: {0}': 'In inventory: {0}',
+  'Куплено. Предмет лежит в инвентаре.': 'Bought. The item is in your inventory.',
+  'Телепорт ложится в инвентарь. Замок переезжает, когда все войска дома и на него никто не идёт.':
+    'A teleport goes to your inventory. The castle moves when all your troops are home and nobody is marching on it.',
 };
 
 /** English nouns for counts, keyed by the first of the three Russian forms: [one, many]. */

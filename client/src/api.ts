@@ -154,6 +154,10 @@ export interface Api {
   openPacks(item: string, count: number): Promise<CityResponse>;
   /** Uses one shield or extra queue from the inventory. */
   useBoost(item: string): Promise<CityResponse>;
+  /** Uses a teleport (Р-145): the random one needs no tile, the other moves the castle to (x, y). */
+  teleport(item: string, x?: number, y?: number): Promise<CityResponse>;
+  /** Buys the item the shop offers at index `offer` into the inventory, at no more than `price` crystals. */
+  buyItem(offer: number, price: number): Promise<CityResponse>;
   /** Puts up the shield the shop offers at this index, for crystals. `price` is the most the player agreed to pay. */
   buyShield(offer: number, price: number): Promise<CityResponse>;
   /** Buys the VIP points the shop offers at this index, for crystals. `price` is the most the player agreed to pay. */
@@ -556,6 +560,12 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     },
     async useBoost(item) {
       return track(await authed<CityResponse>('/api/items/use', { method: 'POST', body: JSON.stringify({ item }) }));
+    },
+    async teleport(item, x, y) {
+      return track(await authed<CityResponse>('/api/items/teleport', { method: 'POST', body: JSON.stringify({ item, x, y }) }));
+    },
+    async buyItem(offer, price) {
+      return track(await authed<CityResponse>('/api/shop/item', { method: 'POST', body: JSON.stringify({ offer, price }) }));
     },
     async buyShield(offer, price) {
       return track(await authed<CityResponse>('/api/shop/shield', { method: 'POST', body: JSON.stringify({ offer, price }) }));

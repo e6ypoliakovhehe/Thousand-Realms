@@ -7310,7 +7310,9 @@
       { "item": "shield_scout_24h", "price": 150, "daily": 1 },
       { "item": "shield_attack_24h", "price": 400, "daily": 1 },
       { "item": "queue_build_24h", "price": 250, "daily": 1 },
-      { "item": "queue_research_24h", "price": 250, "daily": 1 }
+      { "item": "queue_research_24h", "price": 250, "daily": 1 },
+      { "item": "teleport_random", "price": 300, "daily": 1 },
+      { "item": "teleport_target", "price": 2000, "daily": 1 }
     ]
   },
   "territory": {
@@ -11665,7 +11667,8 @@
         "trophies": 16,
         "items": {
           "speed_any_1h": 2,
-          "shield_scout_24h": 1
+          "shield_scout_24h": 1,
+          "teleport_random": 1
         }
       },
       {
@@ -11684,7 +11687,8 @@
         "trophies": 25,
         "items": {
           "speed_any_1h": 3,
-          "shield_scout_24h": 1
+          "shield_scout_24h": 1,
+          "teleport_random": 1
         }
       }
     ]
@@ -11988,6 +11992,12 @@
     },
     "crystals_10000": {
       "crystals": 10000
+    },
+    "teleport_random": {
+      "teleport": "random"
+    },
+    "teleport_target": {
+      "teleport": "target"
     }
   },
   "crystals": {
@@ -12025,6 +12035,10 @@
         "stars": 1000,
         "crystals": 2400
       }
+    ],
+    "items": [
+      { "item": "teleport_random", "price": 100 },
+      { "item": "teleport_target", "price": 1000 }
     ]
   },
   "power": {
@@ -12515,7 +12529,8 @@
             "hours": 6,
             "items": {
               "speed_any_1h": 1,
-              "queue_build_24h": 1
+              "queue_build_24h": 1,
+              "teleport_random": 1
             }
           }
         ]
@@ -12561,7 +12576,8 @@
             "hours": 6,
             "items": {
               "speed_any_1h": 1,
-              "queue_build_24h": 1
+              "queue_build_24h": 1,
+              "teleport_random": 1
             }
           }
         ]
@@ -12607,7 +12623,8 @@
             "hours": 6,
             "items": {
               "speed_any_1h": 1,
-              "queue_build_24h": 1
+              "queue_build_24h": 1,
+              "teleport_random": 1
             }
           }
         ]
@@ -12622,7 +12639,8 @@
           "speed_any_1h": 2,
           "queue_build_7d": 1,
           "shield_attack_7d": 1,
-          "crystals_100": 5
+          "crystals_100": 5,
+          "teleport_target": 1
         }
       },
       {
@@ -12632,7 +12650,8 @@
           "speed_any_1h": 3,
           "queue_build_7d": 1,
           "shield_attack_24h": 1,
-          "crystals_100": 2
+          "crystals_100": 2,
+          "teleport_random": 1
         }
       },
       {
@@ -12641,7 +12660,8 @@
         "items": {
           "speed_any_1h": 2,
           "queue_research_7d": 1,
-          "crystals_100": 1
+          "crystals_100": 1,
+          "teleport_random": 1
         }
       },
       {

@@ -12,11 +12,13 @@ import type { Api } from './api.ts';
 import { ApiError } from './api.ts';
 import { el, setText } from './dom.ts';
 import { icon } from './icons.ts';
+import { itemIcon, itemName } from './itemText.ts';
 import type { IconId } from './icons.ts';
 import type { GameStore } from './store.ts';
 
 /**
- * The crystal plate at the top and the shop it opens: finishing orders at once, shields and VIP points.
+ * The crystal plate at the top and the shop it opens: finishing orders at once, shields, VIP points and
+ * teleports, which go to the inventory (Р-145).
  * Every price is the server's to take; the page shows the price of the moment and asks twice.
  */
 
@@ -116,9 +118,12 @@ export function createShop(options: ShopOptions): Shop {
   const vipTitle = el('h3', 'shop-title');
   const vipState = el('p', 'hud-sheet-text');
   const vipList = el('div', 'shop-list');
+  const itemTitle = el('h3', 'shop-title');
+  const itemNote = el('p', 'hud-sheet-text shop-note');
+  const itemList = el('div', 'shop-list');
   const message = el('p', 'hud-sheet-text shop-message');
   message.hidden = true;
-  sheet.append(head, message, buyNote, packList, vipTitle, vipState, vipList, speedTitle, speedList, speedEmpty, shieldTitle, shieldState, shieldNote, shieldList);
+  sheet.append(head, message, buyNote, packList, vipTitle, vipState, vipList, speedTitle, speedList, speedEmpty, shieldTitle, shieldState, shieldNote, shieldList, itemTitle, itemNote, itemList);
 
   let pending: { key: string; until: number } | null = null;
   let busy = false;
@@ -219,6 +224,24 @@ export function createShop(options: ShopOptions): Shop {
         blocked: top ? t('Высший уровень') : crystals < price ? t('Не хватает') : null,
         currency: 'gem' as const,
         buy: () => store.run(() => api.buyVip(index, price)),
+      };
+    });
+  }
+
+  /** Items for the inventory (Р-145): teleports. How many the player has is shown beside the name. */
+  function itemOffers(city: CityState, crystals: number): Offer[] {
+    return balance.crystals.items.map((lot, index) => {
+      const def = balance.items[lot.item]!;
+      const have = city.items?.[lot.item] ?? 0;
+      return {
+        key: `item:${index}`,
+        icon: itemIcon(def),
+        name: itemName(balance, def),
+        detail: have > 0 ? t`В инвентаре: ${formatAmount(have)}` : '',
+        price: lot.price,
+        blocked: crystals < lot.price ? t('Не хватает') : null,
+        currency: 'gem' as const,
+        buy: () => store.run(() => api.buyItem(index, lot.price)).then(() => t('Куплено. Предмет лежит в инвентаре.')),
       };
     });
   }
@@ -376,6 +399,9 @@ export function createShop(options: ShopOptions): Shop {
         (toNext === null ? t('Это высший уровень.') : t`До VIP ${level + 1}: ${formatAmount(toNext)}.`),
     );
     renderList(vipList, vipOffers(city, crystals), now);
+    setText(itemTitle, t('Перемещение замка'));
+    setText(itemNote, t('Телепорт ложится в инвентарь. Замок переезжает, когда все войска дома и на него никто не идёт.'));
+    renderList(itemList, itemOffers(city, crystals), now);
   }
 
   return {

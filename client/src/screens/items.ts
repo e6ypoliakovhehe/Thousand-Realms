@@ -16,6 +16,8 @@ export interface ItemsScreenOptions {
   store: GameStore;
   /** Speeding up for crystals: the shop. */
   onOpenShop: () => void;
+  /** The teleport to a tile: the map opens for the player to pick it (Р-145). */
+  onPickTile: () => void;
 }
 
 export interface ItemsScreen {
@@ -25,7 +27,7 @@ export interface ItemsScreen {
 
 export function createItemsScreen(options: ItemsScreenOptions): ItemsScreen {
   const { root, balance, api, store } = options;
-  const items = createItems({ balance, api, store, onOpen: () => {}, onOpenShop: options.onOpenShop });
+  const items = createItems({ balance, api, store, onOpen: () => {}, onOpenShop: options.onOpenShop, onPickTile: options.onPickTile });
   let timer: ReturnType<typeof setInterval> | null = null;
 
   root.textContent = '';

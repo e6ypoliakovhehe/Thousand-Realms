@@ -93,3 +93,19 @@ export function buyShield(
 export function fundShare(balance: Balance, spent: number): number {
   return Math.floor((spent * balance.crystals.fundSharePct) / 100);
 }
+
+/**
+ * Puts an item the shop sells (Р-145) into the inventory: one teleport. The caller takes the price.
+ * `offer` is the index of the shop's list.
+ */
+export function buyItem(
+  city: CityState,
+  balance: Balance,
+  offer: number,
+): { ok: true; city: CityState; price: number; item: string } | { ok: false; reason: 'bad_offer' } {
+  const lot = Number.isInteger(offer) ? balance.crystals.items[offer] : undefined;
+  if (!lot) return { ok: false, reason: 'bad_offer' };
+  const have = city.items?.[lot.item];
+  const count = typeof have === 'number' && Number.isInteger(have) && have > 0 ? have : 0;
+  return { ok: true, city: { ...city, items: { ...city.items, [lot.item]: count + 1 } }, price: lot.price, item: lot.item };
+}
