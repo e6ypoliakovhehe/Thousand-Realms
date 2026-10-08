@@ -65,7 +65,7 @@ const ERROR_TEXT: Record<string, string> = {
   network: 'Нет связи с сервером',
   rate_limited: 'Слишком часто. Подождите секунду и повторите',
   hero_hired: 'Этот герой уже нанят',
-  hall_level: 'Нужен зал героев выше',
+  hall_level: 'Нужна таверна выше',
   gear_max: 'Это снаряжение уже высшего уровня',
   hero_locked: 'Этого героя ещё нет в замке',
 };
@@ -487,8 +487,8 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
       setText(
         heroesHint,
         buildingLevel(view, 'castle') >= def.unlockCastleLevel
-          ? t('Постройте в городе зал героев: герой ведёт войско в поход и усиливает своих воинов, а дома — оборону.')
-          : t`Зал героев откроется на ${def.unlockCastleLevel} уровне замка: герой ведёт войско и усиливает своих воинов.`,
+          ? t('Постройте в городе таверну: герой ведёт войско в поход и усиливает своих воинов, а дома — оборону.')
+          : t`Таверна откроется на ${def.unlockCastleLevel} уровне замка: герой ведёт войско и усиливает своих воинов.`,
       );
     }
     for (const row of heroRows) {
@@ -504,8 +504,8 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
       if (!card.unlocked) row.forge.hidden = true;
       row.hire.hidden = !forHire;
       if (!card.unlocked) {
-        if (card.hireCost === null) setText(row.text, t`${hero.name} — придёт на ${hero.hallLevel} уровне зала героев`);
-        else if (!forHire) setText(row.text, t`${hero.name} — можно нанять на ${hero.hallLevel} уровне зала героев`);
+        if (card.hireCost === null) setText(row.text, t`${hero.name} — придёт на ${hero.hallLevel} уровне таверны`);
+        else if (!forHire) setText(row.text, t`${hero.name} — можно нанять на ${hero.hallLevel} уровне таверны`);
         else setText(row.text, t`${hero.name} готов служить в вашем замке. Навык: ${t(SKILL_NAMES[hero.skill])}`);
         if (forHire && card.hireCost) {
           const short = RESOURCE_IDS.some((res) => view.resources[res] < (card.hireCost![res] ?? 0));
@@ -539,7 +539,7 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
         setText(
           line.note,
           hall < next.hallLevel
-            ? t`Нужен зал героев ${next.hallLevel} ур.`
+            ? t`Нужна таверна ${next.hallLevel} ур.`
             : t`+${next.pct} % ${t(GEAR_STAT[line.slot]!)} · ${short ? t`не хватает: ${bagText(balance, next.cost)}` : bagText(balance, next.cost)}`,
         );
       }
@@ -548,7 +548,7 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
         card.nextLevelXp === null
           ? t('высший уровень')
           : card.heldBack
-            ? t`опыта хватает на большее: улучшите зал героев до ${card.level + 1} ур.`
+            ? t`опыта хватает на большее: улучшите таверну до ${card.level + 1} ур.`
             : t`опыт ${formatCompact(card.xp)} из ${formatCompact(card.nextLevelXp)}`;
       setText(row.text, t`${hero.name}, ур. ${card.level} · +${Math.round(card.bonus * 100)} % ${t(TYPE_DATIVE[hero.type])} · ${next} · ${where}`);
       if (card.nextLevelXp !== null) {
