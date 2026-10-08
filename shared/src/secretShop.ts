@@ -6,7 +6,7 @@ import { addItems, packsFor, packsWorth } from './items.ts';
 import { createRng } from './rng.ts';
 
 /**
- * The secret shop (Р-137): every player has an assortment of their own, new every few hours (at
+ * The secret shop (Р-138): every player has an assortment of their own, new every few hours (at
  * midnight UTC and every `refreshHours` after). Half the lots are bundles of resources (hours of the
  * city's own production, in packs) paid in another resource; the rest are items (speedups, shields,
  * extra queues) paid in crystals. Everything is below its worth, and every lot sells once. For

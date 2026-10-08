@@ -3279,7 +3279,7 @@ body:not(.probe) #info {
   }
 }
 
-/* The secret shop (Р-137): the shop's rows, a discount and the old price before each price. */
+/* The secret shop (Р-138): the shop's rows, a discount and the old price before each price. */
 .secret-shop {
   display: flex;
   flex-direction: column;
@@ -3327,4 +3327,13 @@ body:not(.probe) #info {
 
 .secret-refresh-row[hidden] {
   display: none;
+}
+
+.secret-lot .shop-row-name {
+  white-space: normal;
+  line-height: 1.2;
+}
+
+.secret-lot .shop-buy {
+  min-width: 70px;
 }

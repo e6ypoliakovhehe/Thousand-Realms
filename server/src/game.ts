@@ -197,7 +197,7 @@ export interface GameDeps {
    */
   weekSeed?: (week: number) => number;
   /**
-   * The seed of a player's assortment in the secret shop (Р-137). Like the week's, it must depend on
+   * The seed of a player's assortment in the secret shop (Р-138). Like the week's, it must depend on
    * a secret: a player who knew it would know what an early refresh brings. Tests may leave it out.
    */
   shopSeed?: (playerId: number, window: number, refreshes: number) => number;
@@ -329,7 +329,7 @@ export interface Game {
   demolish(playerId: number, plot: number): DemolishOutcome;
   /** Gives the market `amount` of one resource for another (Р-136). The inputs are the player's: anything odd is refused. */
   trade(playerId: number, give: unknown, get: unknown, amount: unknown): TradeOutcome;
-  /** Shows the secret shop's assortment: rolls and keeps a new one when the old one's time is over (Р-137). */
+  /** Shows the secret shop's assortment: rolls and keeps a new one when the old one's time is over (Р-138). */
   openSecretShop(playerId: number): SecretShopOutcome;
   /** Buys lot `index` of the secret shop, which the player saw as `offer` for at most `maxPrice`. */
   buySecretLot(playerId: number, shelf: ShelfSeen, index: unknown, offer: unknown, maxPrice: unknown): SecretShopOutcome;

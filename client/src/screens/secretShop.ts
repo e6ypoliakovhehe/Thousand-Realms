@@ -12,7 +12,7 @@ import type { IconId } from '../icons.ts';
 import { SPEEDUP_ICONS, boostIcon, itemName } from '../itemText.ts';
 
 /**
- * The secret shop's sheet (Р-137): the lots of the current assortment, each with its discount, the
+ * The secret shop's sheet (Р-138): the lots of the current assortment, each with its discount, the
  * old price and the new one; when the next assortment comes, and the early refresh for crystals.
  * The assortment itself is the server's, kept in the city: the sheet asks for a new one when the
  * old one's time is over. A purchase for crystals takes two taps.

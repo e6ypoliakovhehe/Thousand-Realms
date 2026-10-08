@@ -101,7 +101,7 @@ export interface Api {
   demolish(plot: number): Promise<CityResponse>;
   /** Gives the market `amount` of one resource for another; the answer says what came back. */
   trade(give: string, get: string, amount: number): Promise<TradeResponse>;
-  /** The secret shop's current assortment: the server rolls a new one when the old one's time is over (Р-137). */
+  /** The secret shop's current assortment: the server rolls a new one when the old one's time is over (Р-138). */
   openSecretShop(): Promise<CityResponse>;
   /** Buys a lot of the shelf the player sees, seen as `offer` for `price`. */
   buySecretLot(shelf: { window: number; refreshes: number }, index: number, offer: string, price: number): Promise<CityResponse>;
