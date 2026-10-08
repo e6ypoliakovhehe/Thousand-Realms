@@ -4,7 +4,7 @@ import { loadBalance } from '../../server/src/loadBalance.ts';
 import { RESEARCH_IDS, TROOP_TYPES } from './balance/types.ts';
 import type { ResearchId, TroopBag } from './balance/types.ts';
 import { resolveBattle, survivors, troopGroups } from './battle.ts';
-import { NO_BOOST, armyBoost, hospitalBonus, marchSizeBonus, tierOpen, tierResearch, trainSpeedBonus } from './bonus.ts';
+import { NO_BOOST, armyBoost, hospitalBonus, marchSizeBonus, scoutSightBonus, scoutSlots, scoutSpeedBonus, tierOpen, tierResearch, trainSpeedBonus } from './bonus.ts';
 import { createCity } from './city.ts';
 import type { CityState } from './city.ts';
 import { armyGroups, withResearch } from './heroes.ts';
@@ -174,4 +174,21 @@ test('tiers 5 and 6 need their research in the academy as well as the building',
   // The building is asked first: without it the research is not the reason.
   const low = { ...guards, buildings: { ...guards.buildings, barracks: 10 } };
   assert.deepEqual(checkTrain(low, balance, 'inf5', 1), { ok: false, reason: 'building_level', needLevel: balance.troops.inf5.buildingLevel });
+});
+
+test('the scout camp: more scouts, faster and farther-seeing with its level; without it as before (Р-137)', () => {
+  const city = createCity(balance, 0);
+  const levels = balance.buildings.scoutCamp.levels;
+  assert.equal(scoutSlots(city, balance), balance.pvp.scoutSlots);
+  assert.equal(scoutSpeedBonus(city, balance), 0);
+  assert.equal(scoutSightBonus(city, balance), 0);
+  let before = { slots: 0, speed: -1, sight: -1 };
+  for (let level = 1; level <= levels.length; level++) {
+    const camp: CityState = { ...city, buildings: { ...city.buildings, scoutCamp: level } };
+    const now = { slots: scoutSlots(camp, balance), speed: scoutSpeedBonus(camp, balance), sight: scoutSightBonus(camp, balance) };
+    assert.ok(now.slots >= balance.pvp.scoutSlots && now.slots >= before.slots, `level ${level}: never fewer scouts`);
+    assert.ok(now.speed > before.speed && now.sight >= before.sight, `level ${level}: every level gives something`);
+    before = now;
+  }
+  assert.equal(before.slots, levels[levels.length - 1]!.scouts);
 });

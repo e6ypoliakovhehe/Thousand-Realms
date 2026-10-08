@@ -27,6 +27,7 @@ export const BUILDING_IDS = [
   'heroHall',
   'embassy',
   'market',
+  'scoutCamp',
 ] as const;
 export type BuildingId = (typeof BUILDING_IDS)[number];
 
@@ -56,6 +57,12 @@ export interface BuildingLevel {
   feePct?: number;
   /** Market: how much the player may give in trades in a day, all resources together. */
   dailyLimit?: number;
+  /** Scout camp (Р-137): how many scouts may be out at once. */
+  scouts?: number;
+  /** Scout camp: how much faster its scouts ride, in percent. */
+  scoutSpeedPct?: number;
+  /** Scout camp: how many tiles farther its scouts see round the place they rode to. */
+  scoutSight?: number;
   /**
    * Power this level adds. Kept from the prices before the denomination (Р-103), so power does not
    * shrink with the numbers; without it the level counts by its cost (power.resourcesPerPoint).
@@ -513,7 +520,7 @@ export interface Balance {
     defenderWoundedPct: number;
     /** A scout rides alone and fast. */
     scoutSpeedTilesPerMin: number;
-    /** Scouts a city may have out at the same time. */
+    /** Scouts a city may have out at the same time without a scout camp, or with a smaller one (Р-137). */
     scoutSlots: number;
   };
   /** The fog of war (Р-106): how far, in tiles, the map opens around a castle and a scout. */

@@ -34,7 +34,7 @@ const SIDE = 13;
 
 /**
  * Places inside the wall: three rows of five, the castle in the middle of the first two.
- * The left corner of the last row is the market's; the right one is kept for a building the game does not have yet.
+ * The left corner of the last row is the market's, the right one the scout camp's.
  */
 export const FIXED_SPOTS: Record<FixedBuilding, Spot> = {
   castle: { x: COLUMNS[2], y: 18.5, size: 24 },
@@ -49,6 +49,7 @@ export const FIXED_SPOTS: Record<FixedBuilding, Spot> = {
   stable: { x: COLUMNS[1], y: ROWS[2], size: SIDE },
   siegeWorkshop: { x: COLUMNS[3], y: ROWS[2], size: SIDE },
   market: { x: COLUMNS[0], y: ROWS[2], size: SIDE },
+  scoutCamp: { x: COLUMNS[4], y: ROWS[2], size: SIDE },
   // The wall is the whole ring; its place on the picture is the gate.
   wall: { x: COLUMNS[2], y: 44.5, size: SIDE },
 };
