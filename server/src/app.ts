@@ -920,6 +920,22 @@ export function createApp(deps: AppDeps): Server {
         return sendJson(res, 200, outcome.view satisfies CityResponse);
       }
 
+      if (method === 'POST' && path === '/api/items/teleport') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.teleport(session.playerId, body.item, body.x, body.y);
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'bad_item' || outcome.reason === 'bad_tile' ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/shop/item') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.buyItem(session.playerId, body.offer, body.price);
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'bad_offer' || outcome.reason === 'bad_price' ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
       if (method === 'POST' && path === '/api/shop/shield') {
         const session = requireSession(req);
         const body = await readJsonBody(req);
