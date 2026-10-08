@@ -20,6 +20,8 @@ import type { AccountStore } from './accountStore.ts';
 import { ANTICHEAT_SCHEMA, ERASE_ANTICHEAT, createAnticheatStore } from './anticheatStore.ts';
 import { ERASE_FEEDBACK, FEEDBACK_SCHEMA, createFeedbackStore } from './feedbackStore.ts';
 import type { FeedbackStore } from './feedbackStore.ts';
+import { ERASE_GIFTS, GIFT_SCHEMA, createGiftStore } from './giftStore.ts';
+import type { GiftStore } from './giftStore.ts';
 import type { AnticheatStore } from './anticheatStore.ts';
 import { STATS_SCHEMA, createStatsStore } from './statsStore.ts';
 import type { StatsStore } from './statsStore.ts';
@@ -74,7 +76,7 @@ export interface CityRecord {
 export interface StoredCastle {
   playerId: number;
   name: string;
-  /** What the owner shows as his avatar (Р-144); null for the first letter of his name. */
+  /** What the owner shows as his avatar (Р-146); null for the first letter of his name. */
   avatar: string | null;
   x: number;
   y: number;
@@ -92,7 +94,7 @@ export interface CrystalChange {
   playerId: number;
   /** Positive: crystals come in; negative: they are spent. Never zero. */
   delta: number;
-  /** Why: 'admin', 'speedup', 'shield', 'vip', 'stars', 'item' (a pack of crystals from the inventory, Р-119), 'secret_shop' (Р-139). */
+  /** Why: 'admin', 'speedup', 'shield', 'vip', 'stars', 'item' (a pack of crystals from the inventory, Р-119), 'secret_shop' (Р-139), 'gift' (a gift in the mail, Р-144). */
   reason: string;
   /** What the change is about: an order, a payment. A payment reference is credited once. */
   ref?: string | null;
@@ -236,7 +238,9 @@ export interface Store {
   anticheat: AnticheatStore;
   /** Reports players send from the game (Р-109). */
   feedback: FeedbackStore;
-  /** Avatars of players: the choice, uploaded pictures, complaints (Р-144). */
+  /** Gifts in the mail: resources, items, soldiers, crystals the player takes once (Р-144). */
+  gifts: GiftStore;
+  /** Avatars of players: the choice, uploaded pictures, complaints (Р-146). */
   avatars: AvatarStore;
   /** What the owner's panel reads: play time, money, crystals, castles, actions (stats.ts). */
   stats: StatsStore;
@@ -1043,6 +1047,7 @@ export const MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX alliance_points_log_of ON alliance_points_log (alliance_id, id);
 `,
+  GIFT_SCHEMA,
   AVATAR_SCHEMA,
 ];
 
@@ -1283,6 +1288,7 @@ export function openStore(path: string): Store {
     ...ERASE_ANTICHEAT,
     ...ERASE_FEEDBACK,
     ...ERASE_DM,
+    ...ERASE_GIFTS,
     ...ERASE_AVATAR,
     'DELETE FROM cities WHERE player_id = ?',
     'DELETE FROM players WHERE id = ?',
@@ -1571,6 +1577,7 @@ export function openStore(path: string): Store {
     accounts: createAccountStore(db),
     anticheat: createAnticheatStore(db),
     feedback: createFeedbackStore(db),
+    gifts: createGiftStore(db),
     avatars: createAvatarStore(db),
     stats: createStatsStore(db),
     transaction,

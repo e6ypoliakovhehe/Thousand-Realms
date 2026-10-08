@@ -308,14 +308,14 @@ test('a second research queue, and items speed up the orders of the second queue
   const first = startResearch(city, balance, 'farming', NOW);
   assert.ok(first.ok);
   assert.equal(why(startResearch(first.city, balance, 'farming', NOW)), 'already_researching');
-  const second = startResearch(first.city, balance, 'roads', NOW);
+  const second = startResearch(first.city, balance, 'forestry', NOW);
   assert.ok(second.ok, why(second));
   city = second.city;
-  assert.equal(city.researchQueue2?.research, 'roads');
+  assert.equal(city.researchQueue2?.research, 'forestry');
   assert.equal(nextOrderEnd(city), Math.min(city.researchQueue!.finishAt, city.researchQueue2!.finishAt));
   const used = useSpeedups({ ...city, items: { speed_research_24h: 1 } }, balance, 'research2', [{ item: 'speed_research_24h', count: 1 }], NOW);
   assert.ok(used.ok && used.finished);
-  assert.equal(used.city.research?.roads, 1);
+  assert.equal(used.city.research?.forestry, 1);
   assert.equal(used.city.researchQueue?.research, 'farming', 'the main queue is left alone');
 });
 
@@ -388,9 +388,9 @@ test('VIP 2 keeps a second build queue and VIP 3 a second research queue open fo
   // Two research queues at VIP 3.
   const one = startResearch(vip3, balance, 'farming', NOW);
   assert.ok(one.ok);
-  const two = startResearch(one.city, balance, 'roads', NOW);
+  const two = startResearch(one.city, balance, 'forestry', NOW);
   assert.ok(two.ok, why(two));
-  assert.equal(two.city.researchQueue2?.research, 'roads');
+  assert.equal(two.city.researchQueue2?.research, 'forestry');
 
   // Timers bought before VIP are not lost: both item queues now keep the third one open, the longer wins.
   const before: CityState = { ...vip2, extraQueues: { build: [NOW + HOUR, NOW + 48 * HOUR] } };

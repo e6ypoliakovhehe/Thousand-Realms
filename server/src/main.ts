@@ -6,6 +6,7 @@ import { backupTime, listBackups, makeBackup, sendBackupToOwner } from './backup
 import { resolve } from 'node:path';
 import { configFromEnv } from './config.ts';
 import { createGame } from './game.ts';
+import { ownerGifts } from './gifts.ts';
 import { loadBalance } from './loadBalance.ts';
 import { createBot } from './notify/bot.ts';
 import { createTelegramNotifier } from './notify/telegram.ts';
@@ -190,7 +191,7 @@ const game = createGame({
   now,
   // Opens the game itself (the bot's main Mini App), with the parameter in its start data.
   gameLink: (startParam) => (botUsername ? `https://t.me/${botUsername}?startapp=${startParam}` : null),
-  // A player's Telegram photo as his avatar (Р-144): the bot fetches it, the page crops it.
+  // A player's Telegram photo as his avatar (Р-146): the bot fetches it, the page crops it.
   ...(config.botToken && !config.devAuth
     ? {
         telegramPhoto: createTelegramPhoto(
@@ -286,6 +287,8 @@ const app = createApp({
     const at = now();
     return buildDashboard(store.analyticsRows(), store.stats.rows(dayOf(at) - days + 1), at, days);
   },
+  // Gifts in the mail from the panel (Р-144): through the watched store, so the players' pages hear of them at once.
+  gifts: ownerGifts(watched, balance, now),
   // Counted in the database; the owner hears of new kinds at most once an hour (npm run admin -- errors lists them):
   // the address takes no session, so a stranger could otherwise send the owner a message per made-up error.
   onClientError: (error) => {

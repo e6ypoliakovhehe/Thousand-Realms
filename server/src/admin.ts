@@ -262,7 +262,7 @@ export function mutePlayer(store: Store, playerId: number, arg: string | undefin
   return until;
 }
 
-/** Puts the player's avatar back to the first letter of his name (Р-144); the complaints about his pictures close. */
+/** Puts the player's avatar back to the first letter of his name (Р-146); the complaints about his pictures close. */
 export function resetAvatar(store: Store, playerId: number, now: number): void {
   requirePlayer(store, playerId);
   store.avatars.set(playerId, null);

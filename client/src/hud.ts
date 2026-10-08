@@ -221,7 +221,7 @@ export function createHud(options: HudOptions): Hud {
   for (const button of [rulesLink, privacyLink, deleteButton, confirmYes, confirmNo]) button.type = 'button';
   // The account: ways in, notifications of the browser, installing the game (Р-092, Р-093).
   const account = createAccountSection({ api, onOpenLink: options.onOpenLink, onLoggedOut: options.onLoggedOut });
-  // The avatar: stock, a picture of one's own, the Telegram photo (Р-144).
+  // The avatar: stock, a picture of one's own, the Telegram photo (Р-146).
   const avatarPicker = createAvatarPicker({ api, store });
   sheet.append(avatarPicker.root, powerPanel.element, account.root, sheetLinks, deleteButton, confirmBox);
   const legal = (page: string): string => `${location.origin}/client/legal/${page}.html${getLang() === 'ru' ? '' : '#en'}`;

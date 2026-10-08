@@ -8,7 +8,7 @@ import { dmOfChat } from './store/dmStore.ts';
 import type { Store } from './store/store.ts';
 
 /**
- * Avatars of players (Р-144): a stock picture, a picture of one's own, or a photo from Telegram.
+ * Avatars of players (Р-146): a stock picture, a picture of one's own, or a photo from Telegram.
  * Choosing is free; uploads are counted per day. A player reports the picture of another one from
  * the castle on the map or from a message in a chat; the owner looks at it with the admin tool and
  * puts the avatar back to the letter (`admin.ts`). No rule punishes anybody by itself.

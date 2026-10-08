@@ -33,6 +33,7 @@ import type {
   InvitesMessageResponse,
   InvitesResponse,
   ReportsResponse,
+  GiftsResponse,
 } from '../../shared/src/protocol.ts';
 import { issueSession, verifySession } from './auth/session.ts';
 import type { Session, SessionVia } from './auth/session.ts';
@@ -42,6 +43,8 @@ import { verifyInitData } from './auth/telegram.ts';
 import type { Config } from './config.ts';
 import type { AllianceOutcome, HelpAllOutcome } from './alliances.ts';
 import { GameError } from './game.ts';
+import { GiftError } from './gifts.ts';
+import type { OwnerGifts } from './gifts.ts';
 import type { Live } from './live/hub.ts';
 import type { Game } from './game.ts';
 import { createRateLimiter } from './http/rateLimit.ts';
@@ -91,6 +94,8 @@ export interface AppDeps {
   feedback?: Feedback;
   /** The owner's panel (Р-116): its numbers for the last `days` days. Absent = `/api/admin/…` answers 404. */
   stats?: (days: number) => Dashboard;
+  /** Gifts in the mail sent from the owner's panel (Р-144). Absent = the panel cannot send them. */
+  gifts?: OwnerGifts;
 }
 
 export interface ClientErrorReport {
@@ -435,6 +440,25 @@ export function createApp(deps: AppDeps): Server {
           res.setHeader('cache-control', 'no-store');
           return sendJson(res, 200, deps.stats(days));
         }
+        if (deps.gifts && path === '/api/admin/gifts') {
+          res.setHeader('cache-control', 'no-store');
+          if (method === 'GET') return sendJson(res, 200, { gifts: deps.gifts.list(), ids: deps.gifts.ids() });
+          if (method === 'POST') {
+            const body = await readJsonBody(req);
+            try {
+              return sendJson(res, 200, deps.gifts.send(body));
+            } catch (error) {
+              // The words go back to the owner's form as they are.
+              if (error instanceof GiftError) return sendJson(res, 400, { error: 'bad_gift', message: error.message });
+              throw error;
+            }
+          }
+        }
+        if (deps.gifts && method === 'POST' && path === '/api/admin/gifts/close') {
+          const body = await readJsonBody(req);
+          if (!deps.gifts.close(body.id)) throw new HttpError(409, 'not_open');
+          return sendJson(res, 200, { ok: true });
+        }
         throw new HttpError(404, 'not_found');
       }
 
@@ -622,7 +646,7 @@ export function createApp(deps: AppDeps): Server {
         return sendJson(res, 200, { id: sent.id });
       }
 
-      // Avatars (Р-144): a stock one, a picture of one's own, a Telegram photo; complaints about pictures of others.
+      // Avatars (Р-146): a stock one, a picture of one's own, a Telegram photo; complaints about pictures of others.
       if (method === 'POST' && path === '/api/avatar') {
         const session = requireSession(req);
         const body = await readJsonBody(req);
@@ -1047,6 +1071,19 @@ export function createApp(deps: AppDeps): Server {
         return sendJson(res, 200, outcome.view satisfies CityResponse);
       }
 
+      if (method === 'GET' && path === '/api/gifts') {
+        const session = requireSession(req);
+        return sendJson(res, 200, { letters: game.gifts(session.playerId) } satisfies GiftsResponse);
+      }
+
+      if (method === 'POST' && path === '/api/gifts/claim') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.claimGift(session.playerId, body.id);
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'no_gift' ? 404 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
       if (method === 'POST' && path === '/api/quest/claim') {
         const session = requireSession(req);
         const outcome = game.claimQuest(session.playerId);
@@ -1155,7 +1192,7 @@ export function createApp(deps: AppDeps): Server {
     }
 
     if (method !== 'GET' && method !== 'HEAD') throw new HttpError(405, 'method_not_allowed');
-    // An uploaded avatar (Р-144). Its key changes with every upload, so the browser keeps it for good.
+    // An uploaded avatar (Р-146). Its key changes with every upload, so the browser keeps it for good.
     const avatarPath = /^\/avatars\/([0-9a-f]{16})$/.exec(path);
     if (avatarPath) {
       const image = game.avatar.image(avatarPath[1]!);

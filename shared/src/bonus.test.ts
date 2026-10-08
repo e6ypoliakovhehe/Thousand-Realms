@@ -37,7 +37,7 @@ function top(id: ResearchId): number {
 test('the military tab: every troop type has attack, defence and health, and the rest of the art of war', () => {
   const military = RESEARCH_IDS.filter((id) => balance.research[id].branch === 'military');
   const economy = RESEARCH_IDS.filter((id) => balance.research[id].branch === 'economy');
-  assert.deepEqual(economy, ['farming', 'forestry', 'wagons', 'architecture', 'roads', 'masonry']);
+  assert.deepEqual(economy, ['farming', 'forestry', 'wagons', 'architecture', 'roads', 'masonry', 'scholarship', 'mining']);
   for (const type of TROOP_TYPES) {
     for (const stat of ['attack', 'defense', 'health'] as const) {
       const found = military.filter((id) => {

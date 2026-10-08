@@ -5,6 +5,7 @@ import type { AllianceStore } from '../store/allianceStore.ts';
 import type { AvatarStore } from '../store/avatarStore.ts';
 import { dmOfChat } from '../store/dmStore.ts';
 import type { DmStore } from '../store/dmStore.ts';
+import type { GiftStore } from '../store/giftStore.ts';
 import type { Store } from '../store/store.ts';
 import type { Live } from './hub.ts';
 
@@ -191,7 +192,17 @@ export function watchStore(store: Store, live: Live): Store {
     },
   };
 
-  // An avatar (Р-144) is seen in the player's own screens, on his castle and in his alliance's roster.
+  // A gift in the mail (Р-144): every page it went to asks for its city and sees the new letter.
+  const gifts: GiftStore = {
+    ...store.gifts,
+    send(gift) {
+      const sent = store.gifts.send(gift);
+      for (const playerId of sent.players) live.player(playerId);
+      return sent;
+    },
+  };
+
+  // An avatar (Р-146) is seen in the player's own screens, on his castle and in his alliance's roster.
   const av = store.avatars;
   const avatars: AvatarStore = {
     ...av,
@@ -208,6 +219,7 @@ export function watchStore(store: Store, live: Live): Store {
     ...store,
     alliances,
     dms,
+    gifts,
     avatars,
 
     createPlayerWithCity(id, name, city, x, y, now) {

@@ -152,7 +152,7 @@ export function validateBalance(raw: unknown): Balance {
         throw new Error(`${path}.effect.tier: no troops of this tier`);
       }
       if (!Array.isArray(def.levels) || def.levels.length !== 1) throw new Error(`${path}.levels: a tier opens with one level`);
-    } else if (!['buildSpeed', 'caravanCapacity', 'marchSpeed', 'trainSpeed', 'hospitalCapacity', 'marchSize', 'armyLoad'].includes(String(effect.kind))) {
+    } else if (!['buildSpeed', 'caravanCapacity', 'marchSpeed', 'trainSpeed', 'hospitalCapacity', 'marchSize', 'armyLoad', 'researchSpeed'].includes(String(effect.kind))) {
       throw new Error(`${path}.effect.kind: unknown effect`);
     }
     if (!Array.isArray(def.levels) || def.levels.length === 0) throw new Error(`${path}.levels: expected levels`);
@@ -173,6 +173,7 @@ export function validateBalance(raw: unknown): Balance {
       previousBonus = bonus;
     });
   }
+  checkResearchTree(research);
 
   const troops = asObject(root.troops, 'troops');
   for (const key of Object.keys(troops)) {
@@ -625,6 +626,39 @@ function checkItems(root: Record<string, any>): void {
     from = level;
     bag(row.items, `monsters.drops[${i}].items`);
   });
+}
+
+/**
+ * The academy's trees (Р-145): every node has its own place in its tab, and what it requires is a
+ * level that exists, in the same tab, in a column to the left (so there are no loops), and open at an
+ * academy level no higher than the node's own first level: the tree never asks for more academy than the node does.
+ */
+function checkResearchTree(research: Record<string, any>): void {
+  const places = new Set<string>();
+  for (const id of RESEARCH_IDS) {
+    const path = `research.${id}`;
+    const def = research[id];
+    const tree = asObject(def.tree, `${path}.tree`);
+    const col = asInt(tree.col, `${path}.tree.col`, 0);
+    asInt(tree.row, `${path}.tree.row`, 0);
+    const place = `${def.branch} ${col} ${tree.row}`;
+    if (places.has(place)) throw new Error(`${path}.tree: another research stands there`);
+    places.add(place);
+    if (def.requires === undefined) continue;
+    if (!Array.isArray(def.requires) || def.requires.length === 0) throw new Error(`${path}.requires: expected a list`);
+    const firstAcademy = def.levels[0].academyLevel as number;
+    def.requires.forEach((raw: unknown, i: number) => {
+      const reqPath = `${path}.requires[${i}]`;
+      const req = asObject(raw, reqPath);
+      if (!isResearchId(req.research)) throw new Error(`${reqPath}.research: unknown research`);
+      const other = research[req.research];
+      const level = asInt(req.level, `${reqPath}.level`, 1);
+      if (level > other.levels.length) throw new Error(`${reqPath}.level: no such research level`);
+      if (other.branch !== def.branch) throw new Error(`${reqPath}: must be in the same tab`);
+      if (!(other.tree?.col < col)) throw new Error(`${reqPath}: must stand in a column to the left`);
+      if (other.levels[level - 1].academyLevel > firstAcademy) throw new Error(`${reqPath}: needs a higher academy than the research itself`);
+    });
+  }
 }
 
 function asPositive(value: unknown, path: string): number {

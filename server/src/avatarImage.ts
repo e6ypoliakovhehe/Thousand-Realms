@@ -1,7 +1,7 @@
 import { AVATAR_MAX_BYTES, AVATAR_PX } from '../../shared/src/avatars.ts';
 
 /**
- * An uploaded avatar as the server takes it (Р-144). The page crops the picture to a square,
+ * An uploaded avatar as the server takes it (Р-146). The page crops the picture to a square,
  * shrinks it to AVATAR_PX and encodes it as WebP (JPEG where the browser cannot make WebP). The
  * server does not trust that: it reads the file's own header, takes only a still WebP or a JPEG of
  * exactly that size, and writes the file anew without anything but the picture — no EXIF (where

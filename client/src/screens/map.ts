@@ -346,7 +346,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
   infoWrite.addEventListener('click', () => {
     if (writeTarget) options.onWrite?.(writeTarget.x, writeTarget.y);
   });
-  /** The owner of the tapped castle: his avatar beside the words (Р-144), and a complaint about a picture of his own. */
+  /** The owner of the tapped castle: his avatar beside the words (Р-146), and a complaint about a picture of his own. */
   let face: { x: number; y: number; avatar: string | undefined; name: string; mine: boolean } | null = null;
   const infoHead = el('div', 'info-head');
   const infoFace = avatarEl(undefined, '', 'ava-m');
