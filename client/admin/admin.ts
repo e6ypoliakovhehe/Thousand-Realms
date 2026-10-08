@@ -52,6 +52,8 @@ const ACTIONS: Record<string, string> = {
   'invites/claim': 'награда за друзей',
   'world/chat': 'сообщение в чат мира',
   'alliance/chat': 'сообщение в чат альянса',
+  'dm/open': 'начать личный разговор',
+  'dm/say': 'личное сообщение',
   'alliance/create': 'создание альянса',
   'alliance/join': 'вступление в альянс',
   'alliance/help/all': 'помощь союзникам',

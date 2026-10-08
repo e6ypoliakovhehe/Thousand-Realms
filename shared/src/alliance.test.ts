@@ -13,6 +13,7 @@ import {
   cleanText,
   helpCutMs,
   helpLimit,
+  canSetRank,
   isAllianceRank,
   isHelpKind,
 } from './alliance.ts';
@@ -45,18 +46,29 @@ test('names and tags: what is kept and what is refused', () => {
 });
 
 test('ranks: who manages and who may remove whom', () => {
-  assert.equal(canManage('leader'), true);
-  assert.equal(canManage('officer'), true);
-  assert.equal(canManage('member'), false);
-  assert.equal(canKick('leader', 'officer'), true);
-  assert.equal(canKick('leader', 'member'), true);
-  assert.equal(canKick('officer', 'member'), true);
-  assert.equal(canKick('officer', 'officer'), false);
-  assert.equal(canKick('officer', 'leader'), false);
-  assert.equal(canKick('member', 'member'), false);
-  assert.equal(canKick('leader', 'leader'), false);
-  assert.equal(isAllianceRank('officer'), true);
-  for (const bad of ['king', '', 5, null, 'constructor']) assert.equal(isAllianceRank(bad), false);
+  assert.equal(canManage(5), true);
+  assert.equal(canManage(4), true);
+  assert.equal(canManage(1), false);
+  assert.equal(canKick(5, 4), true);
+  assert.equal(canKick(5, 1), true);
+  assert.equal(canKick(4, 1), true);
+  assert.equal(canKick(4, 4), false);
+  assert.equal(canKick(4, 5), false);
+  assert.equal(canKick(1, 1), false);
+  assert.equal(canKick(5, 5), false);
+  assert.equal(canManage(3), false);
+  assert.equal(canKick(3, 1), false, 'R3 removes nobody');
+  assert.equal(isAllianceRank(4), true);
+  for (const bad of ['king', '', '5', 0, 6, 2.5, null, 'constructor']) assert.equal(isAllianceRank(bad), false);
+  // Ranks are moved only below oneself; R5 is never given this way.
+  assert.equal(canSetRank(5, 1, 4), true);
+  assert.equal(canSetRank(5, 4, 1), true);
+  assert.equal(canSetRank(4, 1, 3), true);
+  assert.equal(canSetRank(4, 3, 2), true);
+  assert.equal(canSetRank(4, 1, 4), false, 'an officer makes no officers');
+  assert.equal(canSetRank(4, 4, 1), false, 'nor demotes his equal');
+  assert.equal(canSetRank(3, 1, 2), false, 'R3 moves nobody');
+  assert.equal(canSetRank(5, 2, 2), false);
   assert.equal(isHelpKind('build'), true);
   assert.equal(isHelpKind('training'), false);
 });

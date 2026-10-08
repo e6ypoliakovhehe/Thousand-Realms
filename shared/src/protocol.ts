@@ -155,7 +155,7 @@ export interface AllianceView {
     | (AllianceInfo & {
         notice: string;
         rank: AllianceRank;
-        /** Everybody in the alliance: the leader first, then the officers, then by the day of joining. */
+        /** Everybody in the alliance: from R5 down to R1, then by the day of joining. */
         roster: AllianceMemberView[];
         /** Those who asked to join. Shown to the leader and the officers only. */
         requests: AllianceApplicantView[];
@@ -171,6 +171,10 @@ export interface AllianceView {
         /** The forts the alliance holds, and how much they raise the production of every member, in percent. */
         forts: { x: number; y: number; type: FortType; takenAt: number | null }[];
         fortPct: number;
+        /** Alliance points in the treasury, not yet given out by the leader (Р-143). */
+        points: number;
+        /** What came into the treasury and what the leader gave, the newest first. A gift to everybody has no name. */
+        pointsLog: { at: number; kind: 'boss' | 'fort' | 'event' | 'gift'; name: string; amount: number }[];
       })
     | null;
   /** Ids of the alliances the player has asked to join. */
@@ -195,6 +199,49 @@ export interface ChatMessageView {
 export interface ChatResponse {
   messages: ChatMessageView[];
 }
+
+/**
+ * A private conversation (Р-142) as one of its sides sees it. It is named by its own id: the other
+ * player's id never reaches the page.
+ */
+export interface DmChatView {
+  id: number;
+  /** The other player's name. */
+  name: string;
+  /** The newest word, empty while there is none. */
+  text: string;
+  at: number;
+  mine: boolean;
+  unread: boolean;
+  /** The player has closed the way for the other one to write to him. */
+  blocked: boolean;
+}
+
+export interface DmListResponse {
+  chats: DmChatView[];
+}
+
+export interface DmChatResponse {
+  chat: DmChatView;
+}
+
+/** Error codes of the /api/dm requests with status 409 (400 for the `bad_` ones, 404 for `no_chat`). */
+export type DmError =
+  | 'bad_text'
+  | 'bad_target'
+  | 'no_chat'
+  /** There is no castle on the tile, or no such message any more. */
+  | 'no_player'
+  | 'self'
+  | 'fogged'
+  | 'too_fast'
+  | 'muted'
+  /** The other player has closed the way for the player. */
+  | 'blocked'
+  /** The player himself has closed the way for the other one: he opens it first. */
+  | 'you_blocked'
+  /** Too many new conversations today. */
+  | 'too_many_new';
 
 /** Error codes of the /api/alliance/* requests with status 409 (400 for the `bad_` ones). */
 export type AllianceError =
@@ -238,7 +285,10 @@ export type AllianceError =
   | 'not_enough_resources'
   | 'no_such_flag'
   /** The tile of the banner is under the fog of war (Р-106). */
-  | 'fogged';
+  | 'fogged'
+  /** Alliance points (Р-143): a gift that is not a whole positive number, or more than the treasury holds. */
+  | 'bad_amount'
+  | 'not_enough_points';
 
 /** A banner of the player's alliance, as its members see it in the alliance. */
 export interface FlagView {
@@ -376,6 +426,11 @@ export interface CityResponse {
   player: PlayerInfo;
   /** The player's alliance, or null. */
   alliance: MyAlliance | null;
+  /**
+   * Private conversations (Р-142): how many have words the player has not read, and the newest message
+   * of all of them, so a page knows when to ask again. Absent from an older server.
+   */
+  dm?: { unread: number; lastId: number };
   /** Soldiers of allies standing in the player's castle. */
   guests: GuestView[];
   /** How many soldiers of allies the castle holds at most: its embassy decides. */
@@ -544,6 +599,8 @@ export type TradeError = TradeBlock;
 
 /** POST /api/market/trade: the city after the trade and what the market gave. */
 export type TradeResponse = CityResponse & { got: number };
+/** The alliance shop sold these items (Р-143); they are in the city's inventory already. */
+export type AllianceShopResponse = CityResponse & { bought: ItemBag };
 
 /** Error codes of POST /api/secret-shop/* with status 409 (400 for `bad_lot`). */
 export type SecretShopError = SecretShopBlock | 'not_enough_crystals';

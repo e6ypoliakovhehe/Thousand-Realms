@@ -14,6 +14,8 @@ import type {
   AllianceListResponse,
   AllianceView,
   ChatResponse,
+  DmChatResponse,
+  DmListResponse,
   InvitesClaimResponse,
   InvitesResponse,
   CityResponse,
@@ -285,6 +287,29 @@ test('a chat message is reported over HTTP; the world chat is read and written w
   assert.deepEqual([reported.status, await reported.json()], [200, { reported: true }]);
   const empty = await fetch(`${base}/api/world/chat`, { method: 'POST', headers: authed(lonely), body: JSON.stringify({ text: '   ' }) });
   assert.deepEqual([empty.status, await empty.json()], [400, { error: 'bad_text' }]);
+});
+
+test('a private conversation is opened, written, read and blocked over HTTP (Р-142)', async () => {
+  const writer = await loginAs(7373, 'Писарь');
+  const reader = await loginAs(7474, 'Читатель');
+  const said = await fetch(`${base}/api/world/chat`, { method: 'POST', headers: authed(reader), body: JSON.stringify({ text: 'Кто со мной?' }) });
+  const { id: messageId } = (await said.json()) as { id: number };
+  const opened = await fetch(`${base}/api/dm/open`, { method: 'POST', headers: authed(writer), body: JSON.stringify({ message: messageId }) });
+  assert.equal(opened.status, 200);
+  const { chat } = (await opened.json()) as DmChatResponse;
+  assert.equal(chat.name, 'Читатель');
+  const sent = await fetch(`${base}/api/dm/say`, { method: 'POST', headers: authed(writer), body: JSON.stringify({ chat: chat.id, text: 'Я!' }) });
+  assert.equal(sent.status, 200);
+  const list = (await (await fetch(`${base}/api/dm`, { headers: authed(reader) })).json()) as DmListResponse;
+  assert.deepEqual(list.chats.map((c) => [c.name, c.text, c.unread]), [['Писарь', 'Я!', true]]);
+  const read = await fetch(`${base}/api/dm/messages?chat=${chat.id}&after=0`, { headers: authed(reader) });
+  assert.deepEqual(((await read.json()) as ChatResponse).messages.map((m) => m.text), ['Я!']);
+  const stranger = await fetch(`${base}/api/dm/messages?chat=${chat.id}&after=0`, { headers: authed(await loginAs(7575, 'Чужой')) });
+  assert.deepEqual([stranger.status, await stranger.json()], [404, { error: 'no_chat' }]);
+  const blocked = await fetch(`${base}/api/dm/block`, { method: 'POST', headers: authed(reader), body: JSON.stringify({ chat: chat.id, on: true }) });
+  assert.equal(((await blocked.json()) as DmChatResponse).chat.blocked, true);
+  const refused = await fetch(`${base}/api/dm/say`, { method: 'POST', headers: authed(writer), body: JSON.stringify({ chat: chat.id, text: 'Ау' }) });
+  assert.equal(refused.status, 409);
 });
 
 test('an oversized body gets 413 and the server keeps answering', async () => {
@@ -1047,13 +1072,13 @@ test('alliances over HTTP: found, join, talk; nobody without a session, no accou
   assert.deepEqual(list.json.alliances.map((a) => a.id), [id]);
   const joined = await post(friend, '/api/alliance/join', { id });
   assert.equal(joined.status, 200);
-  assert.deepEqual((joined.json as AllianceView).alliance!.roster.map((m) => `${m.name}:${m.rank}:${m.me}`), ['Основатель:leader:false', 'Друг:member:true']);
+  assert.deepEqual((joined.json as AllianceView).alliance!.roster.map((m) => `${m.name}:${m.rank}:${m.me}`), ['Основатель:5:false', 'Друг:1:true']);
   assert.deepEqual((await post(friend, '/api/alliance/join', { id: String(id) })).json, { error: 'in_alliance' });
   assert.deepEqual((await post(stranger, '/api/alliance/join', { id: String(id) })).json, { error: 'no_alliance' });
 
   // The city answer and the map carry the alliance.
   const city = await get<CityResponse>(friend, '/api/city');
-  assert.deepEqual(city.json.alliance, { id, name: 'Первые', tag: 'ПР', rank: 'member', toHelp: 0, waiting: 0, lastMessageId: 0, centerLevel: 0 });
+  assert.deepEqual(city.json.alliance, { id, name: 'Первые', tag: 'ПР', rank: 1, toHelp: 0, waiting: 0, lastMessageId: 0, centerLevel: 0 });
   const p = city.json.position;
   const onMap = await get<MapStateResponse>(leader, `/api/map/state/${Math.floor(p.x / 25)}/${Math.floor(p.y / 25)}`);
   const castle = onMap.json.castles.find((c) => c.x === p.x && c.y === p.y)!;

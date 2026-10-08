@@ -64,7 +64,7 @@ import { troopCount } from '../shared/src/troops.ts';
  *   npm run admin -- mute <номер> <часы|forever|off>   закрыть игроку чаты: мира и альянса (или открыть)
  *   npm run admin -- rename <номер> <имя>     дать игроку другое имя (Telegram его больше не меняет)
  *   npm run admin -- alliance-rename <номер> <тег> <название>   переименовать альянс
- *   npm run admin -- complaints [all]         жалобы на сообщения в чате мира и чатах альянсов
+ *   npm run admin -- complaints [all]         жалобы на сообщения в чате мира, чатах альянсов и личных разговорах
  *   npm run admin -- chat <номер альянса|world> [сколько]   последние сообщения чата альянса или мира
  *   npm run admin -- delmsg <номер>           удалить сообщение чата (жалобы на него закрываются)
  *   npm run admin -- dismiss <номер>          закрыть жалобы на сообщение, не удаляя его
@@ -96,7 +96,7 @@ if (existsSync(envPath)) process.loadEnvFile(envPath);
 const CRYSTAL_REASONS: Record<string, string> = { admin: 'от владельца', speedup: 'ускорение', shield: 'щит', stars: 'покупка за Stars', stars_refund: 'возврат Stars', item: 'из предметов', gift: 'подарок в почте' };
 const KINDS: Record<string, string> = { gather: 'обоз', hunt: 'охота', attack: 'нападение', scout: 'разведчик', reinforce: 'подкрепление' };
 const STATES: Record<string, string> = { going: 'идёт к цели', gathering: 'грузится', stationed: 'стоит в замке союзника', returning: 'возвращается' };
-const RANKS: Record<string, string> = { leader: 'глава', officer: 'офицер', member: 'участник' };
+const RANKS: Record<number, string> = { 5: 'R5, лидер', 4: 'R4, офицер', 3: 'R3', 2: 'R2', 1: 'R1' };
 const fmt = (n: number): string => formatAmount(n).replaceAll(String.fromCharCode(0xa0), ' ');
 const when = (ms: number, now: number): string => `${formatDuration(Math.max(0, now - ms))} назад`;
 
@@ -437,7 +437,7 @@ async function main(args: string[]): Promise<void> {
       const list = store.listComplaints(50, rest[0] === 'all');
       if (list.length === 0) console.log('Жалоб нет.');
       for (const c of list.reverse()) {
-        console.log(`сообщение #${c.messageId} · ${c.allianceId === WORLD_CHAT ? 'чат мира' : `альянс ${c.allianceId}`} · ${when(c.at, now)}${c.resolvedAt !== null ? ' · закрыта' : ''}`);
+        console.log(`сообщение #${c.messageId} · ${c.allianceId === WORLD_CHAT ? 'чат мира' : c.allianceId < 0 ? `личный разговор ${-c.allianceId}` : `альянс ${c.allianceId}`} · ${when(c.at, now)}${c.resolvedAt !== null ? ' · закрыта' : ''}`);
         console.log(`  ${c.authorName} (${c.authorId}): ${c.text}`);
         console.log(`  пожаловался игрок ${c.reporterId}`);
       }

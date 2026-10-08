@@ -1,9 +1,12 @@
-import { centerMaxLevel, centerPrice } from '../../../shared/src/alliance.ts';
+import { canKick, canManage, canSetRank, centerMaxLevel, centerPrice, LEADER_RANK } from '../../../shared/src/alliance.ts';
 import type { AllianceRank } from '../../../shared/src/alliance.ts';
+import { allyPoints, boughtToday, helpPointsToday } from '../../../shared/src/allianceShop.ts';
+import { itemDef } from '../../../shared/src/items.ts';
+import { itemName } from '../itemText.ts';
 import { allianceMarchBonus } from '../../../shared/src/bonus.ts';
 import type { Balance } from '../../../shared/src/balance/types.ts';
 import { advance, castleLevel } from '../../../shared/src/city.ts';
-import { counted, formatCoords, formatDuration } from '../../../shared/src/format.ts';
+import { counted, formatAmount, formatCoords, formatDuration } from '../../../shared/src/format.ts';
 import { FORT_NAMES } from '../../../shared/src/forts.ts';
 import { roadBetween } from '../road.ts';
 import { armyTravelMs } from '../../../shared/src/hunt.ts';
@@ -32,6 +35,8 @@ export interface AllianceScreenOptions {
   onOpenCity: () => void;
   /** The player has the chat of this alliance before his eyes up to this message. */
   onChatSeen: (allianceId: number, messageId: number) => void;
+  /** The player wants to write to the ally whose castle stands on the tile (Р-142). */
+  onWrite?: (x: number, y: number) => void;
 }
 
 export interface AllianceScreen {
@@ -39,7 +44,9 @@ export interface AllianceScreen {
   hide(): void;
 }
 
-const RANK_NAMES: Record<AllianceRank, string> = { leader: 'глава', officer: 'офицер', member: 'участник' };
+/** Ranks R1–R5 (Р-143): R5 is the leader, R4 the officers. */
+const RANK_NAMES: Record<AllianceRank, string> = { 1: 'Рекрут', 2: 'Воин', 3: 'Ветеран', 4: 'Офицер', 5: 'Лидер' };
+const rankText = (rank: AllianceRank): string => `R${rank} · ${t(RANK_NAMES[rank])}`;
 const SOLDIERS = ['воин', 'воина', 'воинов'] as const;
 
 const ERROR_TEXT: Record<string, string> = {
@@ -90,6 +97,11 @@ const ERROR_TEXT: Record<string, string> = {
   no_such_flag: 'Этого знамени уже нет',
   center_max: 'Центр уже на высшем уровне',
   not_enough_trophies: 'В казне не хватает трофеев',
+  bad_amount: 'Укажите целое число очков',
+  not_enough_points: 'Не хватает очков альянса',
+  no_lot: 'Этого товара в магазине больше нет',
+  bad_count: 'Не получилось. Попробуйте ещё раз',
+  limit: 'На сегодня этот товар кончился',
   network: 'Нет связи с сервером',
 };
 
@@ -196,6 +208,41 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
   centerButton.type = 'button';
   centerCard.append(centerHead, centerLevel, centerNext, centerHint, centerButton);
 
+  // Alliance points (Р-143): the treasury, the player's own points, the leader's gifts, the journal.
+  const pointsCard = el('section', 'caravans rally-card');
+  const pointsHead = el('div', 'caravans-head rally-head');
+  pointsHead.append(icon('i-star', 'rally-icon'), el('span', '', t('Очки альянса')));
+  const pointsTreasury = el('div', 'caravans-line');
+  const pointsMine = el('div', 'caravans-line');
+  const pointsHint = el('div', 'b-note');
+  const giftBox = el('div', 'ally-gift');
+  const giftWho = el('select', 'text-input');
+  const giftAmount = el('input', 'text-input');
+  giftAmount.type = 'number';
+  giftAmount.min = '1';
+  giftAmount.inputMode = 'numeric';
+  giftAmount.placeholder = t('Очки');
+  const giftButtons = el('div', 'info-links');
+  const giftOne = el('button', 'b-button', t('Выдать'));
+  giftOne.type = 'button';
+  const giftAll = el('button', 'link-button', t('Выдать каждому'));
+  giftAll.type = 'button';
+  giftButtons.append(giftOne, giftAll);
+  giftBox.append(giftWho, giftAmount, giftButtons);
+  const pointsLog = el('div', 'caravans-list');
+  const shopToggle = el('button', 'b-button', t('Магазин альянса'));
+  shopToggle.type = 'button';
+  pointsCard.append(pointsHead, pointsTreasury, pointsMine, pointsHint, giftBox, shopToggle, pointsLog);
+
+  // The alliance shop: items for the player's own points, so many of each a day.
+  const shopCard = el('section', 'caravans rally-card');
+  const shopHead = el('div', 'caravans-head rally-head');
+  shopHead.append(icon('i-shop', 'rally-icon'), el('span', '', t('Магазин альянса')));
+  const shopHint = el('div', 'caravans-line');
+  const shopList = el('div', 'caravans-list');
+  shopCard.append(shopHead, shopHint, shopList);
+  shopCard.hidden = true;
+
   // Rallies of the alliance: who calls on whom, how many have come, a button to join.
   const rallyCard = el('section', 'caravans rally-card');
   const rallyHead = el('div', 'caravans-head rally-head');
@@ -240,7 +287,7 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
   const memberList = el('section', 'b-list');
   const leaveButton = el('button', 'link-button', t('Покинуть альянс'));
   leaveButton.type = 'button';
-  inside.append(headCard, centerCard, rallyCard, helpCard, landCard, requestCard, chatCard, memberTitle, memberList, leaveButton);
+  inside.append(headCard, pointsCard, shopCard, centerCard, rallyCard, helpCard, landCard, requestCard, chatCard, memberTitle, memberList, leaveButton);
 
   scroll.append(title, outside, inside);
   root.append(scroll, toast);
@@ -423,7 +470,7 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
       const head = el('div', 'b-head');
       head.append(el('h3', '', `[${item.tag}] ${item.name}`), el('span', 'b-level', t`${item.members} из ${item.maxMembers}`));
       const line = el('div', 'b-action');
-      const note = el('div', 'b-note', t`Глава: ${item.leaderName} · ${item.open ? t('открытый') : t('по заявке')}`);
+      const note = el('div', 'b-note', t`Лидер: ${item.leaderName} · ${item.open ? t('открытый') : t('по заявке')}`);
       const button = el('button', 'b-button');
       button.type = 'button';
       const waiting = applied.has(item.id);
@@ -483,9 +530,9 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
   let insideSignature = '';
   function renderInside(now: number): void {
     const alliance = view!.alliance!;
-    const manages = alliance.rank !== 'member';
+    const manages = canManage(alliance.rank);
     setText(headName, `[${alliance.tag}] ${alliance.name}`);
-    setText(headMeta, t`Участников ${alliance.members} из ${alliance.maxMembers} · вы — ${t(RANK_NAMES[alliance.rank])} · ${alliance.open ? t('открытый') : t('вступление по заявке')}`);
+    setText(headMeta, t`Участников ${alliance.members} из ${alliance.maxMembers} · вы — ${rankText(alliance.rank)} · ${alliance.open ? t('открытый') : t('вступление по заявке')}`);
     setText(notice, alliance.notice || (manages ? t('Объявления нет. Напишите, о чём договариваетесь.') : t('Объявления нет.')));
     manage.hidden = !manages;
     setText(doorButton, alliance.open ? t('Закрыть: вступление по заявке') : t('Открыть для всех'));
@@ -564,21 +611,38 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
       for (const member of alliance.roster) {
         const row = el('article', 'b-row');
         const head = el('div', 'b-head');
-        head.append(el('h3', '', member.me ? t`${member.name} (вы)` : member.name), el('span', 'b-level', t(RANK_NAMES[member.rank])));
+        head.append(el('h3', '', member.me ? t`${member.name} (вы)` : member.name), el('span', 'b-level', rankText(member.rank)));
         row.append(head, el('div', 'b-note', t`Замок ур. ${member.castleLevel} · клетка ${formatCoords(member.x, member.y)}`));
         const at = { x: member.x, y: member.y };
         const actions = el('div', 'info-links');
-        if (!member.me && alliance.rank === 'leader') {
-          const rank = el('button', 'link-button', member.rank === 'officer' ? t('Снять с офицеров') : t('Сделать офицером'));
-          rank.type = 'button';
-          rank.addEventListener('click', () => void act('rank', { ...at, rank: member.rank === 'officer' ? 'member' : 'officer' }));
-          const crown = el('button', 'link-button', t('Передать главенство'));
+        if (!member.me && options.onWrite) {
+          const write = el('button', 'link-button', t('Написать'));
+          write.type = 'button';
+          write.addEventListener('click', () => options.onWrite?.(at.x, at.y));
+          actions.append(write);
+        }
+        // Ranks move one step at a time, only below one's own (Р-143).
+        const up = (member.rank + 1) as AllianceRank;
+        const down = (member.rank - 1) as AllianceRank;
+        if (!member.me && canSetRank(alliance.rank, member.rank, up)) {
+          const raise = el('button', 'link-button', t`Повысить до R${up}`);
+          raise.type = 'button';
+          raise.addEventListener('click', () => void act('rank', { ...at, rank: up }));
+          actions.append(raise);
+        }
+        if (!member.me && member.rank > 1 && canSetRank(alliance.rank, member.rank, down)) {
+          const lower = el('button', 'link-button', t`Понизить до R${down}`);
+          lower.type = 'button';
+          lower.addEventListener('click', () => void act('rank', { ...at, rank: down }));
+          actions.append(lower);
+        }
+        if (!member.me && alliance.rank === LEADER_RANK) {
+          const crown = el('button', 'link-button', t('Передать лидерство'));
           crown.type = 'button';
           confirming(crown, t('Точно передать?'), () => void act('transfer', at));
-          actions.append(rank, crown);
+          actions.append(crown);
         }
-        const mayKick = !member.me && (alliance.rank === 'leader' || (alliance.rank === 'officer' && member.rank === 'member'));
-        if (mayKick) {
+        if (!member.me && canKick(alliance.rank, member.rank)) {
           const kick = el('button', 'link-button', t('Исключить'));
           kick.type = 'button';
           confirming(kick, t('Точно исключить?'), () => void act('kick', at));
@@ -589,6 +653,8 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
       }
     }
 
+    renderPoints(now);
+    renderShop(now);
     renderCenter(alliance.centerLevel, alliance.trophies, manages);
     renderRallies();
 
@@ -625,6 +691,118 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
     }
     requestCard.hidden = alliance.requests.length === 0;
     renderChat();
+  }
+
+  let giftSignature = '';
+  let pointsLogSignature = '';
+  /** The points card: the treasury, the player's own points, the leader's form, the journal. */
+  function renderPoints(now: number): void {
+    const alliance = view!.alliance!;
+    const { points } = options.balance.alliance;
+    const city = store.view().city;
+    setText(pointsTreasury, t`В казне: ${formatAmount(alliance.points)}`);
+    setText(pointsMine, t`У вас: ${formatAmount(allyPoints(city))} · за помощь сегодня ${helpPointsToday(city, now)} из ${points.helpDailyCap}`);
+    setText(
+      pointsHint,
+      alliance.rank === LEADER_RANK
+        ? t('Казна пополняется за боссов, форты и ворота, отбитые у чудовищ, и за цели мероприятий участников. Раздаёте очки вы; каждый тратит свои в магазине.')
+        : t`Казна пополняется за боссов, форты и ворота, отбитые у чудовищ, и за цели мероприятий участников. Очки из казны раздаёт лидер. За каждую помощь союзнику вы сами получаете ${points.perHelp}.`,
+    );
+    giftBox.hidden = alliance.rank !== LEADER_RANK;
+    // The list of members is rebuilt only when the roster changes: a choice must not jump under the finger.
+    const signature = JSON.stringify(alliance.roster.map((m) => [m.name, m.x, m.y]));
+    if (signature !== giftSignature) {
+      giftSignature = signature;
+      const chosen = giftWho.value;
+      giftWho.textContent = '';
+      for (const member of alliance.roster) {
+        const option = el('option', '', member.me ? t`${member.name} (вы)` : member.name);
+        option.value = `${member.x}:${member.y}`;
+        giftWho.append(option);
+      }
+      if ([...giftWho.options].some((o) => o.value === chosen)) giftWho.value = chosen;
+    }
+    const logSignature = JSON.stringify(alliance.pointsLog.slice(0, 10));
+    if (logSignature !== pointsLogSignature) {
+      pointsLogSignature = logSignature;
+      pointsLog.textContent = '';
+      for (const line of alliance.pointsLog.slice(0, 10)) {
+        const amount = formatAmount(line.amount);
+        const text =
+          line.kind === 'gift'
+            ? line.name
+              ? t`Подарок лидера: ${line.name}, ${amount}`
+              : t`Подарок лидера: всем по ${amount}`
+            : line.kind === 'boss'
+              ? t`+${amount} · босс, сбор игрока ${line.name}`
+              : line.kind === 'fort'
+                ? t`+${amount} · отбито у чудовищ, сбор игрока ${line.name}`
+                : t`+${amount} · цель мероприятия, ${line.name}`;
+        pointsLog.append(el('div', 'b-note', text));
+      }
+    }
+    pointsLog.hidden = alliance.pointsLog.length === 0;
+    setText(shopToggle, shopCard.hidden ? t('Магазин альянса') : t('Скрыть магазин'));
+  }
+
+  let shopSignature = '';
+  /** The shop card: each lot with its price and how many are left today. */
+  function renderShop(now: number): void {
+    if (shopCard.hidden) return;
+    const { balance } = options;
+    const city = store.view().city;
+    const mine = allyPoints(city);
+    setText(shopHint, t`Ваши очки: ${formatAmount(mine)}. Покупки ложатся в инвентарь; пределы обновляются в 00:00 UTC.`);
+    const signature = JSON.stringify([mine, city.allyShop ?? null, Math.floor(now / 86_400_000)]);
+    if (signature === shopSignature) return;
+    shopSignature = signature;
+    shopList.textContent = '';
+    for (const lot of balance.alliance.shop) {
+      const def = itemDef(balance, lot.item);
+      if (!def) continue;
+      const left = lot.daily - boughtToday(city, lot.item, now);
+      const row = el('article', 'b-row');
+      const head = el('div', 'b-head');
+      head.append(el('h3', '', itemName(balance, def)), el('span', 'b-level', t`${formatAmount(lot.price)} оч.`));
+      const line = el('div', 'b-action');
+      const note = el('div', 'b-note', t`Сегодня осталось ${left} из ${lot.daily}`);
+      const buy = el('button', 'b-button', t('Купить'));
+      buy.type = 'button';
+      buy.disabled = left <= 0 || mine < lot.price;
+      buy.addEventListener('click', () => void buyLot(lot.item, itemName(balance, def)));
+      line.append(note, buy);
+      row.append(head, line);
+      shopList.append(row);
+    }
+  }
+
+  async function buyLot(item: string, name: string): Promise<void> {
+    if (busy) return;
+    busy = true;
+    try {
+      await store.run(() => api.buyAllianceItem(item));
+      showToast(t`Куплено: ${name}. Предмет в инвентаре`);
+    } catch (error) {
+      const code = error instanceof ApiError ? error.code : 'network';
+      showToast(t(ERROR_TEXT[code] ?? 'Не получилось. Попробуйте ещё раз'));
+    } finally {
+      busy = false;
+      shopSignature = '';
+      render();
+    }
+  }
+
+  /** The leader's gift: to the chosen member, or the same to each. */
+  function gift(all: boolean): void {
+    const amount = Number(giftAmount.value);
+    if (!Number.isInteger(amount) || amount < 1) return showToast(t(ERROR_TEXT.bad_amount!));
+    const [x, y] = giftWho.value.split(':').map(Number);
+    void act('points/give', all ? { all: true, amount } : { x, y, amount }).then((done) => {
+      if (done) {
+        giftAmount.value = '';
+        showToast(t('Очки выданы'));
+      }
+    });
   }
 
   /** The centre card: what it gives now, what the next level costs and gives, and who may raise it. */
@@ -789,6 +967,13 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
   doorButton.addEventListener('click', () => void act('settings', { open: !(view?.alliance?.open ?? true) }));
   helpAll.addEventListener('click', () => void act('help/all'));
   centerButton.addEventListener('click', () => void act('center'));
+  giftOne.addEventListener('click', () => gift(false));
+  confirming(giftAll, t('Точно выдать каждому?'), () => gift(true));
+  shopToggle.addEventListener('click', () => {
+    shopCard.hidden = !shopCard.hidden;
+    shopSignature = '';
+    render();
+  });
   confirming(leaveButton, t('Точно покинуть альянс?'), () => {
     void act('leave').then((done) => {
       if (done) messages = [];

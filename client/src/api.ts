@@ -15,6 +15,7 @@ import type {
   AllianceView,
   ChatMessageView,
   CityResponse,
+  DmChatView,
   TradeResponse,
   LoginResponse,
   MapStateResponse,
@@ -103,6 +104,8 @@ export interface Api {
   demolish(plot: number): Promise<CityResponse>;
   /** Gives the market `amount` of one resource for another; the answer says what came back. */
   trade(give: string, get: string, amount: number): Promise<TradeResponse>;
+  /** Buys an item in the alliance shop for the player's own alliance points (Р-143). */
+  buyAllianceItem(item: string): Promise<CityResponse>;
   /** The secret shop's current assortment: the server rolls a new one when the old one's time is over (Р-139). */
   openSecretShop(): Promise<CityResponse>;
   /** Buys a lot of the shelf the player sees, seen as `offer` for `price`. */
@@ -202,6 +205,15 @@ export interface Api {
   /** Messages of the world chat newer than `afterId`: every player reads it. */
   worldChat(afterId: number): Promise<ChatMessageView[]>;
   sayWorld(text: string): Promise<void>;
+  /** The player's private conversations (Р-142), the newest word first. */
+  dmList(): Promise<DmChatView[]>;
+  /** Opens a conversation with the owner of the castle on (x, y), or with the writer of a chat message. */
+  dmOpen(target: { x: number; y: number } | { message: number }): Promise<DmChatView>;
+  /** Words of a conversation newer than `afterId`; the server counts them read. */
+  dmMessages(chatId: number, afterId: number): Promise<ChatMessageView[]>;
+  dmSay(chatId: number, text: string): Promise<void>;
+  /** Closes (or opens again) the way for the other side to write to the player. */
+  dmBlock(chatId: number, on: boolean): Promise<DmChatView>;
   /** Sends a bug report or an idea to the owner (Р-109); the release of the page is added here. */
   sendFeedback(report: FeedbackRequest): Promise<void>;
   /** The player's latest reports and the owner's answers. */
@@ -469,6 +481,9 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     async trade(give, get, amount) {
       return track(await authed<TradeResponse>('/api/market/trade', { method: 'POST', body: JSON.stringify({ give, get, amount }) }));
     },
+    async buyAllianceItem(item) {
+      return track(await authed<CityResponse>('/api/alliance-shop/buy', { method: 'POST', body: JSON.stringify({ item }) }));
+    },
     async openSecretShop() {
       return track(await authed<CityResponse>('/api/secret-shop/open', { method: 'POST', body: '{}' }));
     },
@@ -627,6 +642,21 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     },
     async sayWorld(text) {
       await authed<{ id: number }>('/api/world/chat', { method: 'POST', body: JSON.stringify({ text }) });
+    },
+    async dmList() {
+      return (await authed<{ chats: DmChatView[] }>('/api/dm', { method: 'GET' })).chats;
+    },
+    async dmOpen(target) {
+      return (await authed<{ chat: DmChatView }>('/api/dm/open', { method: 'POST', body: JSON.stringify(target) })).chat;
+    },
+    async dmMessages(chatId, afterId) {
+      return (await authed<{ messages: ChatMessageView[] }>(`/api/dm/messages?chat=${chatId}&after=${afterId}`, { method: 'GET' })).messages;
+    },
+    async dmSay(chatId, text) {
+      await authed<{ id: number }>('/api/dm/say', { method: 'POST', body: JSON.stringify({ chat: chatId, text }) });
+    },
+    async dmBlock(chatId, on) {
+      return (await authed<{ chat: DmChatView }>('/api/dm/block', { method: 'POST', body: JSON.stringify({ chat: chatId, on }) })).chat;
     },
     mapState(cx, cy) {
       return authed<MapStateResponse>(`/api/map/state/${cx}/${cy}`, { method: 'GET' });

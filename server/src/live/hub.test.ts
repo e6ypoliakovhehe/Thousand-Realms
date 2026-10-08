@@ -241,9 +241,9 @@ test('the watched store tells who is touched by a march: its owner, the castle i
 
   // An ally joins a rally: the leader and the alliance hear.
   const alliance = store.alliances.create({ name: 'Сбор', nameKey: 'сбор', tag: 'СБ', tagKey: 'сб', open: true, now: 0 });
-  store.alliances.addMember(alliance, 1, 'leader', 0);
+  store.alliances.addMember(alliance, 1, 5, 0);
   store.createPlayerWithCity(3, 'Союзник', city, 12, 12, 0);
-  store.alliances.addMember(alliance, 3, 'member', 0);
+  store.alliances.addMember(alliance, 3, 1, 0);
   const leader = store.insertMarch(march(1, 'rally', [10, 10], [60, 60], { state: 'waiting' as March['state'] }));
   live.calls.length = 0;
   store.insertMarch(march(3, 'rally', [12, 12], [10, 10], { rallyId: leader.id }));

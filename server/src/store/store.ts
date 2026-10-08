@@ -26,6 +26,8 @@ import type { AnticheatStore } from './anticheatStore.ts';
 import { STATS_SCHEMA, createStatsStore } from './statsStore.ts';
 import type { StatsStore } from './statsStore.ts';
 import { ALLIANCE_SCHEMA, createAllianceStore } from './allianceStore.ts';
+import { DM_SCHEMA, ERASE_DM, createDmStore } from './dmStore.ts';
+import type { DmStore } from './dmStore.ts';
 import type { AllianceStore, MessageRow } from './allianceStore.ts';
 
 /**
@@ -224,6 +226,8 @@ export interface StoredNode extends NodeState {
 export interface Store {
   /** Alliances: members, requests, help, chat. */
   alliances: AllianceStore;
+  /** Private conversations of two players (Р-142). */
+  dms: DmStore;
   /** Ways into accounts, e-mail codes, browsers that take notifications (Р-092, Р-093). */
   accounts: AccountStore;
   /** The journal of actions, transfers between players and the pairs the search found (Р-101). */
@@ -1021,6 +1025,22 @@ export const MIGRATIONS: readonly string[] = [
   UPDATE bosses SET fighters_left = (fighters_left + 9) / 10;
   UPDATE transfers SET amount = (amount + 9) / 10 WHERE kind = 'reinforce';
 `,
+  DM_SCHEMA,
+  `
+  -- Ranks R1–R5 (Р-143): the leader is R5, an officer R4, everybody else R1. The treasury of alliance
+  -- points and its journal: what came in and what the leader gave to whom.
+  UPDATE alliance_members SET rank = CASE rank WHEN 'leader' THEN '5' WHEN 'officer' THEN '4' WHEN 'member' THEN '1' ELSE rank END;
+  ALTER TABLE alliances ADD COLUMN points INTEGER NOT NULL DEFAULT 0 CHECK (points >= 0);
+  CREATE TABLE alliance_points_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    alliance_id INTEGER NOT NULL REFERENCES alliances(id),
+    at INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    name TEXT NOT NULL,
+    amount INTEGER NOT NULL
+  );
+  CREATE INDEX alliance_points_log_of ON alliance_points_log (alliance_id, id);
+`,
   GIFT_SCHEMA,
 ];
 
@@ -1260,6 +1280,7 @@ export function openStore(path: string): Store {
     ...ERASE_ACCOUNT,
     ...ERASE_ANTICHEAT,
     ...ERASE_FEEDBACK,
+    ...ERASE_DM,
     ...ERASE_GIFTS,
     'DELETE FROM cities WHERE player_id = ?',
     'DELETE FROM players WHERE id = ?',
@@ -1543,6 +1564,7 @@ export function openStore(path: string): Store {
 
   const store: Store = {
     alliances: createAllianceStore(db),
+    dms: createDmStore(db),
     accounts: createAccountStore(db),
     anticheat: createAnticheatStore(db),
     feedback: createFeedbackStore(db),

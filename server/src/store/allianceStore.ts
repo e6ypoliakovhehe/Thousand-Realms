@@ -18,6 +18,8 @@ export interface AllianceRow {
   centerLevel: number;
   /** Trophies from bosses in the treasury, not yet spent on the centre. */
   trophies: number;
+  /** Alliance points in the treasury, not yet given out by the leader (Р-143). */
+  points: number;
 }
 
 export interface AllianceListRow extends AllianceRow {
@@ -76,6 +78,23 @@ export interface MessageRow {
   at: number;
 }
 
+/**
+ * A line of the journal of the alliance's points (Р-143): what came into the treasury and from whom
+ * (`boss`, `fort`, `event`), or what the leader gave to whom (`gift`).
+ */
+export type PointsKind = 'boss' | 'fort' | 'event' | 'gift';
+
+export interface PointsLogRow {
+  at: number;
+  kind: PointsKind;
+  /** Who earned the points, or who got them. */
+  name: string;
+  amount: number;
+}
+
+/** Lines of the journal an alliance keeps. */
+export const POINTS_LOG_KEPT = 30;
+
 /** A banner of an alliance on the map (Р-087), with the tag the map writes under it. */
 export interface FlagRow {
   id: number;
@@ -96,6 +115,10 @@ export interface AllianceStore {
   update(id: number, open: boolean, notice: string): void;
   /** Adds trophies from a killed boss to the treasury. */
   addTrophies(id: number, trophies: number): void;
+  /** Adds alliance points to the treasury, or takes them out when negative, and writes the line of the journal. */
+  addPoints(id: number, amount: number, line: PointsLogRow): void;
+  /** The journal of the alliance's points, the newest first. */
+  pointsLog(id: number): PointsLogRow[];
   /** Writes the centre's new level and what is left in the treasury after paying for it. */
   setCenter(id: number, level: number, trophies: number): void;
   /** The owner of the game renames an alliance. The keys must be free. */
@@ -241,6 +264,7 @@ export function createAllianceStore(db: DatabaseSync): AllianceStore {
     createdAt: Number(row.created_at),
     centerLevel: Number(row.center_level ?? 0),
     trophies: Number(row.trophies ?? 0),
+    points: Number(row.points ?? 0),
   });
   const toHelp = (row: Row): HelpRow => ({
     id: Number(row.id),
@@ -257,18 +281,25 @@ export function createAllianceStore(db: DatabaseSync): AllianceStore {
   });
 
   const insertAlliance = db.prepare('INSERT INTO alliances (name, name_key, tag, tag_key, open, notice, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
-  const selectAlliance = db.prepare('SELECT id, name, tag, open, notice, created_at, center_level, trophies FROM alliances WHERE id = ?');
+  const selectAlliance = db.prepare('SELECT id, name, tag, open, notice, created_at, center_level, trophies, points FROM alliances WHERE id = ?');
   const addAllianceTrophies = db.prepare('UPDATE alliances SET trophies = trophies + ? WHERE id = ?');
+  const addAlliancePoints = db.prepare('UPDATE alliances SET points = points + ? WHERE id = ?');
+  const insertPointsLine = db.prepare('INSERT INTO alliance_points_log (alliance_id, at, kind, name, amount) VALUES (?, ?, ?, ?, ?)');
+  const trimPointsLog = db.prepare(
+    `DELETE FROM alliance_points_log WHERE alliance_id = ? AND id NOT IN
+       (SELECT id FROM alliance_points_log WHERE alliance_id = ? ORDER BY id DESC LIMIT ?)`,
+  );
+  const selectPointsLog = db.prepare('SELECT at, kind, name, amount FROM alliance_points_log WHERE alliance_id = ? ORDER BY id DESC');
   const updateCenter = db.prepare('UPDATE alliances SET center_level = ?, trophies = ? WHERE id = ?');
   const selectByKey = db.prepare('SELECT 1 AS hit FROM alliances WHERE name_key = ?');
   const selectByTag = db.prepare('SELECT 1 AS hit FROM alliances WHERE tag_key = ?');
   const updateAlliance = db.prepare('UPDATE alliances SET open = ?, notice = ? WHERE id = ?');
   const renameAlliance = db.prepare('UPDATE alliances SET name = ?, name_key = ?, tag = ?, tag_key = ? WHERE id = ?');
   const selectByEither = db.prepare('SELECT id FROM alliances WHERE name_key = ? OR tag_key = ?');
-  const LIST = `SELECT a.id, a.name, a.tag, a.open, a.notice, a.created_at, a.center_level, a.trophies,
+  const LIST = `SELECT a.id, a.name, a.tag, a.open, a.notice, a.created_at, a.center_level, a.trophies, a.points,
                        (SELECT COUNT(*) FROM alliance_members m WHERE m.alliance_id = a.id) AS members,
                        COALESCE((SELECT p.name FROM alliance_members m JOIN players p ON p.id = m.player_id
-                                  WHERE m.alliance_id = a.id AND m.rank = 'leader' LIMIT 1), '') AS leader_name
+                                  WHERE m.alliance_id = a.id AND m.rank = '5' LIMIT 1), '') AS leader_name
                   FROM alliances a`;
   const listAll = db.prepare(`${LIST} ORDER BY members DESC, a.id LIMIT ?`);
   // The query is matched as plain text: % and _ in it mean themselves.
@@ -280,7 +311,7 @@ export function createAllianceStore(db: DatabaseSync): AllianceStore {
     `SELECT m.player_id, p.name, m.rank, m.joined_at, c.x, c.y, c.castle_level
        FROM alliance_members m JOIN players p ON p.id = m.player_id JOIN cities c ON c.player_id = m.player_id
       WHERE m.alliance_id = ?
-      ORDER BY CASE m.rank WHEN 'leader' THEN 0 WHEN 'officer' THEN 1 ELSE 2 END, m.joined_at, m.player_id`,
+      ORDER BY CAST(m.rank AS INTEGER) DESC, m.joined_at, m.player_id`,
   );
   const countMembersOf = db.prepare('SELECT COUNT(*) AS n FROM alliance_members WHERE alliance_id = ?');
   const insertMember = db.prepare('INSERT INTO alliance_members (player_id, alliance_id, rank, joined_at) VALUES (?, ?, ?, ?)');
@@ -359,7 +390,7 @@ export function createAllianceStore(db: DatabaseSync): AllianceStore {
     readyAt: Number(row.ready_at),
   });
 
-  const wipe = ['alliance_requests', 'alliance_helps', 'alliance_messages', 'alliance_bans', 'alliance_flags', 'forts'].map((table) => db.prepare(`DELETE FROM ${table} WHERE alliance_id = ?`));
+  const wipe = ['alliance_requests', 'alliance_helps', 'alliance_messages', 'alliance_bans', 'alliance_flags', 'alliance_points_log', 'forts'].map((table) => db.prepare(`DELETE FROM ${table} WHERE alliance_id = ?`));
   const deleteAlliance = db.prepare('DELETE FROM alliances WHERE id = ?');
 
   return {
@@ -381,6 +412,13 @@ export function createAllianceStore(db: DatabaseSync): AllianceStore {
     addTrophies(id, trophies) {
       addAllianceTrophies.run(trophies, id);
     },
+    addPoints(id, amount, line) {
+      addAlliancePoints.run(amount, id);
+      insertPointsLine.run(id, line.at, line.kind, line.name, line.amount);
+      trimPointsLog.run(id, id, POINTS_LOG_KEPT);
+    },
+    pointsLog: (id) =>
+      (selectPointsLog.all(id) as Row[]).map((row) => ({ at: Number(row.at), kind: String(row.kind) as PointsKind, name: String(row.name), amount: Number(row.amount) })),
     setCenter(id, level, trophies) {
       updateCenter.run(level, trophies, id);
     },
@@ -400,13 +438,13 @@ export function createAllianceStore(db: DatabaseSync): AllianceStore {
 
     membership(playerId) {
       const row = selectMembership.get(playerId) as Row | undefined;
-      return row ? { allianceId: Number(row.alliance_id), rank: String(row.rank) as AllianceRank, joinedAt: Number(row.joined_at) } : null;
+      return row ? { allianceId: Number(row.alliance_id), rank: Number(row.rank) as AllianceRank, joinedAt: Number(row.joined_at) } : null;
     },
     members(allianceId) {
       return (selectMembers.all(allianceId) as Row[]).map((row) => ({
         playerId: Number(row.player_id),
         name: String(row.name),
-        rank: String(row.rank) as AllianceRank,
+        rank: Number(row.rank) as AllianceRank,
         joinedAt: Number(row.joined_at),
         x: Number(row.x),
         y: Number(row.y),
@@ -415,14 +453,15 @@ export function createAllianceStore(db: DatabaseSync): AllianceStore {
     },
     countMembers: (allianceId) => Number((countMembersOf.get(allianceId) as Row).n),
     addMember(allianceId, playerId, rank, now) {
-      insertMember.run(playerId, allianceId, rank, now);
+      // Kept as text, '1'…'5': a number of JavaScript would be written as '5.0'.
+      insertMember.run(playerId, allianceId, String(rank), now);
       firstAlliance.run(playerId, now);
     },
     removeMember(playerId) {
       deleteMember.run(playerId);
     },
     setRank(playerId, rank) {
-      updateRank.run(rank, playerId);
+      updateRank.run(String(rank), playerId);
     },
 
     ban(allianceId, playerId, until) {
