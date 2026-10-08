@@ -417,6 +417,82 @@ body.probe .screen {
   grid-template-columns: repeat(4, 1fr);
 }
 
+/* A letter with a gift (Р-144): what it holds, one line each, and «Забрать». */
+.gift-label {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--ink-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.gift-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gift-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px 6px 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.gift-item-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink-dim);
+}
+
+.gift-item-icon .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.gift-item-icon.res-food,
+.gift-item-icon.res-wood,
+.gift-item-icon.res-stone,
+.gift-item-icon.res-gold {
+  color: var(--tone);
+}
+
+.gift-item-icon.gift-gem {
+  color: var(--crystal);
+}
+
+.gift-item-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.gift-item-count {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.gift-action {
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.gift-state {
+  font-size: 13px;
+  color: var(--ink-dim);
+  font-variant-numeric: tabular-nums;
+}
+
 /* The quests tab: the day, the newcomer's chain and the feats, as cards like the mail's. */
 .research-tabs.quests-tabs {
   grid-template-columns: repeat(3, 1fr);
