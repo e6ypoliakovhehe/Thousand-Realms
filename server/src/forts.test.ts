@@ -122,6 +122,10 @@ test('a strong rally takes the fort: the alliance produces more, the fort paints
   assert.equal(report!.taken, true);
   assert.equal(report!.holderTag, null);
   assert.equal(report!.attackerTag, 'СТ');
+  // Taken from its monsters, it brings points to the treasury (Р-143).
+  const treasury = game.alliance.view(1).alliance!;
+  assert.equal(treasury.points, balance.alliance.points.forts.fort);
+  assert.deepEqual(treasury.pointsLog.map((l) => [l.kind, l.amount]), [['fort', balance.alliance.points.forts.fort]]);
   assert.equal(fortReports(game, 2)[0]!.outcome, 'won', 'every member of the rally reads the battle');
   assert.ok(w.sent.some((s) => s.to === 3 && s.event.kind === 'fort' && s.event.outcome === 'won'));
   assert.equal(store.fortRecord(FORT.x, FORT.y)?.allianceId, w.ours);
@@ -201,6 +205,7 @@ test('members guard the fort they hold; another alliance takes it after the peac
   assert.ok(w.sent.some((s) => s.to === 2 && s.event.kind === 'fort' && s.event.side === 'defence'));
   assert.equal(game.getCity(2).marches.some((m) => m.id === guard.id), false, 'the guard fell');
   assert.equal(store.fortRecord(FORT.x, FORT.y)?.allianceId, rivals);
+  assert.equal(game.alliance.view(4).alliance!.points, 0, 'a fort taken from another alliance brings no points');
   for (const id of [1, 2, 3]) assert.equal(game.getCity(id).city.fortPct, 0);
   for (const id of [4, 5]) assert.equal(game.getCity(id).city.fortPct, balance.forts.fort.productionPct);
   store.close();

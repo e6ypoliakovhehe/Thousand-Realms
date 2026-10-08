@@ -501,6 +501,20 @@ export interface Balance {
     centerTrophies: number[];
     /** The bonus to the march size of every member, percent, by the level of the centre. Index = level - 1. */
     centerMarchPct: number[];
+    /** What brings alliance points to the treasury (Р-143). */
+    points: {
+      /** For each trophy of a boss the alliance kills. */
+      perTrophy: number;
+      /** For a fort or a gate taken from its garrison of monsters, not from another alliance. */
+      forts: { fort: number; fortress: number; outerGate: number; innerGate: number; throneGate: number };
+      /** For each goal of an event a member takes, by the goal's index. */
+      eventGoals: number[];
+      /** Straight to the helper's own points, not the treasury: for each help with an ally's order, up to the cap a day. */
+      perHelp: number;
+      helpDailyCap: number;
+    };
+    /** The alliance shop: an item of the table for points, and how many of it one player may buy a day. */
+    shop: { item: string; price: number; daily: number }[];
   };
   /** Land of alliances: banners on the map paint the tiles around them. */
   territory: {

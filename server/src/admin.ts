@@ -44,7 +44,7 @@ export interface PlayerCard {
   shieldLeftMs: number;
   marches: { kind: string; state: string; toX: number; toY: number; nextEventAt: number }[];
   reports: number;
-  alliance: { name: string; tag: string; rank: string } | null;
+  alliance: { name: string; tag: string; rank: number } | null;
   /** Soldiers of allies standing in the castle. */
   guests: number;
 }

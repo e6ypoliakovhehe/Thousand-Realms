@@ -71,8 +71,13 @@ test('the table of the event, the goals, and the places given out once when it e
 
   // Goals.
   assert.deepEqual(game.takeEventGoal(3, 0), { ok: false, reason: 'not_enough_points' });
+  // A goal taken by a member brings points to his alliance's treasury (Р-143).
+  const allianceId = store.alliances.create({ name: 'Ловцы', nameKey: 'ловцы', tag: 'ЛВ', tagKey: 'лв', open: true, now: clock.now });
+  store.alliances.addMember(allianceId, 1, 5, clock.now);
   const goal = game.takeEventGoal(1, 0);
   assert.ok(goal.ok);
+  assert.equal(store.alliances.byId(allianceId)!.points, balance.alliance.points.eventGoals[0]);
+  assert.deepEqual(store.alliances.pointsLog(allianceId).map((l) => [l.kind, l.name]), [['event', 'Охотник']]);
   assert.deepEqual(game.takeEventGoal(1, 0), { ok: false, reason: 'taken' });
 
   // The end: the places are given out at the moment it ended, however late the server looks,

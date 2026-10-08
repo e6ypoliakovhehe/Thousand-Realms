@@ -1,4 +1,5 @@
 import { decodeFog, sees } from '../../shared/src/fog.ts';
+import { isAllianceRank, LEADER_RANK } from '../../shared/src/alliance.ts';
 import { existsSync, rmSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { HERO_IDS } from '../../shared/src/balance/types.ts';
@@ -99,7 +100,12 @@ export function checkUpgrade(livePath: string, copyPath: string, balance: Balanc
           const quest = currentQuest(view.city, balance);
           if (quest) questProgress(view.city, quest, balance);
           feats(view.city, balance);
-          game.alliance.view(player.id);
+          // Ranks R1–R5 (Р-143): every member of the old world holds one, each alliance has exactly one R5.
+          const ally = game.alliance.view(player.id).alliance;
+          if (ally) {
+            if (!isAllianceRank(ally.rank)) throw new Error(`ранг в альянсе: ${String(ally.rank)}`);
+            if (ally.roster.filter((m) => m.rank === LEADER_RANK).length !== 1) throw new Error(`в альянсе ${ally.id} не один лидер`);
+          }
           // Every account has a way in (Р-092): a player nobody can log into is a lost player.
           if (store.accounts.loginsOf(player.id).length === 0 && store.accounts.telegramOf(player.id) === null) {
             throw new Error('у аккаунта нет ни одного способа входа');

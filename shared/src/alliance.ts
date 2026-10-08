@@ -7,26 +7,38 @@ import type { CityState, OrderHelp } from './city.ts';
  * builders and scholars. Pure rules; who is in which alliance is kept by the server.
  */
 
-export const ALLIANCE_RANKS = ['leader', 'officer', 'member'] as const;
+/**
+ * Ranks R1–R5 (Р-143), as in Rise of Kingdoms. R5 is the leader, one per alliance; R4 are the
+ * officers. R4 and R5 run the alliance; R1–R3 differ by name only for now.
+ */
+export const ALLIANCE_RANKS = [1, 2, 3, 4, 5] as const;
 export type AllianceRank = (typeof ALLIANCE_RANKS)[number];
+export const LEADER_RANK = 5;
+/** The rank a newcomer gets. */
+export const NEWCOMER_RANK = 1;
+/** From this rank a member runs the alliance. */
+const OFFICER_RANK = 4;
 
 export function isAllianceRank(value: unknown): value is AllianceRank {
-  return typeof value === 'string' && (ALLIANCE_RANKS as readonly string[]).includes(value);
+  return typeof value === 'number' && (ALLIANCE_RANKS as readonly number[]).includes(value);
 }
 
-/** Higher = more rights. */
-export function rankWeight(rank: AllianceRank): number {
-  return rank === 'leader' ? 2 : rank === 'officer' ? 1 : 0;
-}
-
-/** Accepting newcomers, turning them down, writing the notice, opening and closing the doors. */
+/** Accepting newcomers, turning them down, writing the notice, opening and closing the doors, banners. */
 export function canManage(rank: AllianceRank): boolean {
-  return rankWeight(rank) >= 1;
+  return rank >= OFFICER_RANK;
 }
 
-/** One may remove only those below oneself: an officer a member, the leader anyone but himself. */
+/** One may remove only those below oneself, and only from R4: an officer one of R1–R3, the leader anyone but himself. */
 export function canKick(actor: AllianceRank, target: AllianceRank): boolean {
-  return rankWeight(actor) > rankWeight(target);
+  return canManage(actor) && actor > target;
+}
+
+/**
+ * May `actor` move a member of rank `from` to rank `to`? Only below oneself, both ways: R4 moves
+ * R1–R3 among R1–R3, the leader anybody among R1–R4. R5 is passed on only by `transfer`.
+ */
+export function canSetRank(actor: AllianceRank, from: AllianceRank, to: AllianceRank): boolean {
+  return canManage(actor) && from < actor && to < actor && to !== from;
 }
 
 // ---- Names

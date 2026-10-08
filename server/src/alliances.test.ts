@@ -63,14 +63,14 @@ test('founding an alliance: an embassy, a free name and tag, and the founder is 
   const founded = ok(a.create(1, '  Северные   волки ', 'вк', true)).view;
   assert.equal(founded.alliance!.name, 'Северные волки');
   assert.equal(founded.alliance!.tag, 'ВК');
-  assert.equal(founded.alliance!.rank, 'leader');
+  assert.equal(founded.alliance!.rank, 5);
   assert.equal(founded.alliance!.open, true);
   assert.equal(founded.alliance!.members, 1);
   assert.equal(founded.alliance!.maxMembers, balance.alliance.maxMembers);
   assert.equal(founded.alliance!.leaderName, 'Анна');
-  assert.deepEqual(roster(founded), ['Анна:leader']);
+  assert.deepEqual(roster(founded), ['Анна:5']);
   assert.equal(founded.alliance!.roster[0]!.me, true);
-  assert.deepEqual(game.getCity(1).alliance, { id: founded.alliance!.id, name: 'Северные волки', tag: 'ВК', rank: 'leader', toHelp: 0, waiting: 0, lastMessageId: 0, centerLevel: 0 });
+  assert.deepEqual(game.getCity(1).alliance, { id: founded.alliance!.id, name: 'Северные волки', tag: 'ВК', rank: 5, toHelp: 0, waiting: 0, lastMessageId: 0, centerLevel: 0 });
   assert.equal(game.getCity(2).alliance, null);
 
   assert.deepEqual(a.create(1, 'Вторые', 'ВТ', true), { ok: false, reason: 'in_alliance' });
@@ -98,7 +98,7 @@ test('joining: an open alliance at once, a closed one through a request an offic
 
   assert.deepEqual(a.join(3, 999), { ok: false, reason: 'no_alliance' });
   for (const bad of ['1', null, undefined, 1.5, -1, {}, Number.NaN]) assert.deepEqual(a.join(3, bad), { ok: false, reason: 'no_alliance' }, String(bad));
-  assert.deepEqual(roster(ok(a.join(3, open)).view), ['Анна:leader', 'Вера:member']);
+  assert.deepEqual(roster(ok(a.join(3, open)).view), ['Анна:5', 'Вера:1']);
   assert.deepEqual(a.join(3, closed), { ok: false, reason: 'in_alliance' });
 
   // A request: the applicant is not a member yet, and sees where he has applied.
@@ -120,7 +120,7 @@ test('joining: an open alliance at once, a closed one through a request an offic
   assert.deepEqual(a.accept(1, at(4).x, at(4).y), { ok: false, reason: 'no_request' }, 'another alliance');
   assert.deepEqual(a.accept(2, at(6).x, at(6).y), { ok: false, reason: 'no_request' });
   assert.deepEqual(a.accept(2, '5', 5), { ok: false, reason: 'no_request' });
-  assert.deepEqual(roster(ok(a.accept(2, at(4).x, at(4).y)).view), ['Борис:leader', 'Глеб:member']);
+  assert.deepEqual(roster(ok(a.accept(2, at(4).x, at(4).y)).view), ['Борис:5', 'Глеб:1']);
   assert.deepEqual(a.view(4).applied, []);
   assert.equal(game.getCity(4).alliance!.tag, 'ЗК');
   assert.deepEqual(ok(a.decline(2, at(5).x, at(5).y)).view.alliance!.requests, []);
@@ -168,25 +168,25 @@ test('ranks: the leader appoints, removes and hands over; nobody removes his equ
   for (const p of [2, 3, 4]) ok(a.join(p, id));
   const pos = (p: number): [number, number] => [at(p).x, at(p).y];
 
-  assert.deepEqual(a.setRank(2, ...pos(3), 'officer'), { ok: false, reason: 'no_rights' });
-  assert.deepEqual(a.setRank(1, ...pos(2), 'leader'), { ok: false, reason: 'bad_rank' });
+  assert.deepEqual(a.setRank(2, ...pos(3), 4), { ok: false, reason: 'no_rights' });
+  assert.deepEqual(a.setRank(1, ...pos(2), 5), { ok: false, reason: 'bad_rank' });
   assert.deepEqual(a.setRank(1, ...pos(2), 'king'), { ok: false, reason: 'bad_rank' });
-  assert.deepEqual(a.setRank(1, ...pos(5), 'officer'), { ok: false, reason: 'no_member' }, 'not in this alliance');
-  assert.deepEqual(a.setRank(1, ...pos(1), 'member'), { ok: false, reason: 'no_member' }, 'not oneself');
-  assert.deepEqual(roster(ok(a.setRank(1, ...pos(2), 'officer')).view), ['Анна:leader', 'Борис:officer', 'Вера:member', 'Глеб:member']);
-  ok(a.setRank(1, ...pos(3), 'officer'));
+  assert.deepEqual(a.setRank(1, ...pos(5), 4), { ok: false, reason: 'no_member' }, 'not in this alliance');
+  assert.deepEqual(a.setRank(1, ...pos(1), 1), { ok: false, reason: 'no_member' }, 'not oneself');
+  assert.deepEqual(roster(ok(a.setRank(1, ...pos(2), 4)).view), ['Анна:5', 'Борис:4', 'Вера:1', 'Глеб:1']);
+  ok(a.setRank(1, ...pos(3), 4));
 
   // An officer removes a member, not another officer and not the leader; a member removes nobody.
   assert.deepEqual(a.kick(2, ...pos(3)), { ok: false, reason: 'no_rights' });
   assert.deepEqual(a.kick(2, ...pos(1)), { ok: false, reason: 'no_rights' });
   assert.deepEqual(a.kick(4, ...pos(3)), { ok: false, reason: 'no_rights' });
   assert.deepEqual(a.kick(5, ...pos(4)), { ok: false, reason: 'not_in_alliance' });
-  assert.deepEqual(roster(ok(a.kick(2, ...pos(4))).view), ['Анна:leader', 'Борис:officer', 'Вера:officer']);
+  assert.deepEqual(roster(ok(a.kick(2, ...pos(4))).view), ['Анна:5', 'Борис:4', 'Вера:4']);
   assert.equal(game.getCity(4).alliance, null);
   assert.deepEqual(a.kick(2, ...pos(4)), { ok: false, reason: 'no_member' });
 
   // Officers write the notice and open or close the doors; a member does not.
-  ok(a.setRank(1, ...pos(3), 'member'));
+  ok(a.setRank(1, ...pos(3), 1));
   assert.deepEqual(a.settings(3, false, 'моё'), { ok: false, reason: 'no_rights' });
   const set = ok(a.settings(2, false, '  Сбор   в 20:00\n<b>жирно</b>  ')).view.alliance!;
   assert.equal(set.open, false);
@@ -199,7 +199,7 @@ test('ranks: the leader appoints, removes and hands over; nobody removes his equ
   // The leader cannot walk away from his people; he hands the alliance over first.
   assert.deepEqual(a.leave(1), { ok: false, reason: 'leader_must_transfer' });
   assert.deepEqual(a.transfer(2, ...pos(3)), { ok: false, reason: 'no_rights' });
-  assert.deepEqual(roster(ok(a.transfer(1, ...pos(3))).view), ['Вера:leader', 'Анна:officer', 'Борис:officer']);
+  assert.deepEqual(roster(ok(a.transfer(1, ...pos(3))).view), ['Вера:5', 'Анна:4', 'Борис:4']);
   assert.equal(a.list(5, '')[0]!.leaderName, 'Вера');
   assert.equal(ok(a.leave(1)).view.alliance, null);
   assert.equal(ok(a.leave(2)).view.alliance, null);
@@ -210,6 +210,76 @@ test('ranks: the leader appoints, removes and hands over; nobody removes his equ
   assert.equal(store.alliances.total(), 0);
   assert.equal(ok(a.create(5, 'Дружина', 'ДР', true)).view.alliance!.members, 1);
   store.close();
+});
+
+test('ranks R1–R5: an officer moves ranks below his own, removes those below, and makes no officers (Р-143)', () => {
+  const { game, at } = world(5);
+  const a = game.alliance;
+  const id = ok(a.create(1, 'Пятеро', 'ПЯ', true)).view.alliance!.id;
+  for (const p of [2, 3, 4, 5]) ok(a.join(p, id));
+  const pos = (p: number): [number, number] => [at(p).x, at(p).y];
+  assert.deepEqual(roster(a.view(1)), ['Анна:5', 'Борис:1', 'Вера:1', 'Глеб:1', 'Дина:1']);
+  ok(a.setRank(1, ...pos(2), 4));
+  ok(a.setRank(2, ...pos(3), 3));
+  ok(a.setRank(2, ...pos(4), 2));
+  assert.deepEqual(roster(a.view(1)), ['Анна:5', 'Борис:4', 'Вера:3', 'Глеб:2', 'Дина:1'], 'from R5 down');
+  assert.deepEqual(a.setRank(2, ...pos(3), 4), { ok: false, reason: 'no_rights' }, 'an officer makes no officers');
+  assert.deepEqual(a.setRank(3, ...pos(5), 2), { ok: false, reason: 'no_rights' }, 'R3 moves nobody');
+  assert.deepEqual(a.setRank(1, ...pos(2), 5), { ok: false, reason: 'bad_rank' }, 'R5 only by handing over');
+  for (const bad of [0, 6, 2.5, '3', null]) assert.deepEqual(a.setRank(1, ...pos(3), bad), { ok: false, reason: 'bad_rank' }, String(bad));
+  assert.deepEqual(a.kick(3, ...pos(5)), { ok: false, reason: 'no_rights' }, 'R3 removes nobody');
+  // R4 accepts newcomers and puts up banners like the leader: it manages.
+  assert.equal(a.view(2).alliance!.rank, 4);
+  ok(a.kick(2, ...pos(3)));
+  ok(a.transfer(1, ...pos(2)));
+  assert.deepEqual(roster(a.view(1)), ['Борис:5', 'Анна:4', 'Глеб:2', 'Дина:1'], 'the old leader steps down to R4');
+});
+
+test('alliance points: the treasury fills, the leader gives, each spends his own in the shop (Р-143)', () => {
+  const { game, store, clock, at } = world(4);
+  const a = game.alliance;
+  const id = ok(a.create(1, 'Казна', 'КЗ', true)).view.alliance!.id;
+  for (const p of [2, 3]) ok(a.join(p, id));
+  const pos = (p: number): [number, number] => [at(p).x, at(p).y];
+  a.earnPoints(id, 'boss', 500, 'Анна');
+  a.earnPoints(id, 'event', 0, 'Борис');
+  const view = a.view(2).alliance!;
+  assert.equal(view.points, 500);
+  assert.deepEqual(view.pointsLog.map((l) => [l.kind, l.name, l.amount]), [['boss', 'Анна', 500]], 'nothing is written for nothing');
+
+  // Only the leader gives, whole numbers, no more than the treasury holds, to members only.
+  assert.deepEqual(a.givePoints(2, ...pos(3), 10), { ok: false, reason: 'no_rights' });
+  for (const bad of [0, -5, 1.5, '10', null, 1e12]) assert.deepEqual(a.givePoints(1, ...pos(2), bad), { ok: false, reason: 'bad_amount' }, String(bad));
+  assert.deepEqual(a.givePoints(1, ...pos(2), 501), { ok: false, reason: 'not_enough_points' });
+  assert.deepEqual(a.givePoints(1, ...pos(4), 10), { ok: false, reason: 'no_member' });
+  assert.equal(ok(a.givePoints(1, ...pos(2), 300)).view.alliance!.points, 200);
+  assert.equal(game.getCity(2).city.allyPoints, 300);
+  assert.deepEqual(a.givePointsAll(1, 100), { ok: false, reason: 'not_enough_points' }, 'three members, 300 > 200');
+  const all = ok(a.givePointsAll(1, 60)).view.alliance!;
+  assert.equal(all.points, 20);
+  assert.deepEqual(all.pointsLog.slice(0, 2).map((l) => [l.kind, l.name, l.amount]), [['gift', '', 60], ['gift', 'Борис', 300]]);
+  assert.deepEqual([1, 2, 3].map((p) => game.getCity(p).city.allyPoints), [60, 360, 60]);
+  assert.equal(store.anticheat.transfersSince(0).filter((t) => t.kind === 'points').length, 4, 'every gift is written down');
+
+  // The shop: own points, a daily limit, the items in the inventory; outside an alliance it is shut.
+  const lot = balance.alliance.shop.find((l) => l.item === 'speed_any_1h')!;
+  const before = game.getCity(2).city.items?.speed_any_1h ?? 0;
+  const bought = ok(game.buyAllianceItem(2, lot.item, undefined));
+  assert.equal(bought.view.city.allyPoints, 360 - lot.price);
+  assert.equal(bought.view.city.items?.speed_any_1h, before + 1);
+  for (let i = 1; i < lot.daily; i++) ok(game.buyAllianceItem(2, lot.item, 1));
+  assert.deepEqual(game.buyAllianceItem(2, lot.item, 1), { ok: false, reason: 'limit' });
+  assert.deepEqual(game.buyAllianceItem(2, 'crystals_10000', 1), { ok: false, reason: 'no_lot' }, 'no crystals for points');
+  assert.deepEqual(game.buyAllianceItem(3, 'shield_attack_24h', 1), { ok: false, reason: 'not_enough_points' });
+  assert.deepEqual(game.buyAllianceItem(4, 'speed_any_5m', 1), { ok: false, reason: 'not_in_alliance' });
+  // A new day: the limit is whole again.
+  clock.now += 86_400_000;
+  a.earnPoints(id, 'fort', 100, 'Анна');
+  ok(a.givePoints(1, ...pos(2), 100));
+  ok(game.buyAllianceItem(2, lot.item, undefined));
+  // Points stay with the player who leaves.
+  ok(a.leave(3));
+  assert.equal(game.getCity(3).city.allyPoints, 60);
 });
 
 test('allies cannot attack or scout each other, wear one colour on the map, and an army on the road turns back', () => {
@@ -309,6 +379,8 @@ test('help of the alliance: asked once, given once by each ally, the timer moves
   assert.equal(game.getCity(1).city.buildQueue!.finishAt, order.finishAt - cut);
   assert.deepEqual(game.getCity(1).city.buildQueue!.help, { count: 1, max });
   assert.deepEqual(a.help(2, helpId), { ok: false, reason: 'already_helped' });
+  // The helper earns alliance points himself, straight away (Р-143).
+  assert.equal(game.getCity(2).city.allyPoints, balance.alliance.points.perHelp);
   assert.equal(a.view(3).alliance!.helps[0]!.helped, false);
 
   // "Help everyone": every open request of the others, once; one's own is skipped.
@@ -477,7 +549,7 @@ test('everything about alliances lives in the database: a restart changes nothin
   const reborn = createGame({ store, balance, worldSeed: 777, now: () => clock.now });
   assert.deepEqual(reborn.alliance.view(1), before);
   assert.deepEqual(reborn.alliance.messages(2, 0)!.map((m) => m.text), ['записано']);
-  assert.deepEqual(reborn.getCity(2).alliance, { id, name: 'Вечные', tag: 'ВЧ', rank: 'member', toHelp: 0, waiting: 0, lastMessageId: 1, centerLevel: 0 });
+  assert.deepEqual(reborn.getCity(2).alliance, { id, name: 'Вечные', tag: 'ВЧ', rank: 1, toHelp: 0, waiting: 0, lastMessageId: 1, centerLevel: 0 });
   assert.throws(() => reborn.alliance.view(99), /unknown_player/);
   store.close();
 });
@@ -512,7 +584,7 @@ test('the city answer carries the news of the alliance: whom to help, who waits 
   assert.equal(game.getCity(1).alliance, null);
   ok(a.create(1, 'Вестники', 'ВЕ', true));
   ok(a.join(2, a.list(2, '')[0]!.id));
-  assert.deepEqual(game.getCity(2).alliance, { id: a.view(1).alliance!.id, name: 'Вестники', tag: 'ВЕ', rank: 'member', toHelp: 0, waiting: 0, lastMessageId: 0, centerLevel: 0 });
+  assert.deepEqual(game.getCity(2).alliance, { id: a.view(1).alliance!.id, name: 'Вестники', tag: 'ВЕ', rank: 1, toHelp: 0, waiting: 0, lastMessageId: 0, centerLevel: 0 });
 
   // A running order asks for help: the ally has one to answer, its owner has none.
   ok(game.upgrade(1, 'farm'));

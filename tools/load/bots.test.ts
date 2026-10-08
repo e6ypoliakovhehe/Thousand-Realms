@@ -73,10 +73,10 @@ test('the inspection of the world sees what is broken', () => {
   // Alliances: one with two leaders and a request for help nothing stands behind; an order marked by a player who is in none.
   const db = store.alliances;
   const allianceId = db.create({ name: 'Двое главных', nameKey: 'двое главных', tag: 'ДГ', tagKey: 'дг', open: true, now });
-  db.addMember(allianceId, 2, 'leader', now);
-  db.addMember(allianceId, 3, 'leader', now);
+  db.addMember(allianceId, 2, 5, now);
+  db.addMember(allianceId, 3, 5, now);
   game.ensurePlayer(4, 'Игрок 4');
-  db.addMember(allianceId, 4, 'boss' as 'member', now);
+  db.addMember(allianceId, 4, 7 as 1, now);
   db.addRequest(allianceId, 3, now);
   db.addHelp({ allianceId, playerId: 2, kind: 'build', startedAt: now - 5, finishAt: now + 60_000, max: 6, what: 'farm', level: 2 });
   const lonely = store.getCity(1)!.city;
@@ -110,7 +110,7 @@ test('the inspection of the world sees what is broken', () => {
   store.insertMarch({ ...guard, state: 'going', troops: { inf1: 1 }, toX: third3.x, toY: third3.y, nextEventAt: now + 1000 });
   const { found, count } = inspect(store, game, balance, now, [1, 2, 3, 4]);
   assert.equal(count, found.length);
-  for (const sign of ['food is -5', 'wood is', 'inf1 is 2.5', 'unknown soldier "dragon"', 'in a hospital for', 'trains -7', 'castle is at level 99', 'research "farming"', 'node 10:10 is held by march 424242', 'hero warlord is away, but 0 marches', 'hero rider has -1', 'unknown hero "ghost"', '2 leaders', 'asks to join, being in an alliance', 'the order is not there', 'but he is in none', 'helped 9 times of 6', 'has the rank "boss"', 'no request stands for it', 'helped 6 times of 6', 'soldiers of allies in a castle that holds', 'two armies of player 1', 'and they are not allies', 'has an event at', '(gather) stands in a castle', 'has no event to come', 'walks to his castle, and they are not allies']) {
+  for (const sign of ['food is -5', 'wood is', 'inf1 is 2.5', 'unknown soldier "dragon"', 'in a hospital for', 'trains -7', 'castle is at level 99', 'research "farming"', 'node 10:10 is held by march 424242', 'hero warlord is away, but 0 marches', 'hero rider has -1', 'unknown hero "ghost"', '2 leaders', 'asks to join, being in an alliance', 'the order is not there', 'but he is in none', 'helped 9 times of 6', 'has the rank "7"', 'no request stands for it', 'helped 6 times of 6', 'soldiers of allies in a castle that holds', 'two armies of player 1', 'and they are not allies', 'has an event at', '(gather) stands in a castle', 'has no event to come', 'walks to his castle, and they are not allies']) {
     assert.ok(found.some((line) => line.includes(sign)), `${sign} not found in: ${found.join(' | ')}`);
   }
   store.close();

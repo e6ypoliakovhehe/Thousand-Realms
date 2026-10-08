@@ -173,6 +173,12 @@ export interface CityState {
   market?: { day: number; given: number };
   /** The secret shop's assortment as it was rolled (see secretShop.ts). */
   secretShop?: SecretShopState;
+  /** Alliance points of the player (Р-143): the leader gives them, the alliance shop takes them. They stay when he leaves. */
+  allyPoints?: number;
+  /** What the alliance shop sold him on this UTC day: item id → how many (see allianceShop.ts). */
+  allyShop?: { day: number; bought: Record<string, number> };
+  /** Alliance points the player earned by helping allies on this UTC day (see allianceShop.ts). */
+  allyHelp?: { day: number; points: number };
 }
 
 export type UpgradeBlock =

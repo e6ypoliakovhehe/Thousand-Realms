@@ -1071,13 +1071,13 @@ test('alliances over HTTP: found, join, talk; nobody without a session, no accou
   assert.deepEqual(list.json.alliances.map((a) => a.id), [id]);
   const joined = await post(friend, '/api/alliance/join', { id });
   assert.equal(joined.status, 200);
-  assert.deepEqual((joined.json as AllianceView).alliance!.roster.map((m) => `${m.name}:${m.rank}:${m.me}`), ['Основатель:leader:false', 'Друг:member:true']);
+  assert.deepEqual((joined.json as AllianceView).alliance!.roster.map((m) => `${m.name}:${m.rank}:${m.me}`), ['Основатель:5:false', 'Друг:1:true']);
   assert.deepEqual((await post(friend, '/api/alliance/join', { id: String(id) })).json, { error: 'in_alliance' });
   assert.deepEqual((await post(stranger, '/api/alliance/join', { id: String(id) })).json, { error: 'no_alliance' });
 
   // The city answer and the map carry the alliance.
   const city = await get<CityResponse>(friend, '/api/city');
-  assert.deepEqual(city.json.alliance, { id, name: 'Первые', tag: 'ПР', rank: 'member', toHelp: 0, waiting: 0, lastMessageId: 0, centerLevel: 0 });
+  assert.deepEqual(city.json.alliance, { id, name: 'Первые', tag: 'ПР', rank: 1, toHelp: 0, waiting: 0, lastMessageId: 0, centerLevel: 0 });
   const p = city.json.position;
   const onMap = await get<MapStateResponse>(leader, `/api/map/state/${Math.floor(p.x / 25)}/${Math.floor(p.y / 25)}`);
   const castle = onMap.json.castles.find((c) => c.x === p.x && c.y === p.y)!;

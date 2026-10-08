@@ -283,7 +283,7 @@ export function inspect(store: Store, game: Game, balance: Balance, now: number,
   for (const alliance of all) {
     const roster = db.members(alliance.id);
     members += roster.length;
-    const leaders = roster.filter((m) => m.rank === 'leader').length;
+    const leaders = roster.filter((m) => m.rank === 5).length;
     if (leaders !== 1) bad(`alliance ${alliance.id}: ${leaders} leaders`);
     if (roster.length < 1 || roster.length > balance.alliance.maxMembers) bad(`alliance ${alliance.id}: ${roster.length} members`);
     if (roster.length !== alliance.members) bad(`alliance ${alliance.id}: the list says ${alliance.members} members, there are ${roster.length}`);
@@ -419,7 +419,7 @@ export function runLoad(balance: Balance, input: Partial<LoadOptions> = {}): Loa
     if (bot.rng() < 0.15) call('alliance say', () => a.say(id, PHRASES[Math.floor(bot.rng() * PHRASES.length)]));
     const others = mine.roster.filter((member) => !member.me);
     const other = others[Math.floor(bot.rng() * others.length)];
-    if (mine.rank !== 'member') {
+    if (mine.rank >= 4) {
       for (const request of mine.requests.slice(0, 3)) {
         if (bot.rng() < 0.8) call('alliance accept', () => a.accept(id, request.x, request.y));
         else call('alliance decline', () => a.decline(id, request.x, request.y));
@@ -427,8 +427,9 @@ export function runLoad(balance: Balance, input: Partial<LoadOptions> = {}): Loa
       if (bot.rng() < 0.03) call('alliance settings', () => a.settings(id, bot.rng() < 0.7, `Сбор в ${Math.floor(bot.rng() * 24)}:00`));
       if (other && bot.rng() < 0.02) call('alliance kick', () => a.kick(id, other.x, other.y));
     }
-    if (mine.rank === 'leader' && other) {
-      if (bot.rng() < 0.05) call('alliance rank', () => a.setRank(id, other.x, other.y, other.rank === 'officer' ? 'member' : 'officer'));
+    if (mine.rank === 5 && other) {
+      if (bot.rng() < 0.05) call('alliance rank', () => a.setRank(id, other.x, other.y, 1 + Math.floor(bot.rng() * 4)));
+      if (bot.rng() < 0.03) call('alliance points', () => a.givePoints(id, other.x, other.y, 1 + Math.floor(bot.rng() * 20)));
       if (bot.rng() < 0.01) call('alliance transfer', () => a.transfer(id, other.x, other.y));
     }
     if (bot.rng() < 0.01) {

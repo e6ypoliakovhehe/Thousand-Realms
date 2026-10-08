@@ -1022,6 +1022,21 @@ export const MIGRATIONS: readonly string[] = [
   UPDATE transfers SET amount = (amount + 9) / 10 WHERE kind = 'reinforce';
 `,
   DM_SCHEMA,
+  `
+  -- Ranks R1–R5 (Р-143): the leader is R5, an officer R4, everybody else R1. The treasury of alliance
+  -- points and its journal: what came in and what the leader gave to whom.
+  UPDATE alliance_members SET rank = CASE rank WHEN 'leader' THEN '5' WHEN 'officer' THEN '4' WHEN 'member' THEN '1' ELSE rank END;
+  ALTER TABLE alliances ADD COLUMN points INTEGER NOT NULL DEFAULT 0 CHECK (points >= 0);
+  CREATE TABLE alliance_points_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    alliance_id INTEGER NOT NULL REFERENCES alliances(id),
+    at INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    name TEXT NOT NULL,
+    amount INTEGER NOT NULL
+  );
+  CREATE INDEX alliance_points_log_of ON alliance_points_log (alliance_id, id);
+`,
 ];
 
 /** An announcement of the owner, in both languages of the game. */

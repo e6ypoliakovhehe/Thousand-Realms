@@ -25,15 +25,16 @@ export interface ActionRow {
  * `battle`: an attack on a castle that came to a fight; `from` is the defender, `to` the attacker.
  * `help`: alliance help on an order; `from` helped `to`.
  * `reinforce`: an army sent to stand in an ally's castle; `from` sent it to `to`.
+ * `points`: alliance points the leader gave from the treasury (Р-143); `from` is the leader, `to` got them.
  */
-export type TransferKind = 'battle' | 'help' | 'reinforce';
+export type TransferKind = 'battle' | 'help' | 'reinforce' | 'points';
 
 export interface TransferRow {
   at: number;
   kind: TransferKind;
   fromId: number;
   toId: number;
-  /** Resources carried away (battle), soldiers sent (reinforce), 1 (help). */
+  /** Resources carried away (battle), soldiers sent (reinforce), 1 (help), points given (points). */
   amount: number;
   /** Battle only: the defender's soldiers lost, the attacker's soldiers lost, the attacker's army. */
   fromLost?: number;
