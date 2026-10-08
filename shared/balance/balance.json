@@ -966,7 +966,7 @@
     },
     "quarry": {
       "name": "Каменоломня",
-      "unlockCastleLevel": 5,
+      "unlockCastleLevel": 1,
       "produces": "stone",
       "levels": [
         {
@@ -1288,7 +1288,7 @@
     },
     "goldMine": {
       "name": "Золотой рудник",
-      "unlockCastleLevel": 10,
+      "unlockCastleLevel": 1,
       "produces": "gold",
       "levels": [
         {

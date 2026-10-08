@@ -166,7 +166,7 @@ test('a finished farm changes production from its finish time, not earlier', () 
 
 test('upgrade rules: locks, castle level, requirements, resources, max level', () => {
   const fresh = createCity(balance, 0);
-  assert.deepEqual(checkUpgrade(fresh, balance, 'quarry'), { ok: false, reason: 'locked' });
+  assert.deepEqual(checkUpgrade(fresh, balance, 'stable'), { ok: false, reason: 'locked' });
 
   const rich = { food: 1e9, wood: 1e9, stone: 1e9, gold: 1e9 };
   const farmAtCastle = cityWith({ buildings: { castle: 2, farm: 2 }, resources: rich });
