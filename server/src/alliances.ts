@@ -26,6 +26,7 @@ import type { FortType } from '../../shared/src/forts.ts';
 import type { AllianceError, AllianceInfo, AllianceView, ChatMessageView, HelpView, MyAlliance } from '../../shared/src/protocol.ts';
 import type { NotifyEvent } from './notify/messages.ts';
 import { WORLD_CHAT } from './store/allianceStore.ts';
+import { dmOfChat } from './store/dmStore.ts';
 import type { AllianceListRow, HelpRow } from './store/allianceStore.ts';
 import type { Store } from './store/store.ts';
 
@@ -100,7 +101,7 @@ export interface AllianceActions {
   /** Trophies of a killed boss go to the treasury of the alliance. */
   addTrophies(allianceId: number, trophies: number): void;
   say(playerId: number, text: unknown): ChatOutcome;
-  /** The player reports a message of his alliance's chat or of the world chat to the owner of the game. */
+  /** The player reports a message of his alliance's chat, of the world chat or of his private conversation to the owner of the game. */
   report(playerId: number, messageId: unknown): { ok: true } | { ok: false; reason: AllianceError };
   messages(playerId: number, afterId: unknown): ChatMessageView[] | null;
   /** The world chat: every player reads it and writes to it, alliance or not. */
@@ -582,8 +583,13 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
       return ctx.act(() => {
         const message = isTile(messageId) ? store.chatMessage(messageId) : null;
         if (!message) return refuse('no_message');
-        // The world chat is open to all; an alliance's one only to its members: the others never saw it.
-        if (message.allianceId !== WORLD_CHAT) {
+        // The world chat is open to all; an alliance's one only to its members, a private conversation
+        // only to its two sides (Р-142): the others never saw it.
+        const dm = dmOfChat(message.allianceId);
+        if (dm !== null) {
+          const chat = store.dms.get(dm);
+          if (!chat || (chat.low !== playerId && chat.high !== playerId)) return refuse('no_message');
+        } else if (message.allianceId !== WORLD_CHAT) {
           const membership = db.membership(playerId);
           if (!membership) return refuse('not_in_alliance');
           if (message.allianceId !== membership.allianceId) return refuse('no_message');

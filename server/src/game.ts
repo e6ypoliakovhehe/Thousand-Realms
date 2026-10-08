@@ -145,6 +145,8 @@ import type { Mailer } from './notify/mail.ts';
 import { RANKED_ALLIANCES, RANKED_PLAYERS, buildRankings } from './rankings.ts';
 import type { Rankings } from './rankings.ts';
 import type { AllianceActions } from './alliances.ts';
+import { createDmActions } from './dms.ts';
+import type { DmActions } from './dms.ts';
 import { ACCOUNT_ID_FROM } from './store/accountStore.ts';
 import { PENDING_INVITE_MS } from './store/store.ts';
 import type { InvitedFriend, Store } from './store/store.ts';
@@ -226,6 +228,8 @@ export interface CityView {
   position: { x: number; y: number };
   player: PlayerInfo;
   alliance: MyAlliance | null;
+  /** Private conversations not read yet (Р-142). */
+  dm: { unread: number; lastId: number };
   guests: GuestView[];
   guestRoom: number;
   crystals: number;
@@ -281,6 +285,8 @@ export class GameError extends Error {
 export interface Game {
   /** Alliances: founding, joining, ranks, help, chat. */
   alliance: AllianceActions;
+  /** Private conversations of two players (Р-142). */
+  dm: DmActions;
   /** Accounts: the ways into an account, e-mail codes, links to Telegram (Р-092). */
   accounts: Accounts;
   /**
@@ -2110,6 +2116,7 @@ export function createGame(deps: GameDeps): Game {
       position: { x: record.x, y: record.y },
       player: { id: player.id, name: player.name },
       alliance: mine && toJoin > 0 ? { ...mine, rallies: toJoin } : mine,
+      dm: dm.news(playerId),
       guests: store.reinforcementsAt(record.x, record.y).map((march) => ({
         id: march.id,
         ownerName: store.getPlayer(march.playerId)?.name ?? '',
@@ -2171,6 +2178,21 @@ export function createGame(deps: GameDeps): Game {
     tileAt: (x, y) => tileAt(worldSeed, x, y),
   });
 
+  const dm = createDmActions({
+    store,
+    balance,
+    now,
+    act,
+    seen,
+    tell,
+    canSee,
+    requirePlayer(playerId) {
+      const player = store.getPlayer(playerId);
+      if (!player) throw new GameError('unknown_player');
+      return player;
+    },
+  });
+
   // Accounts let players in through game.ensurePlayer, which is made just below.
   let self: Game | null = null;
   const accounts = createAccounts({
@@ -2186,6 +2208,7 @@ export function createGame(deps: GameDeps): Game {
 
   self = {
     alliance,
+    dm,
     accounts,
     processDue,
     here: seen,

@@ -2,6 +2,8 @@ import { castleOrder } from '../../../shared/src/city.ts';
 import type { CityState } from '../../../shared/src/city.ts';
 import type { March } from '../../../shared/src/march.ts';
 import type { AllianceStore } from '../store/allianceStore.ts';
+import { dmOfChat } from '../store/dmStore.ts';
+import type { DmStore } from '../store/dmStore.ts';
 import type { Store } from '../store/store.ts';
 import type { Live } from './hub.ts';
 
@@ -160,14 +162,34 @@ export function watchStore(store: Store, live: Live): Store {
     },
     addMessage(allianceId, playerId, name, text, now, keep) {
       const id = a.addMessage(allianceId, playerId, name, text, now, keep);
-      live.chat(allianceId);
+      // A private conversation's words are told by `noteMessage` below, to its two sides only.
+      if (dmOfChat(allianceId) === null) live.chat(allianceId);
       return id;
+    },
+  };
+
+  // Private conversations (Р-142): the answer every screen gets carries the unread mark, so both
+  // sides look again; a read conversation clears the mark on the reader's other devices.
+  const d = store.dms;
+  const dms: DmStore = {
+    ...d,
+    noteMessage(chatId, messageId, writerId, at) {
+      d.noteMessage(chatId, messageId, writerId, at);
+      const chat = d.get(chatId);
+      if (!chat) return;
+      live.player(chat.low);
+      live.player(chat.high);
+    },
+    markRead(chatId, playerId, upTo) {
+      d.markRead(chatId, playerId, upTo);
+      live.player(playerId);
     },
   };
 
   return {
     ...store,
     alliances,
+    dms,
 
     createPlayerWithCity(id, name, city, x, y, now) {
       store.createPlayerWithCity(id, name, city, x, y, now);

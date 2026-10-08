@@ -32,6 +32,8 @@ export interface AllianceScreenOptions {
   onOpenCity: () => void;
   /** The player has the chat of this alliance before his eyes up to this message. */
   onChatSeen: (allianceId: number, messageId: number) => void;
+  /** The player wants to write to the ally whose castle stands on the tile (Р-142). */
+  onWrite?: (x: number, y: number) => void;
 }
 
 export interface AllianceScreen {
@@ -568,6 +570,12 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
         row.append(head, el('div', 'b-note', t`Замок ур. ${member.castleLevel} · клетка ${formatCoords(member.x, member.y)}`));
         const at = { x: member.x, y: member.y };
         const actions = el('div', 'info-links');
+        if (!member.me && options.onWrite) {
+          const write = el('button', 'link-button', t('Написать'));
+          write.type = 'button';
+          write.addEventListener('click', () => options.onWrite?.(at.x, at.y));
+          actions.append(write);
+        }
         if (!member.me && alliance.rank === 'leader') {
           const rank = el('button', 'link-button', member.rank === 'officer' ? t('Снять с офицеров') : t('Сделать офицером'));
           rank.type = 'button';
