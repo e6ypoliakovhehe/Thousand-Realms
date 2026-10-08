@@ -320,6 +320,8 @@ export type ItemDef =
   | { shield: ShieldKind; hours: number }
   | { queue: QueueKind; hours: number }
   | { crystals: number }
+  /** A change of identity (Р-148): sold only in the secret shop, used by the server (identity.ts). */
+  | { identity: true }
   | { teleport: TeleportKind };
 
 /**
@@ -421,6 +423,13 @@ export interface Balance {
     /** Crystals for each paid early refresh within one assortment, in order; past the list, none. */
     refreshCrystals: number[];
     offers: Record<string, ShopOfferDef>;
+    /** Lots always on the shelf beside the assortment, at a list price and as often as the player likes (Р-148). */
+    fixed: Record<string, { items: ItemBag; crystals: number }>;
+  };
+  /** The change of identity (Р-148): how often, and how far the castle moves at least. */
+  identity: {
+    cooldownDays: number;
+    moveTiles: number;
   };
   /** Key = target castle level; value = buildings that must be at least that level. */
   castleRequirements: Record<string, Partial<Record<BuildingId, number>>>;

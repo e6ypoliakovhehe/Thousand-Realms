@@ -253,6 +253,19 @@ export function watchStore(store: Store, live: Live): Store {
       if (at) live.tile(at.x, at.y);
       if (alliance !== null) live.alliance(alliance);
     },
+    changeIdentity(change) {
+      const old = castleOf(change.playerId);
+      const touched = store.changeIdentity(change);
+      castles.set(change.playerId, { x: change.x, y: change.y });
+      if (old) live.tile(old.x, old.y);
+      live.tile(change.x, change.y);
+      live.player(change.playerId);
+      // The chats that lost his words, and the other sides of his erased conversations, look again.
+      for (const chat of touched.chats) live.chat(chat);
+      for (const peer of touched.peers) live.player(peer);
+      live.fog(change.playerId, null);
+      return touched;
+    },
     putToSleep(playerId, at) {
       const tile = castleOf(playerId);
       store.putToSleep(playerId, at);

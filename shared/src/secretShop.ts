@@ -256,3 +256,36 @@ export function refreshShop(
   const fresh: SecretShopState = { window: shop.window, refreshes, lots: [...bundles, ...items] };
   return { ok: true, city: { ...opened.city, secretShop: fresh }, price };
 }
+
+/** A lot always on the shelf (Р-148): at its list price, no discount, as often as the player likes. */
+export interface FixedLot {
+  offer: string;
+  items: ItemBag;
+  price: number;
+}
+
+/** The lots always on the shelf of this city's shop; none without the shop. */
+export function fixedLots(city: CityState, balance: Balance): FixedLot[] {
+  if (shopSlots(city, balance) === 0) return [];
+  return Object.entries(balance.secretShop.fixed).map(([offer, def]) => ({ offer, items: { ...def.items }, price: def.crystals }));
+}
+
+/**
+ * Buys the lot `offer` that is always on the shelf, for at most `maxPrice` crystals. The caller takes
+ * `crystals` before saving the city.
+ */
+export function buyFixed(
+  city: CityState,
+  balance: Balance,
+  offer: unknown,
+  maxPrice: unknown,
+  now: number,
+): { ok: true; city: CityState; lot: FixedLot; crystals: number } | { ok: false; reason: SecretShopBlock } {
+  const current = advance(city, balance, now);
+  if (shopSlots(current, balance) === 0) return { ok: false, reason: 'no_shop' };
+  const lot = fixedLots(current, balance).find((l) => l.offer === offer);
+  if (!lot) return { ok: false, reason: 'bad_lot' };
+  const limit = agreed(maxPrice);
+  if (limit === null || lot.price > limit) return { ok: false, reason: 'price_changed' };
+  return { ok: true, city: addItems(current, lot.items), lot, crystals: lot.price };
+}

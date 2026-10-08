@@ -4,6 +4,7 @@ import { formatAmount, formatCompact, formatDuration } from '../../shared/src/fo
 import { t } from '../../shared/src/i18n.ts';
 import { isBoost, isCrystalPack, isSpeedup, isTeleport, packsWorth } from '../../shared/src/items.ts';
 import type { BoostDef } from '../../shared/src/items.ts';
+import { isIdentityItem } from '../../shared/src/identity.ts';
 import type { IconId } from './icons.ts';
 
 /** Items in words: their names and a bag of them in one line (Р-113). */
@@ -26,6 +27,7 @@ export function itemIcon(def: ItemDef): IconId {
   if (isSpeedup(def)) return SPEEDUP_ICONS[def.speedup];
   if (isBoost(def)) return boostIcon(def);
   if (isCrystalPack(def)) return 'i-gem';
+  if (isIdentityItem(def)) return 'i-mask';
   if (isTeleport(def)) return TELEPORT_ICONS[def.teleport];
   return `i-${def.resource}`;
 }
@@ -54,6 +56,7 @@ export function itemName(balance: Balance, def: ItemDef): string {
     return def.queue === 'build' ? t`Доп. очередь стройки ${time}` : t`Доп. очередь науки ${time}`;
   }
   if (isCrystalPack(def)) return t`Кристаллы ${formatAmount(def.crystals)}`;
+  if (isIdentityItem(def)) return t('Смена личности');
   if (isTeleport(def)) return def.teleport === 'random' ? t('Телепорт на случайные координаты') : t('Телепорт на указанные координаты');
   return `${balance.resources[def.resource].name} ${formatAmount(def.amount)}`;
 }

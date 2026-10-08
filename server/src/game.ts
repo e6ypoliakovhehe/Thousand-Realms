@@ -10,7 +10,7 @@ import { addBag, advance, castleLevel, buildOrders, createCity, demolishPlot, fi
 import type { CityState, DemolishBlock, UpgradeBlock } from '../../shared/src/city.ts';
 import { trade } from '../../shared/src/market.ts';
 import type { TradeBlock } from '../../shared/src/market.ts';
-import { buyLot, openShop, refreshShop } from '../../shared/src/secretShop.ts';
+import { buyFixed, buyLot, openShop, refreshShop } from '../../shared/src/secretShop.ts';
 import type { SecretShopBlock, ShelfSeen, ShopSeed } from '../../shared/src/secretShop.ts';
 import { CHUNKS_PER_SIDE, CHUNK_SIZE } from '../../shared/src/map/constants.ts';
 import { tileAt } from '../../shared/src/map/generator.ts';
@@ -54,6 +54,7 @@ import type {
   GuestView,
   IncomingAttack,
   HuntError,
+  IdentityError,
   JoinRallyError,
   MapStateResponse,
   MarchView,
@@ -131,7 +132,8 @@ import {
 } from '../../shared/src/troops.ts';
 import type { TrainBlock } from '../../shared/src/troops.ts';
 import { NO_BOOST, armyBoost, scoutSightBonus, scoutSlots } from '../../shared/src/bonus.ts';
-import { isLang, langFromCode } from '../../shared/src/i18n.ts';
+import { isLang, langFromCode, withLang } from '../../shared/src/i18n.ts';
+import { identityBlock, identityName, takeIdentity } from '../../shared/src/identity.ts';
 import { DAY_MS, SHARE_MESSAGE, SHARE_STORY, SHOP_OPENED, dayOf, sourceOf } from './analytics.ts';
 import { SITTING_GAP_MS } from './stats.ts';
 import type { PlaytimeRow } from './store/statsStore.ts';
@@ -252,6 +254,7 @@ export interface CityView {
 
 export type UpgradeOutcome = { ok: true; view: CityView } | { ok: false; reason: UpgradeBlock | 'unknown_building' };
 export type DemolishOutcome = { ok: true; view: CityView } | { ok: false; reason: DemolishBlock };
+export type IdentityOutcome = { ok: true; view: CityView } | { ok: false; reason: IdentityError };
 export type SecretShopOutcome = { ok: true; view: CityView } | { ok: false; reason: SecretShopBlock | 'not_enough_crystals' };
 export type AllianceShopOutcome = { ok: true; view: CityView; items: ItemBag } | { ok: false; reason: BuyBlock | 'not_in_alliance' };
 export type TradeOutcome = { ok: true; view: CityView; got: number } | { ok: false; reason: TradeBlock };
@@ -370,6 +373,14 @@ export interface Game {
   buySecretLot(playerId: number, shelf: ShelfSeen, index: unknown, offer: unknown, maxPrice: unknown): SecretShopOutcome;
   /** New items in the secret shop now, for crystals; the bundles stay. */
   refreshSecretShop(playerId: number, shelf: ShelfSeen, maxPrice: unknown): SecretShopOutcome;
+  /** Buys a lot always on the secret shop's shelf (Р-148) for at most `maxPrice` crystals. */
+  buySecretFixed(playerId: number, offer: unknown, maxPrice: unknown): SecretShopOutcome;
+  /**
+   * The player uses a change of identity (Р-148): a new name, the castle far away on land like its old
+   * one, out of his alliance, his words in the shared chats and his private conversations erased. Not
+   * while an army of his is out or one is on its way to his castle; a leader of allies hands over first.
+   */
+  changeIdentity(playerId: number, item: unknown): IdentityOutcome;
   /** Starts the next level of a research in the academy. */
   research(playerId: number, research: string): ResearchOutcome;
   /** Calls a march home before it has finished its trip; a reinforcement also from the castle it stands in. */
@@ -651,6 +662,25 @@ export function createGame(deps: GameDeps): Game {
   function canSee(playerId: number, x: number, y: number): boolean {
     if (!Number.isInteger(x) || !Number.isInteger(y) || !inBounds(x, y)) return true;
     return sees(fogOf(playerId), x, y);
+  }
+
+  /**
+   * Where a castle goes after a change of identity (Р-148): a tile of the same zone the teleport could take
+   * (castleTileBlock) on nobody's land, since the player leaves his alliance; far from the old one when such
+   * a tile is found, else any other.
+   */
+  function identitySpot(playerId: number, city: CityState, from: Point, rng: () => number): Point | null {
+    const away = baseBalance.identity.moveTiles;
+    const forts = fortFlags();
+    const r = Math.max(balance.territory.flagRadius, ...forts.map((flag) => flag.radius ?? 0));
+    const free = (x: number, y: number): boolean =>
+      castleTileBlock(playerId, city, from, x, y) === null &&
+      territoryOf(balance, [...store.alliances.flagsIn(x - r, y - r, x + r, y + r), ...forts], now()).ownerAt(x, y) === null;
+    const zone = zoneAt(from.x, from.y);
+    return (
+      findSpotInZone(placementWorld, zone, rng, (x, y) => Math.max(Math.abs(x - from.x), Math.abs(y - from.y)) >= away && free(x, y)) ??
+      findSpotInZone(placementWorld, zone, rng, free)
+    );
   }
 
   /**
@@ -2479,6 +2509,56 @@ export function createGame(deps: GameDeps): Game {
         if (!result.ok) return { ok: false, reason: result.reason };
         if (!spendCrystals(playerId, result.crystals, 'secret_shop', view.now)) return { ok: false, reason: 'not_enough_crystals' };
         saveCity(playerId, result.city, view.now);
+        return { ok: true, view: loadView(playerId) };
+      });
+    },
+
+    buySecretFixed(playerId, offer, maxPrice) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const result = buyFixed(view.city, balance, offer, maxPrice, view.now);
+        if (!result.ok) return { ok: false, reason: result.reason };
+        if (!spendCrystals(playerId, result.crystals, 'secret_shop', view.now)) return { ok: false, reason: 'not_enough_crystals' };
+        saveCity(playerId, result.city, view.now);
+        return { ok: true, view: loadView(playerId) };
+      });
+    },
+
+    changeIdentity(playerId, item) {
+      seen(playerId);
+      processDue();
+      const before = loadView(playerId);
+      const blocked = identityBlock(before.city, balance, item, before.now);
+      if (blocked) return { ok: false, reason: blocked };
+      // A march out would lead from the new castle back to the old name, or come home to an empty tile.
+      if (store.marchesOf(playerId).length > 0) return { ok: false, reason: 'army_out' };
+      if (store.incomingAttacks(before.position.x, before.position.y).length > 0) return { ok: false, reason: 'under_attack' };
+      const membership = store.alliances.membership(playerId);
+      if (membership?.rank === LEADER_RANK && store.alliances.countMembers(membership.allianceId) > 1) {
+        return { ok: false, reason: 'leader_must_transfer' };
+      }
+      // The new place is found before anything changes: a full map refuses with the alliance untouched.
+      const { x, y } = before.position;
+      const rng = createRng(hashCoords(worldSeed, playerId & 0x7fffffff, store.totalCastles(), Math.floor(before.now / 1000) & 0x7fffffff));
+      const placed = identitySpot(playerId, before.city, before.position, rng);
+      if (!placed) return { ok: false, reason: 'map_full' };
+      // Leaving sends the guards home both ways; a leader alone takes his alliance with him.
+      if (membership && !alliance.leave(playerId).ok) return { ok: false, reason: 'leader_must_transfer' };
+      return act(() => {
+        const view = loadView(playerId);
+        const taken = takeIdentity(view.city, balance, item, view.now);
+        if (!taken.ok) return { ok: false, reason: taken.reason };
+        // Somebody may have settled on the tile meanwhile.
+        const spot = store.isOccupied(placed.x, placed.y) ? identitySpot(playerId, view.city, view.position, rng) : placed;
+        if (!spot) return { ok: false, reason: 'map_full' };
+        const stored = store.playerLang(playerId);
+        const name = withLang(isLang(stored) ? stored : 'ru', () => identityName(rng));
+        for (const guest of store.reinforcementsAt(x, y)) sendHome(guest, view.now);
+        store.changeIdentity({ playerId, name, x: spot.x, y: spot.y, at: view.now });
+        saveCity(playerId, taken.city, view.now);
+        // The rankings name players: the next look counts them again, without the old name.
+        ranked = null;
         return { ok: true, view: loadView(playerId) };
       });
     },

@@ -112,6 +112,10 @@ export interface Api {
   buySecretLot(shelf: { window: number; refreshes: number }, index: number, offer: string, price: number): Promise<CityResponse>;
   /** New items in the secret shop now, for `price` crystals. */
   refreshSecretShop(shelf: { window: number; refreshes: number }, price: number): Promise<CityResponse>;
+  /** Buys a lot always on the secret shop's shelf for `price` crystals (Р-148). */
+  buySecretFixed(offer: string, price: number): Promise<CityResponse>;
+  /** Uses a change of identity (Р-148): a new name, a new place, no alliance, the chats forgotten. */
+  changeIdentity(item: string): Promise<CityResponse>;
   research(research: string): Promise<CityResponse>;
   gather(x: number, y: number): Promise<CityResponse>;
   /** Sends an army to gather at a resource node (А-10). Without `troops` the server picks the strongest soldiers. */
@@ -504,6 +508,12 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     },
     async refreshSecretShop(shelf, price) {
       return track(await authed<CityResponse>('/api/secret-shop/refresh', { method: 'POST', body: JSON.stringify({ ...shelf, price }) }));
+    },
+    async buySecretFixed(offer, price) {
+      return track(await authed<CityResponse>('/api/secret-shop/fixed', { method: 'POST', body: JSON.stringify({ offer, price }) }));
+    },
+    async changeIdentity(item) {
+      return track(await authed<CityResponse>('/api/identity', { method: 'POST', body: JSON.stringify({ item, confirm: 'identity' }) }));
     },
     async research(research) {
       return track(await authed<CityResponse>('/api/research/start', { method: 'POST', body: JSON.stringify({ research }) }));

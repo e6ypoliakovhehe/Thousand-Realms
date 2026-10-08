@@ -65,7 +65,7 @@ test('the upgrade writes a Telegram login for every player made before accounts'
     // The world as the release before accounts left it, before the bosses too.
     const db = new DatabaseSync(path);
     db.exec(`
-      DROP TABLE gift_letters; DROP TABLE gifts;
+      DROP TABLE identity_changes; ALTER TABLE referrals DROP COLUMN severed_at; DROP TABLE gift_letters; DROP TABLE gifts;
       DROP TRIGGER march_boxes_insert; DROP TRIGGER march_boxes_update; ALTER TABLE marches DROP COLUMN via;
       DROP TABLE suspects; DROP TABLE transfers; DROP TABLE action_log;
       DROP TABLE player_sources; DROP TABLE source_pending;

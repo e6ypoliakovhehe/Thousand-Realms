@@ -530,6 +530,7 @@ function checkSecretShop(root: Record<string, any>): void {
         const def = root.items[item];
         if (!def) throw new Error(`${path}.items.${item}: unknown item`);
         if ('resource' in def || 'crystals' in def) throw new Error(`${path}.items.${item}: crystals buy neither resources nor crystals`);
+        if ('identity' in def) throw new Error(`${path}.items.${item}: a change of identity is a fixed lot, never a discount`);
         asInt(count, `${path}.items.${item}`, 1);
       }
       asInt(offer.crystals, `${path}.crystals`, 1);
@@ -539,6 +540,22 @@ function checkSecretShop(root: Record<string, any>): void {
     }
   }
   if (kinds.bundle === 0 || kinds.item === 0) throw new Error('secretShop.offers: expected both bundles and items');
+  for (const [id, raw] of Object.entries(asObject(shop.fixed, 'secretShop.fixed'))) {
+    const path = `secretShop.fixed.${id}`;
+    const lot = asObject(raw, path);
+    const items = asObject(lot.items, `${path}.items`);
+    if (Object.keys(items).length === 0) throw new Error(`${path}.items: expected an item`);
+    for (const [item, count] of Object.entries(items)) {
+      const def = root.items[item];
+      if (!def) throw new Error(`${path}.items.${item}: unknown item`);
+      if ('resource' in def || 'crystals' in def) throw new Error(`${path}.items.${item}: crystals buy neither resources nor crystals`);
+      asInt(count, `${path}.items.${item}`, 1);
+    }
+    asInt(lot.crystals, `${path}.crystals`, 1);
+  }
+  const identity = asObject(root.identity, 'identity');
+  asInt(identity.cooldownDays, 'identity.cooldownDays', 1);
+  asInt(identity.moveTiles, 'identity.moveTiles', 1);
 }
 
 /**
@@ -565,6 +582,7 @@ function checkAllianceShop(root: Record<string, any>): void {
     const def = typeof lot.item === 'string' && Object.hasOwn(root.items, lot.item) ? root.items[lot.item] : null;
     if (!def) throw new Error(`${path}.item: unknown item`);
     if ('crystals' in def) throw new Error(`${path}.item: the alliance shop sells no crystals`);
+    if ('identity' in def) throw new Error(`${path}.item: a change of identity is sold only in the secret shop`);
     if (seen.has(lot.item)) throw new Error(`${path}.item: sold twice`);
     seen.add(lot.item);
     asInt(lot.price, `${path}.price`, 1);
@@ -593,10 +611,12 @@ function checkItems(root: Record<string, any>): void {
       asInt(def.hours, `${path}.hours`, 1);
     } else if ('crystals' in def) {
       asInt(def.crystals, `${path}.crystals`, 1);
+    } else if ('identity' in def) {
+      if (def.identity !== true) throw new Error(`${path}.identity: expected true`);
     } else if ('teleport' in def) {
       if (!(TELEPORT_KINDS as readonly string[]).includes(def.teleport)) throw new Error(`${path}.teleport: unknown kind`);
     } else {
-      throw new Error(`${path}: neither a speedup, a resource pack, a shield, a queue, crystals nor a teleport`);
+      throw new Error(`${path}: neither a speedup, a resource pack, a shield, a queue, crystals, an identity nor a teleport`);
     }
   }
   // The crystal shop sells items into the inventory (Р-146): never resources or crystals, each item once.
@@ -617,6 +637,8 @@ function checkItems(root: Record<string, any>): void {
     if (value === undefined) return;
     for (const [id, count] of Object.entries(asObject(value, path))) {
       if (!(id in items)) throw new Error(`${path}.${id}: unknown item`);
+      // A new identity is only bought, for crystals, in the secret shop (Р-148): no reward gives it.
+      if ('identity' in items[id]) throw new Error(`${path}.${id}: a change of identity is not a reward`);
       asInt(count, `${path}.${id}`, 1);
     }
   };
