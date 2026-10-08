@@ -606,7 +606,7 @@ export type AllianceShopResponse = CityResponse & { bought: ItemBag };
 /** Error codes of POST /api/secret-shop/* with status 409 (400 for `bad_lot`). */
 export type SecretShopError = SecretShopBlock | 'not_enough_crystals';
 
-/** Error codes of POST /api/identity with status 409 (Р-145); 400 `not_confirmed` without the word. */
+/** Error codes of POST /api/identity with status 409 (Р-147); 400 `not_confirmed` without the word. */
 export type IdentityError = IdentityBlock | 'army_out' | 'under_attack' | 'leader_must_transfer' | 'map_full';
 
 /** Error codes of POST /api/research/start with status 409. */

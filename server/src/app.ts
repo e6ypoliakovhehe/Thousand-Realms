@@ -745,7 +745,7 @@ export function createApp(deps: AppDeps): Server {
       if (method === 'POST' && path === '/api/identity') {
         const session = requireSession(req);
         const body = await readJsonBody(req);
-        // The word is asked for so that no stray request can take a player's name and place (Р-145).
+        // The word is asked for so that no stray request can take a player's name and place (Р-147).
         if (body.confirm !== 'identity') throw new HttpError(400, 'not_confirmed');
         const outcome = game.changeIdentity(session.playerId, body.item);
         if (!outcome.ok) throw new HttpError(409, outcome.reason);
@@ -935,6 +935,22 @@ export function createApp(deps: AppDeps): Server {
         const body = await readJsonBody(req);
         const outcome = game.useBoost(session.playerId, body.item);
         if (!outcome.ok) throw new HttpError(outcome.reason === 'bad_item' ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/items/teleport') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.teleport(session.playerId, body.item, body.x, body.y);
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'bad_item' || outcome.reason === 'bad_tile' ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
+      if (method === 'POST' && path === '/api/shop/item') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.buyItem(session.playerId, body.offer, body.price);
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'bad_offer' || outcome.reason === 'bad_price' ? 400 : 409, outcome.reason);
         return sendJson(res, 200, outcome.view satisfies CityResponse);
       }
 

@@ -257,7 +257,7 @@ export function refreshShop(
   return { ok: true, city: { ...opened.city, secretShop: fresh }, price };
 }
 
-/** A lot always on the shelf (Р-145): at its list price, no discount, as often as the player likes. */
+/** A lot always on the shelf (Р-147): at its list price, no discount, as often as the player likes. */
 export interface FixedLot {
   offer: string;
   items: ItemBag;

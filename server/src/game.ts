@@ -137,9 +137,11 @@ import { identityBlock, identityName, takeIdentity } from '../../shared/src/iden
 import { DAY_MS, SHARE_MESSAGE, SHARE_STORY, SHOP_OPENED, dayOf, sourceOf } from './analytics.ts';
 import { SITTING_GAP_MS } from './stats.ts';
 import type { PlaytimeRow } from './store/statsStore.ts';
-import { buyShield, fundShare, isSpeedupTarget, speedUp } from '../../shared/src/crystals.ts';
-import { addItems, isCrystalPack, isItemTarget, itemDef, monsterDrop, openCrystals, openPacks, useBoost, useSpeedups } from '../../shared/src/items.ts';
-import type { OpenPacksBlock, UseBoostBlock, UseSpeedupsBlock } from '../../shared/src/items.ts';
+import { buyItem, buyShield, fundShare, isSpeedupTarget, speedUp } from '../../shared/src/crystals.ts';
+import { addItems, isCrystalPack, isItemTarget, itemDef, monsterDrop, openCrystals, openPacks, useBoost, useSpeedups, useTeleport } from '../../shared/src/items.ts';
+import type { OpenPacksBlock, UseBoostBlock, UseSpeedupsBlock, UseTeleportBlock } from '../../shared/src/items.ts';
+import { teleportTileBlock } from '../../shared/src/teleport.ts';
+import type { TeleportTileBlock } from '../../shared/src/teleport.ts';
 import { buyVipPoints } from '../../shared/src/vip.ts';
 import type { VipBuyBlock } from '../../shared/src/vip.ts';
 import type { ShieldBlock, SpeedupBlock } from '../../shared/src/crystals.ts';
@@ -284,6 +286,15 @@ export type VipOutcome = { ok: true; view: CityView; price: number } | { ok: fal
 export type ShieldOutcome =
   | { ok: true; view: CityView; price: number }
   | { ok: false; reason: ShieldBlock | 'under_attack' | 'army_out' | ShopBlock };
+/**
+ * Refusals of a teleport (Р-146): of the item, of the moment (an army out, one on its way here), of the
+ * tile picked, of a random tile none of which was found.
+ */
+export type CastleMoveBlock = 'army_out' | 'under_attack';
+export type TeleportOutcome =
+  | { ok: true; view: CityView; x: number; y: number }
+  | { ok: false; reason: UseTeleportBlock | CastleMoveBlock | TeleportTileBlock | 'fogged' | 'no_room' };
+export type BuyItemOutcome = { ok: true; view: CityView; price: number } | { ok: false; reason: 'bad_offer' | ShopBlock };
 export type DeleteAccountOutcome = { ok: true } | { ok: false; reason: 'leader_must_transfer' | 'rally_marching' };
 
 export class GameError extends Error {
@@ -355,10 +366,10 @@ export interface Game {
   buySecretLot(playerId: number, shelf: ShelfSeen, index: unknown, offer: unknown, maxPrice: unknown): SecretShopOutcome;
   /** New items in the secret shop now, for crystals; the bundles stay. */
   refreshSecretShop(playerId: number, shelf: ShelfSeen, maxPrice: unknown): SecretShopOutcome;
-  /** Buys a lot always on the secret shop's shelf (Р-145) for at most `maxPrice` crystals. */
+  /** Buys a lot always on the secret shop's shelf (Р-147) for at most `maxPrice` crystals. */
   buySecretFixed(playerId: number, offer: unknown, maxPrice: unknown): SecretShopOutcome;
   /**
-   * The player uses a change of identity (Р-145): a new name, the castle far away on land like its old
+   * The player uses a change of identity (Р-147): a new name, the castle far away on land like its old
    * one, out of his alliance, his words in the shared chats and his private conversations erased. Not
    * while an army of his is out or one is on its way to his castle; a leader of allies hands over first.
    */
@@ -425,6 +436,13 @@ export interface Game {
   openPacks(playerId: number, item: unknown, count: unknown): ItemOutcome;
   /** Uses one shield or extra queue from the inventory (Р-119). */
   useBoost(playerId: number, item: unknown): ItemOutcome;
+  /**
+   * Uses a teleport from the inventory (Р-146): the random one moves the castle to a free tile of its
+   * zone, the other to (x, y). Only with every army at home and nothing on its way to the castle.
+   */
+  teleport(playerId: number, item: unknown, x?: unknown, y?: unknown): TeleportOutcome;
+  /** Buys the item the shop offers at index `offer` (a teleport), for crystals, at no more than `maxPrice` (Р-146). */
+  buyItem(playerId: number, offer: unknown, maxPrice: unknown): BuyItemOutcome;
   /** The player's latest reports, newest first. */
   reports(playerId: number): StoredReport[];
   /** Sends a caravan to the resource node on tile (x, y). */
@@ -637,6 +655,25 @@ export function createGame(deps: GameDeps): Game {
   function canSee(playerId: number, x: number, y: number): boolean {
     if (!Number.isInteger(x) || !Number.isInteger(y) || !inBounds(x, y)) return true;
     return sees(fogOf(playerId), x, y);
+  }
+
+  /**
+   * Where a castle goes after a change of identity (Р-147): a tile of the same zone the teleport could take
+   * (castleTileBlock) on nobody's land, since the player leaves his alliance; far from the old one when such
+   * a tile is found, else any other.
+   */
+  function identitySpot(playerId: number, city: CityState, from: Point, rng: () => number): Point | null {
+    const away = baseBalance.identity.moveTiles;
+    const forts = fortFlags();
+    const r = Math.max(balance.territory.flagRadius, ...forts.map((flag) => flag.radius ?? 0));
+    const free = (x: number, y: number): boolean =>
+      castleTileBlock(playerId, city, from, x, y) === null &&
+      territoryOf(balance, [...store.alliances.flagsIn(x - r, y - r, x + r, y + r), ...forts], now()).ownerAt(x, y) === null;
+    const zone = zoneAt(from.x, from.y);
+    return (
+      findSpotInZone(placementWorld, zone, rng, (x, y) => Math.max(Math.abs(x - from.x), Math.abs(y - from.y)) >= away && free(x, y)) ??
+      findSpotInZone(placementWorld, zone, rng, free)
+    );
   }
 
   /**
@@ -2098,6 +2135,65 @@ export function createGame(deps: GameDeps): Game {
     return atWar ? 'army_out' : null;
   }
 
+  /**
+   * Why the castle may not move now (Р-146): an army, a caravan or a scout of its own is out (it would
+   * not find its way home), or an attack, a rally or a scout is on its way to it (a move is no way out
+   * of a battle). Guards of allies standing in it are no reason: they are sent home.
+   */
+  function castleMoveBlock(playerId: number, view: CityView): CastleMoveBlock | null {
+    if (store.marchesOf(playerId).length > 0) return 'army_out';
+    if (view.incoming.length > 0) return 'under_attack';
+    return null;
+  }
+
+  /**
+   * Why the castle of the player may not move to (x, y), or null when it may: the rule of teleport.ts on
+   * this map. A tile of the zone the castle stands in already is open to it, whatever its level asks there.
+   */
+  function castleTileBlock(playerId: number, city: CityState, from: Point, x: number, y: number): TeleportTileBlock | null {
+    const allianceId = store.alliances.membership(playerId)?.allianceId ?? null;
+    const inMap = Number.isInteger(x) && Number.isInteger(y) && inBounds(x, y);
+    const ownZone = inMap && zoneAt(x, y) === zoneAt(from.x, from.y);
+    const block = (landOwner: number | null, reachable: boolean): TeleportTileBlock | null =>
+      teleportTileBlock({
+        x,
+        y,
+        from,
+        tile: inMap ? tileAt(worldSeed, x, y) : 0,
+        occupied: inMap && store.isOccupied(x, y),
+        landOwner,
+        allianceId,
+        castleLevel: ownZone ? Number.MAX_SAFE_INTEGER : castleLevel(city),
+        reachable,
+      });
+    // The cheap checks first: the land and the road are looked at only for a tile that passes them.
+    const first = block(null, true);
+    if (first) return first;
+    const forts = fortFlags();
+    const r = Math.max(balance.territory.flagRadius, ...forts.map((flag) => flag.radius ?? 0));
+    const land = territoryOf(balance, [...store.alliances.flagsIn(x - r, y - r, x + r, y + r), ...forts], now());
+    return block(land.ownerAt(x, y), roadFor(playerId, from, { x, y }) !== null);
+  }
+
+  /** A random tile of the castle's own zone it may move to (Р-146), or null when none was found. */
+  function randomCastleSpot(playerId: number, city: CityState, from: Point, at: number): Point | null {
+    const rng = createRng(hashCoords(worldSeed, playerId & 0x7fffffff, Math.floor(at / 1000) & 0x7fffffff, 145));
+    return findSpotInZone(placementWorld, zoneAt(from.x, from.y), rng, (x, y) => castleTileBlock(playerId, city, from, x, y) === null);
+  }
+
+  /**
+   * Moves the castle to a free tile (Р-146): the guards of allies standing in it go home first and are
+   * told so. Its own marches are none (castleMoveBlock), so nothing else needs the old tile.
+   */
+  function moveCastle(playerId: number, from: Point, to: Point, at: number): void {
+    const hostName = store.getPlayer(playerId)?.name ?? '';
+    for (const guest of store.reinforcementsAt(from.x, from.y)) {
+      sendHome(guest, at);
+      tell(guest.playerId, { kind: 'guard_sent_home', hostName });
+    }
+    store.moveCastle(playerId, to.x, to.y);
+  }
+
   function loadView(playerId: number): CityView {
     const player = store.getPlayer(playerId);
     const record = player ? store.getCity(playerId) : null;
@@ -2425,8 +2521,7 @@ export function createGame(deps: GameDeps): Game {
       // The new place is found before anything changes: a full map refuses with the alliance untouched.
       const { x, y } = before.position;
       const rng = createRng(hashCoords(worldSeed, playerId & 0x7fffffff, store.totalCastles(), Math.floor(before.now / 1000) & 0x7fffffff));
-      const zone = zoneAt(x, y);
-      const placed = findSpotInZone(placementWorld, zone, x, y, baseBalance.identity.moveTiles, rng);
+      const placed = identitySpot(playerId, before.city, before.position, rng);
       if (!placed) return { ok: false, reason: 'map_full' };
       // Leaving sends the guards home both ways; a leader alone takes his alliance with him.
       if (membership && !alliance.leave(playerId).ok) return { ok: false, reason: 'leader_must_transfer' };
@@ -2435,7 +2530,7 @@ export function createGame(deps: GameDeps): Game {
         const taken = takeIdentity(view.city, balance, item, view.now);
         if (!taken.ok) return { ok: false, reason: taken.reason };
         // Somebody may have settled on the tile meanwhile.
-        const spot = store.isOccupied(placed.x, placed.y) ? findSpotInZone(placementWorld, zone, x, y, baseBalance.identity.moveTiles, rng) : placed;
+        const spot = store.isOccupied(placed.x, placed.y) ? identitySpot(playerId, view.city, view.position, rng) : placed;
         if (!spot) return { ok: false, reason: 'map_full' };
         const stored = store.playerLang(playerId);
         const name = withLang(isLang(stored) ? stored : 'ru', () => identityName(rng));
@@ -2618,6 +2713,48 @@ export function createGame(deps: GameDeps): Game {
         if (!result.ok) return { ok: false, reason: result.reason };
         saveCity(playerId, result.city, view.now);
         return { ok: true, view: loadView(playerId) };
+      });
+    },
+
+    teleport(playerId, item, x, y) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        const used = useTeleport(view.city, balance, item);
+        if (!used.ok) return { ok: false, reason: used.reason };
+        const blocked = castleMoveBlock(playerId, view);
+        if (blocked) return { ok: false, reason: blocked };
+        const from = view.position;
+        let to: Point | null;
+        if (used.kind === 'random') {
+          to = randomCastleSpot(playerId, view.city, from, view.now);
+          if (!to) return { ok: false, reason: 'no_room' };
+        } else {
+          if (typeof x !== 'number' || typeof y !== 'number') return { ok: false, reason: 'bad_tile' };
+          // Under the fog nothing is told of the tile (Р-106).
+          if (!canSee(playerId, x, y)) return { ok: false, reason: 'fogged' };
+          const block = castleTileBlock(playerId, view.city, from, x, y);
+          if (block) return { ok: false, reason: block };
+          to = { x, y };
+        }
+        saveCity(playerId, used.city, view.now);
+        moveCastle(playerId, from, to, view.now);
+        return { ok: true, view: loadView(playerId), x: to.x, y: to.y };
+      });
+    },
+
+    buyItem(playerId, offer, maxPrice) {
+      seen(playerId);
+      const agreed = agreedPrice(maxPrice);
+      if (agreed === null) return { ok: false, reason: 'bad_price' };
+      return act(() => {
+        const view = loadView(playerId);
+        const result = buyItem(view.city, balance, typeof offer === 'number' ? offer : NaN);
+        if (!result.ok) return { ok: false, reason: result.reason };
+        if (result.price > agreed) return { ok: false, reason: 'price_changed' };
+        if (!spendCrystals(playerId, result.price, 'item_shop', view.now)) return { ok: false, reason: 'not_enough_crystals' };
+        saveCity(playerId, result.city, view.now);
+        return { ok: true, view: loadView(playerId), price: result.price };
       });
     },
 

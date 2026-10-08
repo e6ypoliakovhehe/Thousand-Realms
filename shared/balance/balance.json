@@ -7322,7 +7322,9 @@
       { "item": "shield_scout_24h", "price": 150, "daily": 1 },
       { "item": "shield_attack_24h", "price": 400, "daily": 1 },
       { "item": "queue_build_24h", "price": 250, "daily": 1 },
-      { "item": "queue_research_24h", "price": 250, "daily": 1 }
+      { "item": "queue_research_24h", "price": 250, "daily": 1 },
+      { "item": "teleport_random", "price": 300, "daily": 1 },
+      { "item": "teleport_target", "price": 2000, "daily": 1 }
     ]
   },
   "territory": {
@@ -8360,6 +8362,10 @@
         "kind": "production",
         "resource": "food"
       },
+      "tree": {
+        "col": 0,
+        "row": 0
+      },
       "levels": [
         {
           "academyLevel": 1,
@@ -8482,6 +8488,10 @@
         "kind": "production",
         "resource": "wood"
       },
+      "tree": {
+        "col": 0,
+        "row": 2
+      },
       "levels": [
         {
           "academyLevel": 1,
@@ -8603,6 +8613,16 @@
       "effect": {
         "kind": "caravanCapacity"
       },
+      "tree": {
+        "col": 1,
+        "row": 3
+      },
+      "requires": [
+        {
+          "research": "forestry",
+          "level": 1
+        }
+      ],
       "levels": [
         {
           "academyLevel": 1,
@@ -8725,6 +8745,20 @@
       "effect": {
         "kind": "buildSpeed"
       },
+      "tree": {
+        "col": 1,
+        "row": 1
+      },
+      "requires": [
+        {
+          "research": "farming",
+          "level": 1
+        },
+        {
+          "research": "forestry",
+          "level": 1
+        }
+      ],
       "levels": [
         {
           "academyLevel": 2,
@@ -8847,6 +8881,16 @@
       "effect": {
         "kind": "marchSpeed"
       },
+      "tree": {
+        "col": 2,
+        "row": 3
+      },
+      "requires": [
+        {
+          "research": "wagons",
+          "level": 1
+        }
+      ],
       "levels": [
         {
           "academyLevel": 2,
@@ -8971,6 +9015,16 @@
         "kind": "production",
         "resource": "stone"
       },
+      "tree": {
+        "col": 2,
+        "row": 0
+      },
+      "requires": [
+        {
+          "research": "farming",
+          "level": 3
+        }
+      ],
       "levels": [
         {
           "academyLevel": 5,
@@ -9097,6 +9151,10 @@
         "troop": "infantry",
         "stat": "attack"
       },
+      "tree": {
+        "col": 0,
+        "row": 0
+      },
       "levels": [
         {
           "academyLevel": 3,
@@ -9222,6 +9280,16 @@
         "troop": "infantry",
         "stat": "defense"
       },
+      "tree": {
+        "col": 1,
+        "row": 0
+      },
+      "requires": [
+        {
+          "research": "infAttack",
+          "level": 2
+        }
+      ],
       "levels": [
         {
           "academyLevel": 4,
@@ -9348,6 +9416,16 @@
         "troop": "infantry",
         "stat": "health"
       },
+      "tree": {
+        "col": 2,
+        "row": 0
+      },
+      "requires": [
+        {
+          "research": "infDefense",
+          "level": 2
+        }
+      ],
       "levels": [
         {
           "academyLevel": 5,
@@ -9475,6 +9553,10 @@
         "troop": "archers",
         "stat": "attack"
       },
+      "tree": {
+        "col": 0,
+        "row": 1
+      },
       "levels": [
         {
           "academyLevel": 3,
@@ -9600,6 +9682,16 @@
         "troop": "archers",
         "stat": "defense"
       },
+      "tree": {
+        "col": 1,
+        "row": 1
+      },
+      "requires": [
+        {
+          "research": "arcAttack",
+          "level": 2
+        }
+      ],
       "levels": [
         {
           "academyLevel": 4,
@@ -9726,6 +9818,16 @@
         "troop": "archers",
         "stat": "health"
       },
+      "tree": {
+        "col": 2,
+        "row": 1
+      },
+      "requires": [
+        {
+          "research": "arcDefense",
+          "level": 2
+        }
+      ],
       "levels": [
         {
           "academyLevel": 5,
@@ -9853,6 +9955,10 @@
         "troop": "cavalry",
         "stat": "attack"
       },
+      "tree": {
+        "col": 0,
+        "row": 2
+      },
       "levels": [
         {
           "academyLevel": 3,
@@ -9978,6 +10084,16 @@
         "troop": "cavalry",
         "stat": "defense"
       },
+      "tree": {
+        "col": 1,
+        "row": 2
+      },
+      "requires": [
+        {
+          "research": "cavAttack",
+          "level": 2
+        }
+      ],
       "levels": [
         {
           "academyLevel": 4,
@@ -10104,6 +10220,16 @@
         "troop": "cavalry",
         "stat": "health"
       },
+      "tree": {
+        "col": 2,
+        "row": 2
+      },
+      "requires": [
+        {
+          "research": "cavDefense",
+          "level": 2
+        }
+      ],
       "levels": [
         {
           "academyLevel": 5,
@@ -10229,6 +10355,16 @@
       "effect": {
         "kind": "trainSpeed"
       },
+      "tree": {
+        "col": 1,
+        "row": 3
+      },
+      "requires": [
+        {
+          "research": "packs",
+          "level": 1
+        }
+      ],
       "levels": [
         {
           "academyLevel": 3,
@@ -10353,6 +10489,16 @@
       "effect": {
         "kind": "hospitalCapacity"
       },
+      "tree": {
+        "col": 2,
+        "row": 3
+      },
+      "requires": [
+        {
+          "research": "drill",
+          "level": 1
+        }
+      ],
       "levels": [
         {
           "academyLevel": 4,
@@ -10478,6 +10624,16 @@
       "effect": {
         "kind": "marchSize"
       },
+      "tree": {
+        "col": 2,
+        "row": 4
+      },
+      "requires": [
+        {
+          "research": "drill",
+          "level": 2
+        }
+      ],
       "levels": [
         {
           "academyLevel": 5,
@@ -10604,6 +10760,10 @@
       "effect": {
         "kind": "armyLoad"
       },
+      "tree": {
+        "col": 0,
+        "row": 3
+      },
       "levels": [
         {
           "academyLevel": 3,
@@ -10721,8 +10881,36 @@
         }
       ]
     },
-    "guards": { "name": "Гвардия", "description": "Открывает воинов 5 ранга", "branch": "military", "effect": {
-        "kind": "troopTier", "tier": 5 },
+    "guards": {
+      "name": "Гвардия",
+      "description": "Открывает воинов 5 ранга",
+      "branch": "military",
+      "effect": {
+        "kind": "troopTier",
+        "tier": 5
+      },
+      "tree": {
+        "col": 3,
+        "row": 1
+      },
+      "requires": [
+        {
+          "research": "infHealth",
+          "level": 5
+        },
+        {
+          "research": "arcHealth",
+          "level": 5
+        },
+        {
+          "research": "cavHealth",
+          "level": 5
+        },
+        {
+          "research": "medics",
+          "level": 3
+        }
+      ],
       "levels": [
         {
           "academyLevel": 14,
@@ -10746,6 +10934,20 @@
         "kind": "troopTier",
         "tier": 6
       },
+      "tree": {
+        "col": 4,
+        "row": 1
+      },
+      "requires": [
+        {
+          "research": "guards",
+          "level": 1
+        },
+        {
+          "research": "columns",
+          "level": 5
+        }
+      ],
       "levels": [
         {
           "academyLevel": 21,
@@ -10758,6 +10960,281 @@
           "timeSec": 414900,
           "bonusPct": 100,
           "power": 144525
+        }
+      ]
+    },
+    "scholarship": {
+      "name": "Учёность",
+      "description": "Исследования идут быстрее",
+      "branch": "economy",
+      "effect": {
+        "kind": "researchSpeed"
+      },
+      "tree": {
+        "col": 2,
+        "row": 1
+      },
+      "requires": [
+        {
+          "research": "architecture",
+          "level": 2
+        }
+      ],
+      "levels": [
+        {
+          "academyLevel": 3,
+          "cost": {
+            "food": 21,
+            "wood": 21
+          },
+          "timeSec": 90,
+          "bonusPct": 3,
+          "power": 3.5
+        },
+        {
+          "academyLevel": 4,
+          "cost": {
+            "food": 37,
+            "wood": 37
+          },
+          "timeSec": 180,
+          "bonusPct": 5,
+          "power": 8
+        },
+        {
+          "academyLevel": 6,
+          "cost": {
+            "food": 390,
+            "wood": 390,
+            "stone": 110
+          },
+          "timeSec": 5400,
+          "bonusPct": 8,
+          "power": 159
+        },
+        {
+          "academyLevel": 8,
+          "cost": {
+            "food": 1070,
+            "wood": 1070,
+            "stone": 434
+          },
+          "timeSec": 34200,
+          "bonusPct": 10,
+          "power": 770
+        },
+        {
+          "academyLevel": 10,
+          "cost": {
+            "food": 2560,
+            "wood": 2560,
+            "stone": 1120
+          },
+          "timeSec": 138600,
+          "bonusPct": 13,
+          "power": 3120
+        },
+        {
+          "academyLevel": 13,
+          "cost": {
+            "food": 5250,
+            "wood": 5250,
+            "stone": 2620,
+            "gold": 140
+          },
+          "timeSec": 189900,
+          "bonusPct": 15,
+          "power": 6630
+        },
+        {
+          "academyLevel": 16,
+          "cost": {
+            "food": 11000,
+            "wood": 11000,
+            "stone": 5500,
+            "gold": 380
+          },
+          "timeSec": 242100,
+          "bonusPct": 18,
+          "power": 13940
+        },
+        {
+          "academyLevel": 20,
+          "cost": {
+            "food": 29400,
+            "wood": 29400,
+            "stone": 14700,
+            "gold": 1410
+          },
+          "timeSec": 362700,
+          "bonusPct": 20,
+          "power": 37455
+        },
+        {
+          "academyLevel": 24,
+          "cost": {
+            "food": 79000,
+            "wood": 79000,
+            "stone": 39700,
+            "gold": 4830
+          },
+          "timeSec": 570600,
+          "bonusPct": 23,
+          "power": 101265
+        },
+        {
+          "academyLevel": 28,
+          "cost": {
+            "food": 213000,
+            "wood": 213000,
+            "stone": 106000,
+            "gold": 15600
+          },
+          "timeSec": 829800,
+          "bonusPct": 25,
+          "power": 273800
+        }
+      ]
+    },
+    "mining": {
+      "name": "Горное дело",
+      "description": "Рудники дают больше золота",
+      "branch": "economy",
+      "effect": {
+        "kind": "production",
+        "resource": "gold"
+      },
+      "tree": {
+        "col": 3,
+        "row": 1
+      },
+      "requires": [
+        {
+          "research": "masonry",
+          "level": 2
+        },
+        {
+          "research": "scholarship",
+          "level": 2
+        }
+      ],
+      "levels": [
+        {
+          "academyLevel": 8,
+          "cost": {
+            "food": 1070,
+            "wood": 1070,
+            "stone": 434
+          },
+          "timeSec": 34200,
+          "bonusPct": 5,
+          "power": 770
+        },
+        {
+          "academyLevel": 9,
+          "cost": {
+            "food": 1650,
+            "wood": 1650,
+            "stone": 749
+          },
+          "timeSec": 69300,
+          "bonusPct": 10,
+          "power": 1570
+        },
+        {
+          "academyLevel": 10,
+          "cost": {
+            "food": 2560,
+            "wood": 2560,
+            "stone": 1120
+          },
+          "timeSec": 138600,
+          "bonusPct": 15,
+          "power": 3120
+        },
+        {
+          "academyLevel": 11,
+          "cost": {
+            "food": 3200,
+            "wood": 3200,
+            "stone": 1600,
+            "gold": 64
+          },
+          "timeSec": 155700,
+          "bonusPct": 20,
+          "power": 4032
+        },
+        {
+          "academyLevel": 12,
+          "cost": {
+            "food": 4100,
+            "wood": 4100,
+            "stone": 2050,
+            "gold": 93
+          },
+          "timeSec": 172800,
+          "bonusPct": 25,
+          "power": 5171.5
+        },
+        {
+          "academyLevel": 15,
+          "cost": {
+            "food": 8580,
+            "wood": 8580,
+            "stone": 4290,
+            "gold": 290
+          },
+          "timeSec": 225000,
+          "bonusPct": 30,
+          "power": 10870
+        },
+        {
+          "academyLevel": 18,
+          "cost": {
+            "food": 18000,
+            "wood": 18000,
+            "stone": 8990,
+            "gold": 740
+          },
+          "timeSec": 293400,
+          "bonusPct": 35,
+          "power": 22865
+        },
+        {
+          "academyLevel": 21,
+          "cost": {
+            "food": 37800,
+            "wood": 37800,
+            "stone": 18800,
+            "gold": 1950
+          },
+          "timeSec": 414900,
+          "bonusPct": 40,
+          "power": 48175
+        },
+        {
+          "academyLevel": 25,
+          "cost": {
+            "food": 101000,
+            "wood": 101000,
+            "stone": 50600,
+            "gold": 6500
+          },
+          "timeSec": 621900,
+          "bonusPct": 45,
+          "power": 129550
+        },
+        {
+          "academyLevel": 29,
+          "cost": {
+            "food": 273000,
+            "wood": 273000,
+            "stone": 136000,
+            "gold": 20900
+          },
+          "timeSec": 933300,
+          "bonusPct": 50,
+          "power": 351450
         }
       ]
     }
@@ -11677,7 +12154,8 @@
         "trophies": 16,
         "items": {
           "speed_any_1h": 2,
-          "shield_scout_24h": 1
+          "shield_scout_24h": 1,
+          "teleport_random": 1
         }
       },
       {
@@ -11696,7 +12174,8 @@
         "trophies": 25,
         "items": {
           "speed_any_1h": 3,
-          "shield_scout_24h": 1
+          "shield_scout_24h": 1,
+          "teleport_random": 1
         }
       }
     ]
@@ -12003,6 +12482,12 @@
     },
     "identity_change": {
       "identity": true
+    },
+    "teleport_random": {
+      "teleport": "random"
+    },
+    "teleport_target": {
+      "teleport": "target"
     }
   },
   "crystals": {
@@ -12040,6 +12525,10 @@
         "stars": 1000,
         "crystals": 2400
       }
+    ],
+    "items": [
+      { "item": "teleport_random", "price": 100 },
+      { "item": "teleport_target", "price": 1000 }
     ]
   },
   "power": {
@@ -12530,7 +13019,8 @@
             "hours": 6,
             "items": {
               "speed_any_1h": 1,
-              "queue_build_24h": 1
+              "queue_build_24h": 1,
+              "teleport_random": 1
             }
           }
         ]
@@ -12576,7 +13066,8 @@
             "hours": 6,
             "items": {
               "speed_any_1h": 1,
-              "queue_build_24h": 1
+              "queue_build_24h": 1,
+              "teleport_random": 1
             }
           }
         ]
@@ -12622,7 +13113,8 @@
             "hours": 6,
             "items": {
               "speed_any_1h": 1,
-              "queue_build_24h": 1
+              "queue_build_24h": 1,
+              "teleport_random": 1
             }
           }
         ]
@@ -12637,7 +13129,8 @@
           "speed_any_1h": 2,
           "queue_build_7d": 1,
           "shield_attack_7d": 1,
-          "crystals_100": 5
+          "crystals_100": 5,
+          "teleport_target": 1
         }
       },
       {
@@ -12647,7 +13140,8 @@
           "speed_any_1h": 3,
           "queue_build_7d": 1,
           "shield_attack_24h": 1,
-          "crystals_100": 2
+          "crystals_100": 2,
+          "teleport_random": 1
         }
       },
       {
@@ -12656,7 +13150,8 @@
         "items": {
           "speed_any_1h": 2,
           "queue_research_7d": 1,
-          "crystals_100": 1
+          "crystals_100": 1,
+          "teleport_random": 1
         }
       },
       {

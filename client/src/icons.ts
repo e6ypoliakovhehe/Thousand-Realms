@@ -35,6 +35,8 @@ export const ICONS = {
   'i-pin': '<path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
   'i-shop': '<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
   // Drawn for this client in the same style.
+  /** A teleport of the castle (Р-146): an arrow going down into a ring on the ground. */
+  'i-teleport': '<ellipse cx="12" cy="18" rx="8" ry="3"/><path d="M12 3v10M8.5 9.5 12 13l3.5-3.5"/>',
   /** The player's own castle on the map. */
   'i-home': '<path d="M3.5 11.5 12 4l8.5 7.5"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/>',
   /** The throne in the middle of the world. */
@@ -47,7 +49,7 @@ export const ICONS = {
   'i-expand': '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
   /** A scout. */
   'i-eye': '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
-  /** A change of identity (Р-145): a mask with two eye holes. */
+  /** A change of identity (Р-147): a mask with two eye holes. */
   'i-mask': '<path d="M3.5 6.5c2.8-1.3 5.6-2 8.5-2s5.7.7 8.5 2c.3 6.2-2.4 12-8.5 13-6.1-1-8.8-6.8-8.5-13z"/><path d="M7.2 10.5c1-1 2.6-1 3.6 0M13.2 10.5c1-1 2.6-1 3.6 0"/><path d="M9.5 15.5c1.6.9 3.4.9 5 0"/>',
   /** A shield bought in the shop: the castle cannot be attacked. */
   'i-shield': '<path d="M12 3 4.5 6v5.5c0 4.5 3.2 8 7.5 9.5 4.3-1.5 7.5-5 7.5-9.5V6z"/><path d="m8.8 12 2.2 2.2 4.2-4.2"/>',
@@ -76,6 +78,8 @@ export const ICONS = {
   /** Trade at the market: one thing goes, another comes. */
   'i-trade': '<path d="M4 8.5h15M15.5 5l3.5 3.5-3.5 3.5"/><path d="M20 15.5H5M8.5 12 5 15.5 8.5 19"/>',
   /** The secret shop: a key. */
+  /** A research the academy's tree has not opened yet (Р-145). */
+  'i-lock': '<rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3M12 14.5v2.5"/>',
   'i-key': '<circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5M16 7l2.5 2.5M13.5 9.5 15.5 11.5"/>',
   'i-exit': '<path d="M14 4H6v16h8"/><path d="M11 12h9M17 8.5l3.5 3.5-3.5 3.5"/>',
   // A report to the owner (Р-109): a beetle, and a picture attached to it.

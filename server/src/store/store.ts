@@ -345,7 +345,7 @@ export interface Store {
   /** Erases the player and everything that is his. His marches must be dealt with first. */
   deletePlayer(id: number): void;
   /**
-   * The player becomes somebody else (Р-145): a new name, locked; the castle on a new tile; his words in
+   * The player becomes somebody else (Р-147): a new name, locked; the castle on a new tile; his words in
    * the world chat and the alliances' chats gone; his private conversations and the blocks on either
    * side gone; his requests to alliances withdrawn; the invitations that tied him to others cut; his
    * invitation code dropped. The owner's record of the change is kept in `identity_changes`. His
@@ -508,6 +508,8 @@ export interface Store {
   asleepAt(playerId: number): { x: number; y: number; since: number } | null;
   /** Puts a sleeping castle back on the map at a free tile. */
   wake(playerId: number, x: number, y: number): void;
+  /** Moves a castle on the map to a free tile: a teleport (Р-146). */
+  moveCastle(playerId: number, x: number, y: number): void;
   /** How many castles are asleep. */
   countAsleep(): number;
 
@@ -1054,7 +1056,7 @@ export const MIGRATIONS: readonly string[] = [
 `,
   GIFT_SCHEMA,
   `
-  -- The change of identity (Р-145): players see the new name only, the owner keeps every old one here.
+  -- The change of identity (Р-147): players see the new name only, the owner keeps every old one here.
   -- An invitation is cut by a change of either side: the other one no longer sees the name.
   CREATE TABLE identity_changes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1092,7 +1094,7 @@ export interface InvitedFriend {
   rewardedAt: number | null;
 }
 
-/** A change of identity (Р-145), as the game asks the store for it. */
+/** A change of identity (Р-147), as the game asks the store for it. */
 export interface IdentityChange {
   playerId: number;
   name: string;
@@ -1334,7 +1336,7 @@ export function openStore(path: string): Store {
     'DELETE FROM cities WHERE player_id = ?',
     'DELETE FROM players WHERE id = ?',
   ].map((sql) => db.prepare(sql));
-  // A change of identity (Р-145): what other players could tie to the old name goes, the owner's record stays.
+  // A change of identity (Р-147): what other players could tie to the old name goes, the owner's record stays.
   const insertIdentityChange = db.prepare(
     'INSERT INTO identity_changes (player_id, at, old_name, new_name, old_x, old_y, new_x, new_y) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
   );
@@ -2482,6 +2484,10 @@ export function openStore(path: string): Store {
         deleteAsleep.run(playerId);
         moveCity.run(x, y, playerId);
       });
+    },
+
+    moveCastle(playerId, x, y) {
+      moveCity.run(x, y, playerId);
     },
 
     countAsleep() {

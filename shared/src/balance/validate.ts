@@ -1,4 +1,4 @@
-import { BUILDING_IDS, GEAR_SLOTS, HERO_IDS, HERO_SKILLS, RESEARCH_BRANCHES, RESEARCH_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS, TROOP_STATS, TROOP_TYPES, WEEK_SCALES, DAILY_COUNTERS, EVENT_COUNTERS, QUEST_COUNTERS, SPEEDUP_KINDS, SHIELD_KINDS, QUEUE_KINDS, isProductionBuilding } from './types.ts';
+import { BUILDING_IDS, GEAR_SLOTS, HERO_IDS, HERO_SKILLS, RESEARCH_BRANCHES, RESEARCH_IDS, RESOURCE_IDS, TRAINING_BUILDINGS, TROOP_IDS, TROOP_STATS, TROOP_TYPES, WEEK_SCALES, DAILY_COUNTERS, EVENT_COUNTERS, QUEST_COUNTERS, SPEEDUP_KINDS, SHIELD_KINDS, QUEUE_KINDS, TELEPORT_KINDS, isProductionBuilding } from './types.ts';
 import type { Balance, BuildingId, ResearchId, ResourceBag, ResourceId, TroopType } from './types.ts';
 import { BOSS_LEVELS, MONSTER_KINDS } from '../map/tiles.ts';
 
@@ -152,7 +152,7 @@ export function validateBalance(raw: unknown): Balance {
         throw new Error(`${path}.effect.tier: no troops of this tier`);
       }
       if (!Array.isArray(def.levels) || def.levels.length !== 1) throw new Error(`${path}.levels: a tier opens with one level`);
-    } else if (!['buildSpeed', 'caravanCapacity', 'marchSpeed', 'trainSpeed', 'hospitalCapacity', 'marchSize', 'armyLoad'].includes(String(effect.kind))) {
+    } else if (!['buildSpeed', 'caravanCapacity', 'marchSpeed', 'trainSpeed', 'hospitalCapacity', 'marchSize', 'armyLoad', 'researchSpeed'].includes(String(effect.kind))) {
       throw new Error(`${path}.effect.kind: unknown effect`);
     }
     if (!Array.isArray(def.levels) || def.levels.length === 0) throw new Error(`${path}.levels: expected levels`);
@@ -173,6 +173,7 @@ export function validateBalance(raw: unknown): Balance {
       previousBonus = bonus;
     });
   }
+  checkResearchTree(research);
 
   const troops = asObject(root.troops, 'troops');
   for (const key of Object.keys(troops)) {
@@ -612,15 +613,31 @@ function checkItems(root: Record<string, any>): void {
       asInt(def.crystals, `${path}.crystals`, 1);
     } else if ('identity' in def) {
       if (def.identity !== true) throw new Error(`${path}.identity: expected true`);
+    } else if ('teleport' in def) {
+      if (!(TELEPORT_KINDS as readonly string[]).includes(def.teleport)) throw new Error(`${path}.teleport: unknown kind`);
     } else {
-      throw new Error(`${path}: neither a speedup, a resource pack, a shield, a queue, crystals nor an identity`);
+      throw new Error(`${path}: neither a speedup, a resource pack, a shield, a queue, crystals, an identity nor a teleport`);
     }
   }
+  // The crystal shop sells items into the inventory (Р-146): never resources or crystals, each item once.
+  const sold = root.crystals?.items;
+  if (!Array.isArray(sold)) throw new Error('crystals.items: expected a list');
+  const soldIds = new Set<string>();
+  sold.forEach((raw: unknown, i: number) => {
+    const path = `crystals.items[${i}]`;
+    const lot = asObject(raw, path);
+    const def = typeof lot.item === 'string' && Object.hasOwn(items, lot.item) ? items[lot.item] : null;
+    if (!def) throw new Error(`${path}.item: unknown item`);
+    if ('resource' in def || 'crystals' in def) throw new Error(`${path}.item: crystals buy neither resources nor crystals`);
+    if (soldIds.has(lot.item)) throw new Error(`${path}.item: sold twice`);
+    soldIds.add(lot.item);
+    asInt(lot.price, `${path}.price`, 1);
+  });
   const bag = (value: unknown, path: string): void => {
     if (value === undefined) return;
     for (const [id, count] of Object.entries(asObject(value, path))) {
       if (!(id in items)) throw new Error(`${path}.${id}: unknown item`);
-      // A new identity is only bought, for crystals, in the secret shop (Р-145): no reward gives it.
+      // A new identity is only bought, for crystals, in the secret shop (Р-147): no reward gives it.
       if ('identity' in items[id]) throw new Error(`${path}.${id}: a change of identity is not a reward`);
       asInt(count, `${path}.${id}`, 1);
     }
@@ -647,6 +664,39 @@ function checkItems(root: Record<string, any>): void {
     from = level;
     bag(row.items, `monsters.drops[${i}].items`);
   });
+}
+
+/**
+ * The academy's trees (Р-145): every node has its own place in its tab, and what it requires is a
+ * level that exists, in the same tab, in a column to the left (so there are no loops), and open at an
+ * academy level no higher than the node's own first level: the tree never asks for more academy than the node does.
+ */
+function checkResearchTree(research: Record<string, any>): void {
+  const places = new Set<string>();
+  for (const id of RESEARCH_IDS) {
+    const path = `research.${id}`;
+    const def = research[id];
+    const tree = asObject(def.tree, `${path}.tree`);
+    const col = asInt(tree.col, `${path}.tree.col`, 0);
+    asInt(tree.row, `${path}.tree.row`, 0);
+    const place = `${def.branch} ${col} ${tree.row}`;
+    if (places.has(place)) throw new Error(`${path}.tree: another research stands there`);
+    places.add(place);
+    if (def.requires === undefined) continue;
+    if (!Array.isArray(def.requires) || def.requires.length === 0) throw new Error(`${path}.requires: expected a list`);
+    const firstAcademy = def.levels[0].academyLevel as number;
+    def.requires.forEach((raw: unknown, i: number) => {
+      const reqPath = `${path}.requires[${i}]`;
+      const req = asObject(raw, reqPath);
+      if (!isResearchId(req.research)) throw new Error(`${reqPath}.research: unknown research`);
+      const other = research[req.research];
+      const level = asInt(req.level, `${reqPath}.level`, 1);
+      if (level > other.levels.length) throw new Error(`${reqPath}.level: no such research level`);
+      if (other.branch !== def.branch) throw new Error(`${reqPath}: must be in the same tab`);
+      if (!(other.tree?.col < col)) throw new Error(`${reqPath}: must stand in a column to the left`);
+      if (other.levels[level - 1].academyLevel > firstAcademy) throw new Error(`${reqPath}: needs a higher academy than the research itself`);
+    });
+  }
 }
 
 function asPositive(value: unknown, path: string): number {

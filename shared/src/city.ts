@@ -173,7 +173,7 @@ export interface CityState {
   market?: { day: number; given: number };
   /** The secret shop's assortment as it was rolled (see secretShop.ts). */
   secretShop?: SecretShopState;
-  /** When the player last changed his identity (Р-145): the next change waits for its cooldown. */
+  /** When the player last changed his identity (Р-147): the next change waits for its cooldown. */
   identityChangedAt?: number;
   /** Alliance points of the player (Р-143): the leader gives them, the alliance shop takes them. They stay when he leaves. */
   allyPoints?: number;

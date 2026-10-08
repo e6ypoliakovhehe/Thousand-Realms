@@ -305,7 +305,8 @@ export function createMailScreen(options: MailScreenOptions): MailScreen {
     for (const [id, count] of Object.entries(gift.items ?? {})) {
       const def = balance.items[id];
       if (!def || count <= 0) continue;
-      line(itemIcon(def), itemName(balance, def), count);
+      const iconId: IconId = itemIcon(def);
+      line(iconId, itemName(balance, def), count);
     }
     return box;
   }

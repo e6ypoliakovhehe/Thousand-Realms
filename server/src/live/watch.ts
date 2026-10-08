@@ -265,6 +265,18 @@ export function watchStore(store: Store, live: Live): Store {
       // The land around the castle opens where it stands now (Р-106).
       live.fog(playerId, allianceOf(playerId));
     },
+    moveCastle(playerId, x, y) {
+      const tile = castleOf(playerId);
+      store.moveCastle(playerId, x, y);
+      castles.set(playerId, { x, y });
+      if (tile) live.tile(tile.x, tile.y);
+      live.tile(x, y);
+      live.player(playerId);
+      // The land around the castle opens where it stands now (Р-106); allies see it there.
+      const alliance = allianceOf(playerId);
+      live.fog(playerId, alliance);
+      if (alliance !== null) live.alliance(alliance);
+    },
     exploreFog(playerId, masks) {
       store.exploreFog(playerId, masks);
       live.fog(playerId, allianceOf(playerId));

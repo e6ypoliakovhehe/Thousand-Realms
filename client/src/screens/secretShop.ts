@@ -3,13 +3,13 @@ import type { Balance, ResourceId } from '../../../shared/src/balance/types.ts';
 import type { CityState } from '../../../shared/src/city.ts';
 import { counted, formatAmount, formatCompact, formatDuration } from '../../../shared/src/format.ts';
 import { t } from '../../../shared/src/i18n.ts';
-import { isBoost, isSpeedup, packsWorth } from '../../../shared/src/items.ts';
+import { packsWorth } from '../../../shared/src/items.ts';
 import { fixedLots, nextRefreshAt, refreshPrice, shopWindow } from '../../../shared/src/secretShop.ts';
 import type { FixedLot, ShopLot } from '../../../shared/src/secretShop.ts';
 import { el, setText } from '../dom.ts';
 import { icon } from '../icons.ts';
 import type { IconId } from '../icons.ts';
-import { SPEEDUP_ICONS, boostIcon, itemIcon, itemName } from '../itemText.ts';
+import { itemIcon, itemName } from '../itemText.ts';
 import { isIdentityItem } from '../../../shared/src/identity.ts';
 
 /**
@@ -30,7 +30,7 @@ export interface SecretShopOptions {
   onStale: () => void;
   onBuy: (shelf: Shelf, index: number, lot: ShopLot) => Promise<boolean>;
   onRefresh: (shelf: Shelf, price: number) => Promise<boolean>;
-  /** A lot always on the shelf (Р-145), for crystals. */
+  /** A lot always on the shelf (Р-147), for crystals. */
   onBuyFixed: (lot: FixedLot) => Promise<boolean>;
   /** Not enough crystals: the crystal shop. */
   onOpenShop: () => void;
@@ -99,7 +99,7 @@ export function createSecretShopPanel(options: SecretShopOptions): SecretShopPan
     const [id, count] = Object.entries(lot.items)[0]!;
     const def = balance.items[id]!;
     const name = itemName(balance, def) + (count > 1 ? ` ×${count}` : '');
-    const iconId: IconId = isSpeedup(def) ? SPEEDUP_ICONS[def.speedup] : isBoost(def) ? boostIcon(def) : 'i-bag';
+    const iconId: IconId = itemIcon(def);
     return { name, detail: t('Предмет в инвентарь'), icon: iconId, tone: '' };
   }
 

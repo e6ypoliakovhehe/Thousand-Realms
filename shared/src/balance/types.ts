@@ -108,6 +108,8 @@ export const RESEARCH_IDS = [
   'packs',
   'guards',
   'throneGuards',
+  'scholarship',
+  'mining',
 ] as const;
 export type ResearchId = (typeof RESEARCH_IDS)[number];
 
@@ -132,6 +134,7 @@ export type ResearchEffect =
   | { kind: 'hospitalCapacity' }
   | { kind: 'marchSize' }
   | { kind: 'armyLoad' }
+  | { kind: 'researchSpeed' }
   | { kind: 'troopTier'; tier: number };
 
 export interface ResearchLevel {
@@ -145,12 +148,25 @@ export interface ResearchLevel {
   power?: number;
 }
 
+/** A research that must reach this level before another one can be started at all (Р-145). */
+export interface ResearchRequirement {
+  research: ResearchId;
+  level: number;
+}
+
 export interface ResearchDef {
   name: string;
   /** One line for the player: what gets better. */
   description: string;
   branch: ResearchBranch;
   effect: ResearchEffect;
+  /**
+   * The node's place in its tab's tree (Р-145): columns go left to right, rows top to bottom.
+   * What a node requires stands in a column to its left.
+   */
+  tree: { col: number; row: number };
+  /** Every one of these must be reached to start level 1; a level already earned is never taken away. */
+  requires?: ResearchRequirement[];
   /** levels[0] describes level 1. */
   levels: ResearchLevel[];
 }
@@ -290,6 +306,10 @@ export type ShieldKind = (typeof SHIELD_KINDS)[number];
 export const QUEUE_KINDS = ['build', 'research'] as const;
 export type QueueKind = (typeof QUEUE_KINDS)[number];
 
+/** A teleport moves the castle: to a random free tile of its zone, or to a tile the player picks (Р-146). */
+export const TELEPORT_KINDS = ['random', 'target'] as const;
+export type TeleportKind = (typeof TELEPORT_KINDS)[number];
+
 /**
  * One kind of item the inventory holds (see items.ts): a speedup takes minutes off a running order,
  * a pack gives resources or crystals when opened, a shield closes the castle and a queue opens for some hours.
@@ -300,8 +320,9 @@ export type ItemDef =
   | { shield: ShieldKind; hours: number }
   | { queue: QueueKind; hours: number }
   | { crystals: number }
-  /** A change of identity (Р-145): sold only in the secret shop, used by the server (identity.ts). */
-  | { identity: true };
+  /** A change of identity (Р-147): sold only in the secret shop, used by the server (identity.ts). */
+  | { identity: true }
+  | { teleport: TeleportKind };
 
 /**
  * What the secret shop can put on its shelf. A bundle is hours of the city's own production of each
@@ -402,10 +423,10 @@ export interface Balance {
     /** Crystals for each paid early refresh within one assortment, in order; past the list, none. */
     refreshCrystals: number[];
     offers: Record<string, ShopOfferDef>;
-    /** Lots always on the shelf beside the assortment, at a list price and as often as the player likes (Р-145). */
+    /** Lots always on the shelf beside the assortment, at a list price and as often as the player likes (Р-147). */
     fixed: Record<string, { items: ItemBag; crystals: number }>;
   };
-  /** The change of identity (Р-145): how often, and how far the castle moves at least. */
+  /** The change of identity (Р-147): how often, and how far the castle moves at least. */
   identity: {
     cooldownDays: number;
     moveTiles: number;
@@ -608,6 +629,8 @@ export interface Balance {
     shields: { hours: number; price: number }[];
     /** Packs of crystals sold for Telegram Stars, the smallest first. */
     packs: { stars: number; crystals: number }[];
+    /** Items the shop sells for crystals into the inventory (Р-146): teleports. */
+    items: { item: string; price: number }[];
   };
   /**
    * Power: one number for everything a player has (see power.ts). Soldiers count by their

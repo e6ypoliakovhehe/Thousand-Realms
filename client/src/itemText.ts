@@ -1,8 +1,8 @@
 import { RESOURCE_IDS } from '../../shared/src/balance/types.ts';
-import type { Balance, ItemBag, ItemDef, QueueKind, ResourceBag, ShieldKind, SpeedupKind } from '../../shared/src/balance/types.ts';
+import type { Balance, ItemBag, ItemDef, QueueKind, ResourceBag, ShieldKind, SpeedupKind, TeleportKind } from '../../shared/src/balance/types.ts';
 import { formatAmount, formatCompact, formatDuration } from '../../shared/src/format.ts';
 import { t } from '../../shared/src/i18n.ts';
-import { isBoost, isCrystalPack, isSpeedup, packsWorth } from '../../shared/src/items.ts';
+import { isBoost, isCrystalPack, isSpeedup, isTeleport, packsWorth } from '../../shared/src/items.ts';
 import type { BoostDef } from '../../shared/src/items.ts';
 import { isIdentityItem } from '../../shared/src/identity.ts';
 import type { IconId } from './icons.ts';
@@ -20,12 +20,15 @@ export const SPEEDUP_ICONS: Record<SpeedupKind, IconId> = {
 export const SHIELD_ICONS: Record<ShieldKind, IconId> = { attack: 'i-shield', scout: 'i-eye' };
 export const QUEUE_ICONS: Record<QueueKind, IconId> = { build: 'i-build', research: 'i-research' };
 
-/** The icon of an item of any kind. */
+export const TELEPORT_ICONS: Record<TeleportKind, IconId> = { random: 'i-teleport', target: 'i-pin' };
+
+/** The icon of any item: what the inventory, the mail and the shops show beside its name. */
 export function itemIcon(def: ItemDef): IconId {
   if (isSpeedup(def)) return SPEEDUP_ICONS[def.speedup];
   if (isBoost(def)) return boostIcon(def);
   if (isCrystalPack(def)) return 'i-gem';
   if (isIdentityItem(def)) return 'i-mask';
+  if (isTeleport(def)) return TELEPORT_ICONS[def.teleport];
   return `i-${def.resource}`;
 }
 
@@ -54,6 +57,7 @@ export function itemName(balance: Balance, def: ItemDef): string {
   }
   if (isCrystalPack(def)) return t`Кристаллы ${formatAmount(def.crystals)}`;
   if (isIdentityItem(def)) return t('Смена личности');
+  if (isTeleport(def)) return def.teleport === 'random' ? t('Телепорт на случайные координаты') : t('Телепорт на указанные координаты');
   return `${balance.resources[def.resource].name} ${formatAmount(def.amount)}`;
 }
 

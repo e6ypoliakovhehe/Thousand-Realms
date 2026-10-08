@@ -2,6 +2,7 @@ import { CHUNKS_PER_SIDE, CHUNK_SIZE, MAP_SIZE } from '../../../shared/src/map/c
 import { tileAt } from '../../../shared/src/map/generator.ts';
 import { isBuildable } from '../../../shared/src/map/tiles.ts';
 import { zoneAt } from '../../../shared/src/map/zones.ts';
+import type { ZoneId } from '../../../shared/src/map/zones.ts';
 
 /**
  * Where a new castle goes: on the outskirts, in the emptiest of a few sampled chunks.
@@ -83,21 +84,58 @@ export function findSpotNear(world: PlacementWorld, x: number, y: number, radius
 
 export const OUTSKIRTS_CHUNK_COUNT = OUTSKIRTS_CHUNKS.length;
 
-const TRIES_IN_ZONE = 20_000;
+/**
+ * Chunks each zone touches: a teleport looks for its tile in them (Р-146). Counted when first asked, by a
+ * few points of each chunk: a chunk the zone only grazes may be missed, which costs nothing but its tiles.
+ */
+const zoneChunks = new Map<ZoneId, readonly (readonly [number, number])[]>();
+
+function chunksOf(zone: ZoneId): readonly (readonly [number, number])[] {
+  let list = zoneChunks.get(zone);
+  if (list) return list;
+  const found: [number, number][] = [];
+  for (let cy = 0; cy < CHUNKS_PER_SIDE; cy++) {
+    for (let cx = 0; cx < CHUNKS_PER_SIDE; cx++) {
+      let touches = false;
+      for (let i = 0; i <= ZONE_PROBES && !touches; i++) {
+        for (let j = 0; j <= ZONE_PROBES; j++) {
+          const x = Math.min(MAP_SIZE - 1, cx * CHUNK_SIZE + Math.floor((i * (CHUNK_SIZE - 1)) / ZONE_PROBES));
+          const y = Math.min(MAP_SIZE - 1, cy * CHUNK_SIZE + Math.floor((j * (CHUNK_SIZE - 1)) / ZONE_PROBES));
+          if (zoneAt(x, y) === zone) {
+            touches = true;
+            break;
+          }
+        }
+      }
+      if (touches) found.push([cx, cy]);
+    }
+  }
+  zoneChunks.set(zone, (list = found));
+  return list;
+}
+
+const TRIES_IN_ZONE = 200;
+/** Points along each side of a chunk where its zones are looked at: (ZONE_PROBES + 1)² of them. */
+const ZONE_PROBES = 4;
 
 /**
- * A free buildable tile of the zone `zone`, at least `away` tiles from (x, y) on either axis: where a
- * castle goes after a change of identity (Р-145), on land like its old one and far from it. Tiles are
- * tried at random over the whole map; when none so far is found, any free tile of the zone will do.
+ * A free buildable tile of the zone that `accept` takes too (not another alliance's land, a road open
+ * to the player), for the random teleport (Р-146). Null when none was found in a couple of hundred tries.
  */
-export function findSpotInZone(world: PlacementWorld, zone: string, x: number, y: number, away: number, rng: () => number): { x: number; y: number } | null {
-  let near: { x: number; y: number } | null = null;
+export function findSpotInZone(
+  world: PlacementWorld,
+  zone: ZoneId,
+  rng: () => number,
+  accept: (x: number, y: number) => boolean,
+): { x: number; y: number } | null {
+  const chunks = chunksOf(zone);
+  if (chunks.length === 0) return null;
   for (let i = 0; i < TRIES_IN_ZONE; i++) {
-    const tx = Math.floor(rng() * MAP_SIZE);
-    const ty = Math.floor(rng() * MAP_SIZE);
-    if (zoneAt(tx, ty) !== zone || !isBuildable(tileAt(world.seed, tx, ty)) || world.isOccupied(tx, ty)) continue;
-    if (Math.max(Math.abs(tx - x), Math.abs(ty - y)) >= away) return { x: tx, y: ty };
-    if (!near && (tx !== x || ty !== y)) near = { x: tx, y: ty };
+    const [cx, cy] = chunks[Math.floor(rng() * chunks.length)]!;
+    const x = cx * CHUNK_SIZE + Math.floor(rng() * CHUNK_SIZE);
+    const y = cy * CHUNK_SIZE + Math.floor(rng() * CHUNK_SIZE);
+    if (x >= MAP_SIZE || y >= MAP_SIZE || zoneAt(x, y) !== zone) continue;
+    if (isBuildable(tileAt(world.seed, x, y)) && !world.isOccupied(x, y) && accept(x, y)) return { x, y };
   }
-  return near;
+  return null;
 }

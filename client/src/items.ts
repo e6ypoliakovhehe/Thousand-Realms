@@ -1,10 +1,10 @@
 import { TRAINING_BUILDINGS } from '../../shared/src/balance/types.ts';
-import type { Balance, TrainingBuilding } from '../../shared/src/balance/types.ts';
+import type { Balance, TeleportKind, TrainingBuilding } from '../../shared/src/balance/types.ts';
 import { FOREVER, advance } from '../../shared/src/city.ts';
 import type { CityState } from '../../shared/src/city.ts';
-import { formatAmount, formatDuration } from '../../shared/src/format.ts';
+import { formatAmount, formatCoords, formatDuration } from '../../shared/src/format.ts';
 import { t } from '../../shared/src/i18n.ts';
-import { EXTRA_TARGETS, boostItems, crystalItems, extraQueuesUntil, itemCount, itemDef, packItems, speedupFits, speedupItems, speedupPlan } from '../../shared/src/items.ts';
+import { EXTRA_TARGETS, boostItems, crystalItems, extraQueuesUntil, itemCount, itemDef, packItems, speedupFits, speedupItems, speedupPlan, teleportItems } from '../../shared/src/items.ts';
 import type { BoostDef, ItemTarget, ItemUse } from '../../shared/src/items.ts';
 import { shieldLeftMs } from '../../shared/src/siege.ts';
 import { identityItems, nextIdentityAt } from '../../shared/src/identity.ts';
@@ -14,14 +14,14 @@ import { ApiError } from './api.ts';
 import { el, setText } from './dom.ts';
 import { icon } from './icons.ts';
 import type { IconId } from './icons.ts';
-import { QUEUE_ICONS, SHIELD_ICONS, SPEEDUP_ICONS, boostIcon, gainText, itemName } from './itemText.ts';
+import { QUEUE_ICONS, SHIELD_ICONS, SPEEDUP_ICONS, TELEPORT_ICONS, boostIcon, gainText, itemName } from './itemText.ts';
 import type { GameStore } from './store.ts';
 
 /**
  * The inventory (Р-113): the panel of the tab «Инвентарь» (Р-114). On top the shields and extra
  * queues in force (Р-119) and the running orders, each with a button that spends the speedups that
- * fit it; below, what the player has: speedups, shields and extra queues to use, and resource packs to
- * open. The rules and the counts are the server's.
+ * fit it; below, what the player has: speedups, shields and extra queues to use, teleports (Р-146) and
+ * resource packs to open. The rules and the counts are the server's.
  */
 
 export interface ItemsSheet {
@@ -41,6 +41,8 @@ export interface ItemsOptions {
   onOpen: () => void;
   /** Speeding up for crystals: the shop. */
   onOpenShop: () => void;
+  /** The teleport to a tile: the player picks the tile on the map (Р-146). */
+  onPickTile?: () => void;
 }
 
 /** Why the server would not use an item, by its code. */
@@ -53,7 +55,7 @@ const REFUSALS: Record<string, string> = {
   army_out: 'Ваше войско в походе или стоит у союзника: щит можно, когда оно повернёт домой.',
 };
 
-/** Why the server would not give a new identity (Р-145), by its code. */
+/** Why the server would not give a new identity (Р-147), by its code. */
 const IDENTITY_REFUSALS: Record<string, string> = {
   no_item: 'Предмета «Смена личности» уже нет.',
   cooldown: 'Личность меняли недавно: подождите конца паузы.',
@@ -63,9 +65,29 @@ const IDENTITY_REFUSALS: Record<string, string> = {
   map_full: 'Сейчас нет свободного места для замка. Попробуйте позже.',
 };
 
-/** What a change of identity does (Р-145): the description of the item. */
+/** What a change of identity does (Р-147): the description of the item. */
 const IDENTITY_TEXT =
   'Начните заново под другим именем. Вы получите новое случайное имя, замок переедет далеко, в случайное место той же земли, вы выйдете из альянса. Ваши сообщения в общем чате и чате альянса сотрутся, личные переписки и блокировки удалятся, аватар станет обычным. Ни имя, ни место, ни переписка не приведут к прежней личности. Всё ваше остаётся: здания, войско, герои, ресурсы, предметы, кристаллы и VIP, поэтому могущество и очки мероприятия прежние.';
+/** Why the server would not move the castle, by its code (Р-146). */
+export const TELEPORT_REFUSALS: Record<string, string> = {
+  no_item: 'Таких предметов уже нет.',
+  army_out: 'Сначала верните домой все войска, обозы и разведчиков.',
+  under_attack: 'На замок идёт войско или разведчик: переехать сейчас нельзя.',
+  no_room: 'Свободной клетки не нашлось. Попробуйте ещё раз.',
+  fogged: 'Эта клетка под туманом: сначала разведайте её.',
+  bad_tile: 'Сюда замок не перенести.',
+  not_ground: 'Замок встаёт только на ровную пустую землю.',
+  occupied: 'Клетка занята.',
+  foreign_land: 'Это земля другого альянса.',
+  zone_closed: 'В эту область замок вашего уровня пока не перенести.',
+  no_road: 'Все дороги туда закрыты воротами другого альянса.',
+};
+
+/** What a teleport does, under its name. */
+const TELEPORT_TEXT: Record<TeleportKind, string> = {
+  random: 'Переносит замок на случайную свободную клетку вашей области.',
+  target: 'Переносит замок на клетку, которую вы выберете на карте.',
+};
 
 /** What a shield or an extra queue does, under its name. */
 const BOOST_TEXT = {
@@ -74,6 +96,9 @@ const BOOST_TEXT = {
   build: 'Ещё одна очередь стройки: вторая, а если она открыта, третья.',
   research: 'Ещё одна очередь науки: вторая, а если она открыта, третья.',
 } as const;
+
+/** A second tap confirms the random teleport only this soon after the first. */
+const CONFIRM_MS = 4000;
 
 interface Order {
   target: ItemTarget;
@@ -101,15 +126,19 @@ export function createItems(options: ItemsOptions): ItemsSheet {
   const boostList = el('div', 'shop-list');
   const specialTitle = el('h3', 'shop-title', t('Особые'));
   const specialList = el('div', 'shop-list');
+  const teleportTitle = el('h3', 'shop-title', t('Перемещение замка'));
+  const teleportList = el('div', 'shop-list');
   const gemTitle = el('h3', 'shop-title', t('Кристаллы'));
   const gemList = el('div', 'shop-list');
   const packTitle = el('h3', 'shop-title', t('Ресурсы'));
   const packList = el('div', 'shop-list');
   const empty = el('p', 'hud-sheet-text shop-note', t('Предметов пока нет. Их дают награда за вход, сундуки дня, мероприятия, чудовища и боссы.'));
   const note = el('p', 'hud-sheet-text shop-note', t('Предметы лежат отдельно от склада: при грабеже их не забирают.'));
-  sheet.append(head, message, activeTitle, activeList, ordersTitle, orderList, speedTitle, speedList, boostTitle, boostList, specialTitle, specialList, gemTitle, gemList, packTitle, packList, empty, note);
+  sheet.append(head, message, activeTitle, activeList, ordersTitle, orderList, speedTitle, speedList, boostTitle, boostList, teleportTitle, teleportList, specialTitle, specialList, gemTitle, gemList, packTitle, packList, empty, note);
 
   let busy = false;
+  /** The random teleport asks twice: the castle moves at the second tap, if it comes soon. */
+  let confirmUntil = 0;
   /** How far the player went in confirming a change of identity: 0 none, 1 warned, 2 asked the last time. */
   let identityStep = 0;
   /** What the lists show, so they are rebuilt only when it changes; timers update every tick. */
@@ -134,7 +163,7 @@ export function createItems(options: ItemsOptions): ItemsSheet {
     message.hidden = false;
   }
 
-  function run(action: () => Promise<CityResponse>, done: (before: CityState) => string): void {
+  function run(action: () => Promise<CityResponse>, done: (before: CityState) => string, refusals: Record<string, string> = REFUSALS): void {
     if (busy) return;
     busy = true;
     message.hidden = true;
@@ -144,7 +173,7 @@ export function createItems(options: ItemsOptions): ItemsSheet {
       .then(() => say(done(before)))
       .catch((error: unknown) => {
         const code = error instanceof ApiError ? error.code : '';
-        say(t(REFUSALS[code] ?? 'Не получилось. Попробуйте ещё раз.'));
+        say(t(refusals[code] ?? 'Не получилось. Попробуйте ещё раз.'));
       })
       .finally(() => {
         busy = false;
@@ -266,7 +295,7 @@ export function createItems(options: ItemsOptions): ItemsSheet {
     return row;
   }
 
-  /** The change of identity (Р-145): two confirmations, then a new name and place; the page starts over. */
+  /** The change of identity (Р-147): two confirmations, then a new name and place; the page starts over. */
   function identityRow(city: CityState, id: string, now: number): HTMLElement | null {
     const count = itemCount(city, id);
     if (count === 0) return null;
@@ -334,6 +363,46 @@ export function createItems(options: ItemsOptions): ItemsSheet {
       });
   }
 
+
+  /** A teleport: the random one moves the castle at the second tap, the other opens the map to pick a tile. */
+  function teleportRow(city: CityState, id: string, kind: TeleportKind): HTMLElement | null {
+    const count = itemCount(city, id);
+    if (count === 0) return null;
+    const row = el('div', 'shop-row items-boost');
+    const square = el('span', 'shop-row-icon');
+    square.append(icon(TELEPORT_ICONS[kind]));
+    const text = el('span', 'shop-row-text');
+    const def = balance.items[id]!;
+    text.append(el('span', 'shop-row-name', `${itemName(balance, def)} ×${count}`), el('span', 'shop-row-detail items-boost-text', t(TELEPORT_TEXT[kind])));
+    const asking = kind === 'random' && confirmUntil > api.now();
+    const use = el('button', 'shop-buy', kind === 'target' ? t('На карте') : asking ? t('Точно?') : t('Применить'));
+    use.type = 'button';
+    use.disabled = busy;
+    use.addEventListener('click', () => {
+      if (kind === 'target') {
+        options.onPickTile?.();
+        return;
+      }
+      if (confirmUntil <= api.now()) {
+        confirmUntil = api.now() + CONFIRM_MS;
+        shown = '';
+        tick();
+        return;
+      }
+      confirmUntil = 0;
+      run(
+        () => api.teleport(id),
+        () => {
+          const at = store.view().position;
+          return t`Замок перенесён на ${formatCoords(at.x, at.y)}.`;
+        },
+        TELEPORT_REFUSALS,
+      );
+    });
+    row.append(square, text, use);
+    return row;
+  }
+
   function speedupTile(city: CityState, id: string): HTMLElement | null {
     const def = itemDef(balance, id);
     const count = itemCount(city, id);
@@ -389,7 +458,7 @@ export function createItems(options: ItemsOptions): ItemsSheet {
       extraQueuesUntil(city, balance, 'build', now),
       extraQueuesUntil(city, balance, 'research', now),
     ];
-    const state = JSON.stringify([orders.map((o) => [o.target, o.finishAt]), city.items ?? {}, busy, active, identityStep, nextIdentityAt(city, balance) > now]);
+    const state = JSON.stringify([orders.map((o) => [o.target, o.finishAt]), city.items ?? {}, busy, active, confirmUntil > now, identityStep, nextIdentityAt(city, balance) > now]);
     if (state !== shown) {
       shown = state;
       timers.length = 0;
@@ -398,6 +467,8 @@ export function createItems(options: ItemsOptions): ItemsSheet {
       orderList.replaceChildren(...orders.map((order) => orderRow(city, order, now)));
       boostList.replaceChildren(...boostItems(balance).flatMap(({ id, ...def }) => boostRow(city, id, def) ?? []));
       boostTitle.hidden = boostList.childElementCount === 0;
+      teleportList.replaceChildren(...teleportItems(balance).flatMap((item) => teleportRow(city, item.id, item.teleport) ?? []));
+      teleportTitle.hidden = teleportList.childElementCount === 0;
       speedList.replaceChildren(...speedupItems(balance).flatMap((item) => speedupTile(city, item.id) ?? []));
       specialList.replaceChildren(...identityItems(balance).flatMap((id) => identityRow(city, id, now) ?? []));
       specialTitle.hidden = specialList.childElementCount === 0;
@@ -407,7 +478,7 @@ export function createItems(options: ItemsOptions): ItemsSheet {
       ordersTitle.hidden = orders.length === 0;
       speedTitle.hidden = speedList.childElementCount === 0;
       packTitle.hidden = packList.childElementCount === 0;
-      empty.hidden = [speedList, boostList, specialList, gemList, packList].some((list) => list.childElementCount > 0);
+      empty.hidden = [speedList, boostList, teleportList, specialList, gemList, packList].some((list) => list.childElementCount > 0);
     }
     for (const timer of timers) setText(timer.text, formatDuration(Math.max(0, timer.finishAt - now)) + timer.extra);
   }
