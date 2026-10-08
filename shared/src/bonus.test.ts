@@ -129,9 +129,9 @@ test('the castle defends with the research of its host; the attacker with his ow
 test('drill shortens training, field medics add beds, marching columns add soldiers, pack bags add load', () => {
   const city = veteran();
   assert.equal(trainSpeedBonus(city, balance), top('drill'));
-  assert.equal(trainTimeSec(city, balance, 'inf1', 100), Math.ceil((balance.troops.inf1.trainSec * 100) / (1 + top('drill'))));
-  const check = checkTrain(city, balance, 'inf1', 100);
-  assert.ok(check.ok && check.timeSec === trainTimeSec(city, balance, 'inf1', 100));
+  assert.equal(trainTimeSec(city, balance, 'inf1', 50), Math.ceil((balance.troops.inf1.trainSec * 50) / (1 + top('drill'))));
+  const check = checkTrain(city, balance, 'inf1', 50);
+  assert.ok(check.ok && check.timeSec === trainTimeSec(city, balance, 'inf1', 50));
   assert.equal(trainTimeSec(createCity(balance, 0), balance, 'inf1', 7), balance.troops.inf1.trainSec * 7);
 
   assert.equal(hospitalBonus(city, balance), top('medics'));

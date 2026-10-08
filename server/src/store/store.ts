@@ -989,6 +989,34 @@ export const MIGRATIONS: readonly string[] = [
     WHERE id = new.id;
   END;
 `,
+  `
+  -- The army denomination (Р-141): a soldier of the tables is now ten soldiers of the old ones, ten
+  -- times as dear and as strong. Every soldier a player holds is counted the same way, rounded up,
+  -- so nobody who had soldiers is left with none: at home, in the hospital, in training and healing,
+  -- on the marches, in the forts; the counters of the trained follow. Reports stay as they were written.
+  UPDATE cities SET state = json_set(state, '$.troops', (SELECT json_group_object(key, CAST((value + 9) / 10 AS INTEGER)) FROM json_each(cities.state, '$.troops')))
+    WHERE json_type(state, '$.troops') = 'object';
+  UPDATE cities SET state = json_set(state, '$.wounded', (SELECT json_group_object(key, CAST((value + 9) / 10 AS INTEGER)) FROM json_each(cities.state, '$.wounded')))
+    WHERE json_type(state, '$.wounded') = 'object';
+  UPDATE cities SET state = json_set(state, '$.healing.troops', (SELECT json_group_object(key, CAST((value + 9) / 10 AS INTEGER)) FROM json_each(cities.state, '$.healing.troops')))
+    WHERE json_type(state, '$.healing.troops') = 'object';
+  UPDATE cities SET state = json_set(state, '$.training.barracks.count', CAST((json_extract(state, '$.training.barracks.count') + 9) / 10 AS INTEGER))
+    WHERE json_type(state, '$.training.barracks.count') IN ('integer', 'real');
+  UPDATE cities SET state = json_set(state, '$.training.range.count', CAST((json_extract(state, '$.training.range.count') + 9) / 10 AS INTEGER))
+    WHERE json_type(state, '$.training.range.count') IN ('integer', 'real');
+  UPDATE cities SET state = json_set(state, '$.training.stable.count', CAST((json_extract(state, '$.training.stable.count') + 9) / 10 AS INTEGER))
+    WHERE json_type(state, '$.training.stable.count') IN ('integer', 'real');
+  UPDATE cities SET state = json_set(state, '$.troopsTrained', CAST(json_extract(state, '$.troopsTrained') / 10 AS INTEGER))
+    WHERE json_type(state, '$.troopsTrained') IN ('integer', 'real');
+  UPDATE cities SET state = json_set(state, '$.daily.base.troopsTrained', CAST(json_extract(state, '$.daily.base.troopsTrained') / 10 AS INTEGER))
+    WHERE json_type(state, '$.daily.base.troopsTrained') IN ('integer', 'real');
+  UPDATE marches SET troops = (SELECT json_group_object(key, CAST((value + 9) / 10 AS INTEGER)) FROM json_each(marches.troops))
+    WHERE troops IS NOT NULL AND json_type(troops) = 'object';
+  UPDATE forts SET guards = (SELECT json_group_object(key, CAST((value + 9) / 10 AS INTEGER)) FROM json_each(forts.guards))
+    WHERE guards IS NOT NULL AND json_type(guards) = 'object';
+  UPDATE bosses SET fighters_left = (fighters_left + 9) / 10;
+  UPDATE transfers SET amount = (amount + 9) / 10 WHERE kind = 'reinforce';
+`,
 ];
 
 /** An announcement of the owner, in both languages of the game. */

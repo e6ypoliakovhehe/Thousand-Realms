@@ -771,11 +771,11 @@ test('one player attacks another over HTTP: the alarm, the battle, a report for 
   clock += 15_000;
   assert.equal((await upgrade(a, 'barracks')).status, 200);
   clock += 5_000;
-  assert.equal((await post(a, '/api/troops/train', { troop: 'inf1', count: 10 })).status, 200);
-  clock += balance.troops.inf1.trainSec * 10 * 1000;
+  assert.equal((await post(a, '/api/troops/train', { troop: 'inf1', count: 5 })).status, 200);
+  clock += balance.troops.inf1.trainSec * 5 * 1000;
 
   const victim = await get<CityResponse>(b, '/api/city');
-  const sent = await post(a, '/api/march/attack', { ...victim.position, troops: { inf1: 10 } });
+  const sent = await post(a, '/api/march/attack', { ...victim.position, troops: { inf1: 5 } });
   assert.equal(sent.status, 200);
   const march = (sent.json as CityResponse).marches.find((m) => m.kind === 'attack')!;
   assert.equal(march.targetName, names.b);
@@ -862,14 +862,14 @@ test('a soldier is trained, sent on a hunt and the report is read, all over HTTP
   }
   // Ten requests at once: one batch is trained and paid for.
   const food = (await city()).city.resources.food;
-  const answers = await Promise.all(Array.from({ length: 10 }, () => post('/api/troops/train', { troop: 'inf1', count: 10 })));
+  const answers = await Promise.all(Array.from({ length: 10 }, () => post('/api/troops/train', { troop: 'inf1', count: 5 })));
   assert.equal(answers.filter((a) => a.status === 200).length, 1);
   assert.equal(answers.filter((a) => a.status === 409 && a.json.error === 'queue_busy').length, 9);
-  assert.ok(Math.abs((await city()).city.resources.food - (food - 10 * (balance.troops.inf1.cost.food ?? 0))) < 1);
+  assert.ok(Math.abs((await city()).city.resources.food - (food - 5 * (balance.troops.inf1.cost.food ?? 0))) < 1);
 
-  clock += balance.troops.inf1.trainSec * 10 * 1000;
+  clock += balance.troops.inf1.trainSec * 5 * 1000;
   const ready = await city();
-  assert.deepEqual(ready.city.troops, { inf1: 10 });
+  assert.deepEqual(ready.city.troops, { inf1: 5 });
 
   let camp: { x: number; y: number } | null = null;
   for (let r = 1; r < 60 && !camp; r++) {
@@ -891,7 +891,7 @@ test('a soldier is trained, sent on a hunt and the report is read, all over HTTP
     assert.equal(refused.status, 400, JSON.stringify(troops));
     assert.deepEqual(refused.json, { error: 'bad_army' });
   }
-  assert.deepEqual((await post('/api/march/hunt', { ...camp, troops: { inf1: 11 } })).json, { error: 'no_troops' });
+  assert.deepEqual((await post('/api/march/hunt', { ...camp, troops: { inf1: 6 } })).json, { error: 'no_troops' });
   // A hero is named by its id; anything else is a malformed request, a hero not yet in the hall a refusal by the rules.
   for (const hero of ['dragon', 5, true, ['warlord'], { id: 'warlord' }]) {
     const refused = await post('/api/march/hunt', { ...camp, hero });
@@ -904,7 +904,7 @@ test('a soldier is trained, sent on a hunt and the report is read, all over HTTP
   const sent = await post('/api/march/hunt', camp);
   assert.equal(sent.status, 200);
   const march = (sent.json as CityResponse).marches.find((m) => m.kind === 'hunt')!;
-  assert.deepEqual(march.troops, { inf1: 10 });
+  assert.deepEqual(march.troops, { inf1: 5 });
   assert.deepEqual((sent.json as CityResponse).city.troops, {});
 
   clock = march.arriveAt;
@@ -916,7 +916,7 @@ test('a soldier is trained, sent on a hunt and the report is read, all over HTTP
   const first = list.reports[0]!.report;
   assert.ok(first.kind === 'hunt');
   assert.equal(first.outcome, 'won');
-  assert.equal(first.battle!.attacker[0]!.before, 10);
+  assert.equal(first.battle!.attacker[0]!.before, 5);
 
   // Reports are private.
   const other = await loginAs(1012, 'Сосед');
@@ -1103,28 +1103,28 @@ test('reinforcements over HTTP: an ally sends a guard, the host sees it and send
   };
   for (const id of [78001, 78002, 78003]) {
     const record = store.getCity(id)!;
-    store.saveCity(id, { ...record.city, buildings: { ...record.city.buildings, castle: 5, embassy: 1 }, troops: { inf1: 50 } }, clock);
+    store.saveCity(id, { ...record.city, buildings: { ...record.city.buildings, castle: 5, embassy: 1 }, troops: { inf1: 5 } }, clock);
   }
   const at = store.getCity(78001)!;
   const where = { x: at.x, y: at.y };
 
   // Not an ally yet; then a malformed army; then the real thing.
-  assert.deepEqual((await post(guard, '/api/march/reinforce', { ...where, troops: { inf1: 20 } })).json, { error: 'not_ally' });
+  assert.deepEqual((await post(guard, '/api/march/reinforce', { ...where, troops: { inf1: 2 } })).json, { error: 'not_ally' });
   const id = (await post(host, '/api/alliance/create', { name: 'Заставa', tag: 'ЗС' })).json.alliance.id as number;
   assert.equal((await post(guard, '/api/alliance/join', { id })).status, 200);
   const bad = await post(guard, '/api/march/reinforce', { ...where, troops: { inf1: '20' } });
   assert.deepEqual([bad.status, bad.json], [400, { error: 'bad_army' }]);
-  assert.equal((await post(guard, '/api/march/reinforce', { x: String(where.x), y: where.y, troops: { inf1: 20 } })).status, 409);
+  assert.equal((await post(guard, '/api/march/reinforce', { x: String(where.x), y: where.y, troops: { inf1: 2 } })).status, 409);
   assert.equal((await fetch(`${base}/api/march/reinforce`, { method: 'POST', body: '{}' })).status, 401);
-  const sent = await post(guard, '/api/march/reinforce', { ...where, troops: { inf1: 20 } });
+  const sent = await post(guard, '/api/march/reinforce', { ...where, troops: { inf1: 2 } });
   assert.equal(sent.status, 200);
   const march = (sent.json as CityResponse).marches.find((m) => m.kind === 'reinforce')!;
-  assert.deepEqual([march.state, march.targetName, march.troops], ['going', 'Хозяин', { inf1: 20 }]);
+  assert.deepEqual([march.state, march.targetName, march.troops], ['going', 'Хозяин', { inf1: 2 }]);
 
   const seen = await fetch(`${base}/api/city`, { headers: authed(host) });
   const text = await seen.text();
   const view = JSON.parse(text) as CityResponse;
-  assert.deepEqual(view.guests, [{ id: march.id, ownerName: 'Страж', troops: { inf1: 20 }, arrived: false, arriveAt: march.arriveAt }]);
+  assert.deepEqual(view.guests, [{ id: march.id, ownerName: 'Страж', troops: { inf1: 2 }, arrived: false, arriveAt: march.arriveAt }]);
   assert.ok(view.guestRoom > 0);
   assert.ok(!text.includes('78002') && !sent.text.includes('78001'), 'account ids stay on the server');
 

@@ -34,8 +34,9 @@ test('without a hospital every lost soldier is dead; with one the table share is
   assert.equal(hospitalCapacity(createCity(balance, 0), balance), 0);
   assert.deepEqual(splitLosses(balance, { inf1: 10 }, 0), { wounded: {}, dead: { inf1: 10 } });
 
-  const beds = balance.hospital.capacityByLevel[0]!;
-  assert.equal(hospitalCapacity(town(), balance), beds);
+  assert.equal(hospitalCapacity(town(), balance), balance.hospital.capacityByLevel[0]!);
+  // Room for everybody: the share alone decides.
+  const beds = 100;
   const pct = balance.hospital.woundedPct;
   const split = splitLosses(balance, { inf1: 10, arc1: 5 }, beds);
   assert.equal(armySize(split.wounded), Math.round((15 * pct) / 100), 'the share is taken of all the lost together');
@@ -81,9 +82,9 @@ test('when the beds run out they are shared in proportion, and nobody is counted
 });
 
 test('healing is paid at once, takes its time, and returns the soldiers to the army once', () => {
-  const city = admitWounded(town({ troops: { inf1: 3 } }), { inf1: 6, arc1: 2 });
+  const city = admitWounded(town({ troops: { inf1: 3 }, buildings: { castle: 10, hospital: 10 } }), { inf1: 6, arc1: 2 });
   assert.equal(hospitalOccupied(city), 8);
-  assert.equal(hospitalFree(city, balance), balance.hospital.capacityByLevel[0]! - 8);
+  assert.equal(hospitalFree(city, balance), balance.hospital.capacityByLevel[9]! - 8);
   const cost = healCost(balance, { inf1: 6, arc1: 2 });
   const full = (res: 'food' | 'wood'): number => 6 * (balance.troops.inf1.cost[res] ?? 0) + 2 * (balance.troops.arc1.cost[res] ?? 0);
   assert.equal(cost.food, Math.ceil((full('food') * balance.hospital.healCostPct) / 100));
@@ -134,8 +135,8 @@ test('the hunt report says who was wounded, within the free beds', () => {
       playerId: 1,
       from: { x: 10, y: 10 },
       to: { x: 12, y: 10 },
-      monsterLevel: 3,
-      troops: { inf1: 30 },
+      monsterLevel: 7,
+      troops: { inf1: 6 },
       city: createCity(balance, 0),
       now: 0,
     }),

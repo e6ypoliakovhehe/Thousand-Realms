@@ -26,10 +26,10 @@ function town(extra: Partial<CityState> = {}): CityState {
 test('a task counts what was done since the day began', () => {
   const morning = rollDaily(null, town({ buildsStarted: 7, troopsTrained: 100 }), balance, DAY);
   assert.deepEqual(dailyTasks(morning, balance, DAY).map((p) => p.have), balance.daily.tasks.map(() => 0));
-  const later = { ...morning, buildsStarted: 9, troopsTrained: 115 };
+  const later = { ...morning, buildsStarted: 9, troopsTrained: 102 };
   const tasks = dailyTasks(later, balance, DAY);
   assert.equal(tasks.find((p) => p.task.id === 'build')!.done, true);
-  assert.equal(tasks.find((p) => p.task.id === 'train')!.have, 15);
+  assert.equal(tasks.find((p) => p.task.id === 'train')!.have, 2);
   assert.equal(dailyPoints(later, balance, DAY), 20);
   // A city not saved today yet shows a fresh day: nothing done.
   assert.equal(dailyPoints(later, balance, DAY + 1), 0);

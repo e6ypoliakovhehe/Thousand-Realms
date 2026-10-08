@@ -5,6 +5,7 @@ import { HERO_IDS } from '../../shared/src/balance/types.ts';
 import type { Balance } from '../../shared/src/balance/types.ts';
 import { FORT_SITES } from '../../shared/src/forts.ts';
 import { feats } from '../../shared/src/feats.ts';
+import { parseArmy } from '../../shared/src/troops.ts';
 import { heroCard } from '../../shared/src/heroes.ts';
 import { CHUNK_SIZE, MAP_SIZE } from '../../shared/src/map/constants.ts';
 import { currentQuest, questProgress } from '../../shared/src/quests.ts';
@@ -108,6 +109,10 @@ export function checkUpgrade(livePath: string, copyPath: string, balance: Balanc
           // The fog of war (Р-106): a player of the old world sees at least the land around his castle.
           if (view.position.x >= 0 && !sees(decodeFog(game.fog(player.id).cells), view.position.x, view.position.y)) {
             throw new Error('замок игрока под туманом войны');
+          }
+          // The army denomination (Р-141): every soldier the old world holds reads as a whole number of the new ones.
+          for (const [what, bag] of [['войско', view.city.troops], ['раненые', view.city.wounded], ...view.marches.map((m) => [`марш ${m.id}`, m.troops ?? {}] as const)] as const) {
+            if (bag && parseArmy(bag) === null) throw new Error(`${what}: не целое число воинов`);
           }
         } catch (error) {
           note(`игрок ${player.id}`, error);

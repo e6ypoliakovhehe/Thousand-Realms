@@ -203,26 +203,26 @@ test('the game writes down a battle at a castle and a reinforcement', () => {
     const { shieldUntil: _u, shieldNewbie: _n, ...city } = store.getCity(id)!.city;
     store.saveCity(id, { ...city, ...patch }, clock.now);
   };
-  open(1, { buildings: { ...store.getCity(1)!.city.buildings, castle: 6, embassy: 1 }, troops: { inf1: 40 } });
+  open(1, { buildings: { ...store.getCity(1)!.city.buildings, castle: 6, embassy: 1 }, troops: { inf1: 4 } });
   open(2, { buildings: { ...store.getCity(2)!.city.buildings, castle: 6, embassy: 1 }, resources: { food: 9000, wood: 9000, stone: 0, gold: 0 } });
   const b = game.getCity(2).position;
-  const sent = game.sendAttack(1, b.x, b.y, { inf1: 20 });
+  const sent = game.sendAttack(1, b.x, b.y, { inf1: 2 });
   assert.ok(sent.ok);
   clock.now = sent.view.marches[0]!.arriveAt;
   game.processDue();
   const [battle] = store.anticheat.transfersSince(0);
   assert.ok(battle);
   assert.equal(battle.kind, 'battle');
-  assert.deepEqual([battle.fromId, battle.toId, battle.army, battle.fromLost, battle.toLost], [2, 1, 20, 0, 0]);
+  assert.deepEqual([battle.fromId, battle.toId, battle.army, battle.fromLost, battle.toLost], [2, 1, 2, 0, 0]);
   assert.ok(battle.amount > 0, 'the loot is counted');
 
   const id = game.alliance.create(1, 'Стража', 'СТ', true);
   assert.ok(id.ok);
   assert.ok(game.alliance.join(2, id.view.alliance!.id).ok);
-  const reinforced = game.sendReinforce(1, b.x, b.y, { inf1: 10 });
+  const reinforced = game.sendReinforce(1, b.x, b.y, { inf1: 1 });
   assert.ok(reinforced.ok, JSON.stringify(reinforced));
   const reinforce = store.anticheat.transfersSince(0).find((t) => t.kind === 'reinforce');
-  assert.deepEqual(reinforce && [reinforce.fromId, reinforce.toId, reinforce.amount], [1, 2, 10]);
+  assert.deepEqual(reinforce && [reinforce.fromId, reinforce.toId, reinforce.amount], [1, 2, 1]);
   store.close();
 });
 

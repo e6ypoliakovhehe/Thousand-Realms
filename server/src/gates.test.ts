@@ -33,7 +33,7 @@ const away = (distance: number): Point => {
 };
 const OUTSIDE = away(40);
 const INSIDE = away(-40);
-const STRONG: TroopBag = { inf6: 800, arc6: 800, cav6: 800 };
+const STRONG: TroopBag = { inf6: 80, arc6: 80, cav6: 80 };
 
 interface World {
   game: Game;
@@ -52,7 +52,7 @@ function world(): World {
   const game = createGame({ store, balance, worldSeed: SEED, now: () => clock.now, battleSeed: () => 5 });
   for (let id = 1; id <= 4; id++) {
     store.createPlayerWithCity(id, `Игрок ${id}`, createCity(balance, clock.now), OUTSIDE.x + 2 * id, OUTSIDE.y, clock.now);
-    equip(store, id, clock.now, { buildings: { castle: 25, embassy: 20, hospital: 10 }, troops: { inf6: 3000, arc6: 3000, cav6: 3000, inf1: 500 } });
+    equip(store, id, clock.now, { buildings: { castle: 25, embassy: 20, hospital: 10 }, troops: { inf6: 300, arc6: 300, cav6: 300, inf1: 50 } });
   }
   store.createPlayerWithCity(6, 'Игрок 6', createCity(balance, clock.now), INSIDE.x, INSIDE.y, clock.now);
   equip(store, 6, clock.now, { buildings: { castle: 25 } });
@@ -106,7 +106,7 @@ test('the gates are places to take, of the ring they open', () => {
 test('an army crosses the ridge through a gate: its road bends there, and the way takes as long as the road', () => {
   const w = world();
   const { game, store } = w;
-  const march = attackOf(ok(game.sendAttack(4, INSIDE.x, INSIDE.y, { inf6: 100 })).view);
+  const march = attackOf(ok(game.sendAttack(4, INSIDE.x, INSIDE.y, { inf6: 10 })).view);
   assert.ok(passes(march, GATE), JSON.stringify(march.via));
   const from = { x: march.fromX, y: march.fromY };
   const road = roadLength(from, INSIDE, march.via);
@@ -140,39 +140,39 @@ test('an alliance takes a gate with a rally and shuts it: others go round by ano
   // Shut to player 4: he is told so, and his army goes round by another gate.
   assert.deepEqual(game.getCity(4).shutGates, [{ x: GATE.x, y: GATE.y }]);
   assert.deepEqual(game.getCity(2).shutGates, []);
-  const round = attackOf(ok(game.sendAttack(4, INSIDE.x, INSIDE.y, { inf6: 100 })).view);
+  const round = attackOf(ok(game.sendAttack(4, INSIDE.x, INSIDE.y, { inf6: 10 })).view);
   assert.ok(!passes(round, GATE), 'not through the shut gate');
   assert.ok((round.via ?? []).some((p) => OUT.some((g) => g.x === p.x && g.y === p.y)), 'through another gate');
   // A member of the holder passes his own gate.
-  assert.ok(passes(attackOf(ok(game.sendAttack(2, INSIDE.x, INSIDE.y, { inf6: 100 })).view), GATE));
+  assert.ok(passes(attackOf(ok(game.sendAttack(2, INSIDE.x, INSIDE.y, { inf6: 10 })).view), GATE));
 
   // Every gate of the Midlands held: nobody else gets in, by any road; the gate itself can still be reached.
   for (const gate of OUT) store.saveFort(gate.x, gate.y, { allianceId: w.ours, takenAt: clock.now, guards: null });
-  assert.deepEqual(game.sendAttack(4, INSIDE.x, INSIDE.y, { inf6: 100 }), { ok: false, reason: 'gates_shut' });
+  assert.deepEqual(game.sendAttack(4, INSIDE.x, INSIDE.y, { inf6: 10 }), { ok: false, reason: 'gates_shut' });
   const node = nodeNear(INSIDE);
   assert.deepEqual(game.sendGather(4, node.x, node.y), { ok: false, reason: 'gates_shut' }, 'nor a caravan');
   ok(game.sendGather(2, node.x, node.y));
-  ok(game.sendAttack(3, INSIDE.x, INSIDE.y, { inf6: 100 }));
+  ok(game.sendAttack(3, INSIDE.x, INSIDE.y, { inf6: 10 }));
   store.close();
 });
 
 test('a march on its way when the gate shuts keeps its road; one that set out before the gates rides straight and arrives', () => {
   const w = world();
   const { game, store, clock } = w;
-  const march = attackOf(ok(game.sendAttack(4, INSIDE.x, INSIDE.y, { inf6: 100 })).view);
+  const march = attackOf(ok(game.sendAttack(4, INSIDE.x, INSIDE.y, { inf6: 10 })).view);
   store.saveFort(GATE.x, GATE.y, { allianceId: w.ours, takenAt: clock.now, guards: null });
   const later = store.getMarch(march.id)!;
   assert.deepEqual([later.via, later.arriveAt], [march.via, march.arriveAt]);
   // A march of the old release crosses the ridge in a straight line, with no road stored.
   const old = store.insertMarch({
     playerId: 1, kind: 'reinforce', state: 'going', fromX: OUTSIDE.x + 2, fromY: OUTSIDE.y, toX: INSIDE.x, toY: INSIDE.y,
-    resource: 'food', nodeLevel: 1, capacity: 0, amount: 0, troops: { inf1: 10 }, loot: null,
+    resource: 'food', nodeLevel: 1, capacity: 0, amount: 0, troops: { inf1: 1 }, loot: null,
     departAt: clock.now, arriveAt: clock.now + 60_000, gatherUntil: null, returnAt: null, nextEventAt: clock.now + 60_000,
   });
   assert.equal(store.getMarch(old.id)!.via, undefined);
   const before = game.getCity(1).city.troops?.inf1 ?? 0;
   to(w, clock.now + 24 * 3_600_000);
   assert.equal(store.getMarch(old.id), null, 'it came home');
-  assert.equal(game.getCity(1).city.troops?.inf1, before + 10, 'with every soldier: not an ally, it was turned away at the gate of the castle');
+  assert.equal(game.getCity(1).city.troops?.inf1, before + 1, 'with every soldier: not an ally, it was turned away at the gate of the castle');
   store.close();
 });

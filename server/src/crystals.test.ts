@@ -24,7 +24,7 @@ function world() {
     const patch: Partial<CityState> = {
       buildings: { castle: 6, embassy: 3, barracks: 3, hospital: 3, academy: 2, watchtower: 1 },
       resources: { food: 1e6, wood: 1e6, stone: 1e6, gold: 1e6 },
-      troops: { inf1: 200 },
+      troops: { inf1: 20 },
     };
     store.saveCity(id, { ...open, ...patch }, clock.now);
   }
@@ -101,10 +101,10 @@ test('a speed-up takes the crystals, finishes the order and takes it off the all
 test('training and healing are sped up the same way', () => {
   const { store, clock, game } = world();
   store.changeCrystals({ playerId: 3, delta: 10_000, reason: 'admin', at: clock.now });
-  assert.ok(game.train(3, 'inf1', 20).ok);
+  assert.ok(game.train(3, 'inf1', 6).ok);
   const fast = game.speedup(3, 'barracks', 10_000);
   assert.ok(fast.ok);
-  assert.equal(fast.view.city.troops?.inf1, 220);
+  assert.equal(fast.view.city.troops?.inf1, 26);
   assert.equal(fast.view.city.training?.barracks, undefined);
   assert.equal(fast.view.crystals, 10_000 - fast.price);
 });
@@ -117,7 +117,7 @@ test('a shield is sold only to a castle no army marches on and whose own army is
 
   // Player 3 sends an army against player 1: he may not hide behind a shield while it marches...
   const at1 = game.getCity(1).position;
-  assert.ok(game.sendAttack(3, at1.x, at1.y, { inf1: 10 }).ok);
+  assert.ok(game.sendAttack(3, at1.x, at1.y, { inf1: 1 }).ok);
   assert.deepEqual(game.buyShield(3, 0, offer.price), { ok: false, reason: 'army_out' });
   // ...and player 1 may not put one up in front of it.
   store.changeCrystals({ playerId: 1, delta: offer.price, reason: 'admin', at: clock.now });
@@ -140,7 +140,7 @@ test('a shield is sold only to a castle no army marches on and whose own army is
   assert.deepEqual(game.buyShield(3, '0', offer.price), { ok: false, reason: 'bad_offer' });
   // The map knows: nobody may attack him now.
   const at3 = game.getCity(3).position;
-  assert.deepEqual(game.sendAttack(2, at3.x, at3.y, { inf1: 10 }), { ok: false, reason: 'shielded' });
+  assert.deepEqual(game.sendAttack(2, at3.x, at3.y, { inf1: 1 }), { ok: false, reason: 'shielded' });
   assert.ok(game.buyShield(1, 0, offer.price).ok);
   assert.equal(store.crystals(1), 0);
 });
@@ -150,7 +150,7 @@ test('a shield is not sold while the castle soldiers stand guard for an ally', (
   const offer = balance.crystals.shields[0]!;
   store.changeCrystals({ playerId: 2, delta: offer.price, reason: 'admin', at: 1 });
   const at1 = game.getCity(1).position;
-  const sent = game.sendReinforce(2, at1.x, at1.y, { inf1: 10 });
+  const sent = game.sendReinforce(2, at1.x, at1.y, { inf1: 1 });
   assert.ok(sent.ok, JSON.stringify(sent));
   assert.deepEqual(game.buyShield(2, 0, offer.price), { ok: false, reason: 'army_out' });
   assert.equal(store.crystals(2), offer.price);
@@ -182,7 +182,7 @@ test('the owner gives and takes crystals with a reason; a deleted account keeps 
 test('VIP points are bought for crystals, other spending brings none; with VIP a build near its end is finished for free (Р-118)', () => {
   const { store, clock, game } = world();
   store.changeCrystals({ playerId: 3, delta: 10_000, reason: 'admin', at: clock.now });
-  assert.ok(game.train(3, 'inf1', 20).ok);
+  assert.ok(game.train(3, 'inf1', 6).ok);
   assert.ok(game.speedup(3, 'barracks', 10_000).ok);
   assert.ok(game.buyShield(3, 0, balance.crystals.shields[0]!.price).ok);
   assert.equal(vipPoints(store.getCity(3)!.city), 0, 'speedups and shields bring no VIP points');
