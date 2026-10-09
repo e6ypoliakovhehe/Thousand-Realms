@@ -29,7 +29,7 @@ const raid = (from: number, to: number, at: number, loot = 5000, defLost = 0): T
 });
 
 function input(patch: Partial<SearchInput>): SearchInput {
-  return { transfers: [], nets: [], referrals: [], activeDays: new Map(), createdAt: new Map(), ...patch };
+  return { transfers: [], sums: [], nets: [], referrals: [], activeDays: new Map(), createdAt: new Map(), ...patch };
 }
 
 test('a strong player farming a castle whose owner has left is the game, not a cheat', () => {
@@ -227,7 +227,7 @@ test('the journal keeps its time and size; a deleted account leaves nothing in i
   feed(store, 3, T0);
   store.anticheat.logAction({ playerId: 1, at: T0 + ACTIONS_KEPT_MS, action: 'march/attack', status: 409, reason: 'shielded', net: null });
   assert.deepEqual(twinsOf(store, 1, T0), [{ playerId: 2, shared: 1 }]);
-  assert.equal(store.anticheat.prune(T0 + ACTIONS_KEPT_MS + 1), 2, 'the two old actions go');
+  assert.equal(store.anticheat.prune(T0 + ACTIONS_KEPT_MS + 1), 2 + 2, 'the two old actions go, and the two networks seen with them');
   assert.equal(store.anticheat.actionsOf(1, 0, 10).length, 1);
   assert.equal(store.anticheat.transfersSince(0).length, 3, 'transfers are kept longer');
   assert.equal(store.anticheat.prune(T0 + TRANSFERS_KEPT_MS + 10), 3 + 1, 'the transfers go after 90 days, with the last action');

@@ -49,28 +49,40 @@ export function listBackups(dir: string): string[] {
   }
 }
 
+/** The name of the copy for Telegram beside a copy: not a copy of the folder, so it is never counted or kept. */
+export function telegramCopyName(path: string): string {
+  return path.replace(/\.db$/, '-telegram.db');
+}
+
 export interface BackupResult {
   path: string;
   bytes: number;
   /** Old copies removed to keep the folder at `keep` files. */
   removed: string[];
+  /** The copy without the journal of the anticheat for the owner's Telegram, when asked for; removed by the caller once sent. */
+  telegram: string | null;
 }
 
 /** Makes a copy now and removes the oldest copies beyond `keep`. Throws if the copy cannot be written. */
-export function makeBackup(store: Store, dir: string, now: number, keep: number): BackupResult {
+export async function makeBackup(store: Store, dir: string, now: number, keep: number, telegram = false): Promise<BackupResult> {
   mkdirSync(dir, { recursive: true });
   const name = backupName(now);
   const path = join(dir, name);
+  const lite = telegram ? telegramCopyName(path) : null;
   // The copy is written under another name and gets its own only when it is whole:
   // a copy that failed half-way never counts as one and never pushes a good one out.
   const partial = `${path}.partial`;
+  const litePartial = lite === null ? null : `${lite}.partial`;
   rmSync(partial, { force: true });
+  if (litePartial !== null) rmSync(litePartial, { force: true });
   try {
-    store.backupTo(partial);
+    await store.copyTo(partial, litePartial);
     // Two copies in one second: the later one is the copy of that second.
     renameSync(partial, path);
+    if (lite !== null && litePartial !== null) renameSync(litePartial, lite);
   } catch (error) {
     rmSync(partial, { force: true });
+    if (litePartial !== null) rmSync(litePartial, { force: true });
     throw error;
   }
   const bytes = statSync(path).size;
@@ -81,7 +93,7 @@ export function makeBackup(store: Store, dir: string, now: number, keep: number)
     rmSync(join(dir, old), { force: true });
     removed.push(old);
   }
-  return { path, bytes, removed };
+  return { path, bytes, removed, telegram: lite };
 }
 
 /** Copies sent to Telegram are removed from the chat after this time: a deleted player leaves them soon. */

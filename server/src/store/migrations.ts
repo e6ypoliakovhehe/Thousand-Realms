@@ -557,4 +557,18 @@ export const MIGRATIONS: readonly string[] = [
   CREATE INDEX identity_changes_player ON identity_changes (player_id, id);
   ALTER TABLE referrals ADD COLUMN severed_at INTEGER;
 `,
+  `
+  -- The networks each player came from (Р-101), one row per pair: the search for second accounts read
+  -- them with a DISTINCT over the whole journal of actions before (С-7). Filled from the journal once.
+  CREATE TABLE player_nets (
+    player_id INTEGER NOT NULL,
+    net TEXT NOT NULL,
+    first_at INTEGER NOT NULL,
+    last_at INTEGER NOT NULL,
+    PRIMARY KEY (player_id, net)
+  );
+  CREATE INDEX player_nets_last ON player_nets (last_at);
+  INSERT INTO player_nets (player_id, net, first_at, last_at)
+    SELECT player_id, net, MIN(at), MAX(at) FROM action_log WHERE net IS NOT NULL GROUP BY player_id, net;
+`,
 ];
