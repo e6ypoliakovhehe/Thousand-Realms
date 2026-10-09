@@ -125,6 +125,24 @@ test('a leader who gives most of the alliance points to one member counts toward
   assert.deepEqual(findFeeders(input({ transfers: [gift(1, 600), gift(3, 600, 1), gift(4, 600, 2)], nets, createdAt, referrals })), []);
 });
 
+test('a member who fills the treasury while the leader takes the points for himself counts toward a pair (Р-153)', () => {
+  const earn = (from: number, amount: number, i = 0): TransferRow => ({ at: T0 + i, kind: 'earn', fromId: from, toId: 1, amount });
+  const self = (amount: number, i = 0): TransferRow => ({ at: T0 + i, kind: 'points', fromId: 1, toId: 1, amount });
+  const nets = [{ playerId: 1, net: 'n' }, { playerId: 2, net: 'n' }];
+  const createdAt = new Map([[1, 0], [2, 1]]);
+  const referrals = [{ inviteeId: 2, inviterId: 1, rewarded: false }];
+  // The points brought alone, or the leader's own share alone, say nothing.
+  assert.deepEqual(findFeeders(input({ transfers: [earn(2, 900)], nets, createdAt, referrals })), []);
+  assert.deepEqual(findFeeders(input({ transfers: [self(900)], nets, createdAt, referrals })), []);
+  assert.deepEqual(findFeeders(input({ transfers: [earn(2, 900), self(100, 1)], nets, createdAt, referrals })), [], 'the leader took little');
+  const found = findFeeders(input({ transfers: [earn(2, 900), self(600, 1)], nets, createdAt, referrals }));
+  assert.equal(found.length, 1);
+  assert.deepEqual([found[0]!.giverId, found[0]!.receiverId], [2, 1]);
+  assert.match(found[0]!.reasons.join(' '), /принёс в казну 900 очков альянса, а лидер забрал себе 600/);
+  // Like the rest, it counts only on top of the same-person half: strangers in one alliance are not a pair.
+  assert.deepEqual(findFeeders(input({ transfers: [earn(2, 900), self(600, 1)], createdAt })), []);
+});
+
 test('resources sent from the market mostly to one ally count toward a pair; a little, or sent to many, does not', () => {
   const ship = (to: number, amount: number, i = 0): TransferRow => ({ at: T0 + i, kind: 'ship', fromId: 2, toId: to, amount });
   const nets = [{ playerId: 1, net: 'n' }, { playerId: 2, net: 'n' }];

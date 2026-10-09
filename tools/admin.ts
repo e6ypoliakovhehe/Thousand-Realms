@@ -367,7 +367,13 @@ async function main(args: string[]): Promise<void> {
             ? `${nameOf(t.toId)} напал на ${nameOf(t.fromId)}: вынес ${fmt(t.amount)}, потери нападавшего ${fmt(t.toLost ?? 0)} из ${fmt(t.army ?? 0)}, защитника ${fmt(t.fromLost ?? 0)}`
             : t.kind === 'help'
               ? `${nameOf(t.fromId)} помог ${nameOf(t.toId)}`
-              : `${nameOf(t.fromId)} послал подкрепление ${nameOf(t.toId)}: ${fmt(t.amount)} воинов`;
+              : t.kind === 'reinforce'
+                ? `${nameOf(t.fromId)} послал подкрепление ${nameOf(t.toId)}: ${fmt(t.amount)} воинов`
+                : t.kind === 'points'
+                  ? `${nameOf(t.fromId)} выдал из казны ${nameOf(t.toId)}: ${fmt(t.amount)} очков альянса`
+                  : t.kind === 'ship'
+                    ? `${nameOf(t.fromId)} отправил с рынка ${nameOf(t.toId)}: ресурсов на ${fmt(t.amount)}`
+                    : `${nameOf(t.fromId)} принёс в казну лидера ${nameOf(t.toId)}: ${fmt(t.amount)} очков альянса`;
         console.log(`  ${new Date(t.at).toISOString().slice(0, 16).replace('T', ' ')}  ${text}`);
       }
       const actions = store.anticheat.actionsOf(playerId, since, 300);

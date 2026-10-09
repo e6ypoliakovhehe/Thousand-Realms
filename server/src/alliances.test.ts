@@ -241,11 +241,19 @@ test('alliance points: the treasury fills, the leader gives, each spends his own
   const id = ok(a.create(1, 'Казна', 'КЗ', true)).view.alliance!.id;
   for (const p of [2, 3]) ok(a.join(p, id));
   const pos = (p: number): [number, number] => [at(p).x, at(p).y];
-  a.earnPoints(id, 'boss', 500, 'Анна');
-  a.earnPoints(id, 'event', 0, 'Борис');
+  a.earnPoints(id, 'boss', 500, 1);
+  a.earnPoints(id, 'event', 0, 2);
   const view = a.view(2).alliance!;
   assert.equal(view.points, 500);
   assert.deepEqual(view.pointsLog.map((l) => [l.kind, l.name, l.amount]), [['boss', 'Анна', 500]], 'nothing is written for nothing');
+  assert.deepEqual(store.anticheat.transfersSince(0), [], 'what the leader himself brings is no transfer');
+  // What a member brings to the treasury is written down as a transfer to the leader (Р-153).
+  a.earnPoints(id, 'event', 40, 3);
+  assert.deepEqual(store.anticheat.transfersSince(0).map((t) => [t.kind, t.fromId, t.toId, t.amount]), [['earn', 3, 1, 40]]);
+  assert.deepEqual(a.view(2).alliance!.pointsLog[0], { ...a.view(2).alliance!.pointsLog[0]!, kind: 'event', name: 'Вера', amount: 40 });
+  ok(a.givePoints(1, ...pos(1), 40));
+  assert.deepEqual(store.anticheat.transfersSince(0).map((t) => [t.kind, t.fromId, t.toId, t.amount]).sort(), [['earn', 3, 1, 40], ['points', 1, 1, 40]], 'a gift to himself is written down too');
+  assert.equal(game.getCity(1).city.allyPoints, 40);
 
   // Only the leader gives, whole numbers, no more than the treasury holds, to members only.
   assert.deepEqual(a.givePoints(2, ...pos(3), 10), { ok: false, reason: 'no_rights' });
@@ -258,8 +266,8 @@ test('alliance points: the treasury fills, the leader gives, each spends his own
   const all = ok(a.givePointsAll(1, 60)).view.alliance!;
   assert.equal(all.points, 20);
   assert.deepEqual(all.pointsLog.slice(0, 2).map((l) => [l.kind, l.name, l.amount]), [['gift', '', 60], ['gift', 'Борис', 300]]);
-  assert.deepEqual([1, 2, 3].map((p) => game.getCity(p).city.allyPoints), [60, 360, 60]);
-  assert.equal(store.anticheat.transfersSince(0).filter((t) => t.kind === 'points').length, 4, 'every gift is written down');
+  assert.deepEqual([1, 2, 3].map((p) => game.getCity(p).city.allyPoints), [100, 360, 60]);
+  assert.equal(store.anticheat.transfersSince(0).filter((t) => t.kind === 'points').length, 5, 'every gift is written down');
 
   // The shop: own points, a daily limit, the items in the inventory; outside an alliance it is shut.
   const lot = balance.alliance.shop.find((l) => l.item === 'speed_any_1h')!;
@@ -267,14 +275,21 @@ test('alliance points: the treasury fills, the leader gives, each spends his own
   const bought = ok(game.buyAllianceItem(2, lot.item, undefined));
   assert.equal(bought.view.city.allyPoints, 360 - lot.price);
   assert.equal(bought.view.city.items?.speed_any_1h, before + 1);
-  for (let i = 1; i < lot.daily; i++) ok(game.buyAllianceItem(2, lot.item, 1));
+  assert.deepEqual([bought.items, bought.reward], [{ speed_any_1h: 1 }, {}]);
+  for (let i = 1; i < lot.daily!; i++) ok(game.buyAllianceItem(2, lot.item, 1));
   assert.deepEqual(game.buyAllianceItem(2, lot.item, 1), { ok: false, reason: 'limit' });
   assert.deepEqual(game.buyAllianceItem(2, 'crystals_10000', 1), { ok: false, reason: 'no_lot' }, 'no crystals for points');
   assert.deepEqual(game.buyAllianceItem(3, 'shield_attack_24h', 1), { ok: false, reason: 'not_enough_points' });
   assert.deepEqual(game.buyAllianceItem(4, 'speed_any_5m', 1), { ok: false, reason: 'not_in_alliance' });
+  // A resource lot: hours of the buyer's own production, straight into the city (Р-153).
+  const foodBefore = game.getCity(2).city.resources.food;
+  const food = ok(game.buyAllianceItem(2, 'food_2h', 1));
+  assert.ok((food.reward.food ?? 0) > 0);
+  assert.deepEqual(food.items, {});
+  assert.equal(food.view.city.resources.food, foodBefore + food.reward.food!);
   // A new day: the limit is whole again.
   clock.now += 86_400_000;
-  a.earnPoints(id, 'fort', 100, 'Анна');
+  a.earnPoints(id, 'fort', 100, 1);
   ok(a.givePoints(1, ...pos(2), 100));
   ok(game.buyAllianceItem(2, lot.item, undefined));
   // Points stay with the player who leaves.

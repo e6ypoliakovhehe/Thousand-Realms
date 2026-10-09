@@ -180,8 +180,10 @@ export interface CityState {
   identityChangedAt?: number;
   /** Alliance points of the player (Р-143): the leader gives them, the alliance shop takes them. They stay when he leaves. */
   allyPoints?: number;
-  /** What the alliance shop sold him on this UTC day: item id → how many (see allianceShop.ts). */
+  /** What the alliance shop sold him on this UTC day: lot id → how many (see allianceShop.ts). */
   allyShop?: { day: number; bought: Record<string, number> };
+  /** The same for the lots sold so many a week (Р-153): the UTC week from Monday, lot id → how many. */
+  allyShopWeek?: { week: number; bought: Record<string, number> };
   /** Alliance points the player earned by helping allies on this UTC day (see allianceShop.ts). */
   allyHelp?: { day: number; points: number };
 }

@@ -741,7 +741,7 @@ export function createApp(deps: AppDeps): Server {
         const body = await readJsonBody(req);
         const outcome = game.buyAllianceItem(session.playerId, body.item, body.count);
         if (!outcome.ok) throw new HttpError(outcome.reason === 'no_lot' || outcome.reason === 'bad_count' ? 400 : 409, outcome.reason);
-        return sendJson(res, 200, { ...outcome.view, bought: outcome.items } satisfies AllianceShopResponse);
+        return sendJson(res, 200, { ...outcome.view, bought: outcome.items, got: outcome.reward } satisfies AllianceShopResponse);
       }
 
       if (method === 'POST' && path === '/api/market/trade') {

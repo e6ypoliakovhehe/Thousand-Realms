@@ -73,6 +73,57 @@ test('the tables may name only items that exist', () => {
   assert.throws(() => validateBalance(zero), /daily\.chests\[0\]\.items\.speed_any_1m/);
 });
 
+test('no reward of the tables gives crystals: they come only for money (Р-152)', () => {
+  type Bags = { login: { itemsByDay: Record<string, number>[] }; events: { places: { items?: Record<string, number> }[]; list: Record<string, { goals: { items?: Record<string, number> }[] }> }; bosses: { levels: { items?: Record<string, number> }[] }; quests: { items?: Record<string, number> }[]; monsters: { drops: { items?: Record<string, number> }[] } };
+  const login = structuredClone(balance) as unknown as Bags;
+  login.login.itemsByDay[6] = { ...login.login.itemsByDay[6], crystals_10: 1 };
+  assert.throws(() => validateBalance(login), /login\.itemsByDay\[6\]\.crystals_10: crystals are not a reward/);
+  const place = structuredClone(balance) as unknown as Bags;
+  place.events.places[0]!.items = { ...place.events.places[0]!.items, crystals_100: 1 };
+  assert.throws(() => validateBalance(place), /events\.places\[0\]\.items\.crystals_100/);
+  const boss = structuredClone(balance) as unknown as Bags;
+  boss.bosses.levels[0]!.items = { crystals_1000: 1 };
+  assert.throws(() => validateBalance(boss), /bosses\.levels\[0\]\.items\.crystals_1000/);
+  const drop = structuredClone(balance) as unknown as Bags;
+  drop.monsters.drops[0]!.items = { crystals_10: 1 };
+  assert.throws(() => validateBalance(drop), /monsters\.drops\[0\]\.items\.crystals_10/);
+  const quest = structuredClone(balance) as unknown as Bags;
+  quest.quests[0]!.items = { crystals_10: 1 };
+  assert.throws(() => validateBalance(quest), /quests\[0\]\.items\.crystals_10/);
+  const goal = structuredClone(balance) as unknown as Bags;
+  const eventId = Object.keys(goal.events.list)[0]!;
+  goal.events.list[eventId]!.goals[0]!.items = { crystals_10: 1 };
+  assert.throws(() => validateBalance(goal), new RegExp(`events\\.list\\.${eventId}\\.goals\\[0\\]\\.items\\.crystals_10`));
+});
+
+test('the alliance shop sells hours of production, not packs, and each lot a day or a week (Р-153)', () => {
+  type Shop = { alliance: { shop: Record<string, unknown>[] } };
+  const pack = structuredClone(balance) as unknown as Shop;
+  pack.alliance.shop.push({ item: 'pack_food_1000', price: 15, daily: 5 });
+  assert.throws(() => validateBalance(pack), /alliance\.shop\[\d+\]\.item: the alliance shop sells resources as hours of production/);
+  const both = structuredClone(balance) as unknown as Shop;
+  both.alliance.shop.push({ item: 'speed_any_1h', resource: 'food', hours: 2, price: 15, daily: 5 });
+  assert.throws(() => validateBalance(both), /an item or a resource, not both/);
+  const resource = structuredClone(balance) as unknown as Shop;
+  resource.alliance.shop.push({ resource: 'mana', hours: 2, price: 15, daily: 5 });
+  assert.throws(() => validateBalance(resource), /\.resource: unknown resource/);
+  const hours = structuredClone(balance) as unknown as Shop;
+  hours.alliance.shop.push({ resource: 'food', hours: 0, price: 15, daily: 5 });
+  assert.throws(() => validateBalance(hours), /\.hours: expected a positive number/);
+  const twice = structuredClone(balance) as unknown as Shop;
+  twice.alliance.shop.push({ resource: 'food', hours: 2, price: 15, daily: 5 });
+  assert.throws(() => validateBalance(twice), /food_2h is sold twice/);
+  const neither = structuredClone(balance) as unknown as Shop;
+  neither.alliance.shop.push({ resource: 'food', hours: 3, price: 15 });
+  assert.throws(() => validateBalance(neither), /a daily or a weekly limit, one of the two/);
+  const bothLimits = structuredClone(balance) as unknown as Shop;
+  bothLimits.alliance.shop.push({ resource: 'food', hours: 3, price: 15, daily: 1, weekly: 1 });
+  assert.throws(() => validateBalance(bothLimits), /a daily or a weekly limit, one of the two/);
+  const weekly = structuredClone(balance) as unknown as Shop;
+  weekly.alliance.shop.push({ resource: 'food', hours: 3, price: 15, weekly: 0 });
+  assert.throws(() => validateBalance(weekly), /\.weekly/);
+});
+
 test('which order a speedup fits', () => {
   assert.ok(speedupFits('any', 'heal'));
   assert.ok(speedupFits('build', 'build'));

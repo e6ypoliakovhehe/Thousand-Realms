@@ -395,6 +395,13 @@ export interface FortDef {
   productionPct: number;
 }
 
+/**
+ * A lot of the alliance shop (Р-153): an item of the table into the inventory, or a resource worth
+ * so many hours of the buyer's own production straight into the city (so it means as much to a small
+ * castle as to a great one). One player buys it so many times a UTC day, or a week from Monday: one of the two.
+ */
+export type AllianceShopLot = { price: number; daily?: number; weekly?: number } & ({ item: string; resource?: undefined; hours?: undefined } | { resource: ResourceId; hours: number; item?: undefined });
+
 export interface Balance {
   version: number;
   /** Highest building level described by the tables. */
@@ -543,8 +550,8 @@ export interface Balance {
       perHelp: number;
       helpDailyCap: number;
     };
-    /** The alliance shop: an item of the table for points, and how many of it one player may buy a day. */
-    shop: { item: string; price: number; daily: number }[];
+    /** The alliance shop (Р-143, Р-153): lots for the player's own points. */
+    shop: AllianceShopLot[];
   };
   /** Land of alliances: banners on the map paint the tiles around them. */
   territory: {
