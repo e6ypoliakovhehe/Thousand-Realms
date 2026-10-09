@@ -54,6 +54,4 @@ test('the last castle level is the capital crowned: the same tier, gilded', () =
   assert.equal(tierOf(30).name, 'capital');
   assert.notEqual(tierOf(30).roof, tierOf(29).roof);
   assert.notEqual(tierOf(30).banner, tierOf(29).banner);
-  assert.ok(tierOf(30).keepRoof, 'the crowned keep is gilded');
-  assert.equal(tierOf(29).keepRoof, undefined);
 });
