@@ -23,7 +23,7 @@ export function biomeOfZone(zone: ZoneId): Biome {
  * Art of the castle seen from inside, in isometry (Р-129): the realm of humans. Flat colours, two
  * or three tones a surface, no outlines. The materials come from the tier of the keep (Р-130,
  * cityLook.ts): log walls and thatch in a village, timber-framed plaster and tile in a town,
- * granite and weathered copper in a city, limestone and blue slate in a fortress, white stone and gold in a capital. A building's own level adds
+ * warm light stone and weathered tile in a city, limestone and blue slate in a fortress, white stone and gold in a capital. A building's own level adds
  * steps of detail that every building shares: a chimney, the lower course and lanterns, an annex,
  * a banner on the ridge. What a building is for shows in its things: shields, targets, a trebuchet.
  *
