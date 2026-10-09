@@ -6,7 +6,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { createGame } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
-import { MIGRATIONS, openStore } from './store/store.ts';
+import { openStore } from './store/store.ts';
+import { MIGRATIONS } from './store/migrations.ts';
 import { checkUpgrade } from './upgradeCheck.ts';
 
 const balance = loadBalance();

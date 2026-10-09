@@ -17,7 +17,8 @@ import { createGame } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
 import type { Mailer } from './notify/mail.ts';
 import { ACCOUNT_ID_FROM, ACCOUNT_SCHEMA } from './store/accountStore.ts';
-import { MIGRATIONS, openStore } from './store/store.ts';
+import { openStore } from './store/store.ts';
+import { MIGRATIONS } from './store/migrations.ts';
 
 const balance = loadBalance();
 const T0 = 1_800_000_000_000;
