@@ -3,6 +3,7 @@ import type { ZoneId } from '../../../shared/src/map/zones.ts';
 import { CITY, CITY_CORNERS, CUT, FIXED_SPOTS, GATE_Y, HALF_W, MOAT_FROM, MOAT_TO, OUTSIDE_WALL, RING_HI, WALL_THICK, YARD_FROM, cityLanes, footpathOf, insideCity, nearestRoad, plotSpot, project, unproject, spotFootprint, tileExtent, yardRoads } from '../cityLayout.ts';
 import type { Filler, Picture, Spot, Standing } from '../cityLayout.ts';
 import type { Cart, Puff, Walker } from './cityLife.ts';
+import { CROWNED } from './cityLook.ts';
 import type { Look, Tier } from './cityLook.ts';
 
 /** The land around the city, by the zone of the map the castle stands in (Р-131). */
@@ -47,6 +48,9 @@ const C = {
   plankDark: '#7E5C3D',
   crimson: '#B33A2E',
   gold: '#E7BA40',
+  giltShade: '#B98F2C',
+  giltLight: '#FFF1B8',
+  royalGem: '#6E3A96',
   cream: '#F7F2E6',
   wheat: '#E2C45F',
   wheatDark: '#C9A843',
@@ -343,6 +347,34 @@ function doorL(p: Painter, look: Look, x: number, y: number, w = 0.3, h = 0.5): 
     const [cx, cy] = p.at(x, y, h);
     p.ellipse(C.window, cx, cy, (w * SKETCH * 1.414) / 2, (w * SKETCH * 1.414) / 3.2);
   }
+}
+
+/** The golden crown over the keep of the last castle level (Р-158), standing on (x, y), in sketch pixels. */
+function crown(p: Painter, x: number, y: number): void {
+  p.rect(C.gold, x - 0.8, y - 8, 1.6, 8);
+  const b = y - 8;
+  p.poly(C.giltShade, [
+    [x - 9, b],
+    [x + 9, b],
+    [x + 9, b - 4],
+    [x - 9, b - 4],
+  ]);
+  p.poly(C.gold, [
+    [x - 9, b - 4],
+    [x - 9, b - 13],
+    [x - 5, b - 8],
+    [x, b - 16],
+    [x + 5, b - 8],
+    [x + 9, b - 13],
+    [x + 9, b - 4],
+  ]);
+  for (const [px, py] of [
+    [x - 9, b - 13],
+    [x, b - 16],
+    [x + 9, b - 13],
+  ] as const)
+    p.circle(C.giltLight, px, py - 1, 1.5);
+  p.circle(C.royalGem, x, b - 2, 1.6);
 }
 
 /** A swallow-tailed banner on a pole, in sketch pixels. */
@@ -1463,8 +1495,11 @@ function drawKeep(p: Painter, look: Look, x: number, y: number): void {
     [ax, ay - 9],
     [ax + 6, ay],
   ]);
-  p.rect(C.gold, ax - 0.8, ay - 24, 1.6, 15);
-  banner(p, ax, ay - 38, 16, C.gold, 1.0);
+  if (tier === CROWNED) crown(p, ax, ay - 9);
+  else {
+    p.rect(C.gold, ax - 0.8, ay - 24, 1.6, 15);
+    banner(p, ax, ay - 38, 16, C.gold, 1.0);
+  }
   // The slender tower at the front corner, the gate of the ward and the stair.
   tower(p, x1 - 0.35, y1 - 0.35, 0.3, 2.3 + step * 0.15, { cone: true, flag: tier.banner, wall: tier.rampart, shade: tier.rampartShade, roof: tier.roof, roofDark: tier.roofDark });
   doorL(p, look, x + 2, y1, 0.5, 0.7);

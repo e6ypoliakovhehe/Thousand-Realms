@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { STEP_LEVELS, TIERS, lookFor, stepOf, tierOf } from './cityLook.ts';
+import { CROWNED, CROWN_LEVEL, STEP_LEVELS, TIERS, lookFor, stepOf, tierOf } from './cityLook.ts';
 
 test('the tiers cover every castle level from the first and never go back', () => {
   assert.equal(TIERS[0]!.from, 1);
   for (let i = 1; i < TIERS.length; i++) assert.ok(TIERS[i]!.from > TIERS[i - 1]!.from);
   let last = -1;
   for (let level = 1; level <= 30; level++) {
-    const at = TIERS.indexOf(tierOf(level));
+    const at = TIERS.findIndex((tier) => tier.name === tierOf(level).name);
     assert.ok(at >= last, `tier does not fall at level ${level}`);
     last = at;
   }
@@ -45,4 +45,13 @@ test('every tier names every colour', () => {
       assert.match(String(value), /^#[0-9A-Fa-f]{6}$/, `${tier.name}.${key}`);
     }
   }
+});
+
+test('the last castle level is the capital crowned: the same tier, gilded', () => {
+  assert.equal(CROWN_LEVEL, 30);
+  assert.equal(tierOf(29), TIERS[TIERS.length - 1]);
+  assert.equal(tierOf(30), CROWNED);
+  assert.equal(tierOf(30).name, 'capital');
+  assert.notEqual(tierOf(30).rampartTop, tierOf(29).rampartTop);
+  assert.notEqual(tierOf(30).banner, tierOf(29).banner);
 });

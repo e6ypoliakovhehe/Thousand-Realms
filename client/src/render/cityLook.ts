@@ -124,13 +124,35 @@ export const TIERS: readonly Tier[] = [
   },
 ];
 
+/**
+ * The last castle level wears the capital crowned (Р-158): lapis roofs with gilded ridges, gilded crenellations
+ * on every wall, royal purple banners, marble ground, and a golden crown over the keep. Still the capital tier,
+ * so everything that asks for the capital gets it; only the colours and the crown differ.
+ */
+export const CROWN_LEVEL = 30;
+const CAPITAL = TIERS[TIERS.length - 1]!;
+export const CROWNED: Tier = {
+  ...CAPITAL,
+  from: CROWN_LEVEL,
+  wall: '#F7F3EA',
+  trim: '#D9AE45',
+  roof: '#2C3F72',
+  roofDark: '#1F2D54',
+  ridge: '#F0C24A',
+  banner: '#6E3A96',
+  ground: '#E4E0D6',
+  groundDark: '#D3CEC2',
+  groundLight: '#F0ECE3',
+  rampartTop: '#E9C55A',
+};
+
 /** Building levels at which a step of detail is added: a chimney, the lower course, an annex, a banner. */
 export const STEP_LEVELS: readonly number[] = [5, 10, 15, 20];
 
 export function tierOf(castleLevel: number): Tier {
   let tier = TIERS[0]!;
   for (const candidate of TIERS) if (castleLevel >= candidate.from) tier = candidate;
-  return tier;
+  return castleLevel >= CROWN_LEVEL ? CROWNED : tier;
 }
 
 /** How many steps of detail a building of this level wears: 0…STEP_LEVELS.length. */
