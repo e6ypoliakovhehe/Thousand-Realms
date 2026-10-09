@@ -101,11 +101,11 @@ export interface SourceRow {
 export const RETENTION_DAYS = [1, 3, 7, 14, 30] as const;
 
 /**
- * Days of activity the database keeps (Р-161): the panel looks back a year at most, and a cohort needs
+ * Days of activity the database keeps (Р-162): the panel looks back a year at most, and a cohort needs
  * the month after its arrival. Older days are dropped by `pruneOld`, so the table does not grow for ever.
  */
 export const ACTIVITY_KEPT_DAYS = 400;
-/** How long the table of an event is kept after the event ended (Р-161): the places are given out at once. */
+/** How long the table of an event is kept after the event ended (Р-162): the places are given out at once. */
 export const EVENT_POINTS_KEPT_MS = 90 * DAY_MS;
 
 /** Drops what the tables of activity and events no longer need (Н-9). Returns how many rows went. */
@@ -150,7 +150,7 @@ function median(values: number[]): number | null {
  */
 export function buildReport(rows: AnalyticsRows, now: number, since = 0, lastDays = 14): AnalyticsReport {
   const today = dayOf(now);
-  // A cohort whose days of activity are dropped already (Р-161) would show nobody coming back: it is left out.
+  // A cohort whose days of activity are dropped already (Р-162) would show nobody coming back: it is left out.
   since = Math.max(since, today - ACTIVITY_KEPT_DAYS + 1);
   const arrival = new Map<number, number>();
   for (const p of rows.players) arrival.set(p.id, p.createdAt);

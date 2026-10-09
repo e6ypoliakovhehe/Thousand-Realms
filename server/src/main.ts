@@ -395,7 +395,7 @@ function watchCheats(): void {
 }
 const cheatTimer = setInterval(watchCheats, 3_600_000);
 
-// Once a day the tables of activity and of events long over drop what nobody looks at any more (Р-161).
+// Once a day the tables of activity and of events long over drop what nobody looks at any more (Р-162).
 function housekeeping(): void {
   try {
     const gone = pruneOld(store, Date.now());

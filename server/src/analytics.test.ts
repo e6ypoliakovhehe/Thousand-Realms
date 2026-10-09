@@ -304,7 +304,7 @@ test('the tag of the link is kept from the first entry, by Telegram, by the bot 
   store.close();
 });
 
-test('old days of activity and the tables of events long over are dropped, the rest stays (Р-161)', () => {
+test('old days of activity and the tables of events long over are dropped, the rest stays (Р-162)', () => {
   const NOW = Date.UTC(2027, 0, 15, 12);
   const store = openStore(':memory:');
   const game = createGame({ store, balance, worldSeed: 1, now: () => NOW });
