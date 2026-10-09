@@ -27,7 +27,7 @@ export interface ActionRow {
  * `reinforce`: an army sent to stand in an ally's castle; `from` sent it to `to`.
  * `points`: alliance points the leader gave from the treasury (Р-143); `from` is the leader, `to` got them.
  */
-export type TransferKind = 'battle' | 'help' | 'reinforce' | 'points';
+export type TransferKind = 'battle' | 'help' | 'reinforce' | 'points' | 'ship';
 
 export interface TransferRow {
   at: number;

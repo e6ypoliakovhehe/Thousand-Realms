@@ -14,7 +14,7 @@ import { armyTravelMs, forecastBattle, forecastHunt, monsterOf, monsterPower } f
 import { bossOf } from '../../../shared/src/boss.ts';
 import { monsterGroups, troopGroups } from '../../../shared/src/battle.ts';
 import type { BattleGroup } from '../../../shared/src/battle.ts';
-import { caravanSlots, cityCaravanCapacity, cityTravelMs, gatherRate, isArmyMarch, nodeCapacity, tileDistance } from '../../../shared/src/march.ts';
+import { caravanSlots, cityCaravanCapacity, cityTravelMs, gatherRate, isArmyMarch, isCaravanMarch, nodeCapacity, tileDistance } from '../../../shared/src/march.ts';
 import { FORT_NAMES, GATE_TYPES, isGateType } from '../../../shared/src/forts.ts';
 import type { FortType } from '../../../shared/src/forts.ts';
 import { gateNear } from '../../../shared/src/map/borders.ts';
@@ -579,7 +579,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     const travel = cityTravelMs(balance, city, wayTo(x, y));
     const load = Math.min(cityCaravanCapacity(balance, city), remaining);
     const resourceName = balance.resources[resource].name.toLowerCase();
-    const freeCaravans = caravanSlots(balance, castle) - view.marches.filter((m) => m.kind === 'gather').length;
+    const freeCaravans = caravanSlots(balance, castle) - view.marches.filter(isCaravanMarch).length;
 
     tappedSignature = nodeSignature(x, y);
     const lines = [

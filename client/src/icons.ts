@@ -77,6 +77,8 @@ export const ICONS = {
   'i-demolish': '<path d="M4 9.5C7 5.5 13 4 19 6"/><path d="M11.5 6.2 18 20"/>',
   /** Trade at the market: one thing goes, another comes. */
   'i-trade': '<path d="M4 8.5h15M15.5 5l3.5 3.5-3.5 3.5"/><path d="M20 15.5H5M8.5 12 5 15.5 8.5 19"/>',
+  /** Resources sent to an ally from the market (Р-150): a cart with its load. */
+  'i-cart': '<path d="M3 8h13v7H3z"/><path d="M16 11.5h5"/><circle cx="7" cy="18" r="2"/><circle cx="13" cy="18" r="2"/>',
   /** The secret shop: a key. */
   /** A research the academy's tree has not opened yet (Р-145). */
   'i-lock': '<rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3M12 14.5v2.5"/>',

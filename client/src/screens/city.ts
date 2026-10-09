@@ -2,6 +2,7 @@ import { PRODUCTION_BUILDINGS, RESOURCE_IDS, TRAINING_BUILDINGS, isProductionBui
 import type { Balance, BuildingId, BuildingLevel, ProductionBuilding, ResourceBag, ResourceId, TrainingBuilding } from '../../../shared/src/balance/types.ts';
 import { productionBonus } from '../../../shared/src/bonus.ts';
 import { advance, buildOrders, buildTimeSec, buildingLevel, castleLevel, checkUpgrade, researchOrders } from '../../../shared/src/city.ts';
+import { isCaravanMarch } from '../../../shared/src/march.ts';
 import type { BuildOrder, BuildSlot, CityState, UpgradeCheck } from '../../../shared/src/city.ts';
 import { counted, formatAmount, formatCompact, formatCoords, formatDuration, formatShare } from '../../../shared/src/format.ts';
 import { shieldLeftMs } from '../../../shared/src/siege.ts';
@@ -19,6 +20,7 @@ import type { GameStore } from '../store.ts';
 import { createCityScene } from './cityScene.ts';
 import { createBuildersPanel } from './builders.ts';
 import { createMarketPanel } from './market.ts';
+import { createShipmentPanel } from './shipment.ts';
 import { createSecretShopPanel } from './secretShop.ts';
 import type { SceneAction, SceneMenu, SceneSpot } from './cityScene.ts';
 import { t } from '../../../shared/src/i18n.ts';
@@ -117,6 +119,13 @@ const ERROR_TEXT: Record<string, string> = {
   no_help: 'Помощь альянса недоступна',
   rate_limited: 'Слишком часто. Подождите секунду и повторите',
   no_market: 'Сначала постройте рынок',
+  bad_cargo: 'Такую отправку не собрать',
+  not_ally: 'Это уже не ваш союзник',
+  not_a_castle: 'На этой клетке нет замка',
+  own_castle: 'Это ваш замок',
+  no_free_caravan: 'Все обозы в пути',
+  gates_shut: 'Все дороги туда закрыты',
+  fogged: 'Эта клетка под туманом',
   limit: 'Рынок больше не берёт сегодня',
   too_little: 'Слишком мало для обмена',
   bad_trade: 'Такой обмен невозможен',
@@ -154,7 +163,7 @@ interface NeedRefs {
   met: (view: CityState) => boolean;
 }
 
-type SheetKind = 'upgrade' | 'info' | 'build' | 'market' | 'builders' | 'secretShop';
+type SheetKind = 'upgrade' | 'info' | 'build' | 'market' | 'shipment' | 'builders' | 'secretShop';
 
 /** How long the "pull it down?" question waits for the second tap. */
 const DEMOLISH_CONFIRM_MS = 4000;
@@ -215,6 +224,12 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
       );
       return ok ? got : null;
     },
+  });
+
+  const shipment = createShipmentPanel({
+    balance,
+    loadAllies: async () => (await api.alliance()).alliance?.roster ?? null,
+    onShip: (x, y, cargo) => act(() => store.run(() => api.ship(x, y, cargo))),
   });
 
   const secretShop = createSecretShopPanel({
@@ -345,7 +360,10 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
       case 'heroHall':
         return [{ id: 'heroes', icon: 'i-star', label: t('Герои'), run: () => options.onOpenArmy('heroes') }];
       case 'market':
-        return [{ id: 'trade', icon: 'i-trade', label: t('Обмен'), run: () => openSheet('market') }];
+        return [
+          { id: 'trade', icon: 'i-trade', label: t('Обмен'), run: () => openSheet('market') },
+          { id: 'ship', icon: 'i-cart', label: t('Отправить'), run: () => openSheet('shipment') },
+        ];
       case 'scoutCamp':
         return [{ id: 'scout', icon: 'i-map', label: t('Разведать'), run: options.onOpenMap }];
       case 'builderHut':
@@ -393,6 +411,7 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
 
   function openSheet(kind: SheetKind): void {
     sheetKind = kind;
+    if (kind === 'shipment') shipment.open();
     sheetSignature = '';
     tick();
   }
@@ -566,6 +585,12 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
     if (sheetKind === 'market') {
       setText(sheetLevel, t`ур. ${standing.level}`);
       sheetBody.append(market.element);
+      return;
+    }
+    if (sheetKind === 'shipment') {
+      setText(sheetTitle, t('Отправка союзнику'));
+      setText(sheetLevel, t`ур. ${standing.level}`);
+      sheetBody.append(shipment.element);
       return;
     }
     if (sheetKind === 'builders') {
@@ -779,6 +804,10 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
     document.body.classList.toggle('city-sheet-open', sheetKind !== null && !root.hidden);
 
     if (sheetKind === 'market') market.update(view, now, busy);
+    if (sheetKind === 'shipment') {
+      const game = store.view();
+      shipment.update(view, { now, busy, position: game.position, shutGates: game.shutGates ?? [], caravansOut: game.marches.filter(isCaravanMarch).length });
+    }
     if (sheetKind === 'builders') builders.update(view, now);
     if (sheetKind === 'secretShop') secretShop.update(view, store.view().crystals, now, busy);
     renderDefence(view, now);

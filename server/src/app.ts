@@ -751,6 +751,15 @@ export function createApp(deps: AppDeps): Server {
         return sendJson(res, 200, { ...outcome.view, got: outcome.got } satisfies TradeResponse);
       }
 
+      if (method === 'POST' && path === '/api/market/ship') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        // No await between here and the response: the city and the caravan are saved as one step.
+        const outcome = game.sendShipment(session.playerId, numberOf(body.x), numberOf(body.y), body.cargo);
+        if (!outcome.ok) throw new HttpError(outcome.reason === 'bad_cargo' ? 400 : 409, outcome.reason);
+        return sendJson(res, 200, outcome.view satisfies CityResponse);
+      }
+
       if (method === 'POST' && path === '/api/secret-shop/open') {
         const session = requireSession(req);
         const outcome = game.openSecretShop(session.playerId);

@@ -555,6 +555,22 @@ test('the market over HTTP: a trade moves the resources and is written down; a w
   assert.deepEqual([over.status, await over.json()], [409, { error: 'limit' }]);
 });
 
+test('sending to an ally over HTTP: a stranger is refused, an odd cargo is a bad request', async () => {
+  const token = await loginAs(89001, 'Обозник');
+  await loginAs(89002, 'Чужой');
+  const city = store.getCity(89001)!.city;
+  store.saveCity(89001, { ...city, buildings: { ...city.buildings, castle: 5, market: 1 }, resources: { food: 1000, wood: 0, stone: 0, gold: 0 } }, clock);
+  const there = store.getCity(89002)!;
+  const post = (body: unknown): Promise<Response> =>
+    fetch(`${base}/api/market/ship`, { method: 'POST', headers: authed(token), body: JSON.stringify(body) });
+  const odd = await post({ x: there.x, y: there.y, cargo: { food: -1 } });
+  assert.deepEqual([odd.status, await odd.json()], [400, { error: 'bad_cargo' }]);
+  const stranger = await post({ x: there.x, y: there.y, cargo: { food: 100 } });
+  assert.deepEqual([stranger.status, await stranger.json()], [409, { error: 'not_ally' }]);
+  assert.equal(store.getCity(89001)!.city.resources.food, 1000);
+  assert.equal((await fetch(`${base}/api/market/ship`, { method: 'POST', body: '{}' })).status, 401);
+});
+
 test('the secret shop over HTTP: the shelf is kept, a lot sells once for resources or crystals, a refresh costs crystals', async () => {
   const token = await loginAs(1009, 'Лавка');
   const post = (path: string, body: unknown = {}): Promise<Response> =>

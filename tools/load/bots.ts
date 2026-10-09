@@ -17,7 +17,7 @@ import { plotCount, plotsOf } from '../../shared/src/plots.ts';
 import { tileAt } from '../../shared/src/map/generator.ts';
 import { OBJECT, tileLevel, tileObject } from '../../shared/src/map/tiles.ts';
 import { hospitalCapacity, hospitalOccupied } from '../../shared/src/hospital.ts';
-import { NEVER, caravanSlots, isArmyMarch, tileDistance } from '../../shared/src/march.ts';
+import { NEVER, caravanSlots, isArmyMarch, isCaravanMarch, tileDistance } from '../../shared/src/march.ts';
 import { rallyCapacity, rallyTroops, ridesWithRally } from '../../shared/src/rally.ts';
 import { createRng } from '../../shared/src/rng.ts';
 import { staminaAt } from '../../shared/src/stamina.ts';
@@ -177,7 +177,7 @@ export function inspect(store: Store, game: Game, balance: Balance, now: number,
       if (!Number.isInteger(level) || level < 0 || level > levels) bad(`player ${id}: research "${research}" is at level ${level}`);
     }
     const level = castleLevel(city);
-    const caravans = view.marches.filter((m) => m.kind === 'gather').length;
+    const caravans = view.marches.filter(isCaravanMarch).length;
     const armies = view.marches.filter(isArmyMarch).length;
     const scouts = view.marches.filter((m) => m.kind === 'scout').length;
     if (caravans > caravanSlots(balance, level)) bad(`player ${id}: ${caravans} caravans on the road`);
@@ -524,7 +524,7 @@ export function runLoad(balance: Balance, input: Partial<LoadOptions> = {}): Loa
     }
 
     const level = castleLevel(view.city);
-    let free = caravanSlots(balance, level) - view.marches.filter((m) => m.kind === 'gather').length;
+    let free = caravanSlots(balance, level) - view.marches.filter(isCaravanMarch).length;
     for (const node of bot.nodes) {
       if (free <= 0) break;
       const sent = call('send caravan', () => game.sendGather(id, node.x, node.y));
