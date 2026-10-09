@@ -388,6 +388,8 @@ export interface Store {
   countMarches(playerId: number, group: 'gather' | 'army' | 'scout'): number;
   /** Attacks, rallies and scouts on their way to the castle on the tile. A rally is listed once: by its caller's march. */
   incomingAttacks(x: number, y: number): March[];
+  /** Rallies called against the castle on the tile that still gather at their callers' castles, by the callers' marches. */
+  waitingRalliesAt(x: number, y: number): March[];
   /** Reinforcements on their way to the castle on the tile and standing in it, oldest first. */
   reinforcementsAt(x: number, y: number): March[];
   /**
@@ -1440,6 +1442,11 @@ export function openStore(path: string): Store {
       WHERE to_x = ? AND to_y = ? AND (kind IN ('attack', 'scout') OR (kind = 'rally' AND rally_id IS NULL)) AND state = 'going'
       ORDER BY arrive_at, id`,
   );
+  const selectWaitingRallies = db.prepare(
+    `SELECT ${MARCH_COLUMNS} FROM marches
+      WHERE to_x = ? AND to_y = ? AND kind = 'rally' AND rally_id IS NULL AND state = 'waiting'
+      ORDER BY id`,
+  );
   const selectReinforcements = db.prepare(
     `SELECT ${MARCH_COLUMNS} FROM marches
       WHERE to_x = ? AND to_y = ? AND kind = 'reinforce' AND state IN ('going', 'stationed')
@@ -2165,6 +2172,10 @@ export function openStore(path: string): Store {
 
     incomingAttacks(x, y) {
       return (selectIncoming.all(x, y) as Row[]).map(toMarch);
+    },
+
+    waitingRalliesAt(x, y) {
+      return (selectWaitingRallies.all(x, y) as Row[]).map(toMarch);
     },
 
     reinforcementsAt(x, y) {

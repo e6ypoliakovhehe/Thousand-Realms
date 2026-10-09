@@ -126,3 +126,23 @@ test('the shop sells a teleport into the inventory for crystals', () => {
   assert.equal(bought.view.crystals, 0);
   store.close();
 });
+
+test('a rally still gathering against the castle is off when the castle moves', () => {
+  const { store, clock, game } = world();
+  // Player 3 (a stranger) is the target; players 1 and 2 gather against him.
+  const called = game.callRally(1, 340, 320, { inf1: 20 }, undefined, 10);
+  assert.ok(called.ok, JSON.stringify(called));
+  const rally = store.marchesOf(1)[0]!;
+  assert.equal(rally.state, 'waiting');
+  assert.ok(game.joinRally(2, rally.id, { inf1: 10 }).ok);
+  clock.now += 60_000;
+  game.getCity(2);
+  // Nothing is marching yet, so the target may move; the rally is off and everybody goes home.
+  const moved = game.teleport(3, 'teleport_random');
+  assert.ok(moved.ok, JSON.stringify(moved));
+  assert.equal(store.waitingRalliesAt(340, 320).length, 0, 'nobody gathers against the empty tile');
+  assert.equal(store.marchesOf(1).length, 0, 'the caller’s army is back home');
+  assert.equal(store.getCity(1)!.city.troops?.inf1 ?? 0, 50);
+  assert.deepEqual(store.marchesOf(2).map((m) => m.state), ['returning']);
+  store.close();
+});

@@ -118,6 +118,8 @@ const EMAIL_LIMIT: RateLimit = { burst: 5, perSec: 1 / 60 };
 const CODE_LIMIT: RateLimit = { burst: 10, perSec: 1 / 30 };
 /** The owner's panel: a few looks a minute are plenty, and guessing its key gets nowhere. */
 const ADMIN_LIMIT: RateLimit = { burst: 20, perSec: 1 / 3 };
+/** A player's photo from Telegram: every look costs the bot two calls, and a photo rarely changes. */
+const PHOTO_LIMIT: RateLimit = { burst: 5, perSec: 1 / 600 };
 /** Statuses of the refusals of accounts. */
 const ACCOUNT_STATUS: Record<string, number> = {
   bad_email: 400,
@@ -299,6 +301,7 @@ export function createApp(deps: AppDeps): Server {
   const emailLimiter = config.limits.ip.burst > 0 ? createRateLimiter(EMAIL_LIMIT) : null;
   const codeLimiter = config.limits.ip.burst > 0 ? createRateLimiter(CODE_LIMIT) : null;
   const adminLimiter = config.limits.ip.burst > 0 ? createRateLimiter(ADMIN_LIMIT) : null;
+  const photoLimiter = config.limits.player.burst > 0 ? createRateLimiter(PHOTO_LIMIT) : null;
   const accounts = game.accounts;
 
   /** What a player may ask of his alliance, by the last part of the address. A Map: no name finds anything but these. */
@@ -661,6 +664,7 @@ export function createApp(deps: AppDeps): Server {
       }
       if (method === 'GET' && path === '/api/avatar/telegram') {
         const session = requireSession(req);
+        if (photoLimiter && !photoLimiter.take(String(session.playerId), now())) throw new HttpError(429, 'rate_limited');
         const photo = await game.avatar.telegramPhoto(session.playerId);
         if (!photo.ok) throw new HttpError(404, photo.reason);
         return sendJson(res, 200, { image: photo.image });
