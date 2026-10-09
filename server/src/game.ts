@@ -1056,8 +1056,9 @@ export function createGame(deps: GameDeps): Game {
 
   /**
    * Who stands in the castle on the tile besides its garrison and fights for it against the given
-   * attackers: the reinforcements of allies, and the host's own army waiting at home for a rally
-   * he called (it is in the castle, so it cannot hide from a battle). The allies' cities at `at`.
+   * attackers: the reinforcements of allies, the allies' armies that have come to a rally the host
+   * called and wait in his castle for it (Р-166), and the host's own army waiting there for that
+   * rally (it is in the castle, so it cannot hide from a battle). The allies' cities at `at`.
    */
   function defendingGuests(
     x: number,
@@ -1069,12 +1070,15 @@ export function createGame(deps: GameDeps): Game {
     // An army of an attacker himself, left there from the days he was an ally, stands aside.
     const allies = guestsIn(x, y).filter((guest) => !attackers.includes(guest.playerId));
     const waiting = store.marchesOf(hostId).filter((m) => m.kind === 'rally' && m.rallyId === undefined && m.state === 'waiting');
+    const gathered = waiting.flatMap((rally) =>
+      store.rallyMembers(rally.id).filter((member) => member.state === 'stationed' && !attackers.includes(member.playerId)),
+    );
     const homes = new Map<number, CityState | null>();
-    for (const guest of allies) {
+    for (const guest of [...allies, ...gathered]) {
       const stored = store.getCity(guest.playerId);
       homes.set(guest.id, stored ? advance(stored.city, balance, at) : null);
     }
-    return { standing: [...allies, ...waiting], homes };
+    return { standing: [...allies, ...gathered, ...waiting], homes };
   }
 
   /** The defenders besides the garrison as the battle takes them. The host's own beds are counted after the battle. */

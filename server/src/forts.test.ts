@@ -211,6 +211,32 @@ test('members guard the fort they hold; another alliance takes it after the peac
   store.close();
 });
 
+test('the guards of a fort fight as the research of the first of them makes them (Р-166)', () => {
+  /** The alliance takes the fort, two members guard it, another alliance storms it: what the first guard loses. */
+  const lostBy = (drilled: boolean): number => {
+    const w = world();
+    const { game, store, clock } = w;
+    storm(w, 1, STRONG);
+    settle(w);
+    const top = balance.research.infDefense.levels.length;
+    if (drilled) equip(store, clock, 2, { research: { infDefense: top, infHealth: top, infAttack: top } });
+    const first = ok(game.sendReinforce(2, FORT.x, FORT.y, { inf6: 250 })).view.marches.find((m) => m.kind === 'reinforce')!;
+    const second = ok(game.sendReinforce(3, FORT.x, FORT.y, { inf6: 200 })).view.marches.find((m) => m.kind === 'reinforce')!;
+    to(w, Math.max(first.arriveAt, second.arriveAt));
+    const rivals = ok(game.alliance.create(4, 'Соперники', 'СП', true)).view.alliance!.id;
+    ok(game.alliance.join(5, rivals));
+    bannerNear(store, rivals, 4, clock.now, -20);
+    to(w, store.fortRecord(FORT.x, FORT.y)!.takenAt! + PEACE_MS);
+    storm(w, 4, STRONG);
+    const [defence] = fortReports(game, 2).filter((r) => r.side === 'defence');
+    const lost = armySize(defence!.lost);
+    assert.ok(lost > 0 && lost < 250, `the battle cost the guard some soldiers: ${lost} of 250, ${defence!.outcome}`);
+    store.close();
+    return lost;
+  };
+  assert.ok(lostBy(true) < lostBy(false), 'the drilled guards lose fewer');
+});
+
 test('who leaves loses the bonus and his guard; who joins gains it; a disbanded alliance loses its forts', () => {
   const w = world();
   const { game, store } = w;

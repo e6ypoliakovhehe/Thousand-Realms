@@ -1,5 +1,5 @@
 import type { Balance, FortDef, TroopBag } from './balance/types.ts';
-import { resolveBattle, survivors, troopGroups } from './battle.ts';
+import { resolveBattle, survivors } from './battle.ts';
 import type { BattleResult } from './battle.ts';
 import { armyGroups, battleXp } from './heroes.ts';
 import type { BattleHero } from './heroes.ts';
@@ -9,6 +9,7 @@ import { GATE_SITES } from './map/borders.ts';
 import { STRONGHOLDS } from './map/generator.ts';
 import type { RingId } from './map/zones.ts';
 import { shareSurvivors } from './reinforce.ts';
+import { garrisonGroups } from './siege.ts';
 import type { Flag } from './territory.ts';
 import { addTroops, armySize } from './troops.ts';
 
@@ -132,7 +133,10 @@ export interface FortFight {
 
 /**
  * The rally's armies, all together and led by the caller's hero, fight the defenders of the fort: all
- * of them as one side, with no walls and no heroes. A fort with nobody in it falls without a battle round.
+ * of them as one side, with no walls and no heroes. The rally fights as the research of its caller
+ * makes it (`boost`); the holder's armies as the research of the one who came to stand guard first
+ * (`guard`, Р-166), the way the guests of a castle fight with its host's. The monsters of a fort
+ * have no research. A fort with nobody in it falls without a battle round.
  */
 export function fightFort(
   balance: Balance,
@@ -141,9 +145,10 @@ export function fightFort(
   defenders: readonly TroopBag[],
   seed: number,
   boost?: TroopBoost,
+  guard?: TroopBoost,
 ): FortFight {
   const together = defenders.reduce<TroopBag>((sum, part) => addTroops(sum, part), {});
-  const battle = resolveBattle(balance.battle, armyGroups(balance, troops, hero, boost), troopGroups(balance, together), seed);
+  const battle = resolveBattle(balance.battle, armyGroups(balance, troops, hero, boost), garrisonGroups(balance, together, 0, [], guard), seed);
   const left = survivors(battle.attacker);
   const standing = survivors(battle.defender);
   return {
