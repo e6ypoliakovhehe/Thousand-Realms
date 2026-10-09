@@ -1,7 +1,7 @@
 import type { BuildingId } from '../../../shared/src/balance/types.ts';
 import { ZOOM_IN, cityToScreen, clampCity, fitCamera, fitZoom, focusTarget, panCity, screenToCity, zoomCity } from '../cityCamera.ts';
 import type { CityCamera } from '../cityCamera.ts';
-import { CITY_WIDTH, FILLER_SPOTS, FIXED_BUILDINGS, boundsOf, cityCenter, drawOrder, fillerCount, fillerHeight, pickSpot, project, scenePicture, spotId, spotOf, spotPolygon, standingOf } from '../cityLayout.ts';
+import { CITY_WIDTH, FIXED_BUILDINGS, boundsOf, cityCenter, drawOrder, pickSpot, project, scenePicture, spotId, spotOf, spotPolygon, standingOf } from '../cityLayout.ts';
 import type { Spot, SpotKey, Standing } from '../cityLayout.ts';
 import { el, setText } from '../dom.ts';
 import { icon, setIcon } from '../icons.ts';
@@ -9,7 +9,7 @@ import type { IconId } from '../icons.ts';
 import { attachInput } from '../input.ts';
 import { cartsAt, lifeCounts, smokeAt, walkersAt } from '../render/cityLife.ts';
 import { lookFor, tierOf } from '../render/cityLook.ts';
-import { chimneysOf, drawBuilding, drawEmptyPlot, drawFiller, drawGround, drawLife, drawLockedPlot, drawLockedSite, drawOpenGate, drawRing, drawSite, drawSurroundings, wallPieces } from '../render/citySprites.ts';
+import { chimneysOf, drawBuilding, drawEmptyPlot, drawGround, drawLife, drawLockedPlot, drawLockedSite, drawOpenGate, drawRing, drawSite, drawSurroundings, wallPieces } from '../render/citySprites.ts';
 import type { Biome } from '../render/citySprites.ts';
 
 /**
@@ -206,13 +206,8 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
     const far = screenToCity(cam, cam.viewW, cam.viewH);
     drawSurroundings(ctx, { left: corner.x, top: corner.y, right: far.x, bottom: far.y, plots: options.plots }, picture, biome);
     drawGround(ctx, picture, tier);
-    // Everything that stands takes its turn: the wall piece by piece among the buildings, the filler houses too.
+    // Everything that stands takes its turn: the wall piece by piece among the buildings.
     const items: { standing: Standing; draw(): void }[] = wallPieces(wallLevel, picture, tier).map((piece) => ({ standing: piece.standing, draw: () => piece.draw(ctx) }));
-    const fillers = FILLER_SPOTS.slice(0, fillerCount(castleLevel));
-    const fillerLook = lookFor(castleLevel, castleLevel);
-    for (const f of fillers) {
-      items.push({ standing: { x0: f.x, y0: f.y, x1: f.x + f.w, y1: f.y + f.d, height: fillerHeight(f) }, draw: () => drawFiller(ctx, f, picture, fillerLook) });
-    }
     const houses: { id: BuildingId; spot: Spot; look: ReturnType<typeof lookFor> }[] = [];
     for (const spot of spots) {
       const place = spotOf(spot.key);
@@ -235,7 +230,7 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
     // The city lives: walkers on the lanes, carts on the road, smoke over the chimneys.
     const now = performance.now();
     const counts = lifeCounts(castleLevel);
-    drawLife(ctx, picture, walkersAt(now, counts.walkers), cartsAt(now, counts.carts), smokeAt(now, chimneysOf(fillers, houses)));
+    drawLife(ctx, picture, walkersAt(now, counts.walkers), cartsAt(now, counts.carts), smokeAt(now, chimneysOf(houses)));
     for (const spot of spots) {
       if (spot.quest) drawRing(ctx, spotOf(spot.key), picture, QUEST_COLOR, true);
       if (spotId(spot.key) === selectedId) drawRing(ctx, spotOf(spot.key), picture, SELECT_COLOR, false);
