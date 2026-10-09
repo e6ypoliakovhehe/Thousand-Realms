@@ -29,7 +29,7 @@ const PROFILES: { name: string; options: Partial<SimOptions> }[] = [
   { name: 'Редкий игрок, 2 захода в день', options: { sessionHours: [9, 21] } },
   { name: 'Обычный игрок, 5 заходов в день', options: {} },
   { name: 'Активный игрок, 8 заходов в день', options: { sessionHours: [8, 10, 12, 14, 16, 18, 20, 22] } },
-  { name: 'Обычный игрок с VIP 6', options: { vipPoints: 6000 } },
+  { name: 'Обычный игрок с VIP 4', options: { vipPoints: 6000 } },
   { name: 'Обычный игрок с VIP 10', options: { vipPoints: 100_000 } },
 ];
 
