@@ -99,6 +99,43 @@ export interface March {
   nextEventAt: number;
 }
 
+/**
+ * What the player reads when a caravan or a gathering army is home with its load. Written only when it
+ * brings something: a march recalled before it loaded has nothing to tell.
+ */
+export interface GatherReport {
+  kind: 'gather';
+  /** A caravan, or an army sent to gather (А-10). */
+  by: 'caravan' | 'army';
+  /** The node it gathered at. */
+  x: number;
+  y: number;
+  nodeLevel: number;
+  resource: ResourceId;
+  /** What it brought home. */
+  amount: number;
+  /** What it could carry: a smaller amount means the node ran dry or the march was recalled. */
+  capacity: number;
+  /** An army: how many soldiers came home. */
+  soldiers?: number;
+}
+
+/** The report of a gathering march that came home, or null when it brings nothing. */
+export function gatherReport(march: March, soldiers = 0): GatherReport | null {
+  if (march.amount <= 0 || (march.kind !== 'gather' && march.kind !== 'forage')) return null;
+  const report: GatherReport = {
+    kind: 'gather',
+    by: march.kind === 'gather' ? 'caravan' : 'army',
+    x: march.toX,
+    y: march.toY,
+    nodeLevel: march.nodeLevel,
+    resource: march.resource,
+    amount: march.amount,
+    capacity: march.capacity,
+  };
+  return march.kind === 'forage' ? { ...report, soldiers } : report;
+}
+
 /** The changing part of a resource node. A node nobody touched has no stored state. */
 export interface NodeState {
   remaining: number;
