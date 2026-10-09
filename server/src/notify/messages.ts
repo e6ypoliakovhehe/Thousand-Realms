@@ -26,6 +26,8 @@ export type NotifyEvent =
   | { kind: 'reinforced'; allyName: string; soldiers: number }
   | { kind: 'guard_fought'; hostName: string; outcome: 'held' | 'broken' | 'draw'; lost: number; left: number }
   | { kind: 'guard_sent_home'; hostName: string }
+  // An ally's caravan from the market has brought resources (Р-150).
+  | { kind: 'shipment'; allyName: string; cargo: ResourceBag }
   // Rallies: a rally the player called or joined will not take his army to the battle. `mine`: he called it.
   | { kind: 'rally_off'; leaderName: string; mine: boolean; reason: RallyOffReason }
   // A rally on a boss has fought it, or found it killed by others. `boss` is its Russian name.
@@ -82,7 +84,7 @@ export function notifyKey(event: NotifyEvent): string {
           ? event.research
           : event.kind === 'trained'
             ? event.troop
-            : event.kind === 'reinforced'
+            : event.kind === 'reinforced' || event.kind === 'shipment'
               ? event.allyName
               : event.kind === 'guard_fought'
                 ? // A guard that fell is never hidden behind one that held a minute earlier.
@@ -170,6 +172,7 @@ function compose(event: NotifyEvent): string {
   if (event.kind === 'caravans_home') return t('🐎 Все обозы дома. Можно отправлять их снова.');
   if (event.kind === 'alliance_accepted') return t`🤝 Вас приняли в альянс [${nameOf(event.tag)}] ${nameOf(event.alliance)}.`;
   if (event.kind === 'reinforced') return t`🛡 Подкрепление в замке: игрок ${nameOf(event.allyName)} прислал ${counted(event.soldiers, SOLDIERS)}.`;
+  if (event.kind === 'shipment') return t`🐎 Игрок ${nameOf(event.allyName)} прислал ресурсы: ${lootText(event.cargo)}.`;
   if (event.kind === 'guard_sent_home') return t`↩️ Ваше подкрепление возвращается домой из замка игрока ${nameOf(event.hostName)}.`;
   if (event.kind === 'guard_fought') {
     const who = nameOf(event.hostName);

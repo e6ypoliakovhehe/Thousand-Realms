@@ -361,6 +361,12 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
       }
       return march.amount > 0 ? t`Везёт домой: ${`${resource} ${formatCompact(march.amount)}`}, ещё ${left}` : t`Возвращается пустым, ещё ${left}`;
     }
+    if (march.kind === 'ship') {
+      // A caravan from the market to an ally (Р-150): it brings the cargo there, or back when it could not.
+      const cargo = bagText(balance, march.loot ?? {});
+      if (march.state === 'going') return t`Обоз → замок игрока ${march.targetName ?? ''} ${formatCoords(march.toX, march.toY)}: ${cargo}, ещё ${left}`;
+      return cargo ? t`Обоз везёт назад: ${cargo}, ещё ${left}` : t`Обоз возвращается пустым, ещё ${left}`;
+    }
     const soldiers = counted(armySize(march.troops ?? {}), SOLDIERS);
     if (march.kind === 'rally' && march.state !== 'returning') {
       const castle = march.targetBoss

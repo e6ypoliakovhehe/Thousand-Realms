@@ -1982,6 +1982,80 @@ body.city-sheet-open .hud-float {
   display: grid;
 }
 
+/* Sending resources to an ally from the market (Р-150). */
+.ship-allies {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 196px;
+  overflow-y: auto;
+}
+
+.ship-ally {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--hud-line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--hud-fg);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+}
+
+.ship-ally.active {
+  border-color: var(--hud-fg);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.ship-ally-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ship-ally-at {
+  flex: none;
+  color: var(--hud-dim);
+  font-size: 12px;
+}
+
+.ship-goods {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.ship-good {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ship-res {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 44px;
+  font-size: 11px;
+  color: var(--hud-dim);
+}
+
+.ship-res .icon {
+  width: 20px;
+  height: 20px;
+  color: var(--tone, var(--hud-dim));
+}
+
+.ship-arrives {
+  font-size: 13.5px;
+}
+
 .up-table-box {
   overflow-x: auto;
 }

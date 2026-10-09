@@ -94,6 +94,7 @@ const MARCH_NAMES: Record<MarchKind, string> = {
   scout: 'Разведка',
   reinforce: 'Подкрепление',
   rally: 'Сбор',
+  ship: 'Обоз союзнику',
 };
 /** Caravans and gathering armies show the resource they go for instead. */
 const MARCH_ICONS: Record<Exclude<MarchKind, 'gather' | 'forage'>, IconId> = {
@@ -102,6 +103,7 @@ const MARCH_ICONS: Record<Exclude<MarchKind, 'gather' | 'forage'>, IconId> = {
   scout: 'i-eye',
   reinforce: 'i-alliance',
   rally: 'i-troops',
+  ship: 'i-cart',
 };
 
 interface Card {

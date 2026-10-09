@@ -10,6 +10,8 @@ import { addBag, advance, castleLevel, buildOrders, createCity, demolishPlot, fi
 import type { CityState, DemolishBlock, UpgradeBlock } from '../../shared/src/city.ts';
 import { trade } from '../../shared/src/market.ts';
 import type { TradeBlock } from '../../shared/src/market.ts';
+import { arriveWithShipment, bagValue, loadShipment, parseCargo, planShipment } from '../../shared/src/shipment.ts';
+import type { ShipReport } from '../../shared/src/shipment.ts';
 import { buyFixed, buyLot, openShop, refreshShop } from '../../shared/src/secretShop.ts';
 import type { SecretShopBlock, ShelfSeen, ShopSeed } from '../../shared/src/secretShop.ts';
 import { CHUNKS_PER_SIDE, CHUNK_SIZE } from '../../shared/src/map/constants.ts';
@@ -66,6 +68,7 @@ import type {
   RallyView,
   RecallError,
   ReinforceError,
+  ShipError,
   RankingsResponse,
   EventResponse,
   InvitesResponse,
@@ -269,6 +272,7 @@ export type TrainOutcome = { ok: true; view: CityView } | { ok: false; reason: T
 export type HuntOutcome = { ok: true; view: CityView } | { ok: false; reason: HuntError };
 export type AttackOutcome = { ok: true; view: CityView } | { ok: false; reason: AttackError };
 export type ReinforceOutcome = { ok: true; view: CityView } | { ok: false; reason: ReinforceError };
+export type ShipOutcome = { ok: true; view: CityView } | { ok: false; reason: ShipError };
 export type DismissOutcome = { ok: true; view: CityView } | { ok: false; reason: DismissError };
 export type CallRallyOutcome = { ok: true; view: CityView } | { ok: false; reason: CallRallyError };
 export type JoinRallyOutcome = { ok: true; view: CityView } | { ok: false; reason: JoinRallyError };
@@ -370,6 +374,11 @@ export interface Game {
   demolish(playerId: number, plot: number): DemolishOutcome;
   /** Gives the market `amount` of one resource for another (Р-136). The inputs are the player's: anything odd is refused. */
   trade(playerId: number, give: unknown, get: unknown, amount: unknown): TradeOutcome;
+  /**
+   * Sends `cargo` (a bag of resources) from the market to the castle of an ally on tile (x, y) (Р-150): the
+   * market keeps its fee at once, a caravan carries the rest there.
+   */
+  sendShipment(playerId: number, x: number, y: number, cargo: unknown): ShipOutcome;
   /** Buys `count` (1 without it) of an item in the alliance shop for the player's own alliance points (Р-143). */
   buyAllianceItem(playerId: number, item: unknown, count: unknown): AllianceShopOutcome;
   /** Shows the secret shop's assortment: rolls and keeps a new one when the old one's time is over (Р-139). */
@@ -1726,6 +1735,8 @@ export function createGame(deps: GameDeps): Game {
    * that a rally is gathering.
    */
   function publicKind(march: March): PublicMarch['kind'] {
+    // A caravan to an ally looks like any caravan: what it carries and to whom is nobody's business (Р-150).
+    if (march.kind === 'ship') return 'gather';
     if (march.kind !== 'rally' || march.rallyId === undefined) return march.kind as PublicMarch['kind'];
     const there = store.cityAt(march.toX, march.toY);
     return there && alliance.allied(march.playerId, there.playerId) ? 'reinforce' : 'rally';
@@ -1814,6 +1825,41 @@ export function createGame(deps: GameDeps): Game {
     store.deleteMarch(march.id);
   }
 
+  /**
+   * A caravan from the market (Р-150). At the ally's castle it unloads, if he is an ally still and his castle
+   * is there; else it turns back with the load. At home it puts back what it brings, even above the cap.
+   */
+  function settleShipment(march: March): void {
+    const cargo = march.loot ?? {};
+    const senderName = store.getPlayer(march.playerId)?.name ?? '';
+    if (march.state !== 'going') {
+      const at = march.returnAt ?? march.nextEventAt;
+      const record = store.getCity(march.playerId);
+      if (record && march.loot) {
+        const city = advance(record.city, balance, at);
+        saveCity(march.playerId, { ...city, resources: addBag(city.resources, march.loot) }, at);
+      }
+      store.deleteMarch(march.id);
+      if (record && store.countMarches(march.playerId, 'gather') === 0) tell(march.playerId, { kind: 'caravans_home' }, at);
+      return;
+    }
+    const at = march.arriveAt;
+    const target = store.cityAt(march.toX, march.toY);
+    const delivered = target !== null && target.playerId !== march.playerId && alliance.allied(march.playerId, target.playerId);
+    const report = (side: ShipReport['side'], x: number, y: number, name: string): ShipReport => ({ kind: 'ship', side, x, y, name, cargo });
+    if (target && delivered) {
+      const city = advance(target.city, balance, at);
+      saveCity(target.playerId, { ...city, resources: addBag(city.resources, cargo) }, at);
+      store.updateMarch(arriveWithShipment(march, true));
+      store.addReport(march.playerId, at, report('sent', march.toX, march.toY, target.name));
+      store.addReport(target.playerId, at, report('received', march.fromX, march.fromY, senderName));
+      tell(target.playerId, { kind: 'shipment', allyName: senderName, cargo }, at);
+      return;
+    }
+    store.updateMarch(arriveWithShipment(march, false));
+    store.addReport(march.playerId, at, report('returned', march.toX, march.toY, target?.name ?? ''));
+  }
+
   /** One march event: the stage that just ended decides what happens. */
   function settle(march: March): void {
     if (march.kind === 'hunt') return settleHunt(march);
@@ -1821,6 +1867,7 @@ export function createGame(deps: GameDeps): Game {
     if (march.kind === 'scout') return settleScout(march);
     if (march.kind === 'reinforce') return settleReinforce(march);
     if (march.kind === 'rally') return settleRally(march);
+    if (march.kind === 'ship') return settleShipment(march);
     if (march.state === 'going') {
       const node = currentNode(balance, march.nodeLevel, store.getNode(march.toX, march.toY), march.arriveAt);
       const step = arrive(balance, march, node);
@@ -2120,7 +2167,7 @@ export function createGame(deps: GameDeps): Game {
       const camp = monsterAt(march.toX, march.toY);
       return camp ? { ...view, targetName: monsterOf(balance, camp.level, camp.kind).name } : view;
     }
-    if (march.kind !== 'attack' && march.kind !== 'scout' && march.kind !== 'reinforce') return view;
+    if (march.kind !== 'attack' && march.kind !== 'scout' && march.kind !== 'reinforce' && march.kind !== 'ship') return view;
     // A scout sent into the fog names nobody: whose castle stands there, he learns on arrival (Р-106).
     if (isExplorer(march)) return view;
     const site = march.kind === 'reinforce' ? fortSiteAt(march.toX, march.toY) : null;
@@ -2502,6 +2549,45 @@ export function createGame(deps: GameDeps): Game {
         if (!result.ok) return { ok: false, reason: result.reason };
         saveCity(playerId, result.city, view.now);
         return { ok: true, view: { ...view, city: result.city }, got: result.got };
+      });
+    },
+
+    sendShipment(playerId, x, y, cargo) {
+      seen(playerId);
+      return act(() => {
+        const view = loadView(playerId);
+        if (!canSee(playerId, x, y)) return { ok: false, reason: 'fogged' };
+        if (!parseCargo(cargo)) return { ok: false, reason: 'bad_cargo' };
+        const target = Number.isInteger(x) && Number.isInteger(y) && inBounds(x, y) ? store.cityAt(x, y) : null;
+        if (!target) return { ok: false, reason: 'not_a_castle' };
+        if (target.playerId === playerId) return { ok: false, reason: 'own_castle' };
+        if (!alliance.allied(playerId, target.playerId)) return { ok: false, reason: 'not_ally' };
+        const loaded = loadShipment(view.city, balance, cargo, view.now);
+        if (!loaded.ok) return { ok: false, reason: loaded.reason };
+        if (store.countMarches(playerId, 'gather') >= caravanSlots(balance, castleLevel(view.city))) {
+          return { ok: false, reason: 'no_free_caravan' };
+        }
+        // Through the gates only, and not through those another alliance holds (Р-128).
+        const via = roadFor(playerId, view.position, { x, y });
+        if (!via) return { ok: false, reason: 'gates_shut' };
+        const plan = overLand(planShipment(balance, {
+          playerId,
+          from: view.position,
+          to: { x, y },
+          targetLevel: castleLevel(advance(target.city, balance, view.now)),
+          net: loaded.net,
+          sent: loaded.sent,
+          city: loaded.city,
+          now: view.now,
+          via,
+        }));
+        const march = store.transaction(() => {
+          saveCity(playerId, loaded.city, view.now);
+          return store.insertMarch(plan);
+        });
+        // A gift of resources: the search for second accounts weighs it (Р-101).
+        noteTransfer({ at: view.now, kind: 'ship', fromId: playerId, toId: target.playerId, amount: bagValue(balance, loaded.net) });
+        return { ok: true, view: { ...view, city: loaded.city, marches: [...view.marches, marchView(march)] } };
       });
     },
 
