@@ -17,6 +17,8 @@ import { el, setText } from '../dom.ts';
 import { icon } from '../icons.ts';
 import type { IconId } from '../icons.ts';
 import type { GameStore } from '../store.ts';
+import { zoneAt } from '../../../shared/src/map/zones.ts';
+import { biomeOfZone } from '../render/citySprites.ts';
 import { createCityScene } from './cityScene.ts';
 import { createBuildersPanel } from './builders.ts';
 import { createMarketPanel } from './market.ts';
@@ -717,6 +719,7 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
       const locked = isLocked(view, id);
       spots.push({
         key,
+        level,
         art: locked ? { kind: 'lockedSite', id } : level > 0 ? { kind: 'building', id } : { kind: 'site', id },
         badge: locked ? t`ур. ${def.unlockCastleLevel}` : level > 0 ? String(level) : '+',
         badgeKind: locked ? 'locked' : level > 0 ? 'level' : 'build',
@@ -740,6 +743,7 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
       else if (!locked && !raising) ready = PRODUCTION_BUILDINGS.some((id: ProductionBuilding) => checkUpgrade(view, balance, id, plot).ok);
       spots.push({
         key,
+        level: standing?.level ?? 0,
         art: standing ? { kind: 'building', id: standing.building } : locked ? { kind: 'lockedPlot' } : raising ? { kind: 'site', id: raising } : { kind: 'emptyPlot' },
         badge: standing ? String(standing.level) : locked ? (at === null ? '' : t`ур. ${at}`) : raising ? '' : '+',
         badgeKind: standing ? 'level' : locked ? 'locked' : 'build',
@@ -790,7 +794,8 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
       void refresh();
     }
 
-    scene.update(sceneSpots(view, now), buildingLevel(view, 'wall'), selected ? spotId(selected) : '');
+    const at = store.view().position;
+    scene.update(sceneSpots(view, now), buildingLevel(view, 'wall'), castleLevel(view), biomeOfZone(zoneAt(at.x, at.y)), selected ? spotId(selected) : '');
     scene.setMenu(sheetKind ? null : menuOf(view, now));
 
     const signature = sheetSignatureOf(view);
@@ -899,6 +904,7 @@ export function createCityScreen(options: CityScreenOptions): CityScreen {
     },
     hide() {
       root.hidden = true;
+      scene.hidden();
       // The building's sheet does not wait for the player's return from another tab.
       closeSheet(false);
       document.body.classList.remove('city-sheet-open');

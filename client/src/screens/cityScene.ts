@@ -1,19 +1,24 @@
 import type { BuildingId } from '../../../shared/src/balance/types.ts';
-import { cityToScreen, clampCity, fitCamera, focusTarget, panCity, screenToCity, zoomCity } from '../cityCamera.ts';
+import { ZOOM_IN, cityToScreen, clampCity, fitCamera, fitZoom, focusTarget, panCity, screenToCity, zoomCity } from '../cityCamera.ts';
 import type { CityCamera } from '../cityCamera.ts';
-import { FIXED_BUILDINGS, FIXED_SPOTS, SCENE_WIDTH, WALL, sceneHeight, spotId, spotOf } from '../cityLayout.ts';
-import type { SpotKey } from '../cityLayout.ts';
+import { CITY_WIDTH, FILLER_SPOTS, FIXED_BUILDINGS, boundsOf, cityCenter, drawOrder, fillerCount, fillerHeight, pickSpot, project, scenePicture, spotId, spotOf, spotPolygon, standingOf } from '../cityLayout.ts';
+import type { Spot, SpotKey, Standing } from '../cityLayout.ts';
 import { el, setText } from '../dom.ts';
 import { icon, setIcon } from '../icons.ts';
 import type { IconId } from '../icons.ts';
 import { attachInput } from '../input.ts';
-import { drawBuilding, drawEmptyPlot, drawGround, drawLockedPlot, drawLockedSite, drawOpenGate, drawSite, drawSurroundings } from '../render/citySprites.ts';
+import { cartsAt, lifeCounts, smokeAt, walkersAt } from '../render/cityLife.ts';
+import { lookFor, tierOf } from '../render/cityLook.ts';
+import { chimneysOf, drawBuilding, drawEmptyPlot, drawFiller, drawGround, drawLife, drawLockedPlot, drawLockedSite, drawOpenGate, drawRing, drawSite, drawSurroundings, wallPieces } from '../render/citySprites.ts';
+import type { Biome } from '../render/citySprites.ts';
 
 /**
- * The castle seen from inside, from edge to edge of the screen, as in Rise of Kingdoms: one
- * finger moves the picture, two fingers or the wheel zoom it. The ground and the buildings are
- * drawn on a canvas; over each place lies a plain button, so a screen reader and a test find a
- * place the same way, and a tap is matched to the place under it.
+ * The castle seen from inside, from edge to edge of the screen, in isometry as in League of
+ * Kingdoms (Р-129): one finger moves the picture, two fingers or the wheel zoom it. The ground
+ * and the buildings are drawn on a canvas in the order `drawOrder` gives, so nothing in front is
+ * hidden by what stands behind it; over each place lies a plain button the size of its
+ * silhouette, so a screen reader and a test find a place the same way, and a tap is matched to
+ * the silhouette under it.
  *
  * A tapped place gets its menu: its name over it and round buttons under it (what they do is
  * decided by the city screen). What stands where is decided by the city screen too and handed
@@ -33,6 +38,8 @@ export type SpotArt =
 export interface SceneSpot {
   key: SpotKey;
   art: SpotArt;
+  /** The level of what stands here, 0 when nothing does: the look of the building grows with it (Р-130). */
+  level: number;
   /** The small label in the corner: a level, "+" on a place to build on, the castle level that opens it. */
   badge: string;
   badgeKind: 'level' | 'build' | 'locked';
@@ -66,14 +73,16 @@ export interface SceneMenu {
 
 export interface CityScene {
   element: HTMLElement;
-  /** Shows the places as they are now. `selected` is the id of the tapped place, '' for none. */
-  update(spots: readonly SceneSpot[], wallLevel: number, selected: string): void;
+  /** Shows the places as they are now; the castle level sets the tier of the whole city, the biome the land around. `selected` is the id of the tapped place, '' for none. */
+  update(spots: readonly SceneSpot[], wallLevel: number, castleLevel: number, biome: Biome, selected: string): void;
   /** The menu of the tapped place, or null to close it. */
   setMenu(menu: SceneMenu | null): void;
   /** Moves the picture so the place is well in view. */
   focus(key: SpotKey): void;
-  /** The screen became visible: measure it and draw. */
+  /** The screen became visible: measure it, draw, and keep the city alive. */
   shown(): void;
+  /** The screen was hidden: the city stops moving. */
+  hidden(): void;
 }
 
 interface SpotRefs {
@@ -85,10 +94,15 @@ interface SpotRefs {
 
 /** How long the picture glides to a tapped place. */
 const GLIDE_MS = 260;
+/** How often the living city redraws while the screen is visible. */
+const LIFE_MS = 80;
+/** How much of the inner city's width the screen shows at first: closer than the whole, as in Rise of Kingdoms (Р-131). */
+const FIRST_LOOK = 0.86;
+const SELECT_COLOR = 'rgba(243, 245, 242, 0.95)';
+const QUEST_COLOR = '#7BD389';
 
 export function createCityScene(options: { plots: number; onSelect: (key: SpotKey | null) => void }): CityScene {
-  const height = sceneHeight(options.plots);
-  const picture = { width: SCENE_WIDTH, height };
+  const picture = scenePicture(options.plots);
   const element = el('section', 'scene');
   // Gestures belong to the stage; the menu lies beside it, so its buttons take ordinary clicks.
   const stage = el('div', 'scene-stage');
@@ -110,6 +124,7 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
     ...FIXED_BUILDINGS.map((building) => ({ kind: 'building' as const, building })),
     ...Array.from({ length: options.plots }, (_, plot) => ({ kind: 'plot' as const, plot })),
   ];
+  const places = keys.map((key) => ({ key, spot: spotOf(key) }));
   const refs = new Map<string, SpotRefs>();
   for (const key of keys) {
     const button = el('button', 'spot');
@@ -130,7 +145,8 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
   const cam: CityCamera = { x: picture.width / 2, y: picture.height / 2, zoom: 1, viewW: 0, viewH: 0, insetTop: 0, insetBottom: 0 };
   /** The camera has not been fitted to a screen yet. */
   let fresh = true;
-  let last: { spots: readonly SceneSpot[]; wallLevel: number } | null = null;
+  let last: { spots: readonly SceneSpot[]; wallLevel: number; castleLevel: number; biome: Biome } | null = null;
+  let life: ReturnType<typeof setInterval> | null = null;
   let selectedId = '';
   let frame = 0;
   let glide: { from: { x: number; y: number }; to: { x: number; y: number }; start: number } | null = null;
@@ -147,7 +163,13 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
     cam.insetBottom = 8;
     if (fresh) {
       fresh = false;
+      // The first look: close on the keep, the city filling the screen; the player pans to the yard.
       fitCamera(cam, picture);
+      cam.zoom = Math.min(fitZoom(cam, picture) * ZOOM_IN, cam.viewW / (CITY_WIDTH * FIRST_LOOK));
+      const center = cityCenter(picture);
+      cam.x = center.x;
+      cam.y = center.y - (cam.insetTop - cam.insetBottom) / 2 / cam.zoom;
+      clampCity(cam, picture);
     } else if (changed) {
       clampCity(cam, picture);
     }
@@ -176,36 +198,47 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
     }
     const origin = cityToScreen(cam, 0, 0);
     const u = cam.zoom;
-    ctx.setTransform(ratio, 0, 0, ratio, origin.x * ratio, origin.y * ratio);
-    const { spots, wallLevel } = last;
-    const gate = FIXED_SPOTS.wall;
+    // The canvas is drawn in units of the picture.
+    ctx.setTransform(ratio * u, 0, 0, ratio * u, origin.x * ratio, origin.y * ratio);
+    const { spots, wallLevel, castleLevel, biome } = last;
+    const tier = tierOf(castleLevel);
     const corner = screenToCity(cam, 0, 0);
     const far = screenToCity(cam, cam.viewW, cam.viewH);
-    drawSurroundings(ctx, {
-      left: corner.x,
-      top: corner.y,
-      right: far.x,
-      bottom: far.y,
-      width: picture.width,
-      height: picture.height,
-      unit: u,
-      roadX: gate.x,
-      roadWidth: gate.size * 0.44,
-    });
-    // The road leaves the gate and goes through the yard.
-    drawGround(ctx, { width: SCENE_WIDTH, height, unit: u, wall: WALL, gateX: gate.x, gateWidth: gate.size, roadBottom: height, wallLevel });
+    drawSurroundings(ctx, { left: corner.x, top: corner.y, right: far.x, bottom: far.y, plots: options.plots }, picture, biome);
+    drawGround(ctx, picture, tier);
+    // Everything that stands takes its turn: the wall piece by piece among the buildings, the filler houses too.
+    const items: { standing: Standing; draw(): void }[] = wallPieces(wallLevel, picture, tier).map((piece) => ({ standing: piece.standing, draw: () => piece.draw(ctx) }));
+    const fillers = FILLER_SPOTS.slice(0, fillerCount(castleLevel));
+    const fillerLook = lookFor(castleLevel, castleLevel);
+    for (const f of fillers) {
+      items.push({ standing: { x0: f.x, y0: f.y, x1: f.x + f.w, y1: f.y + f.d, height: fillerHeight(f) }, draw: () => drawFiller(ctx, f, picture, fillerLook) });
+    }
+    const houses: { id: BuildingId; spot: Spot; look: ReturnType<typeof lookFor> }[] = [];
     for (const spot of spots) {
       const place = spotOf(spot.key);
-      const x = (place.x - place.size / 2) * u;
-      const y = (place.y - place.size / 2) * u;
-      const s = place.size * u;
       const isGate = spot.key.kind === 'building' && spot.key.building === 'wall';
-      if (spot.art.kind === 'building') drawBuilding(ctx, spot.art.id, x, y, s);
-      else if (isGate) drawOpenGate(ctx, x, y, s);
-      else if (spot.art.kind === 'site') drawSite(ctx, spot.art.id, x, y, s);
-      else if (spot.art.kind === 'lockedSite') drawLockedSite(ctx, spot.art.id, x, y, s);
-      else if (spot.art.kind === 'emptyPlot') drawEmptyPlot(ctx, x, y, s);
-      else drawLockedPlot(ctx, x, y, s);
+      const look = lookFor(castleLevel, spot.level);
+      if (spot.art.kind === 'building' && spot.key.kind === 'building' && !['castle', 'wall', 'watchtower', 'range', 'siegeWorkshop'].includes(spot.key.building)) houses.push({ id: spot.key.building, spot: place, look });
+      items.push({
+        standing: standingOf(place),
+        draw: () => {
+          if (spot.art.kind === 'building') drawBuilding(ctx, spot.art.id, place, picture, look);
+          else if (isGate) drawOpenGate(ctx, place, picture);
+          else if (spot.art.kind === 'site') drawSite(ctx, spot.art.id, place, picture, look);
+          else if (spot.art.kind === 'lockedSite') drawLockedSite(ctx, spot.art.id, place, picture, look);
+          else if (spot.art.kind === 'emptyPlot') drawEmptyPlot(ctx, place, picture);
+          else drawLockedPlot(ctx, place, picture);
+        },
+      });
+    }
+    for (const i of drawOrder(items.map((item) => item.standing))) items[i]!.draw();
+    // The city lives: walkers on the lanes, carts on the road, smoke over the chimneys.
+    const now = performance.now();
+    const counts = lifeCounts(castleLevel);
+    drawLife(ctx, picture, walkersAt(now, counts.walkers), cartsAt(now, counts.carts), smokeAt(now, chimneysOf(fillers, houses)));
+    for (const spot of spots) {
+      if (spot.quest) drawRing(ctx, spotOf(spot.key), picture, QUEST_COLOR, true);
+      if (spotId(spot.key) === selectedId) drawRing(ctx, spotOf(spot.key), picture, SELECT_COLOR, false);
     }
     place();
   }
@@ -213,18 +246,22 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
   /** Puts every button over its place and the menu under the tapped one. */
   function place(): void {
     for (const ref of refs.values()) {
-      const spot = spotOf(ref.key);
-      const at = cityToScreen(cam, spot.x - spot.size / 2, spot.y - spot.size / 2);
-      const side = spot.size * cam.zoom;
+      // The button covers the silhouette of the place: its footprint and its height.
+      const box = boundsOf(spotPolygon(spotOf(ref.key), picture));
+      const at = cityToScreen(cam, box.left, box.top);
       const style = ref.button.style;
       style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
-      style.width = style.height = `${side.toFixed(1)}px`;
+      style.width = `${((box.right - box.left) * cam.zoom).toFixed(1)}px`;
+      style.height = `${((box.bottom - box.top) * cam.zoom).toFixed(1)}px`;
     }
     const ref = refs.get(selectedId);
     if (!ref || menuBox.hidden) return;
     const spot = spotOf(ref.key);
-    const top = cityToScreen(cam, spot.x, spot.y - spot.size / 2);
-    const bottom = cityToScreen(cam, spot.x, spot.y + spot.size / 2);
+    const mid = spot.x + spot.size / 2;
+    const roof = project(mid, mid - spot.x + spot.y, spot.height, picture);
+    const foot = project(spot.x + spot.size, spot.y + spot.size, 0, picture);
+    const top = cityToScreen(cam, roof.x, roof.y);
+    const bottom = cityToScreen(cam, foot.x, foot.y);
     // The menu stays on the screen even when its place is at the edge.
     const half = menuBox.offsetWidth / 2;
     const x = Math.min(cam.viewW - half - 6, Math.max(half + 6, top.x));
@@ -246,12 +283,8 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
       },
       onTap: (sx, sy) => {
         const p = screenToCity(cam, sx, sy);
-        // The place under the finger; the castle is big, the rest are equal squares.
-        const hit = keys.find((key) => {
-          const spot = spotOf(key);
-          return Math.abs(p.x - spot.x) <= spot.size / 2 && Math.abs(p.y - spot.y) <= spot.size / 2;
-        });
-        options.onSelect(hit ?? null);
+        // The place whose surface is under the finger: a roof in front, not the tall silhouette behind it.
+        options.onSelect(pickSpot(p, places, picture)?.key ?? null);
       },
     },
     {
@@ -268,8 +301,8 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
 
   return {
     element,
-    update(spots, wallLevel, selected) {
-      last = { spots, wallLevel };
+    update(spots, wallLevel, castleLevel, biome, selected) {
+      last = { spots, wallLevel, castleLevel, biome };
       selectedId = selected;
       for (const spot of spots) {
         const ref = refs.get(spotId(spot.key));
@@ -328,13 +361,24 @@ export function createCityScene(options: { plots: number; onSelect: (key: SpotKe
     focus(key) {
       if (!measure()) return;
       const spot = spotOf(key);
-      const to = focusTarget(cam, picture, spot.x, spot.y);
+      const at = project(spot.x + spot.size / 2, spot.y + spot.size / 2, spot.height / 2, picture);
+      const to = focusTarget(cam, picture, at.x, at.y);
       if (Math.abs(to.x - cam.x) < 0.01 && Math.abs(to.y - cam.y) < 0.01) return;
       glide = { from: { x: cam.x, y: cam.y }, to, start: performance.now() };
       requestDraw();
     },
     shown() {
       requestDraw();
+      if (!life) {
+        life = setInterval(() => {
+          if (typeof document !== 'undefined' && document.hidden) return;
+          requestDraw();
+        }, LIFE_MS);
+      }
+    },
+    hidden() {
+      if (life) clearInterval(life);
+      life = null;
     },
   };
 }

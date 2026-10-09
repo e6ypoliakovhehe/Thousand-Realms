@@ -1,6 +1,6 @@
 /**
  * The camera over the castle seen from inside. The picture is measured in units of the city
- * layout (cityLayout.ts): 100 units wide, as tall as the yard needs. The screen shows it from
+ * layout (cityLayout.ts): as wide and as tall as the city and its yard need. The screen shows it from
  * edge to edge; the HUD lies over its top and the tab bar under it, so the picture is fitted
  * into the part of the screen between them (`insetTop`, `insetBottom`).
  */
