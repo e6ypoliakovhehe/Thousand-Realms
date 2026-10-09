@@ -157,6 +157,11 @@ export const EN: Record<string, string> = {
   'Писем пока нет. Сюда придут отчёты о боях и разведке.': 'No letters yet. Battle and scouting reports will arrive here.',
   'Отчётов разведки нет. Разведчика отправляют с карты: на замок или в туман.': 'No scouting reports. Send a scout from the map: to a castle or into the fog.',
   'Писем от игры пока нет.': 'No letters from the game yet.',
+  'Удалить прочитанные': 'Delete read',
+  'Удалить {0}?': 'Delete {0}?',
+  'Показать ещё': 'Show more',
+  'Точно удалить?': 'Delete for good?',
+  'Удалить письмо': 'Delete letter',
   'Отчётов о сборе нет. Они приходят, когда обоз или войско привозят ресурсы с точки на карте.': 'No gathering reports. They arrive when a caravan or an army brings resources home from a node on the map.',
   'Точка ур. {0}: привезено {1} из {2} возможных.': 'Level {0} node: brought {1} of {2} possible.',
   'Груз неполный: точка иссякла или сбор отозвали раньше.': 'Not a full load: the node ran dry or the march was recalled early.',
@@ -1631,6 +1636,7 @@ export const EN: Record<string, string> = {
 /** English nouns for counts, keyed by the first of the three Russian forms: [one, many]. */
 export const EN_PLURALS: Record<string, readonly [string, string]> = {
   воин: ['soldier', 'soldiers'],
+  письмо: ['letter', 'letters'],
   'участок двора': ['yard plot', 'yard plots'],
   раунд: ['round', 'rounds'],
   игрок: ['player', 'players'],
