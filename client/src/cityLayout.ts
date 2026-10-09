@@ -107,58 +107,10 @@ export const FIXED_SPOTS: Record<FixedBuilding, Spot> = {
 export const OUTSIDE_WALL: readonly FixedBuilding[] = [];
 
 /**
- * Places kept free inside the wall for buildings still to come. No filler house stands on them
- * (tests); a new building takes one of them. The last one, in the middle of the front face, went
+ * Places kept free inside the wall for buildings still to come; a new building takes one of them. The last one, in the middle of the front face, went
  * to the secret shop (Р-139).
  */
 export const FREE_SPOTS: readonly Spot[] = [];
-
-/** What a filler house is: a plain house, a tall one, an L-shaped one, a market stall or a turret-house. */
-export type FillerKind = 'house' | 'tall' | 'ell' | 'stall' | 'turret';
-
-export interface Filler {
-  x: number;
-  y: number;
-  /** Footprint along x and along y, in tiles. */
-  w: number;
-  d: number;
-  /** The way the ridge runs. */
-  along: 'x' | 'y';
-  kind: FillerKind;
-}
-
-/** Small houses that fill the free corners of the city: decoration, not places. The first `n` stand at castle level n. */
-export const FILLER_SPOTS: readonly Filler[] = [
-  { x: 7.4, y: 3.6, w: 0.9, d: 0.7, along: 'x', kind: 'house' },
-  { x: 2.0, y: 1.5, w: 0.8, d: 0.7, along: 'y', kind: 'tall' },
-  { x: 14.2, y: 1.2, w: 0.9, d: 0.7, along: 'x', kind: 'ell' },
-  { x: 3.3, y: 9.6, w: 0.8, d: 0.7, along: 'y', kind: 'house' },
-  { x: 4.6, y: 6.7, w: 0.8, d: 0.6, along: 'x', kind: 'tall' },
-  { x: 12.8, y: 11.8, w: 0.8, d: 0.6, along: 'x', kind: 'ell' },
-  { x: 3.4, y: 5.0, w: 0.7, d: 0.9, along: 'y', kind: 'turret' },
-  { x: 8.5, y: 12.0, w: 0.9, d: 0.7, along: 'x', kind: 'house' },
-  { x: 13.3, y: 3.5, w: 0.8, d: 0.7, along: 'y', kind: 'tall' },
-  { x: 3.2, y: 12.9, w: 0.8, d: 0.6, along: 'x', kind: 'house' },
-];
-
-/** How tall a filler house stands, roof included, for the order of drawing. */
-export function fillerHeight(f: Filler): number {
-  switch (f.kind) {
-    case 'tall':
-      return 1.45;
-    case 'turret':
-      return 1.05 + Math.min(f.w, f.d) * 0.9;
-    case 'stall':
-      return 0.65;
-    default:
-      return 1;
-  }
-}
-
-/** How many filler houses a city of this castle level has. */
-export function fillerCount(castleLevel: number): number {
-  return Math.min(FILLER_SPOTS.length, Math.floor(castleLevel / 3) + 1);
-}
 
 /** The yard begins beyond the moat. */
 export const YARD_FROM = CITY + MOAT_TO + 0.5;

@@ -1,7 +1,7 @@
 import type { BuildingId } from '../../../shared/src/balance/types.ts';
 import type { ZoneId } from '../../../shared/src/map/zones.ts';
 import { CITY, CITY_CORNERS, CUT, FIXED_SPOTS, GATE_Y, HALF_W, MOAT_FROM, MOAT_TO, OUTSIDE_WALL, RING_HI, WALL_THICK, YARD_FROM, cityLanes, footpathOf, insideCity, nearestRoad, plotSpot, project, unproject, spotFootprint, tileExtent, yardRoads } from '../cityLayout.ts';
-import type { Filler, Picture, Spot, Standing } from '../cityLayout.ts';
+import type { Picture, Spot, Standing } from '../cityLayout.ts';
 import type { Cart, Puff, Walker } from './cityLife.ts';
 import { CROWNED } from './cityLook.ts';
 import type { Look, Tier } from './cityLook.ts';
@@ -50,8 +50,7 @@ const C = {
   gold: '#E7BA40',
   giltShade: '#B98F2C',
   giltLight: '#FFF1B8',
-  royalGem: '#6E3A96',
-  crownGlow: 'rgba(255, 221, 110, 0.35)',
+  crownGem: '#7E2A2A',
   cream: '#F7F2E6',
   wheat: '#E2C45F',
   wheatDark: '#C9A843',
@@ -377,32 +376,31 @@ function doorL(p: Painter, look: Look, x: number, y: number, w = 0.3, h = 0.5): 
 
 /** The golden crown over the keep of the last castle level (Р-161), standing on (x, y), in sketch pixels. */
 function crown(p: Painter, x: number, y: number): void {
-  const k = 1.6;
-  p.circle(C.crownGlow, x, y - 14 * k, 20 * k);
-  p.rect(C.gold, x - 0.8, y - 8 * k, 1.6, 8 * k);
-  const b = y - 8 * k;
+  const k = 1.15;
+  p.rect(C.gold, x - 0.8, y - 7 * k, 1.6, 7 * k);
+  const b = y - 7 * k;
   p.poly(C.giltShade, [
-    [x - 9 * k, b],
-    [x + 9 * k, b],
-    [x + 9 * k, b - 4 * k],
-    [x - 9 * k, b - 4 * k],
+    [x - 8 * k, b],
+    [x + 8 * k, b],
+    [x + 8 * k, b - 3.5 * k],
+    [x - 8 * k, b - 3.5 * k],
   ]);
   p.poly(C.gold, [
-    [x - 9 * k, b - 4 * k],
-    [x - 9 * k, b - 13 * k],
-    [x - 5 * k, b - 8 * k],
-    [x, b - 16 * k],
-    [x + 5 * k, b - 8 * k],
-    [x + 9 * k, b - 13 * k],
-    [x + 9 * k, b - 4 * k],
+    [x - 8 * k, b - 3.5 * k],
+    [x - 8 * k, b - 11 * k],
+    [x - 4.5 * k, b - 7 * k],
+    [x, b - 13.5 * k],
+    [x + 4.5 * k, b - 7 * k],
+    [x + 8 * k, b - 11 * k],
+    [x + 8 * k, b - 3.5 * k],
   ]);
   for (const [px, py] of [
-    [x - 9 * k, b - 13 * k],
-    [x, b - 16 * k],
-    [x + 9 * k, b - 13 * k],
+    [x - 8 * k, b - 11 * k],
+    [x, b - 13.5 * k],
+    [x + 8 * k, b - 11 * k],
   ] as const)
-    p.circle(C.giltLight, px, py - 1, 1.5 * k);
-  for (const dx of [-5, 0, 5]) p.circle(C.royalGem, x + dx * k, b - 2 * k, 1.4 * k);
+    p.circle(C.giltLight, px, py - 0.8, 1.1 * k);
+  for (const dx of [-4.5, 0, 4.5]) p.circle(C.crownGem, x + dx * k, b - 1.8 * k, 1.1 * k);
 }
 
 /** A swallow-tailed banner on a pole, in sketch pixels. */
@@ -1415,7 +1413,11 @@ function field(p: Painter, x: number, y: number): void {
  * the hall and the banners appear.
  */
 function drawKeep(p: Painter, look: Look, x: number, y: number): void {
-  const { tier, step } = look;
+  const { step } = look;
+  // The crowned capital gilds the keep's roofs alone; every other tier roofs the keep like its houses.
+  const tier: Tier = look.tier.keepRoof
+    ? { ...look.tier, roof: look.tier.keepRoof, roofDark: look.tier.keepRoofDark ?? look.tier.keepRoof }
+    : look.tier;
   const x1 = x + 4;
   const y1 = y + 4;
   p.face(tier.groundLight, [
@@ -1524,7 +1526,7 @@ function drawKeep(p: Painter, look: Look, x: number, y: number): void {
     [ax, ay - 9],
     [ax + 6, ay],
   ]);
-  if (tier === CROWNED) crown(p, ax, ay - 9);
+  if (look.tier === CROWNED) crown(p, ax, ay - 9);
   else {
     p.rect(C.gold, ax - 0.8, ay - 24, 1.6, 15);
     banner(p, ax, ay - 38, 16, C.gold, 1.0);
@@ -2201,13 +2203,7 @@ function pond(p: Painter, x: number, y: number, r: number, b: (typeof BIOMES)[Bi
   }
 }
 
-// ---------- fillers and life ----------
-
-/** A small house that fills a free corner of the city: decoration, in the tier's materials. */
-/** The height of a filler house's walls: a little different from house to house. */
-function fillerWall(f: Filler): number {
-  return 0.5 + ((f.x * 7 + f.y * 3) % 1) * 0.15;
-}
+// ---------- life ----------
 
 /** A ridge tent on the tiles x0…x1 × y0…y1, the ridge along x at height h: the lit slope towards +y, the gable with its flap towards +x. */
 function tent(p: Painter, x0: number, y0: number, x1: number, y1: number, h: number, cloth: string, shade: string): void {
@@ -2267,81 +2263,9 @@ function stall(p: Painter, tier: Tier, x0: number, y0: number, x1: number, y1: n
   leftFace(p, C.eave, x0 - 0.08, x1 + 0.08, y1 + 0.12, ah - 0.06, 0.04);
 }
 
-/**
- * A filler house of its kind: a plain house, a tall two-storey one, an L-shaped one with a wing,
- * a market stall under a striped awning, or a square turret-house with a pyramid roof.
- */
-export function drawFiller(ctx: Ctx, f: Filler, picture: Picture, look: Look): void {
-  sketch(ctx, picture, (p) => {
-    const { tier } = look;
-    const fl = { tier, step: Math.min(look.step, 1) };
-    const h = fillerWall(f);
-    const x1 = f.x + f.w;
-    const y1 = f.y + f.d;
-    switch (f.kind) {
-      case 'house':
-        house(p, fl, f.x, f.y, x1, y1, { h, rise: 0.3, along: f.along, storeys: 1, doorW: 0.2, annex: null });
-        break;
-      case 'tall':
-        house(p, { tier, step: Math.min(look.step, 2) }, f.x, f.y, x1, y1, { h: h + 0.45, rise: 0.32, along: f.along, storeys: 2, doorW: 0.2, annex: null });
-        break;
-      case 'ell': {
-        // The main block along x at the back, the wing along y before it.
-        const ym = f.y + f.d * 0.55;
-        const xw = f.x + f.w * 0.45;
-        house(p, fl, f.x, f.y, x1, ym, { h, rise: 0.28, along: 'x', door: null, storeys: 1, annex: null });
-        house(p, { tier, step: 0 }, f.x, ym - 0.05, xw, y1, { h: h - 0.06, rise: 0.24, along: 'y', storeys: 1, doorW: 0.18, eave: 0.1, annex: null });
-        break;
-      }
-      case 'stall':
-        stall(p, tier, f.x, f.y, x1, y1, tier.banner);
-        break;
-      case 'turret': {
-        // A square turret-house under a steep pyramid roof.
-        const side = Math.min(f.w, f.d);
-        const cx = f.x + f.w / 2;
-        const cy = f.y + f.d / 2;
-        const x0 = cx - side / 2;
-        const y0 = cy - side / 2;
-        const tx1 = cx + side / 2;
-        const ty1 = cy + side / 2;
-        const th = h + 0.4;
-        shadowOf(p, x0, y0, tx1, ty1, th);
-        block(p, x0, y0, tx1, ty1, th, tier.wall, tier.wall, tier.wallShade);
-        wallTexture(p, look, x0, y0, tx1, ty1, th);
-        leftFace(p, tier.base, x0, tx1, ty1, 0, 0.1);
-        rightFace(p, tier.base, tx1, y0, ty1, 0, 0.1);
-        leftFace(p, tier.wallShade, x0, x0 + 0.07, ty1, 0, th - 0.04);
-        leftFace(p, tier.wallShade, tx1 - 0.07, tx1, ty1, 0, th - 0.04);
-        rightFace(p, tier.base, tx1, y0, y0 + 0.07, 0, th - 0.04);
-        rightFace(p, tier.base, tx1, ty1 - 0.07, ty1, 0, th - 0.04);
-        for (const z of windowRows(th, 2)) {
-          windowL(p, fl, cx, ty1, z, WINDOW_W, WINDOW_H);
-          windowR(p, fl, tx1, cy, z, WINDOW_W, WINDOW_H);
-        }
-        doorL(p, fl, cx, ty1, 0.2, 0.36);
-        leftFace(p, C.eave, x0, tx1, ty1, th - 0.06, 0.06);
-        rightFace(p, C.eave, tx1, y0, ty1, th - 0.06, 0.06);
-        pyramid(p, tier, x0 - 0.06, y0 - 0.06, tx1 + 0.06, ty1 + 0.06, th, side * 0.9);
-        const [ax, ay] = p.at(cx, cy, th + side * 0.9);
-        p.circle(C.gold, ax, ay - 1.5, 1.2);
-        break;
-      }
-    }
-  });
-}
-
-/** Where the chimneys of the city stand: on the houses the level has given one; stalls and turrets have none. */
-export function chimneysOf(fillers: readonly Filler[], houses: readonly { id: BuildingId; spot: Spot; look: Look }[]): { x: number; y: number; z: number }[] {
+/** Where the chimneys of the city stand: on the houses the level has given one. */
+export function chimneysOf(houses: readonly { id: BuildingId; spot: Spot; look: Look }[]): { x: number; y: number; z: number }[] {
   const out: { x: number; y: number; z: number }[] = [];
-  for (const f of fillers) {
-    const h = fillerWall(f);
-    const x1 = f.x + f.w;
-    const y1 = f.y + f.d;
-    if (f.kind === 'house') out.push(chimneyOf(f.x, f.y, x1, y1, h, 0.3, f.along));
-    else if (f.kind === 'tall') out.push(chimneyOf(f.x, f.y, x1, y1, h + 0.45, 0.32, f.along));
-    else if (f.kind === 'ell') out.push(chimneyOf(f.x, f.y, x1, f.y + f.d * 0.55, h, 0.28, 'x'));
-  }
   for (const { id, spot, look } of houses) {
     if (look.step < 1) continue;
     const s = shapeAt(id, spot.x, spot.y);
