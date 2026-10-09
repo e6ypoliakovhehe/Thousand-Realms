@@ -105,6 +105,8 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
   let timer: ReturnType<typeof setInterval> | null = null;
   /** The batch size the player picked for each troop. Absent = "as many as possible". */
   const picked = new Map<TroopId, number>();
+  /** Opened from the tavern: only the heroes, no soldiers. */
+  let heroesOnly = false;
 
   root.textContent = '';
   root.classList.add('screen-column');
@@ -617,7 +619,12 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
 
     const home = view.troops ?? {};
     const soldiers = armySize(home);
-    setText(title, t('Войско обучают казарма, стрельбище и конюшня. В поход оно уходит с карты.'));
+    setText(
+      title,
+      heroesOnly
+        ? t('Таверна: герой ведёт войско в поход и усиливает своих воинов, а дома — оборону.')
+        : t('Войско обучают казарма, стрельбище и конюшня. В поход оно уходит с карты.'),
+    );
     setText(garrisonHead, t`В замке ${counted(soldiers, SOLDIERS)} · сила ${formatCompact(armyPower(balance, home))}`);
     setText(garrisonText, soldiers > 0 ? troopsText(balance, home) : t('Воинов в замке нет.'));
     const points = staminaAt(view, balance, now);
@@ -690,6 +697,10 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
       }
     }
 
+    // The tavern shows its heroes; soldiers live in the castle's «Войско» and the training buildings.
+    for (const box of [garrison, hospital, buildingsBox]) box.hidden = heroesOnly;
+    if (heroesOnly) guestsBox.hidden = true;
+
     store.poll();
   }
 
@@ -700,12 +711,15 @@ export function createArmyScreen(options: ArmyScreenOptions): ArmyScreen {
   return {
     show() {
       root.hidden = false;
+      heroesOnly = false;
       tick();
       void store.refresh().then(tick);
       if (!timer) timer = setInterval(tick, 500);
     },
     focus(part) {
-      if (!part) return void (scroll.scrollTop = 0);
+      heroesOnly = part === 'heroes';
+      tick();
+      if (!part || heroesOnly) return void (scroll.scrollTop = 0);
       const target = part === 'hospital' ? hospital : part === 'heroes' ? heroesBox : buildings.get(part)?.head;
       target?.scrollIntoView({ block: 'start' });
     },
