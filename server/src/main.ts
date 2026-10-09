@@ -59,7 +59,7 @@ const live = createLive({
     }
   },
 });
-const watched = watchStore(store, live);
+const watched = watchStore(store, live, balance);
 // The bot writes to players only on a real server: with dev login a player id is not a Telegram id.
 const notifier =
   config.botToken && !config.devAuth

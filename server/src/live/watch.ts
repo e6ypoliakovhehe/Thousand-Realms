@@ -1,5 +1,8 @@
+import type { Balance } from '../../../shared/src/balance/types.ts';
 import { castleOrder } from '../../../shared/src/city.ts';
 import type { CityState } from '../../../shared/src/city.ts';
+import { fortDef, fortSiteAt } from '../../../shared/src/forts.ts';
+import { CHUNK_SIZE } from '../../../shared/src/map/constants.ts';
 import type { March } from '../../../shared/src/march.ts';
 import type { AllianceStore } from '../store/allianceStore.ts';
 import type { AvatarStore } from '../store/avatarStore.ts';
@@ -13,13 +16,14 @@ import type { Live } from './hub.ts';
  * The store as the game sees it, telling the live channel what each write changed. The game
  * does not know about the channel: whatever path a change takes (a request, a march event, the
  * plague), it ends in a write here. A write this file does not know is still saved; pages see it
- * at their next safety look.
+ * at their next safety look. `watch.test.ts` checks that every writing method is wrapped here or
+ * named there as one nobody watches: a new writer must do one or the other.
  */
 
 /** Marches that stand at a castle or go to one: its owner sees them in his city. */
 const AT_CASTLE = new Set<string>(['attack', 'scout', 'reinforce', 'rally']);
 
-export function watchStore(store: Store, live: Live): Store {
+export function watchStore(store: Store, live: Live, balance: Balance): Store {
   /** player → his castle's tile. Kept for the life of the server: a castle moves only by the writes below. */
   const castles = new Map<number, { x: number; y: number }>();
   /** player → what the map shows of his castle, as it was last saved. */
@@ -48,6 +52,34 @@ export function watchStore(store: Store, live: Live): Store {
 
   function allianceOf(playerId: number): number | null {
     return store.alliances.membership(playerId)?.allianceId ?? null;
+  }
+
+  /** The land a banner or a held fort paints (Р-087): every chunk the circle touches is drawn anew. */
+  function landChanged(x: number, y: number, radius: number): void {
+    const x0 = Math.floor((x - radius) / CHUNK_SIZE) * CHUNK_SIZE;
+    const y0 = Math.floor((y - radius) / CHUNK_SIZE) * CHUNK_SIZE;
+    for (let cx = x0; cx <= x + radius; cx += CHUNK_SIZE) {
+      for (let cy = y0; cy <= y + radius; cy += CHUNK_SIZE) live.tile(cx, cy);
+    }
+  }
+
+  /** How far the land of the fort on the tile reaches; 0 when there is no fort there. */
+  function fortRadius(x: number, y: number): number {
+    const site = fortSiteAt(x, y);
+    return site ? fortDef(balance, site.type).radius : 0;
+  }
+
+  /** A banner went up or came down: the map, the alliance's screen and its fog (Р-106) change. */
+  function flagChanged(flag: { allianceId: number; x: number; y: number; placedBy: number }): void {
+    live.alliance(flag.allianceId);
+    landChanged(flag.x, flag.y, balance.territory.flagRadius);
+    live.fog(flag.placedBy, flag.allianceId);
+  }
+
+  /** The player a Stars payment or its refund belongs to: the order's owner, else the payer's own account. */
+  function paidPlayer(orderId: number | null, payerId: number): number | null {
+    const order = orderId === null ? null : store.starOrder(orderId);
+    return order ? order.playerId : store.accounts.playerOfTelegram(payerId);
   }
 
   function marchChanged(march: March): void {
@@ -166,6 +198,33 @@ export function watchStore(store: Store, live: Live): Store {
       a.addPoints(id, amount, line);
       live.alliance(id);
     },
+    addTrophies(id, trophies) {
+      a.addTrophies(id, trophies);
+      live.alliance(id);
+    },
+    setCenter(id, level, trophies) {
+      a.setCenter(id, level, trophies);
+      live.alliance(id);
+    },
+    // The last member has left: the banners come down and the forts are lost with the alliance.
+    remove(id) {
+      const flags = a.flagsOf(id);
+      const forts = store.forts().filter((fort) => fort.allianceId === id);
+      a.remove(id);
+      live.alliance(id);
+      for (const flag of flags) landChanged(flag.x, flag.y, balance.territory.flagRadius);
+      for (const fort of forts) landChanged(fort.x, fort.y, fortRadius(fort.x, fort.y));
+    },
+    addFlag(flag) {
+      const id = a.addFlag(flag);
+      flagChanged(flag);
+      return id;
+    },
+    removeFlag(id) {
+      const flag = a.flag(id);
+      a.removeFlag(id);
+      if (flag) flagChanged(flag);
+    },
     addMessage(allianceId, playerId, name, text, now, keep) {
       const id = a.addMessage(allianceId, playerId, name, text, now, keep);
       // A private conversation's words are told by `noteMessage` below, to its two sides only.
@@ -189,6 +248,12 @@ export function watchStore(store: Store, live: Live): Store {
     markRead(chatId, playerId, upTo) {
       d.markRead(chatId, playerId, upTo);
       live.player(playerId);
+    },
+    // A block changes what both sides may do in the conversation: each looks at it again.
+    setBlock(playerId, other, on, now) {
+      d.setBlock(playerId, other, on, now);
+      live.player(playerId);
+      live.player(other);
     },
   };
 
@@ -326,8 +391,15 @@ export function watchStore(store: Store, live: Live): Store {
       live.tile(x, y);
     },
     saveFort(x, y, record) {
+      const before = store.fortRecord(x, y)?.allianceId ?? null;
       store.saveFort(x, y, record);
       live.tile(x, y);
+      // The holder's land (Р-088) and the alliance screens of the old and the new holder.
+      if (before !== record.allianceId) {
+        landChanged(x, y, fortRadius(x, y));
+        if (before !== null) live.alliance(before);
+        if (record.allianceId !== null) live.alliance(record.allianceId);
+      }
     },
     addReport(playerId, at, report) {
       const id = store.addReport(playerId, at, report);
@@ -338,6 +410,35 @@ export function watchStore(store: Store, live: Live): Store {
       const outcome = store.changeCrystals(change);
       live.player(change.playerId);
       return outcome;
+    },
+    // The owner took a message out of a chat: those reading the chat see it go.
+    deleteChatMessage(id) {
+      const message = store.chatMessage(id);
+      store.deleteChatMessage(id);
+      if (!message) return;
+      const dm = dmOfChat(message.allianceId);
+      if (dm === null) {
+        live.chat(message.allianceId);
+        return;
+      }
+      const chat = store.dms.get(dm);
+      if (chat) {
+        live.player(chat.low);
+        live.player(chat.high);
+      }
+    },
+    // Crystals paid for with Stars land through the store itself, not through `changeCrystals` above.
+    recordStarPayment(payment) {
+      const outcome = store.recordStarPayment(payment);
+      const playerId = outcome.ok ? paidPlayer(payment.orderId, payment.payerId) : null;
+      if (playerId !== null) live.player(playerId);
+      return outcome;
+    },
+    refundStarPayment(chargeId, at, pointsPerCrystal) {
+      const refund = store.refundStarPayment(chargeId, at, pointsPerCrystal);
+      const playerId = refund ? paidPlayer(refund.payment.orderId, refund.payment.payerId) : null;
+      if (playerId !== null) live.player(playerId);
+      return refund;
     },
   };
 }
