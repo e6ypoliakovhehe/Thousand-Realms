@@ -386,8 +386,21 @@ function drawGifts(gifts: OwnerGiftView[]): void {
           .join('')}</tbody></table></div>`;
 }
 
+/** The second key, for sendings: typed into the form, kept only while the page is open, never stored. */
+let writeKey = '';
+
 async function giftRequest(path: string, init: RequestInit = {}): Promise<Response> {
-  return fetch(path, { ...init, headers: { 'x-admin-key': key ?? '', 'content-type': 'application/json' }, cache: 'no-store' });
+  return fetch(path, {
+    ...init,
+    headers: { 'x-admin-key': key ?? '', 'x-admin-write-key': writeKey, 'content-type': 'application/json' },
+    cache: 'no-store',
+  });
+}
+
+/** What a refusal of a sending means, in the owner's words. */
+function giftRefusal(status: number, data: { message?: string; error?: string }): string {
+  if (status === 401 && data.error === 'write_key') return 'Ключ на запись не подошёл: его печатает npm run admin -- panel на сервере.';
+  return data.message ?? `Сервер ответил ${status}`;
 }
 
 async function loadGifts(): Promise<void> {
@@ -406,7 +419,8 @@ async function loadGifts(): Promise<void> {
 $('gift-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const form = event.target as HTMLFormElement;
-  const body = Object.fromEntries(new FormData(form).entries());
+  const { writeKey: typedKey, ...body } = Object.fromEntries(new FormData(form).entries());
+  writeKey = String(typedKey ?? '').trim();
   const result = $('gift-result');
   if (String(body.to).trim() === 'all' && !confirm(`Отправить «${String(body.title)}» всем игрокам?`)) return;
   const button = form.querySelector('button')!;
@@ -418,12 +432,14 @@ $('gift-form').addEventListener('submit', (event) => {
       const data = (await res.json()) as { id?: number; players?: number; missing?: number[]; message?: string; error?: string };
       if (!res.ok) {
         result.className = 'alert';
-        result.textContent = data.message ?? `Сервер ответил ${res.status}`;
+        result.textContent = giftRefusal(res.status, data);
         return;
       }
       result.className = 'ok';
       result.textContent = `Подарок №${data.id} в почте у ${n(data.players ?? 0)} игроков.${data.missing?.length ? ` Таких игроков нет: ${data.missing.join(', ')}.` : ''}`;
       form.reset();
+      // The key stays for the next sending while the page is open.
+      form.querySelector<HTMLInputElement>('[name=writeKey]')!.value = writeKey;
       await loadGifts();
     })
     .catch((error: unknown) => {
@@ -440,7 +456,16 @@ $('gift-list').addEventListener('click', (event) => {
   if (!button) return;
   const id = Number(button.dataset.close);
   if (!confirm(`Закрыть подарок №${id}? Кто не забрал, уже не заберёт.`)) return;
-  void giftRequest('/api/admin/gifts/close', { method: 'POST', body: JSON.stringify({ id }) }).then(() => loadGifts());
+  if (!writeKey) writeKey = (prompt('Ключ на запись (печатает npm run admin -- panel на сервере):') ?? '').trim();
+  const result = $('gift-result');
+  void giftRequest('/api/admin/gifts/close', { method: 'POST', body: JSON.stringify({ id }) }).then(async (res) => {
+    if (!res.ok) {
+      result.className = 'alert';
+      result.textContent = giftRefusal(res.status, (await res.json().catch(() => ({}))) as { message?: string; error?: string });
+      return;
+    }
+    await loadGifts();
+  });
 });
 
 $('login').addEventListener('submit', (event) => {

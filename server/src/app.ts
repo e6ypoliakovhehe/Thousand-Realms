@@ -437,6 +437,8 @@ export function createApp(deps: AppDeps): Server {
       if (path.startsWith('/api/admin/') && deps.stats) {
         if (adminLimiter && !adminLimiter.take(limitKey(req), now())) throw new HttpError(429, 'rate_limited');
         if (!adminKeyMatches(req.headers['x-admin-key'], config.adminKey)) throw new HttpError(401, 'unauthorized');
+        // What changes the game (a gift in the mail) asks the second key: the link's key alone only shows the numbers.
+        if (method !== 'GET' && !adminKeyMatches(req.headers['x-admin-write-key'], config.adminWriteKey)) throw new HttpError(401, 'write_key');
         if (method === 'GET' && path === '/api/admin/stats') {
           const days = Number(url.searchParams.get('days') ?? 30);
           if (!PANEL_DAYS.includes(days)) throw new HttpError(400, 'bad_days');
