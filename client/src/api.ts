@@ -27,6 +27,7 @@ import type {
   InvitesMessageResponse,
   InvitesResponse,
   EventResponse,
+  DeleteReportsResponse,
   ReportsResponse,
   GiftLetter,
   GiftsResponse,
@@ -172,7 +173,10 @@ export interface Api {
   shopStatus(): Promise<ShopStatusResponse>;
   /** A link to pay for the pack at this index. `price` is the number of Stars the player saw. */
   invoice(pack: number, price: number): Promise<string>;
-  reports(): Promise<StoredReport[]>;
+  /** A page of the mail, newest first; with `before`, the letters older than that one. */
+  reports(before?: number): Promise<ReportsResponse>;
+  /** Deletes the player's letters by id; returns how many went. */
+  deleteReports(ids: number[]): Promise<number>;
   /** Letters with gifts (Р-144), the newest first. */
   gifts(): Promise<GiftLetter[]>;
   /** Takes what the letter of gift `id` carries. */
@@ -605,8 +609,11 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     async invoice(pack, price) {
       return (await authed<InvoiceResponse>('/api/shop/invoice', { method: 'POST', body: JSON.stringify({ pack, price }) })).link;
     },
-    async reports() {
-      return (await authed<ReportsResponse>('/api/reports', { method: 'GET' })).reports;
+    async reports(before) {
+      return authed<ReportsResponse>(before === undefined ? '/api/reports' : `/api/reports?before=${before}`, { method: 'GET' });
+    },
+    async deleteReports(ids) {
+      return (await authed<DeleteReportsResponse>('/api/reports/delete', { method: 'POST', body: JSON.stringify({ ids }) })).deleted;
     },
     async gifts() {
       return (await authed<GiftsResponse>('/api/gifts', { method: 'GET' })).letters;

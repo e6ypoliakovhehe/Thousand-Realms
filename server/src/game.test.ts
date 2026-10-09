@@ -1369,7 +1369,7 @@ test('an attack called back from the road leaves the target untouched, but the a
   store.close();
 });
 
-test('a player keeps only the latest reports', () => {
+test('letters stay until the player deletes them; the mail comes in pages', () => {
   const w = world();
   const { game, store } = w;
   game.ensurePlayer(1, 'А');
@@ -1377,11 +1377,29 @@ test('a player keeps only the latest reports', () => {
   const report = { kind: 'hunt' as const, x: 1, y: 1, monsterLevel: 1, monsterName: 'x', outcome: 'gone' as const, battle: null, loot: {}, lost: {} };
   for (let i = 0; i < 60; i++) store.addReport(1, i, report);
   store.addReport(2, 5, report);
-  assert.equal(store.reportsOf(1, 1000).length, 30);
-  assert.equal(game.reports(1).length, 20);
-  assert.equal(game.reports(1)[0]!.at, 59, 'newest first');
+  for (let i = 60; i < 120; i++) store.addReport(1, i, report);
+  assert.equal(store.countReports(1), 120, 'nothing is deleted by itself');
+  const first = game.mailPage(1);
+  assert.equal(first.reports.length, 50);
+  assert.equal(first.reports[0]!.at, 119, 'newest first');
+  assert.ok(first.more);
+  const second = game.mailPage(1, first.reports.at(-1)!.id);
+  assert.deepEqual([second.reports.length, second.reports[0]!.at, second.more], [50, 69, true]);
+  const third = game.mailPage(1, second.reports.at(-1)!.id);
+  assert.deepEqual([third.reports.length, third.reports.at(-1)!.at, third.more], [20, 0, false]);
+  assert.deepEqual(game.mailPage(1, 'x'), { reports: [], more: false }, 'not a number: an empty page');
+  assert.equal(game.getCity(1).lastReportId, first.reports[0]!.id);
+
+  // The player deletes his own letters; another player's ids are left alone.
+  const theirs = game.reports(2)[0]!.id;
+  assert.deepEqual(game.deleteReports(1, [first.reports[0]!.id, first.reports[1]!.id, theirs]), { ok: true, deleted: 2 });
+  assert.equal(store.countReports(1), 118);
   assert.equal(game.reports(2).length, 1, 'another player\'s reports are untouched');
-  assert.equal(game.getCity(1).lastReportId, game.reports(1)[0]!.id);
+  assert.equal(game.reports(1)[0]!.at, 117);
+  for (const bad of [[], 'x', [1.5], [-1], [first.reports[2]!.id, '7'], Array.from({ length: 501 }, (_, i) => i + 1)]) {
+    assert.deepEqual(game.deleteReports(1, bad), { ok: false, reason: 'bad_ids' });
+  }
+  assert.equal(store.countReports(1), 118);
   store.close();
 });
 
@@ -2076,7 +2094,7 @@ test('feints cannot ring the phone all night: alarms come with growing pauses un
   store.close();
 });
 
-test('scouts cannot push battle reports out: one report per castle on each side', () => {
+test('scouts do not push battle reports out: every look is a letter on each side', () => {
   const w = neighbours();
   const { game, store, clock, a, b } = w;
   equip(w, 1, { buildings: { castle: 3 }, troops: { inf1: 2 } });
@@ -2092,10 +2110,10 @@ test('scouts cannot push battle reports out: one report per castle on each side'
     clock.now = game.getCity(1).marches.find((m) => m.kind === 'scout')!.returnAt!;
     game.processDue();
   }
-  const victim = game.reports(2).map((r) => r.report.kind);
-  assert.deepEqual(victim, ['scouted', 'defense'], 'the raid is still there');
-  const scout = game.reports(1).map((r) => r.report.kind);
-  assert.deepEqual(scout, ['scout', 'attack']);
+  const victim = store.allReportsOf(2).map((r) => r.report.kind);
+  assert.deepEqual(victim, [...Array<string>(60).fill('scouted'), 'defense'], 'the raid is still there');
+  const scout = store.allReportsOf(1).map((r) => r.report.kind);
+  assert.deepEqual(scout, [...Array<string>(60).fill('scout'), 'attack']);
   assert.equal(game.reports(1)[0]!.at, clock.now - scoutTravelMs(balance, game.getCity(1).city, tileDistance(a.x, a.y, b.x, b.y)), 'the latest look');
   store.close();
 });

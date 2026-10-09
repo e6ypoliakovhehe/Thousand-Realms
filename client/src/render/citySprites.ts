@@ -22,7 +22,7 @@ export function biomeOfZone(zone: ZoneId): Biome {
  * Art of the castle seen from inside, in isometry (Р-129): the realm of humans. Flat colours, two
  * or three tones a surface, no outlines. The materials come from the tier of the keep (Р-130,
  * cityLook.ts): log walls and thatch in a village, timber-framed plaster and tile in a town,
- * limestone and slate in a city, white stone and gold in a capital. A building's own level adds
+ * limestone and slate in a city, sandstone and copper in a fortress, white stone and gold in a capital. A building's own level adds
  * steps of detail that every building shares: a chimney, the lower course and lanterns, an annex,
  * a banner on the ridge. What a building is for shows in its things: shields, targets, a trebuchet.
  *
@@ -335,11 +335,11 @@ function windowR(p: Painter, look: Look, x: number, y: number, z: number, w = 0.
   rightFace(p, 'rgba(255,255,255,0.18)', x, y - w / 2, y + w / 2, z + h * 0.55, h * 0.45);
 }
 
-/** A door in the left face: square in a village and a town, arched in a city and a capital. */
+/** A door in the left face: square in a village and a town, arched in stone tiers. */
 function doorL(p: Painter, look: Look, x: number, y: number, w = 0.3, h = 0.5): void {
   leftFace(p, look.tier.trim, x - w / 2 - 0.04, x + w / 2 + 0.04, y, 0, h + 0.05);
   leftFace(p, C.window, x - w / 2, x + w / 2, y, 0, h);
-  if (look.tier.name === 'city' || look.tier.name === 'capital') {
+  if (look.tier.name === 'city' || look.tier.name === 'fortress' || look.tier.name === 'capital') {
     const [cx, cy] = p.at(x, y, h);
     p.ellipse(C.window, cx, cy, (w * SKETCH * 1.414) / 2, (w * SKETCH * 1.414) / 3.2);
   }
@@ -371,8 +371,8 @@ function wallTexture(p: Painter, look: Look, x0: number, y0: number, x1: number,
       leftFace(p, tier.base, x0, x1, y1, z, 0.03, 0.7);
       rightFace(p, tier.base, x1, y0, y1, z, 0.03, 0.7);
     }
-  } else if (tier.name === 'capital') {
-    // A light cornice under the eaves, and courses of ashlar.
+  } else if (tier.name === 'capital' || tier.name === 'fortress') {
+    // A cornice under the eaves, and courses of ashlar.
     leftFace(p, tier.trim, x0, x1, y1, h - 0.1, 0.05);
     rightFace(p, tier.trim, x1, y0, y1, h - 0.1, 0.05);
     courses(p, x0, y0, x1, y1, h - 0.12, 0, 0.2);
@@ -583,7 +583,7 @@ function house(p: Painter, look: Look, x0: number, y0: number, x1: number, y1: n
       for (const dy of y1 - y0 >= 1.6 ? [0.3, 0.7] : [0.5]) dormerY(p, look, y0 + (y1 - y0) * dy, x1, xm, h, rise, eave);
     }
   }
-  // Finials on the ridge in a city and a capital.
+  // Finials on the ridge in the stone tiers past the town.
   if (stone && tier.name !== 'town' && !plain) {
     const ends = along === 'x' ? [p.at(x0 - eave, (y0 + y1) / 2, h + rise), p.at(x1 + eave, (y0 + y1) / 2, h + rise)] : [p.at((x0 + x1) / 2, y0 - eave, h + rise), p.at((x0 + x1) / 2, y1 + eave, h + rise)];
     for (const [fx, fy] of ends) {

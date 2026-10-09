@@ -213,7 +213,7 @@ export interface GameDeps {
   /** Told about a city whose finished orders could not be written down. It is looked at again later. */
   onNoticeError?: (playerId: number, error: unknown) => void;
   /**
-   * A pass over the due events ran out of its budget (Р-157) with events still due: the server
+   * A pass over the due events ran out of its budget (Р-159) with events still due: the server
    * schedules the next pass soon, between the requests. Absent = the next request or tick continues.
    */
   resumeDue?: () => void;
@@ -458,8 +458,12 @@ export interface Game {
   teleport(playerId: number, item: unknown, x?: unknown, y?: unknown): TeleportOutcome;
   /** Buys the item the shop offers at index `offer` (a teleport), for crystals, at no more than `maxPrice` (Р-146). */
   buyItem(playerId: number, offer: unknown, maxPrice: unknown): BuyItemOutcome;
-  /** The player's latest reports, newest first. */
+  /** The player's latest reports, newest first: the first page of the mail. */
   reports(playerId: number): StoredReport[];
+  /** A page of the player's mail, newest first: the latest, or those older than report `before`. */
+  mailPage(playerId: number, before?: unknown): { reports: StoredReport[]; more: boolean };
+  /** The player deletes letters of his mail by their ids; others' ids are left alone. */
+  deleteReports(playerId: number, ids: unknown): { ok: true; deleted: number } | { ok: false; reason: 'bad_ids' };
   /** Sends a caravan to the resource node on tile (x, y). */
   sendGather(playerId: number, x: number, y: number): GatherOutcome;
   /**
@@ -482,7 +486,7 @@ export interface Game {
   /** Castles and touched resource nodes of a chunk as the given player sees them. */
   mapState(cx: number, cy: number, viewerId: number): MapStateResponse;
   /**
-   * Settles the events whose time has come, for at most `budgetMs` (Р-157); true when events are
+   * Settles the events whose time has come, for at most `budgetMs` (Р-159); true when events are
    * still due. Every pass settles at least one event, so a budget of 0 settles exactly one. Safe to
    * call as often as needed.
    */
@@ -506,13 +510,14 @@ const PLACEMENT_ATTEMPTS = 5;
 const BANNER_COUNT = 5;
 /** A march event that failed is tried again after this pause, so one bad event never blocks the rest. */
 const EVENT_RETRY_MS = 60_000;
-/** How long one pass over the due events may take before the rest is left to the next pass (Р-157). */
+/** How long one pass over the due events may take before the rest is left to the next pass (Р-159). */
 const DUE_BUDGET_MS = 50;
-const REPORTS_SHOWN = 20;
+/** Letters the mail gets in one page; older ones come with the next page. Letters stay until the player deletes them. */
+const REPORTS_PAGE = 50;
 /** Letters with gifts the mail shows (Р-144): those still to take and the latest taken ones. */
 const GIFT_LETTERS_SHOWN = 30;
-/** Letters of scouts in the fog kept in the mail: the newest ones (Р-106). */
-const EXPLORE_LETTERS_KEPT = 5;
+/** Letters the player may delete in one request. */
+const REPORTS_DELETED_AT_ONCE = 500;
 /** Other players' marches sent to the map in one answer. */
 const PUBLIC_MARCHES_LIMIT = 200;
 /**
@@ -1117,12 +1122,9 @@ export function createGame(deps: GameDeps): Game {
 
   /**
    * A letter about a scout in the fog: once he is done, or called back (Р-106). Written after his
-   * look is stored, so it counts what the player sees now. Only the newest few stay: scouts are
-   * sent often, and their letters must not push the battles out of the mail.
+   * look is stored, so it counts what the player sees now. Like every letter, it stays until the player deletes it.
    */
   function writeExploreLetter(march: March, outcome: 'done' | 'recalled', at: number): void {
-    const letters = store.allReportsOf(march.playerId).filter((old) => old.report.kind === 'explore');
-    for (const old of letters.slice(EXPLORE_LETTERS_KEPT - 1)) store.deleteReport(old.id);
     store.addReport(march.playerId, at, exploreReport(baseBalance, march, outcome, fogOf(march.playerId), roadOf(march)));
   }
 
@@ -1159,17 +1161,9 @@ export function createGame(deps: GameDeps): Game {
       allied: target !== null && alliance.turnsBack(march.playerId, target.playerId, march.departAt),
       guests: target && defender ? defendingGuests(march.toX, march.toY, [march.playerId], target.playerId, at).standing.map((guest) => guest.troops ?? {}) : [],
     });
-    // One report per castle: a new look replaces the old one. Otherwise free scouts would push
-    // the battle reports out of the list, the scout's own and, with a watchtower, the victim's.
-    for (const old of store.allReportsOf(march.playerId)) {
-      if (old.report.kind === 'scout' && old.report.x === march.toX && old.report.y === march.toY) store.deleteReport(old.id);
-    }
+    // Every look is its own letter: letters stay until the player deletes them.
     store.addReport(march.playerId, at, step.report);
     if (target && step.defenderReport) {
-      for (const old of store.allReportsOf(target.playerId)) {
-        const same = old.report.kind === 'scouted' && old.report.fromX === march.fromX && old.report.fromY === march.fromY;
-        if (same) store.deleteReport(old.id);
-      }
       store.addReport(target.playerId, at, step.defenderReport);
     }
     store.updateMarch(step.march);
@@ -1604,7 +1598,7 @@ export function createGame(deps: GameDeps): Game {
   let calendarRetryAt = 0;
 
   /**
-   * Settles what is due, strictly in the order of time, for at most `budgetMs` of the clock (Р-157):
+   * Settles what is due, strictly in the order of time, for at most `budgetMs` of the clock (Р-159):
    * a request of a player waits for this pass, so a long catch-up after a stop is cut into slices and
    * the rest is continued by `deps.resumeDue` or the next pass. Every pass settles at least one
    * event, so a budget of 0 settles exactly one. Returns true when events are still due.
@@ -2828,10 +2822,24 @@ export function createGame(deps: GameDeps): Game {
     },
 
     reports(playerId) {
+      return this.mailPage(playerId).reports;
+    },
+
+    mailPage(playerId, before) {
       seen(playerId);
       processDue();
       if (!store.getPlayer(playerId)) throw new GameError('unknown_player');
-      return store.reportsOf(playerId, REPORTS_SHOWN);
+      const from = before === undefined ? undefined : Number.isSafeInteger(before) && (before as number) > 0 ? (before as number) : 0;
+      if (from === 0) return { reports: [], more: false };
+      const page = store.reportsOf(playerId, REPORTS_PAGE + 1, from);
+      return { reports: page.slice(0, REPORTS_PAGE), more: page.length > REPORTS_PAGE };
+    },
+
+    deleteReports(playerId, ids) {
+      seen(playerId);
+      if (!Array.isArray(ids) || ids.length === 0 || ids.length > REPORTS_DELETED_AT_ONCE) return { ok: false, reason: 'bad_ids' };
+      if (!ids.every((id) => Number.isSafeInteger(id) && id > 0)) return { ok: false, reason: 'bad_ids' };
+      return { ok: true, deleted: store.deleteReports(playerId, ids as number[]) };
     },
 
     sendGather(playerId, x, y) {

@@ -1,5 +1,5 @@
 /**
- * The look of the castle by level (Р-130). The level of the keep sets the tier, and the tier the
+ * The look of the castle by level (Р-130, Р-157: a new tier every six castle levels). The level of the keep sets the tier, and the tier the
  * materials of every building: walls, roofs, trim, banners and the ground inside the wall. A
  * building's own level adds steps of detail that are the same for every building. Thresholds live
  * here until they move to the balance tables.
@@ -7,7 +7,7 @@
 
 export interface Tier {
   /** The name is for people reading the code and the tests. */
-  name: 'village' | 'town' | 'city' | 'capital';
+  name: 'village' | 'town' | 'city' | 'fortress' | 'capital';
   /** First castle level of the tier. */
   from: number;
   /** Left (+y) and right (+x) faces of a wall, and the lower course along its foot. */
@@ -51,7 +51,7 @@ export const TIERS: readonly Tier[] = [
   },
   {
     name: 'town',
-    from: 6,
+    from: 7,
     wall: '#F2EAD8',
     wallShade: '#DDD3BC',
     base: '#AFA695',
@@ -86,8 +86,27 @@ export const TIERS: readonly Tier[] = [
     rampartTop: '#E2DCCE',
   },
   {
+    // Between the city and the capital: warm dressed sandstone, copper roofs gone green, bronze trim.
+    name: 'fortress',
+    from: 19,
+    wall: '#E4D8BE',
+    wallShade: '#C3B497',
+    base: '#9C8D72',
+    trim: '#9C7A3C',
+    roof: '#5E8A7C',
+    roofDark: '#486C61',
+    ridge: '#36534A',
+    banner: '#B33A2E',
+    ground: '#D6CEBD',
+    groundDark: '#C7BEAB',
+    groundLight: '#E1DACB',
+    rampart: '#DDD2BA',
+    rampartShade: '#BBAD92',
+    rampartTop: '#EAE1CE',
+  },
+  {
     name: 'capital',
-    from: 21,
+    from: 25,
     wall: '#F3EEE3',
     wallShade: '#D8D1C2',
     base: '#B8B0A0',

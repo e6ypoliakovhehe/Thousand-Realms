@@ -1685,7 +1685,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     scoutsBusy = true;
     game.api
       .reports()
-      .then((list) => {
+      .then(({ reports: list }) => {
         scouted.clear();
         // Newest first: the first report of a castle is the latest look at it.
         for (const { at, report } of list) {

@@ -185,7 +185,7 @@ notifier?.resume();
 if (notifier) setInterval(() => notifier.resume(), 60_000).unref();
 
 const game = createGame({
-  // A long catch-up (Р-157) goes on in slices between the requests, not in one blocking pass.
+  // A long catch-up (Р-159) goes on in slices between the requests, not in one blocking pass.
   resumeDue: () => setImmediate(runDue),
   store: watched,
   balance,

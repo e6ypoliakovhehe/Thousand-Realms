@@ -78,7 +78,7 @@ const GATE_SIZE = 1.4;
 
 /**
  * Places inside the wall: the castle in the middle with a square around it, the rest along the
- * wall with room between them (Р-156: the city grew from 12 to 17 tiles a side so the houses do
+ * wall with room between them (Р-158: the city grew from 12 to 17 tiles a side so the houses do
  * not stand shoulder to shoulder). The market (Р-136) and the scout camp (Р-137) take the two
  * front corners.
  */
@@ -94,7 +94,7 @@ export const FIXED_SPOTS: Record<FixedBuilding, Spot> = {
   range: { x: 14.4, y: 9.6, size: 2, height: 1 },
   stable: { x: 6.2, y: 14.4, size: 2, height: 1.3 },
   market: { x: 3.4, y: 14.0, size: 1.6, height: 1.3 },
-  // The builder's hut (Р-138) in the middle of the back face, between the embassy and the tavern (Р-156).
+  // The builder's hut (Р-138) in the middle of the back face, between the embassy and the tavern (Р-158).
   builderHut: { x: 7.85, y: 0.9, size: 1.3, height: 1.0 },
   // The secret shop (Р-139) took the place kept free between the stable and the siege workshop.
   secretShop: { x: 9.0, y: 14.6, size: 1.6, height: 1.5 },
