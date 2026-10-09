@@ -349,7 +349,7 @@ function doorL(p: Painter, look: Look, x: number, y: number, w = 0.3, h = 0.5): 
   }
 }
 
-/** The golden crown over the keep of the last castle level (Р-158), standing on (x, y), in sketch pixels. */
+/** The golden crown over the keep of the last castle level (Р-161), standing on (x, y), in sketch pixels. */
 function crown(p: Painter, x: number, y: number): void {
   p.rect(C.gold, x - 0.8, y - 8, 1.6, 8);
   const b = y - 8;

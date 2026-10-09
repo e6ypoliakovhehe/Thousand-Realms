@@ -868,7 +868,7 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
       lines.push(t('Лагерь разбит и вернётся позже'));
       return showInfo(lines.join('\n'));
     }
-    lines.push(t`Сила лагеря ${formatCompact(monsterPower(monster))} · награда: ${reward}`);
+    lines.push(t`Сила лагеря ${formatCompact(monsterPower(balance, monster))} · награда: ${reward}`);
     lines.push(t(COUNTER_HINT[monster.type]));
     let label = '';
     let enabled = false;
@@ -972,8 +972,8 @@ export function createMapScreen(options: MapScreenOptions): MapScreen {
     const wounded = { ...boss, count: left };
     lines.push(
       left < boss.count
-        ? t`Ранен: осталось ${formatCompact(left)} из ${formatCompact(boss.count)} бойцов, сила ${formatCompact(monsterPower(wounded))}. Без новых ударов исцелится`
-        : t`Сила босса ${formatCompact(monsterPower(boss))} · бойцов ${formatCompact(boss.count)}`,
+        ? t`Ранен: осталось ${formatCompact(left)} из ${formatCompact(boss.count)} бойцов, сила ${formatCompact(monsterPower(balance, wounded))}. Без новых ударов исцелится`
+        : t`Сила босса ${formatCompact(monsterPower(balance, boss))} · бойцов ${formatCompact(boss.count)}`,
     );
     lines.push(t(COUNTER_HINT[boss.type]));
     lines.push(t`Добыча: ${reward}. Трофеи альянсу: ${boss.trophies}`);

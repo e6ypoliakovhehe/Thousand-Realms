@@ -31,8 +31,8 @@ export function monsterOf(balance: Balance, level: number, kind = 0): MonsterDef
   return { ...levels[at - 1]!, name, type: family.type };
 }
 
-export function monsterPower(monster: MonsterDef): number {
-  return Math.round(monster.count * fighterPower(monster.attack, monster.defense, monster.health));
+export function monsterPower(balance: Balance, monster: MonsterDef): number {
+  return Math.round(monster.count * fighterPower(balance, monster.attack, monster.defense, monster.health));
 }
 
 /** An army moves at the speed of its slowest soldier, tiles per minute. */

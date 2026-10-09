@@ -12533,7 +12533,11 @@
   },
   "power": {
     "resourcesPerPoint": 200,
-    "heroPerLevel": 100
+    "heroPerLevel": 100,
+    "fighter": {
+      "healthWeight": 0.5,
+      "perPoint": 20
+    }
   },
   "vip": {
     "pointsPerCrystal": 1,

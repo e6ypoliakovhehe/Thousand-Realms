@@ -284,6 +284,9 @@ export function validateBalance(raw: unknown): Balance {
   const power = asObject(root.power, 'power');
   asPositive(power.resourcesPerPoint, 'power.resourcesPerPoint');
   asInt(power.heroPerLevel, 'power.heroPerLevel', 0);
+  const fighter = asObject(power.fighter, 'power.fighter');
+  asPositive(fighter.healthWeight, 'power.fighter.healthWeight');
+  asPositive(fighter.perPoint, 'power.fighter.perPoint');
   checkVip(root.vip);
 
   const heroes = asObject(root.heroes, 'heroes');

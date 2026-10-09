@@ -648,6 +648,8 @@ export interface Balance {
     resourcesPerPoint: number;
     /** Power of each level of each hero who has joined. */
     heroPerLevel: number;
+    /** Strength of one fighter, soldier or monster: (attack + defense + health × healthWeight) / perPoint. */
+    fighter: { healthWeight: number; perPoint: number };
   };
   /** VIP status: levels grow from points, points are only bought for crystals (see vip.ts). */
   vip: {

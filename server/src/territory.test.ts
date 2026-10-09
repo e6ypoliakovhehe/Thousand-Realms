@@ -4,7 +4,9 @@ import type { CityState } from '../../shared/src/city.ts';
 import { CHUNK_SIZE } from '../../shared/src/map/constants.ts';
 import { tileAt } from '../../shared/src/map/generator.ts';
 import { OBJECT, isBuildable, tileObject } from '../../shared/src/map/tiles.ts';
-import { flagLimit } from '../../shared/src/territory.ts';
+import { flagLimit, landTravelMs, roadLandShare, territoryOf } from '../../shared/src/territory.ts';
+import { scoutRoute } from '../../shared/src/map/route.ts';
+import { scoutTravelMs } from '../../shared/src/siege.ts';
 import { createGame } from './game.ts';
 import type { Game } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
@@ -213,4 +215,25 @@ test('the target of a rally is told the time it really comes, its faster road ov
   const alarm = sent.find((s) => s.to === 2 && s.event.kind === 'incoming')?.event as Extract<NotifyEvent, { kind: 'incoming' }>;
   assert.equal(alarm.arriveAt, out.arriveAt);
   store.close();
+});
+
+test('a scout over the land of his alliance goes faster along his road round the mountains, not along the straight line', () => {
+  const { game, store, clock, at } = world(1);
+  const id = allianceOf(game, 1, []);
+  const home = at(1);
+  const spot = freeNear(store, home.x, home.y, 1);
+  ok(game.alliance.placeFlag(1, spot.x, spot.y));
+  clock.now += BUILD_MS;
+  const to = { x: home.x + (home.x + 2 * R < 1000 ? 2 * R : -2 * R), y: home.y };
+  const march = ok(game.sendExplore(1, to.x, to.y)).view.marches.at(-1)!;
+  // The share is counted along the corners of the scout's road (Р-106), not between the march's ends.
+  const route = scoutRoute(SEED, home.x, home.y, to.x, to.y);
+  const stops: { x: number; y: number }[] = [];
+  for (let i = 0; i + 1 < route.points.length; i += 2) stops.push({ x: route.points[i]!, y: route.points[i + 1]! });
+  const land = territoryOf(balance, store.alliances.flagsOf(id), clock.now);
+  const share = roadLandShare(land, id, stops[0]!, stops[stops.length - 1]!, stops.slice(1, -1));
+  assert.ok(share > 0 && share < 1, `the road starts on own land and leaves it: ${share}`);
+  const straight = scoutTravelMs(balance, game.getCity(1).city, route.length);
+  assert.equal(march.arriveAt - march.departAt, landTravelMs(balance, straight, share));
+  assert.ok(march.arriveAt - march.departAt < straight);
 });

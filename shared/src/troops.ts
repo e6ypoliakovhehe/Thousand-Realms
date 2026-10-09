@@ -27,9 +27,10 @@ export function armySize(bag: TroopBag | undefined): number {
   return total;
 }
 
-/** Rough strength of one fighter: the same formula for soldiers and monsters. */
-export function fighterPower(attack: number, defense: number, health: number): number {
-  return (attack + defense + health / 2) / 20;
+/** Rough strength of one fighter: the same formula for soldiers and monsters, its weights in the tables. */
+export function fighterPower(balance: Balance, attack: number, defense: number, health: number): number {
+  const { healthWeight, perPoint } = balance.power.fighter;
+  return (attack + defense + health * healthWeight) / perPoint;
 }
 
 /** The "power" number shown for an army. */
@@ -37,7 +38,7 @@ export function armyPower(balance: Balance, bag: TroopBag | undefined): number {
   let total = 0;
   for (const id of TROOP_IDS) {
     const def = balance.troops[id];
-    total += troopCount(bag, id) * fighterPower(def.attack, def.defense, def.health);
+    total += troopCount(bag, id) * fighterPower(balance, def.attack, def.defense, def.health);
   }
   return Math.round(total);
 }
@@ -149,8 +150,8 @@ export function startTraining(
 export function pickArmy(city: CityState, balance: Balance, centerLevel = 0): TroopBag {
   let room = marchSizeOf(city, balance, centerLevel);
   const strongestFirst = [...TROOP_IDS].sort((a, b) => {
-    const pa = fighterPower(balance.troops[a].attack, balance.troops[a].defense, balance.troops[a].health);
-    const pb = fighterPower(balance.troops[b].attack, balance.troops[b].defense, balance.troops[b].health);
+    const pa = fighterPower(balance, balance.troops[a].attack, balance.troops[a].defense, balance.troops[a].health);
+    const pb = fighterPower(balance, balance.troops[b].attack, balance.troops[b].defense, balance.troops[b].health);
     return pb - pa || TROOP_IDS.indexOf(a) - TROOP_IDS.indexOf(b);
   });
   const army: TroopBag = {};
@@ -186,8 +187,8 @@ export function parseArmy(value: unknown): TroopBag | null {
 export function clampArmy(balance: Balance, wanted: TroopBag, available: TroopBag | undefined, marchSize: number): TroopBag {
   let room = Math.max(0, marchSize);
   const strongestFirst = [...TROOP_IDS].sort((a, b) => {
-    const pa = fighterPower(balance.troops[a].attack, balance.troops[a].defense, balance.troops[a].health);
-    const pb = fighterPower(balance.troops[b].attack, balance.troops[b].defense, balance.troops[b].health);
+    const pa = fighterPower(balance, balance.troops[a].attack, balance.troops[a].defense, balance.troops[a].health);
+    const pb = fighterPower(balance, balance.troops[b].attack, balance.troops[b].defense, balance.troops[b].health);
     return pb - pa || TROOP_IDS.indexOf(a) - TROOP_IDS.indexOf(b);
   });
   const army: TroopBag = {};

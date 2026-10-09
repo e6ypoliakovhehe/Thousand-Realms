@@ -125,7 +125,7 @@ export const TIERS: readonly Tier[] = [
 ];
 
 /**
- * The last castle level wears the capital crowned (Р-158): lapis roofs with gilded ridges, gilded crenellations
+ * The last castle level wears the capital crowned (Р-161): lapis roofs with gilded ridges, gilded crenellations
  * on every wall, royal purple banners, marble ground, and a golden crown over the keep. Still the capital tier,
  * so everything that asks for the capital gets it; only the colours and the crown differ.
  */

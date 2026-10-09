@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { allianceNameKey, cleanAllianceName, cleanAllianceTag, cleanText, helpCutMs } from '../../shared/src/alliance.ts';
+import { advance } from '../../shared/src/city.ts';
 import type { CityState } from '../../shared/src/city.ts';
 import type { AllianceView } from '../../shared/src/protocol.ts';
 import { createGame } from './game.ts';
@@ -251,9 +252,13 @@ test('alliance points: the treasury fills, the leader gives, each spends his own
   a.earnPoints(id, 'event', 40, 3);
   assert.deepEqual(store.anticheat.transfersSince(0).map((t) => [t.kind, t.fromId, t.toId, t.amount]), [['earn', 3, 1, 40]]);
   assert.deepEqual(a.view(2).alliance!.pointsLog[0], { ...a.view(2).alliance!.pointsLog[0]!, kind: 'event', name: 'Вера', amount: 40 });
+  clock.now += 3_600_000;
+  const stale = store.getCity(1)!.city;
   ok(a.givePoints(1, ...pos(1), 40));
   assert.deepEqual(store.anticheat.transfersSince(0).map((t) => [t.kind, t.fromId, t.toId, t.amount]).sort(), [['earn', 3, 1, 40], ['points', 1, 1, 40]], 'a gift to himself is written down too');
   assert.equal(game.getCity(1).city.allyPoints, 40);
+  assert.equal(stale.resourcesAt, clock.now - 3_600_000);
+  assert.equal(store.getCity(1)!.city.resourcesAt, advance(stale, balance, clock.now).resourcesAt, 'the gift saves the city brought up to date');
 
   // Only the leader gives, whole numbers, no more than the treasury holds, to members only.
   assert.deepEqual(a.givePoints(2, ...pos(3), 10), { ok: false, reason: 'no_rights' });

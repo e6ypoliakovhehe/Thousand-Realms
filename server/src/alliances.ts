@@ -611,7 +611,7 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
         if (!target) return refuse('no_member');
         const at = now();
         db.addPoints(row.id, -points, { at, kind: 'gift', name: ctx.requirePlayer(targetId).name, amount: points });
-        ctx.saveCity(targetId, addAllyPoints(target.city, points), at);
+        ctx.saveCity(targetId, addAllyPoints(advance(target.city, balance, at), points), at);
         // For the search of second accounts (Р-101): only written down.
         ctx.noteTransfer({ at, kind: 'points', fromId: playerId, toId: targetId, amount: points });
         return done(playerId);
@@ -634,7 +634,7 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
         for (const member of members) {
           const target = store.getCity(member.playerId);
           if (!target) continue;
-          ctx.saveCity(member.playerId, addAllyPoints(target.city, points), at);
+          ctx.saveCity(member.playerId, addAllyPoints(advance(target.city, balance, at), points), at);
           ctx.noteTransfer({ at, kind: 'points', fromId: playerId, toId: member.playerId, amount: points });
         }
         return done(playerId);
