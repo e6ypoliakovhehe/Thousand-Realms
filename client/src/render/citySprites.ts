@@ -1504,21 +1504,23 @@ function drawAt(p: Painter, id: BuildingId, spot: Spot, look: Look): void {
 }
 
 /**
- * The first pixel-art building (Р-152): the keep of a village, drawn by the owner in Magnific and cut to a
- * 150 px sprite. Until the picture has loaded, and in every other tier, the keep is drawn by code.
+ * The first pixel-art building (Р-152): the keep of a village, drawn by the owner in Magnific and kept at
+ * phone resolution (its footprint is 450 px: about the keep's size on a 3× screen). Until the picture has loaded, and in every other tier, the keep is drawn by code.
  */
 const PIXEL_KEEP = typeof Image === 'undefined' ? null : Object.assign(new Image(), { src: '/client/art/keep-village.png' });
 /** The bottom corner of the keep's footprint in the sprite, in sprite pixels. */
-const PIXEL_KEEP_ANCHOR = { x: 78, y: 161 };
+const PIXEL_KEEP_ANCHOR = { x: 235, y: 483 };
 /** How wide the footprint diamond is in the sprite: eaves and towers may reach past it. */
-const PIXEL_KEEP_FOOT = 150;
+const PIXEL_KEEP_FOOT = 450;
 
 function drawPixelKeep(ctx: Ctx, image: HTMLImageElement, spot: Spot, picture: Picture): void {
   const bottom = project(spot.x + spot.size, spot.y + spot.size, 0, picture);
   // The footprint diamond of the sprite covers the place's diamond: one pixel of art is the same on every screen.
   const k = (spot.size * 2 * HALF_W) / PIXEL_KEEP_FOOT;
   ctx.save();
-  ctx.imageSmoothingEnabled = false;
+  // The picture is about as sharp as the screen: smoothing keeps its pixels clean when zoomed out.
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(image, bottom.x - PIXEL_KEEP_ANCHOR.x * k, bottom.y - PIXEL_KEEP_ANCHOR.y * k, image.naturalWidth * k, image.naturalHeight * k);
   ctx.restore();
 }
