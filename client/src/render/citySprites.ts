@@ -51,6 +51,7 @@ const C = {
   giltShade: '#B98F2C',
   giltLight: '#FFF1B8',
   royalGem: '#6E3A96',
+  crownGlow: 'rgba(255, 221, 110, 0.35)',
   cream: '#F7F2E6',
   wheat: '#E2C45F',
   wheatDark: '#C9A843',
@@ -248,6 +249,29 @@ function courses(p: Painter, x0: number, y0: number, x1: number, y1: number, h: 
   }
 }
 
+/** Dressed corner stones, long and short by turns, up both visible corners of a block. */
+function quoins(p: Painter, col: string, x0: number, y0: number, x1: number, y1: number, h: number): void {
+  for (let z = 0.1, i = 0; z < h - 0.14; z += 0.16, i++) {
+    const long = i % 2 === 0 ? 0.16 : 0.1;
+    leftFace(p, col, x0, x0 + long, y1, z, 0.1);
+    leftFace(p, col, x1 - long, x1, y1, z, 0.1);
+    rightFace(p, col, x1, y0, y0 + long, z, 0.1);
+    rightFace(p, col, x1, y1 - long, y1, z, 0.1);
+  }
+}
+
+/** Ornaments along a ridge between two sketch points: small spikes with a bead on each. */
+function crest(p: Painter, col: string, a: readonly [number, number], b: readonly [number, number]): void {
+  const n = Math.max(2, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 5));
+  for (let i = 1; i < n; i++) {
+    const k = i / n;
+    const x = a[0] + (b[0] - a[0]) * k;
+    const y = a[1] + (b[1] - a[1]) * k;
+    p.rect(col, x - 0.4, y - 2.4, 0.8, 2.4);
+    p.circle(col, x, y - 2.8, 0.8);
+  }
+}
+
 /** The shadow of a block, falling to the +x side. */
 function shadowOf(p: Painter, x0: number, y0: number, x1: number, y1: number, h: number): void {
   p.face(C.shadow, [
@@ -290,6 +314,7 @@ function roofX(p: Painter, x0: number, y0: number, x1: number, y1: number, h: nu
   const [a, b] = [p.at(x0 - e, ym, h + rise), p.at(x1 + e, ym, h + rise)];
   p.line(tier.ridge, 1.2, [a, b]);
   p.line(C.ridgeLight, 0.6, [a, b]);
+  if (tier.crest) crest(p, tier.crest, a, b);
 }
 
 /** A gable roof with the ridge along y. */
@@ -324,6 +349,7 @@ function roofY(p: Painter, x0: number, y0: number, x1: number, y1: number, h: nu
   const [a, b] = [p.at(xm, y0 - e, h + rise), p.at(xm, y1 + e, h + rise)];
   p.line(tier.ridge, 1.2, [a, b]);
   p.line(C.ridgeLight, 0.6, [a, b]);
+  if (tier.crest) crest(p, tier.crest, a, b);
 }
 
 /** A window in the left face, with a frame from the second step of detail on. */
@@ -351,30 +377,32 @@ function doorL(p: Painter, look: Look, x: number, y: number, w = 0.3, h = 0.5): 
 
 /** The golden crown over the keep of the last castle level (Р-161), standing on (x, y), in sketch pixels. */
 function crown(p: Painter, x: number, y: number): void {
-  p.rect(C.gold, x - 0.8, y - 8, 1.6, 8);
-  const b = y - 8;
+  const k = 1.6;
+  p.circle(C.crownGlow, x, y - 14 * k, 20 * k);
+  p.rect(C.gold, x - 0.8, y - 8 * k, 1.6, 8 * k);
+  const b = y - 8 * k;
   p.poly(C.giltShade, [
-    [x - 9, b],
-    [x + 9, b],
-    [x + 9, b - 4],
-    [x - 9, b - 4],
+    [x - 9 * k, b],
+    [x + 9 * k, b],
+    [x + 9 * k, b - 4 * k],
+    [x - 9 * k, b - 4 * k],
   ]);
   p.poly(C.gold, [
-    [x - 9, b - 4],
-    [x - 9, b - 13],
-    [x - 5, b - 8],
-    [x, b - 16],
-    [x + 5, b - 8],
-    [x + 9, b - 13],
-    [x + 9, b - 4],
+    [x - 9 * k, b - 4 * k],
+    [x - 9 * k, b - 13 * k],
+    [x - 5 * k, b - 8 * k],
+    [x, b - 16 * k],
+    [x + 5 * k, b - 8 * k],
+    [x + 9 * k, b - 13 * k],
+    [x + 9 * k, b - 4 * k],
   ]);
   for (const [px, py] of [
-    [x - 9, b - 13],
-    [x, b - 16],
-    [x + 9, b - 13],
+    [x - 9 * k, b - 13 * k],
+    [x, b - 16 * k],
+    [x + 9 * k, b - 13 * k],
   ] as const)
-    p.circle(C.giltLight, px, py - 1, 1.5);
-  p.circle(C.royalGem, x, b - 2, 1.6);
+    p.circle(C.giltLight, px, py - 1, 1.5 * k);
+  for (const dx of [-5, 0, 5]) p.circle(C.royalGem, x + dx * k, b - 2 * k, 1.4 * k);
 }
 
 /** A swallow-tailed banner on a pole, in sketch pixels. */
@@ -547,6 +575,7 @@ function house(p: Painter, look: Look, x0: number, y0: number, x1: number, y1: n
       rightFace(p, stone ? tier.base : tier.trim, x1, y0, y1, zc, 0.04);
     }
   }
+  if (tier.quoin && !plain) quoins(p, tier.quoin, x0, y0, x1, y1, h);
   leftFace(p, C.eave, x0, x1, y1, h - 0.07, 0.07);
   rightFace(p, C.eave, x1, y0, y1, h - 0.07, 0.07);
   // The windows: in rows, with a sill under each.
@@ -628,7 +657,7 @@ function house(p: Painter, look: Look, x0: number, y0: number, x1: number, y1: n
     if (along === 'x') chimney(p, look, x0 + (x1 - x0) * 0.75, y0 + (y1 - y0) * 0.22, h + rise * 0.5);
     else chimney(p, look, x0 + (x1 - x0) * 0.22, y0 + (y1 - y0) * 0.3, h + rise * 0.5);
   }
-  if (step >= 4) {
+  if ((step >= 4 || tier.everyBanner) && !plain) {
     const top = along === 'x' ? p.at(x0, (y0 + y1) / 2, h + rise) : p.at((x0 + x1) / 2, y1, h + rise);
     banner(p, top[0], top[1] - 16, 16, tier.banner, 0.8);
   }
