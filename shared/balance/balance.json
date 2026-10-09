@@ -7301,8 +7301,8 @@
       "perTrophy": 20,
       "forts": { "fort": 300, "fortress": 800, "outerGate": 150, "innerGate": 400, "throneGate": 1000 },
       "eventGoals": [20, 40, 80, 160, 320],
-      "perHelp": 2,
-      "helpDailyCap": 100
+      "perHelp": 1,
+      "helpDailyCap": 30
     },
     "shop": [
       { "item": "speed_any_5m", "price": 10, "daily": 10 },
@@ -7311,20 +7311,20 @@
       { "item": "speed_research_1h", "price": 70, "daily": 3 },
       { "item": "speed_train_1h", "price": 70, "daily": 3 },
       { "item": "speed_heal_1h", "price": 50, "daily": 3 },
-      { "item": "pack_food_1000", "price": 15, "daily": 5 },
-      { "item": "pack_wood_1000", "price": 15, "daily": 5 },
-      { "item": "pack_stone_1000", "price": 20, "daily": 5 },
-      { "item": "pack_gold_1000", "price": 35, "daily": 5 },
-      { "item": "pack_food_10000", "price": 120, "daily": 2 },
-      { "item": "pack_wood_10000", "price": 120, "daily": 2 },
-      { "item": "pack_stone_10000", "price": 160, "daily": 2 },
-      { "item": "pack_gold_10000", "price": 300, "daily": 1 },
-      { "item": "shield_scout_24h", "price": 150, "daily": 1 },
-      { "item": "shield_attack_24h", "price": 400, "daily": 1 },
-      { "item": "queue_build_24h", "price": 250, "daily": 1 },
-      { "item": "queue_research_24h", "price": 250, "daily": 1 },
-      { "item": "teleport_random", "price": 300, "daily": 1 },
-      { "item": "teleport_target", "price": 2000, "daily": 1 }
+      { "resource": "food", "hours": 2, "price": 15, "daily": 5 },
+      { "resource": "wood", "hours": 2, "price": 15, "daily": 5 },
+      { "resource": "stone", "hours": 2, "price": 20, "daily": 5 },
+      { "resource": "gold", "hours": 2, "price": 35, "daily": 5 },
+      { "resource": "food", "hours": 12, "price": 120, "daily": 2 },
+      { "resource": "wood", "hours": 12, "price": 120, "daily": 2 },
+      { "resource": "stone", "hours": 12, "price": 160, "daily": 2 },
+      { "resource": "gold", "hours": 12, "price": 300, "daily": 1 },
+      { "item": "shield_scout_24h", "price": 150, "weekly": 1 },
+      { "item": "shield_attack_24h", "price": 400, "weekly": 1 },
+      { "item": "queue_build_24h", "price": 250, "weekly": 1 },
+      { "item": "queue_research_24h", "price": 250, "weekly": 1 },
+      { "item": "teleport_random", "price": 300, "weekly": 1 },
+      { "item": "teleport_target", "price": 2000, "weekly": 1 }
     ]
   },
   "territory": {
@@ -12928,10 +12928,9 @@
         "speed_build_1h": 1
       },
       {
-        "speed_any_1h": 1,
+        "speed_any_1h": 2,
         "speed_train_1h": 1,
-        "queue_build_24h": 1,
-        "crystals_10": 1
+        "queue_build_24h": 1
       }
     ],
     "hoursByDay": [
@@ -13125,11 +13124,10 @@
         "upTo": 1,
         "hours": 24,
         "items": {
-          "speed_any_8h": 1,
+          "speed_any_8h": 3,
           "speed_any_1h": 2,
           "queue_build_7d": 1,
           "shield_attack_7d": 1,
-          "crystals_100": 5,
           "teleport_target": 1
         }
       },
@@ -13137,10 +13135,10 @@
         "upTo": 3,
         "hours": 16,
         "items": {
+          "speed_any_8h": 1,
           "speed_any_1h": 3,
           "queue_build_7d": 1,
           "shield_attack_24h": 1,
-          "crystals_100": 2,
           "teleport_random": 1
         }
       },
@@ -13148,9 +13146,8 @@
         "upTo": 10,
         "hours": 10,
         "items": {
-          "speed_any_1h": 2,
+          "speed_any_1h": 4,
           "queue_research_7d": 1,
-          "crystals_100": 1,
           "teleport_random": 1
         }
       },
@@ -13158,9 +13155,8 @@
         "upTo": 50,
         "hours": 6,
         "items": {
-          "speed_any_1h": 1,
-          "shield_scout_7d": 1,
-          "crystals_10": 3
+          "speed_any_1h": 2,
+          "shield_scout_7d": 1
         }
       },
       {

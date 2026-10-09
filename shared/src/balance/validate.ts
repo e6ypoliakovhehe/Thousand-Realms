@@ -559,8 +559,9 @@ function checkSecretShop(root: Record<string, any>): void {
 }
 
 /**
- * Alliance points and the alliance shop (Р-143): every source pays a whole number, the shop sells
- * known items once each, never crystals, for a price and with a daily limit.
+ * Alliance points and the alliance shop (Р-143, Р-153): every source pays a whole number; the shop
+ * sells known items and hours of production once each, never crystals and never fixed packs of
+ * resources, for a price and with a daily or a weekly limit.
  */
 function checkAllianceShop(root: Record<string, any>): void {
   const points = asObject(root.alliance.points, 'alliance.points');
@@ -579,14 +580,26 @@ function checkAllianceShop(root: Record<string, any>): void {
   shop.forEach((raw: unknown, i: number) => {
     const path = `alliance.shop[${i}]`;
     const lot = asObject(raw, path);
-    const def = typeof lot.item === 'string' && Object.hasOwn(root.items, lot.item) ? root.items[lot.item] : null;
-    if (!def) throw new Error(`${path}.item: unknown item`);
-    if ('crystals' in def) throw new Error(`${path}.item: the alliance shop sells no crystals`);
-    if ('identity' in def) throw new Error(`${path}.item: a change of identity is sold only in the secret shop`);
-    if (seen.has(lot.item)) throw new Error(`${path}.item: sold twice`);
-    seen.add(lot.item);
+    let id: string;
+    if ('resource' in lot) {
+      if ('item' in lot) throw new Error(`${path}: an item or a resource, not both`);
+      if (!(RESOURCE_IDS as readonly string[]).includes(lot.resource)) throw new Error(`${path}.resource: unknown resource`);
+      id = `${lot.resource}_${asPositive(lot.hours, `${path}.hours`)}h`;
+    } else {
+      const def = typeof lot.item === 'string' && Object.hasOwn(root.items, lot.item) ? root.items[lot.item] : null;
+      if (!def) throw new Error(`${path}.item: unknown item`);
+      if ('crystals' in def) throw new Error(`${path}.item: the alliance shop sells no crystals`);
+      if ('identity' in def) throw new Error(`${path}.item: a change of identity is sold only in the secret shop`);
+      // A fixed pack is nothing to a great castle and a fortune to a small one: resources are sold by hours of production.
+      if ('resource' in def) throw new Error(`${path}.item: the alliance shop sells resources as hours of production, not as packs`);
+      id = lot.item;
+    }
+    if (seen.has(id)) throw new Error(`${path}: ${id} is sold twice`);
+    seen.add(id);
     asInt(lot.price, `${path}.price`, 1);
-    asInt(lot.daily, `${path}.daily`, 1);
+    if ((lot.daily === undefined) === (lot.weekly === undefined)) throw new Error(`${path}: expected a daily or a weekly limit, one of the two`);
+    if (lot.daily !== undefined) asInt(lot.daily, `${path}.daily`, 1);
+    else asInt(lot.weekly, `${path}.weekly`, 1);
   });
 }
 
@@ -639,6 +652,8 @@ function checkItems(root: Record<string, any>): void {
       if (!(id in items)) throw new Error(`${path}.${id}: unknown item`);
       // A new identity is only bought, for crystals, in the secret shop (Р-148): no reward gives it.
       if ('identity' in items[id]) throw new Error(`${path}.${id}: a change of identity is not a reward`);
+      // Crystals come only for money (Р-152): the game prints none, so no reward of the tables gives them.
+      if ('crystals' in items[id]) throw new Error(`${path}.${id}: crystals are not a reward`);
       asInt(count, `${path}.${id}`, 1);
     }
   };

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadBalance } from '../../server/src/loadBalance.ts';
-import { bossPoints, boughtToday, buyShopLot, fortPoints, giftBlock, goalPoints, helpPointsToday, helpReward } from './allianceShop.ts';
+import { bossPoints, boughtOf, buyShopLot, fortPoints, giftBlock, goalPoints, helpPointsToday, helpReward, lotId, lotLimit } from './allianceShop.ts';
 import { createCity } from './city.ts';
 import type { CityState } from './city.ts';
-import { DAY_MS } from './daily.ts';
+import { DAY_MS, productionReward, utcWeek } from './daily.ts';
 
 const balance = loadBalance();
 const NOW = 100 * DAY_MS + 5000;
@@ -39,20 +39,69 @@ test('help earns the helper his own points, up to the cap a day', () => {
 });
 
 test('the shop: a known lot, own points, a daily limit, the items in the inventory; never crystals', () => {
-  const lot = balance.alliance.shop[0]!;
-  const rich = city({ allyPoints: lot.price * (lot.daily + 1) });
-  const one = buyShopLot(rich, balance, lot.item, undefined, NOW);
+  const lot = balance.alliance.shop.find((l) => l.item === 'speed_any_5m')!;
+  const item = lot.item!;
+  const daily = lot.daily!;
+  const rich = city({ allyPoints: lot.price * (daily + 1) });
+  const one = buyShopLot(rich, balance, item, undefined, NOW);
   assert.ok(one.ok);
-  assert.equal(one.city.allyPoints, lot.price * lot.daily);
-  assert.equal(one.city.items?.[lot.item], (rich.items?.[lot.item] ?? 0) + 1);
-  assert.equal(boughtToday(one.city, lot.item, NOW), 1);
-  assert.equal(rich.allyPoints, lot.price * (lot.daily + 1), 'the input is not changed');
-  assert.deepEqual(buyShopLot(one.city, balance, lot.item, lot.daily, NOW), { ok: false, reason: 'limit' });
-  const rest = buyShopLot(one.city, balance, lot.item, lot.daily - 1, NOW);
+  assert.equal(one.city.allyPoints, lot.price * daily);
+  assert.equal(one.city.items?.[item], (rich.items?.[item] ?? 0) + 1);
+  assert.deepEqual([one.items, one.reward], [{ [item]: 1 }, {}]);
+  assert.equal(boughtOf(one.city, lot, NOW), 1);
+  assert.equal(rich.allyPoints, lot.price * (daily + 1), 'the input is not changed');
+  assert.deepEqual(buyShopLot(one.city, balance, item, daily, NOW), { ok: false, reason: 'limit' });
+  const rest = buyShopLot(one.city, balance, item, daily - 1, NOW);
   assert.ok(rest.ok);
-  assert.equal(boughtToday(rest.city, lot.item, NOW + DAY_MS), 0, 'a new day');
-  assert.deepEqual(buyShopLot(city(), balance, lot.item, 1, NOW), { ok: false, reason: 'not_enough_points' });
-  for (const bad of [0, -1, 1.5, '1']) assert.deepEqual(buyShopLot(rich, balance, lot.item, bad, NOW), { ok: false, reason: 'bad_count' });
-  for (const bad of ['crystals_100', 'nothing', 5, null]) assert.deepEqual(buyShopLot(rich, balance, bad, 1, NOW), { ok: false, reason: 'no_lot' });
-  for (const sold of balance.alliance.shop) assert.ok(!('crystals' in balance.items[sold.item]!), sold.item);
+  assert.equal(boughtOf(rest.city, lot, NOW + DAY_MS), 0, 'a new day');
+  assert.deepEqual(buyShopLot(city(), balance, item, 1, NOW), { ok: false, reason: 'not_enough_points' });
+  for (const bad of [0, -1, 1.5, '1']) assert.deepEqual(buyShopLot(rich, balance, item, bad, NOW), { ok: false, reason: 'bad_count' });
+  for (const bad of ['crystals_100', 'pack_food_1000', 'nothing', 5, null]) assert.deepEqual(buyShopLot(rich, balance, bad, 1, NOW), { ok: false, reason: 'no_lot' });
+  for (const sold of balance.alliance.shop) {
+    if (sold.item === undefined) continue;
+    assert.ok(!('crystals' in balance.items[sold.item]!), sold.item);
+    assert.ok(!('resource' in balance.items[sold.item]!), `${sold.item}: resources are sold by hours of production`);
+  }
+});
+
+test('a resource lot gives hours of the buyer’s own production straight to the city (Р-153)', () => {
+  const lot = balance.alliance.shop.find((l) => l.resource === 'food')!;
+  assert.equal(lotId(lot), `food_${lot.hours}h`);
+  const small = city({ allyPoints: lot.price * 2 });
+  const bought = buyShopLot(small, balance, lotId(lot), 2, NOW);
+  assert.ok(bought.ok);
+  const expected = productionReward(small, balance, lot.hours! * 2).food!;
+  assert.ok(expected > 0);
+  assert.deepEqual(bought.reward, { food: expected });
+  assert.deepEqual(bought.items, {}, 'nothing goes to the inventory');
+  assert.equal(bought.city.resources.food, small.resources.food + expected);
+  assert.equal(bought.city.allyPoints, 0);
+  assert.equal(boughtOf(bought.city, lot, NOW), 2);
+  // A great castle gets more for the same points: the lot follows its production.
+  const great = city({ allyPoints: lot.price, buildings: { ...small.buildings, castle: 20 }, plots: Array.from({ length: 8 }, () => ({ building: 'farm' as const, level: 20 })) });
+  const rich = buyShopLot(great, balance, lotId(lot), 1, NOW);
+  assert.ok(rich.ok);
+  assert.ok((rich.reward.food ?? 0) > expected, `${rich.reward.food} > ${expected}`);
+});
+
+test('shields, extra queues and teleports are sold so many a week, from Monday (Р-153)', () => {
+  const lot = balance.alliance.shop.find((l) => l.item === 'shield_attack_24h')!;
+  assert.equal(lot.daily, undefined);
+  assert.equal(lotLimit(lot), lot.weekly);
+  for (const id of ['shield_scout_24h', 'queue_build_24h', 'queue_research_24h', 'teleport_random', 'teleport_target']) {
+    assert.ok(balance.alliance.shop.find((l) => l.item === id)!.weekly !== undefined, id);
+  }
+  // 1970-01-05 was a Monday: the UTC week turns there, not at the UTC day 0 (a Thursday).
+  const monday = 4 * DAY_MS;
+  assert.equal(utcWeek(monday - 1), utcWeek(monday) - 1);
+  assert.equal(utcWeek(monday + 6 * DAY_MS + DAY_MS - 1), utcWeek(monday));
+  assert.equal(utcWeek(monday + 7 * DAY_MS), utcWeek(monday) + 1);
+  const rich = city({ allyPoints: lot.price * 3 });
+  const one = buyShopLot(rich, balance, lot.item, 1, monday);
+  assert.ok(one.ok);
+  assert.equal(boughtOf(one.city, lot, monday + 6 * DAY_MS), 1, 'the same week on Sunday');
+  assert.deepEqual(buyShopLot(one.city, balance, lot.item, 1, monday + 6 * DAY_MS), { ok: false, reason: 'limit' });
+  assert.equal(boughtOf(one.city, lot, monday + 7 * DAY_MS), 0, 'a new week');
+  assert.ok(buyShopLot(one.city, balance, lot.item, 1, monday + 7 * DAY_MS).ok);
+  assert.equal(one.city.allyShop, undefined, 'the day’s count is not touched');
 });

@@ -623,7 +623,8 @@ export type TradeError = TradeBlock;
 /** POST /api/market/trade: the city after the trade and what the market gave. */
 export type TradeResponse = CityResponse & { got: number };
 /** The alliance shop sold these items (Р-143); they are in the city's inventory already. */
-export type AllianceShopResponse = CityResponse & { bought: ItemBag };
+/** `bought` is the items of an item lot; `got` the resources of a resource lot (Р-153), already in the city. */
+export type AllianceShopResponse = CityResponse & { bought: ItemBag; got: ResourceBag };
 
 /** Error codes of POST /api/secret-shop/* with status 409 (400 for `bad_lot`). */
 export type SecretShopError = SecretShopBlock | 'not_enough_crystals';

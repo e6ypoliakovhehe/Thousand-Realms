@@ -110,8 +110,8 @@ export interface AllianceActions {
   upgradeCenter(playerId: number): AllianceOutcome;
   /** Trophies of a killed boss go to the treasury of the alliance. */
   addTrophies(allianceId: number, trophies: number): void;
-  /** Alliance points the alliance earned go to its treasury (Р-143); `name` is who earned them. */
-  earnPoints(allianceId: number, kind: Exclude<PointsKind, 'gift'>, amount: number, name: string): void;
+  /** Alliance points the alliance earned go to its treasury (Р-143); `earnerId` is who earned them. */
+  earnPoints(allianceId: number, kind: Exclude<PointsKind, 'gift'>, amount: number, earnerId: number): void;
   /** The leader gives points from the treasury to the member on (x, y). */
   givePoints(playerId: number, x: unknown, y: unknown, amount: unknown): AllianceOutcome;
   /** The leader gives each member, himself included, the same number of points from the treasury. */
@@ -585,8 +585,14 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
       if (trophies > 0 && db.byId(allianceId)) db.addTrophies(allianceId, trophies);
     },
 
-    earnPoints(allianceId, kind, amount, name) {
-      if (amount > 0 && db.byId(allianceId)) db.addPoints(allianceId, amount, { at: now(), kind, name, amount });
+    earnPoints(allianceId, kind, amount, earnerId) {
+      if (amount <= 0 || !db.byId(allianceId)) return;
+      const at = now();
+      db.addPoints(allianceId, amount, { at, kind, name: store.getPlayer(earnerId)?.name ?? '', amount });
+      // The treasury is the leader's to give, so what a member brings to it is a transfer to the leader
+      // for the search of second accounts (Р-153): a leader fed by his own alts and taking the points himself.
+      const leader = db.members(allianceId).find((member) => member.rank === LEADER_RANK);
+      if (leader && leader.playerId !== earnerId) ctx.noteTransfer({ at, kind: 'earn', fromId: earnerId, toId: leader.playerId, amount });
     },
 
     givePoints(playerId, x, y, amount) {

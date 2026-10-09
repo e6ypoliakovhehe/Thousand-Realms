@@ -1,23 +1,35 @@
-import type { Balance, ItemBag } from './balance/types.ts';
+import type { AllianceShopLot, Balance, ItemBag, ResourceBag } from './balance/types.ts';
 import { LEADER_RANK } from './alliance.ts';
 import type { AllianceRank } from './alliance.ts';
+import { addBag } from './city.ts';
 import type { CityState } from './city.ts';
-import { utcDay } from './daily.ts';
+import { productionReward, utcDay, utcWeek } from './daily.ts';
 import type { FortType } from './forts.ts';
 import { addItems } from './items.ts';
 
 /**
- * Alliance points and the alliance shop (Р-143). The alliance earns points together: bosses it kills,
- * forts and gates it takes from their monsters, goals of events its members take. They go to its
- * treasury; the leader (R5) gives them out to the members, and each spends his own in the alliance
- * shop on items of the table, so many of each a day. Points a member got stay his when he leaves.
+ * Alliance points and the alliance shop (Р-143, Р-153). The alliance earns points together: bosses
+ * it kills, forts and gates it takes from their monsters, goals of events its members take. They go
+ * to its treasury; the leader (R5) gives them out to the members, and each spends his own in the
+ * alliance shop: items of the table into the inventory, or hours of his own production straight
+ * into the city, so many of each lot a day or a week. Points a member got stay his when he leaves.
  * Pure rules; the server keeps the treasury.
  */
 
 /** A gift of the leader is a whole number of points, no more than this at once. */
 export const GIFT_MAX = 1_000_000;
 
-export type ShopLot = Balance['alliance']['shop'][number];
+export type ShopLot = AllianceShopLot;
+
+/** What the client names when it buys: the item's id, or `food_2h` for two hours of food. */
+export function lotId(lot: ShopLot): string {
+  return lot.item ?? `${lot.resource}_${lot.hours}h`;
+}
+
+/** How many of the lot one player may buy in its period. */
+export function lotLimit(lot: ShopLot): number {
+  return lot.weekly ?? lot.daily ?? 0;
+}
 
 /** Points a killed boss brings: so many for each of its trophies. */
 export function bossPoints(balance: Balance, trophies: number): number {
@@ -75,36 +87,53 @@ export function giftBlock(rank: AllianceRank, treasury: number, amount: unknown,
   return null;
 }
 
-export function shopLot(balance: Balance, item: unknown): ShopLot | null {
-  return typeof item === 'string' ? (balance.alliance.shop.find((lot) => lot.item === item) ?? null) : null;
+export function shopLot(balance: Balance, id: unknown): ShopLot | null {
+  return typeof id === 'string' ? (balance.alliance.shop.find((lot) => lotId(lot) === id) ?? null) : null;
 }
 
-/** How many of the item the shop sold the player on the UTC day of `now`. */
-export function boughtToday(city: CityState, item: string, now: number): number {
-  return city.allyShop?.day === utcDay(now) ? (city.allyShop.bought[item] ?? 0) : 0;
+/** How many of the lot the shop sold the player in its current period: the UTC day of `now`, or its week from Monday. */
+export function boughtOf(city: CityState, lot: ShopLot, now: number): number {
+  const id = lotId(lot);
+  if (lot.weekly !== undefined) return city.allyShopWeek?.week === utcWeek(now) ? (city.allyShopWeek.bought[id] ?? 0) : 0;
+  return city.allyShop?.day === utcDay(now) ? (city.allyShop.bought[id] ?? 0) : 0;
 }
 
 export type BuyBlock = 'no_lot' | 'bad_count' | 'limit' | 'not_enough_points';
 
-/** Buys `count` of the item for the player's own points. The items go to his inventory. */
+/**
+ * Buys `count` of the lot `id` for the player's own points. An item goes to his inventory; a resource
+ * lot adds `hours` of the city's own production (as the day's chests count it) to the city at once.
+ */
 export function buyShopLot(
   city: CityState,
   balance: Balance,
-  item: unknown,
+  id: unknown,
   count: unknown,
   now: number,
-): { ok: true; city: CityState; items: ItemBag; price: number } | { ok: false; reason: BuyBlock } {
-  const lot = shopLot(balance, item);
+): { ok: true; city: CityState; items: ItemBag; reward: ResourceBag; price: number } | { ok: false; reason: BuyBlock } {
+  const lot = shopLot(balance, id);
   if (!lot) return { ok: false, reason: 'no_lot' };
   const n = count === undefined ? 1 : count;
   if (typeof n !== 'number' || !Number.isInteger(n) || n < 1) return { ok: false, reason: 'bad_count' };
-  const bought = boughtToday(city, lot.item, now);
-  if (bought + n > lot.daily) return { ok: false, reason: 'limit' };
+  const bought = boughtOf(city, lot, now);
+  if (bought + n > lotLimit(lot)) return { ok: false, reason: 'limit' };
   const price = lot.price * n;
   if (allyPoints(city) < price) return { ok: false, reason: 'not_enough_points' };
-  const day = utcDay(now);
-  const before = city.allyShop?.day === day ? city.allyShop.bought : {};
-  const items: ItemBag = { [lot.item]: n };
-  const next = addItems({ ...city, allyPoints: allyPoints(city) - price, allyShop: { day, bought: { ...before, [lot.item]: bought + n } } }, items);
-  return { ok: true, city: next, items, price };
+  const key = lotId(lot);
+  let next: CityState = { ...city, allyPoints: allyPoints(city) - price };
+  if (lot.weekly !== undefined) {
+    const week = utcWeek(now);
+    const before = city.allyShopWeek?.week === week ? city.allyShopWeek.bought : {};
+    next = { ...next, allyShopWeek: { week, bought: { ...before, [key]: bought + n } } };
+  } else {
+    const day = utcDay(now);
+    const before = city.allyShop?.day === day ? city.allyShop.bought : {};
+    next = { ...next, allyShop: { day, bought: { ...before, [key]: bought + n } } };
+  }
+  if (lot.item !== undefined) {
+    const items: ItemBag = { [lot.item]: n };
+    return { ok: true, city: addItems(next, items), items, reward: {}, price };
+  }
+  const reward: ResourceBag = { [lot.resource]: productionReward(city, balance, lot.hours * n)[lot.resource] ?? 0 };
+  return { ok: true, city: { ...next, resources: addBag(next.resources, reward) }, items: {}, reward, price };
 }

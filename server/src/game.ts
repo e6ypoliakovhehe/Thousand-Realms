@@ -264,7 +264,7 @@ export type UpgradeOutcome = { ok: true; view: CityView } | { ok: false; reason:
 export type DemolishOutcome = { ok: true; view: CityView } | { ok: false; reason: DemolishBlock };
 export type IdentityOutcome = { ok: true; view: CityView } | { ok: false; reason: IdentityError };
 export type SecretShopOutcome = { ok: true; view: CityView } | { ok: false; reason: SecretShopBlock | 'not_enough_crystals' };
-export type AllianceShopOutcome = { ok: true; view: CityView; items: ItemBag } | { ok: false; reason: BuyBlock | 'not_in_alliance' };
+export type AllianceShopOutcome = { ok: true; view: CityView; items: ItemBag; reward: ResourceBag } | { ok: false; reason: BuyBlock | 'not_in_alliance' };
 export type TradeOutcome = { ok: true; view: CityView; got: number } | { ok: false; reason: TradeBlock };
 export type ResearchOutcome = { ok: true; view: CityView } | { ok: false; reason: ResearchBlock | 'unknown_research' };
 export type RecallOutcome = { ok: true; view: CityView } | { ok: false; reason: RecallError };
@@ -1431,7 +1431,7 @@ export function createGame(deps: GameDeps): Game {
     const allianceId = fight?.trophies ? store.alliances.membership(rally.playerId)?.allianceId ?? null : null;
     if (fight && allianceId !== null) {
       alliance.addTrophies(allianceId, fight.trophies);
-      alliance.earnPoints(allianceId, 'boss', bossPoints(balance, fight.trophies), store.getPlayer(rally.playerId)?.name ?? '');
+      alliance.earnPoints(allianceId, 'boss', bossPoints(balance, fight.trophies), rally.playerId);
     }
 
     const outcome: BossReport['outcome'] = !fight ? 'gone' : !fight.killed ? 'lost' : armySize(fight.left) > 0 ? 'won' : 'draw';
@@ -1621,7 +1621,7 @@ export function createGame(deps: GameDeps): Game {
     if (fight && taken) store.saveFort(site.x, site.y, { allianceId, takenAt: at, guards: null });
     // Taken from its monsters, the fort brings points to the treasury (Р-143); taken from another alliance, none:
     // two friendly alliances passing a fort back and forth must not print points.
-    if (fight && taken && holderId === null && allianceId !== null) alliance.earnPoints(allianceId, 'fort', fortPoints(balance, site.type), leaderName);
+    if (fight && taken && holderId === null && allianceId !== null) alliance.earnPoints(allianceId, 'fort', fortPoints(balance, site.type), rally.playerId);
     else if (fight && holderId === null) store.saveFort(site.x, site.y, { allianceId: null, takenAt: null, guards: fight.defendersLeft[0] ?? {} });
 
     // The members of the holder who stood guard.
@@ -2537,7 +2537,7 @@ export function createGame(deps: GameDeps): Game {
         const result = buyShopLot(view.city, balance, item, count, view.now);
         if (!result.ok) return { ok: false, reason: result.reason };
         saveCity(playerId, result.city, view.now);
-        return { ok: true, view: { ...view, city: result.city }, items: result.items };
+        return { ok: true, view: { ...view, city: result.city }, items: result.items, reward: result.reward };
       });
     },
 
@@ -3547,7 +3547,7 @@ export function createGame(deps: GameDeps): Game {
         saveCity(playerId, result.city, view.now);
         // A goal taken by a member brings points to his alliance's treasury (Р-143).
         const membership = store.alliances.membership(playerId);
-        if (membership) alliance.earnPoints(membership.allianceId, 'event', goalPoints(baseBalance, index as number), store.getPlayer(playerId)?.name ?? '');
+        if (membership) alliance.earnPoints(membership.allianceId, 'event', goalPoints(baseBalance, index as number), playerId);
         return { ok: true, view: { ...view, city: result.city }, items: result.items };
       });
     },

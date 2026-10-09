@@ -29,6 +29,11 @@ export function utcDay(at: number): number {
   return Math.floor(at / DAY_MS);
 }
 
+/** The UTC week of the moment: weeks begin on Monday (day 0 of UTC time was a Thursday). */
+export function utcWeek(at: number): number {
+  return Math.floor((utcDay(at) + 3) / 7);
+}
+
 function counter(city: CityState, key: DailyCounter): number {
   return city[key] ?? 0;
 }
