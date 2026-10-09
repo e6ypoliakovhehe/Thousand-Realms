@@ -166,7 +166,7 @@ const bot =
         // The owner asks the bot for his panel (Р-116); the key goes after # and never reaches a server log.
         ownerPanel: (telegramId) =>
           config.ownerTelegramId > 0 && telegramId === config.ownerTelegramId && config.appUrl
-            ? `Панель владельца (ссылка с ключом, никому не пересылайте):\n${panelLink(config.appUrl, config.adminKey)}`
+            ? `Панель владельца (ссылка с ключом, никому не пересылайте):\n${panelLink(config.appUrl, config.adminKey)}\nПодарки из панели просят второй ключ: его печатает npm run admin -- panel на сервере.`
             : null,
       })
     : null;
@@ -290,7 +290,8 @@ const app = createApp({
     return buildDashboard(store.analyticsRows(), store.stats.rows(dayOf(at) - days + 1), at, days);
   },
   // Gifts in the mail from the panel (Р-144): through the watched store, so the players' pages hear of them at once.
-  gifts: ownerGifts(watched, balance, now),
+  // The owner hears of every sending at once: a leaked key cannot give out crystals quietly.
+  gifts: ownerGifts(watched, balance, now, { told: (text) => owner?.say(text) }),
   // Counted in the database; the owner hears of new kinds at most once an hour (npm run admin -- errors lists them):
   // the address takes no session, so a stranger could otherwise send the owner a message per made-up error.
   onClientError: (error) => {
