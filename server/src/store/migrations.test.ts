@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createCity } from '../../../shared/src/city.ts';
 import { loadBalance } from '../loadBalance.ts';
-import { MIGRATIONS, openStore } from './store.ts';
+import { MIGRATIONS } from './migrations.ts';
+import { openStore } from './store.ts';
 
 /**
  * Fingerprints of the migrations that have shipped. The owner's world has been built by them, so
