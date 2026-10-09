@@ -41,7 +41,7 @@ test('the steps of detail come with the building level, one at each threshold', 
 test('every tier names every colour', () => {
   for (const tier of TIERS) {
     for (const [key, value] of Object.entries(tier)) {
-      if (key === 'name' || key === 'from') continue;
+      if (key === 'name' || key === 'from' || typeof value === 'boolean') continue;
       assert.match(String(value), /^#[0-9A-Fa-f]{6}$/, `${tier.name}.${key}`);
     }
   }
@@ -54,4 +54,5 @@ test('the last castle level is the capital crowned: the same tier, gilded', () =
   assert.equal(tierOf(30).name, 'capital');
   assert.notEqual(tierOf(30).rampartTop, tierOf(29).rampartTop);
   assert.notEqual(tierOf(30).banner, tierOf(29).banner);
+  assert.equal(tierOf(30).everyBanner, true);
 });

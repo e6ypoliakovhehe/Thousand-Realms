@@ -28,6 +28,12 @@ export interface Tier {
   rampart: string;
   rampartShade: string;
   rampartTop: string;
+  /** Dressed corner stones on every house, in the richer tiers. */
+  quoin?: string;
+  /** A row of ornaments along every ridge, in the richer tiers. */
+  crest?: string;
+  /** Every house flies the banner, whatever its own level. */
+  everyBanner?: boolean;
 }
 
 export const TIERS: readonly Tier[] = [
@@ -86,23 +92,26 @@ export const TIERS: readonly Tier[] = [
     rampartTop: '#E2DCCE',
   },
   {
-    // Between the city and the capital: warm dressed sandstone, copper roofs gone green, bronze trim.
+    // Between the city and the capital, and plainly richer than the city: dark dressed granite with pale
+    // quoins, polished copper roofs with brass crests, bronze trim.
     name: 'fortress',
     from: 19,
-    wall: '#E4D8BE',
-    wallShade: '#C3B497',
-    base: '#9C8D72',
-    trim: '#9C7A3C',
-    roof: '#5E8A7C',
-    roofDark: '#486C61',
-    ridge: '#36534A',
+    wall: '#7F8289',
+    wallShade: '#62656C',
+    base: '#4A4D53',
+    trim: '#C9933F',
+    roof: '#C9803F',
+    roofDark: '#9E5E2A',
+    ridge: '#EBBE62',
     banner: '#B33A2E',
-    ground: '#D6CEBD',
-    groundDark: '#C7BEAB',
-    groundLight: '#E1DACB',
-    rampart: '#DDD2BA',
-    rampartShade: '#BBAD92',
-    rampartTop: '#EAE1CE',
+    ground: '#BFB8AA',
+    groundDark: '#B0A899',
+    groundLight: '#CCC5B7',
+    rampart: '#8A8D94',
+    rampartShade: '#6A6D74',
+    rampartTop: '#D8D5CC',
+    quoin: '#D8D5CC',
+    crest: '#EBBE62',
   },
   {
     name: 'capital',
@@ -125,8 +134,8 @@ export const TIERS: readonly Tier[] = [
 ];
 
 /**
- * The last castle level wears the capital crowned (Р-161): lapis roofs with gilded ridges, gilded crenellations
- * on every wall, royal purple banners, marble ground, and a golden crown over the keep. Still the capital tier,
+ * The last castle level wears the capital crowned (Р-161): gilded roofs and crenellations on every wall, gold
+ * quoins, royal purple banners on every house, marble ground, and a golden crown over the keep. Still the capital tier,
  * so everything that asks for the capital gets it; only the colours and the crown differ.
  */
 export const CROWN_LEVEL = 30;
@@ -134,16 +143,23 @@ const CAPITAL = TIERS[TIERS.length - 1]!;
 export const CROWNED: Tier = {
   ...CAPITAL,
   from: CROWN_LEVEL,
-  wall: '#F7F3EA',
+  wall: '#FBF8F1',
+  wallShade: '#E3DDD0',
+  base: '#C9C1B1',
   trim: '#D9AE45',
-  roof: '#2C3F72',
-  roofDark: '#1F2D54',
-  ridge: '#F0C24A',
+  roof: '#E3B23E',
+  roofDark: '#B98A26',
+  ridge: '#FFF0B0',
   banner: '#6E3A96',
-  ground: '#E4E0D6',
-  groundDark: '#D3CEC2',
-  groundLight: '#F0ECE3',
+  ground: '#E9E5DC',
+  groundDark: '#D9D4C8',
+  groundLight: '#F3F0E8',
+  rampart: '#F3EEE3',
+  rampartShade: '#D5CDBD',
   rampartTop: '#E9C55A',
+  quoin: '#E9C55A',
+  crest: '#FFF0B0',
+  everyBanner: true,
 };
 
 /** Building levels at which a step of detail is added: a chimney, the lower course, an annex, a banner. */
