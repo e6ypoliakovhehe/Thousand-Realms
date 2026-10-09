@@ -7,7 +7,6 @@ import {
   CITY,
   GATE_Y,
   MOAT_TO,
-  FILLER_SPOTS,
   FIXED_BUILDINGS,
   FIXED_SPOTS,
   FREE_SPOTS,
@@ -24,8 +23,6 @@ import {
   boundsOf,
   cityLanes,
   drawOrder,
-  fillerCount,
-  fillerHeight,
   insideCity,
   plotSpot,
   pickSpot,
@@ -113,14 +110,6 @@ test('buildings with a place of their own stand inside the octagon of the wall, 
       [b.left, b.bottom],
     ]) assert.ok(insideCity(x!, y!), `${building} keeps off the cut corners`);
   }
-  for (const f of FILLER_SPOTS) {
-    for (const [x, y] of [
-      [f.x, f.y],
-      [f.x + f.w, f.y],
-      [f.x + f.w, f.y + f.d],
-      [f.x, f.y + f.d],
-    ]) assert.ok(insideCity(x!, y!), `a filler house at ${f.x}:${f.y} is inside the city`);
-  }
   for (let plot = 0; plot < maxPlotCount(balance); plot++) {
     const b = box(plotSpot(plot));
     assert.ok(b.left >= YARD_FROM || b.top >= YARD_FROM, `plot ${plot} is beyond the moat`);
@@ -150,11 +139,7 @@ test('there is air between the places: no two closer than 0.8 tiles, the keep cl
       assert.ok(gap(FIXED_SPOTS[a], FIXED_SPOTS[b]) >= least - 1e-9, `${a} and ${b} have air between them`);
     }
   }
-  for (const f of FILLER_SPOTS) {
-    const fs: Spot = { x: f.x, y: f.y, size: Math.max(f.w, f.d), height: 1 };
-    for (const id of names) assert.ok(gap(fs, FIXED_SPOTS[id]) >= 0.2, `filler ${f.x}:${f.y} keeps off ${id}`);
-  }
-  // The places kept for buildings to come lie inside the wall, with the same air around them, and no filler house stands there.
+  // The places kept for buildings to come lie inside the wall, with the same air around them.
   for (const free of FREE_SPOTS) {
     for (const [x, y] of [
       [free.x, free.y],
@@ -163,15 +148,7 @@ test('there is air between the places: no two closer than 0.8 tiles, the keep cl
       [free.x, free.y + free.size],
     ]) assert.ok(insideCity(x!, y!), `the free place at ${free.x}:${free.y} is inside the city`);
     for (const id of names) assert.ok(gap(free, FIXED_SPOTS[id]) >= (id === 'castle' ? 1.5 : 0.8) - 1e-9, `the free place at ${free.x}:${free.y} keeps off ${id}`);
-    for (const f of FILLER_SPOTS) assert.ok(gap({ x: f.x, y: f.y, size: Math.max(f.w, f.d), height: 1 }, free) >= 0.2, `filler ${f.x}:${f.y} keeps off the free place`);
   }
-  assert.equal(fillerCount(1), 1);
-  assert.ok(fillerCount(12) > fillerCount(3));
-  assert.equal(fillerCount(30), FILLER_SPOTS.length);
-  // The fillers are of several kinds, and every kind has a height for the order of drawing.
-  assert.ok(new Set(FILLER_SPOTS.map((f) => f.kind)).size >= 4);
-  for (const f of FILLER_SPOTS) assert.ok(fillerHeight(f) > 0.5 && fillerHeight(f) < 3, `filler ${f.kind} has a sensible height`);
-  assert.ok(fillerHeight({ x: 0, y: 0, w: 0.8, d: 0.7, along: 'x', kind: 'tall' }) > fillerHeight({ x: 0, y: 0, w: 0.8, d: 0.7, along: 'x', kind: 'stall' }));
 });
 
 test('the yard grows outward as plots open, on both sides of the city, and more plots than listed still have a place', () => {
