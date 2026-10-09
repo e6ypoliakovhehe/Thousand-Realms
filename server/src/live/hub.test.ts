@@ -223,7 +223,7 @@ const march = (playerId: number, kind: March['kind'], from: [number, number], to
 
 test('the watched store tells who is touched by a march: its owner, the castle it goes to, the rally', () => {
   const live = recorder();
-  const store = watchStore(openStore(':memory:'), live);
+  const store = watchStore(openStore(':memory:'), live, balance);
   const city = createCity(balance, 0);
   store.createPlayerWithCity(1, 'Нападающий', city, 10, 10, 0);
   store.createPlayerWithCity(2, 'Цель', city, 60, 60, 0);
@@ -253,7 +253,7 @@ test('the watched store tells who is touched by a march: its owner, the castle i
 
 test('the watched store names the chunk only when the castle looks different on the map', () => {
   const live = recorder();
-  const store = watchStore(openStore(':memory:'), live);
+  const store = watchStore(openStore(':memory:'), live, balance);
   const city: CityState = createCity(balance, 0);
   store.createPlayerWithCity(1, 'Замок', city, 30, 40, 0);
   store.saveCity(1, city, 0);
