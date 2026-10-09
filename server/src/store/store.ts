@@ -428,13 +428,16 @@ export interface Store {
   /** Every fort that has been fought, with the tag of its holder's alliance. There are a few dozen at most. */
   forts(): ({ x: number; y: number; tag: string | null } & FortRecord)[];
 
-  /** Saves a report for the player and returns its id. Old reports beyond the limit are dropped. */
+  /** Saves a report for the player and returns its id. It stays until the player deletes it. */
   addReport(playerId: number, at: number, report: Report): number;
-  /** The player's latest reports, newest first. */
-  reportsOf(playerId: number, limit: number): StoredReport[];
-  /** Every report the player keeps, newest first. */
+  /** The player's latest reports, newest first; with `beforeId`, those older than that report. */
+  reportsOf(playerId: number, limit: number, beforeId?: number): StoredReport[];
+  /** Every report the player keeps, newest first. For the owner's tools, not for the game's requests. */
   allReportsOf(playerId: number): StoredReport[];
-  deleteReport(id: number): void;
+  /** How many reports the player keeps. */
+  countReports(playerId: number): number;
+  /** The player deletes his letters: ids that are not his are left alone. Returns how many went. */
+  deleteReports(playerId: number, ids: readonly number[]): number;
   /** Id of the player's newest report, or 0. */
   lastReportId(playerId: number): number;
 
@@ -579,9 +582,6 @@ export interface IdentityChangeRow {
 
 /** A code the bot heard is kept this long for its sender to open the game. */
 export const PENDING_INVITE_MS = 7 * 24 * 3600_000;
-
-/** A player keeps this many reports; older ones are deleted when a new one arrives. */
-export const REPORTS_KEPT = 30;
 
 type Row = Record<string, unknown>;
 
@@ -960,13 +960,12 @@ export function openStore(path: string): Store {
     };
   };
   const insertReport = db.prepare('INSERT INTO reports (player_id, created_at, data) VALUES (?, ?, ?)');
-  const trimReports = db.prepare(
-    `DELETE FROM reports WHERE player_id = ? AND id NOT IN
-       (SELECT id FROM reports WHERE player_id = ? ORDER BY id DESC LIMIT ?)`,
-  );
-  const selectReports = db.prepare('SELECT id, created_at, data FROM reports WHERE player_id = ? ORDER BY id DESC LIMIT ?');
-  const deleteReportById = db.prepare('DELETE FROM reports WHERE id = ?');
+  const selectReports = db.prepare('SELECT id, created_at, data FROM reports WHERE player_id = ? AND id < ? ORDER BY id DESC LIMIT ?');
+  const selectAllReports = db.prepare('SELECT id, created_at, data FROM reports WHERE player_id = ? ORDER BY id DESC');
+  const countReportsOf = db.prepare('SELECT COUNT(*) AS n FROM reports WHERE player_id = ?');
+  const deleteOwnReport = db.prepare('DELETE FROM reports WHERE id = ? AND player_id = ?');
   const selectLastReport = db.prepare('SELECT MAX(id) AS id FROM reports WHERE player_id = ?');
+  const toStoredReport = (row: Row): StoredReport => ({ id: Number(row.id), at: Number(row.created_at), report: JSON.parse(String(row.data)) as Report });
   const jsonOrNull = <T>(value: unknown): T | null => (value === null || value === undefined ? null : (JSON.parse(String(value)) as T));
   const selectDueMarch = db.prepare(
     // At the same instant a caravan that leaves a node is settled before one that arrives there.
@@ -1711,27 +1710,23 @@ export function openStore(path: string): Store {
     },
 
     addReport(playerId, at, report) {
-      return transaction(() => {
-        const id = Number(insertReport.run(playerId, at, JSON.stringify(report)).lastInsertRowid);
-        trimReports.run(playerId, playerId, REPORTS_KEPT);
-        return id;
-      });
+      return Number(insertReport.run(playerId, at, JSON.stringify(report)).lastInsertRowid);
     },
 
-    reportsOf(playerId, limit) {
-      return (selectReports.all(playerId, limit) as Row[]).map((row) => ({
-        id: Number(row.id),
-        at: Number(row.created_at),
-        report: JSON.parse(String(row.data)) as Report,
-      }));
+    reportsOf(playerId, limit, beforeId = Number.MAX_SAFE_INTEGER) {
+      return (selectReports.all(playerId, beforeId, limit) as Row[]).map(toStoredReport);
     },
 
     allReportsOf(playerId) {
-      return this.reportsOf(playerId, REPORTS_KEPT);
+      return (selectAllReports.all(playerId) as Row[]).map(toStoredReport);
     },
 
-    deleteReport(id) {
-      deleteReportById.run(id);
+    countReports(playerId) {
+      return Number((countReportsOf.get(playerId) as Row).n);
+    },
+
+    deleteReports(playerId, ids) {
+      return transaction(() => ids.reduce((sum, id) => sum + Number(deleteOwnReport.run(id, playerId).changes), 0));
     },
 
     lastReportId(playerId) {

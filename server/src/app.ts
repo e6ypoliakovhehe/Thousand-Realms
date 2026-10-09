@@ -32,6 +32,7 @@ import type {
   InvitesClaimResponse,
   InvitesMessageResponse,
   InvitesResponse,
+  DeleteReportsResponse,
   ReportsResponse,
   GiftsResponse,
 } from '../../shared/src/protocol.ts';
@@ -1049,7 +1050,18 @@ export function createApp(deps: AppDeps): Server {
 
       if (method === 'GET' && path === '/api/reports') {
         const session = requireSession(req);
-        return sendJson(res, 200, { reports: game.reports(session.playerId) } satisfies ReportsResponse);
+        const raw = url.searchParams.get('before');
+        // Not a whole number: an empty page, never a guess.
+        const before = raw === null ? undefined : /^\d{1,15}$/.test(raw) ? Number(raw) : 0;
+        return sendJson(res, 200, game.mailPage(session.playerId, before) satisfies ReportsResponse);
+      }
+
+      if (method === 'POST' && path === '/api/reports/delete') {
+        const session = requireSession(req);
+        const body = await readJsonBody(req);
+        const outcome = game.deleteReports(session.playerId, body.ids);
+        if (!outcome.ok) throw new HttpError(400, outcome.reason);
+        return sendJson(res, 200, { deleted: outcome.deleted } satisfies DeleteReportsResponse);
       }
 
       if (method === 'POST' && path === '/api/daily/chest') {

@@ -397,9 +397,47 @@ body.probe .screen {
 }
 
 .mail-read-all {
-  align-self: flex-end;
   min-height: 30px;
   font-size: 13px;
+}
+
+/* «Удалить прочитанные» on the left, «Прочитать все» on the right. */
+.mail-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.mail-actions > :first-child:not([hidden]) {
+  margin-right: auto;
+}
+
+.mail-more {
+  align-self: center;
+  min-height: 34px;
+  font-size: 13px;
+}
+
+/* A letter's «Удалить»: quiet until the first tap, then the alarm colour asks to tap again. */
+.mail-letter-action {
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.b-button.mail-delete {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.link-button.mail-confirm {
+  border-color: var(--alert);
+  color: var(--alert);
+}
+
+.b-button.mail-delete-confirm {
+  background: var(--alert);
+  color: #fff;
 }
 
 .mail-letter {

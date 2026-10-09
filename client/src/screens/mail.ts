@@ -1,6 +1,6 @@
 import { RESOURCE_IDS, TROOP_IDS } from '../../../shared/src/balance/types.ts';
 import type { Balance, ResourceId } from '../../../shared/src/balance/types.ts';
-import { formatAmount, formatDuration } from '../../../shared/src/format.ts';
+import { counted, formatAmount, formatDuration } from '../../../shared/src/format.ts';
 import type { GiftBag } from '../../../shared/src/gifts.ts';
 import type { GiftLetter, StoredReport } from '../../../shared/src/protocol.ts';
 import { ApiError } from '../api.ts';
@@ -66,6 +66,7 @@ const CLAIM_ERRORS: Record<string, string> = {
   no_gift: 'Такого письма нет.',
 };
 
+const LETTERS = ['письмо', 'письма', 'писем'] as const;
 const RETRY_MS = 5000;
 const SEEN_KEY = 'thegame.mailSeen';
 
@@ -108,6 +109,12 @@ export function createMailScreen(options: MailScreenOptions): MailScreen {
   let timer: ReturnType<typeof setInterval> | null = null;
   let filter: Filter = 'all';
   let reports: StoredReport[] = [];
+  /** Older letters wait on the server for «Показать ещё». */
+  let more = false;
+  let loadingMore = false;
+  let deleting = false;
+  /** A delete asks twice: the button that was tapped once waits for the second tap. */
+  let confirming: 'letter' | 'read' | null = null;
   let loadedReportId = -1;
   let loading = false;
   let failedAt = -Infinity;
@@ -136,6 +143,7 @@ export function createMailScreen(options: MailScreenOptions): MailScreen {
     button.type = 'button';
     button.addEventListener('click', () => {
       filter = id;
+      confirming = null;
       render();
     });
     tabButtons.set(id, button);
@@ -150,11 +158,27 @@ export function createMailScreen(options: MailScreenOptions): MailScreen {
     render();
     options.onUnread();
   });
+  const deleteRead = el('button', 'link-button mail-read-all', t('Удалить прочитанные'));
+  deleteRead.type = 'button';
+  deleteRead.addEventListener('click', () => {
+    const ids = shownReports().filter((r) => !isUnread(r.id)).map((r) => r.id);
+    if (confirming !== 'read') {
+      confirming = 'read';
+      render();
+      return;
+    }
+    void remove(ids);
+  });
+  const actions = el('div', 'mail-actions');
+  actions.append(deleteRead, readAll);
   const list = el('section', 'b-list mail-list');
+  const showMore = el('button', 'link-button mail-more', t('Показать ещё'));
+  showMore.type = 'button';
+  showMore.addEventListener('click', () => void loadMore());
   // The open letter takes the place of the list; «Назад» brings the list back.
   const letter = el('article', 'b-row report mail-letter');
   letter.hidden = true;
-  scroll.append(title, tabs, readAll, list, letter);
+  scroll.append(title, tabs, actions, list, showMore, letter);
   root.append(scroll);
 
   const isUnread = (id: number): boolean => id > seen.report && !seen.read.includes(id);
@@ -201,7 +225,12 @@ export function createMailScreen(options: MailScreenOptions): MailScreen {
     loading = true;
     const upTo = store.view().lastReportId;
     try {
-      reports = await api.reports();
+      const page = await api.reports();
+      // Letters loaded with «Показать ещё» stay below the fresh first page.
+      const oldest = page.reports.at(-1)?.id;
+      const tail = page.more && oldest !== undefined ? reports.filter((r) => r.id < oldest) : [];
+      reports = [...page.reports, ...tail];
+      if (tail.length === 0) more = page.more;
       loadedReportId = upTo;
       render();
       options.onUnread();
@@ -211,6 +240,48 @@ export function createMailScreen(options: MailScreenOptions): MailScreen {
       loading = false;
     }
   }
+
+  /** The next page of older letters. */
+  async function loadMore(): Promise<void> {
+    const oldest = reports.at(-1)?.id;
+    if (loadingMore || oldest === undefined) return;
+    loadingMore = true;
+    render();
+    try {
+      const page = await api.reports(oldest);
+      reports = [...reports, ...page.reports.filter((r) => r.id < oldest)];
+      more = page.more;
+    } catch {
+      // The button stays: another tap tries again.
+    } finally {
+      loadingMore = false;
+      render();
+    }
+  }
+
+  /** Deletes letters for good: the server keeps every letter until the player deletes it. */
+  async function remove(ids: number[]): Promise<void> {
+    confirming = null;
+    if (deleting || ids.length === 0) return render();
+    deleting = true;
+    render();
+    try {
+      await api.deleteReports(ids);
+      const gone = new Set(ids);
+      reports = reports.filter((r) => !gone.has(r.id));
+      if (typeof opened === 'number' && gone.has(opened)) opened = null;
+      seen = { ...seen, read: seen.read.filter((id) => !gone.has(id)) };
+      saveSeen(seen);
+    } catch {
+      // Nothing went: the letters stay where they were.
+    } finally {
+      deleting = false;
+      render();
+      options.onUnread();
+    }
+  }
+
+  const shownReports = (): StoredReport[] => reports.filter((stored) => filter === 'all' || groupOf(stored.report) === filter);
 
   async function loadGifts(): Promise<void> {
     if (loadingGifts || performance.now() - giftsFailedAt < RETRY_MS) return;
@@ -248,7 +319,9 @@ export function createMailScreen(options: MailScreenOptions): MailScreen {
     const gift = openedGift === null ? undefined : letters.find((l) => l.id === openedGift);
     if (!gift) openedGift = null;
     const reading = opened !== null || gift !== undefined;
-    for (const part of [title, tabs, readAll, list]) part.hidden = reading;
+    for (const part of [title, tabs, actions, list]) part.hidden = reading;
+    showMore.hidden = reading || !more || reports.length === 0;
+    showMore.disabled = loadingMore;
     letter.hidden = !reading;
     if (gift) return renderGift(gift);
     if (reading) return renderLetter(report ?? null);
@@ -257,8 +330,13 @@ export function createMailScreen(options: MailScreenOptions): MailScreen {
     list.textContent = '';
     const withNotice = announcement !== null && (filter === 'all' || filter === 'system');
     if (withNotice) list.append(row('i-info', t('Объявление'), 'plain', null, noticeUnread(), () => openLetter('notice')));
-    const shown = reports.filter((stored) => filter === 'all' || groupOf(stored.report) === filter);
+    const shown = shownReports();
     readAll.hidden = !(noticeUnread() || reports.some((r) => isUnread(r.id)));
+    const readCount = shown.filter((r) => !isUnread(r.id)).length;
+    deleteRead.hidden = readCount === 0;
+    deleteRead.disabled = deleting;
+    deleteRead.classList.toggle('mail-confirm', confirming === 'read');
+    setText(deleteRead, confirming === 'read' ? t`Удалить ${counted(readCount, LETTERS)}?` : t('Удалить прочитанные'));
     // Gifts still to take stand on top; the others take their place by time among the reports.
     const gifts = filter === 'all' || filter === 'system' ? letters : [];
     const waiting = gifts.filter(isWaiting);
@@ -369,6 +447,7 @@ export function createMailScreen(options: MailScreenOptions): MailScreen {
 
   function openLetter(which: number | 'notice'): void {
     opened = which;
+    confirming = null;
     markRead(which);
   }
 
@@ -416,6 +495,20 @@ export function createMailScreen(options: MailScreenOptions): MailScreen {
     age.dataset.at = String(stored.at);
     head.append(el('h3', '', text.title), age);
     for (const line of text.lines) letter.append(el('p', 'b-effect', line));
+    const action = el('div', 'b-action mail-letter-action');
+    const drop = el('button', `b-button mail-delete${confirming === 'letter' ? ' mail-delete-confirm' : ''}`, confirming === 'letter' ? t('Точно удалить?') : t('Удалить письмо'));
+    drop.type = 'button';
+    drop.disabled = deleting;
+    drop.addEventListener('click', () => {
+      if (confirming !== 'letter') {
+        confirming = 'letter';
+        render();
+        return;
+      }
+      void remove([stored.id]);
+    });
+    action.append(drop);
+    letter.append(action);
   }
 
   function tick(): void {

@@ -350,7 +350,7 @@ test('a scout called back keeps what he saw on the road so far', () => {
   assert.equal(w.game.reports(1).filter((r) => r.report.kind === 'explore').length, 1);
 });
 
-test('a scout sent to a tile writes a letter when he gets there; only the newest letters stay', () => {
+test('a scout sent to a tile writes a letter when he gets there; every letter stays', () => {
   const w = world();
   // To a place no road leads to: the letter names where he looked from.
   const route = scoutRoute(SEED, 50, 50, 13, 0);
@@ -364,7 +364,7 @@ test('a scout sent to a tile writes a letter when he gets there; only the newest
   w.clock.now = w.game.getCity(1).marches[0]!.returnAt!;
   w.game.processDue();
   assert.equal(w.game.reports(1).length, 1);
-  // Many trips: the mail keeps five letters of them, the newest.
+  // Many trips: every letter stays until the player deletes it.
   for (let i = 0; i < 7; i++) {
     scout = ok(w.game.sendExplore(1, 60 + i * 5, 90)).view.marches[0]!;
     w.clock.now = scout.arriveAt;
@@ -373,8 +373,8 @@ test('a scout sent to a tile writes a letter when he gets there; only the newest
     w.game.processDue();
   }
   const letters = w.game.reports(1).map((r) => r.report);
-  assert.equal(letters.length, 5);
-  assert.deepEqual(letters.map((r) => (r.kind === 'explore' ? r.x : -1)), [90, 85, 80, 75, 70]);
+  assert.equal(letters.length, 8);
+  assert.deepEqual(letters.map((r) => (r.kind === 'explore' ? r.x : -1)), [90, 85, 80, 75, 70, 65, 60, 13]);
   assert.ok(letters.every((r) => r.kind === 'explore' && !r.area && r.outcome === 'done'));
 });
 

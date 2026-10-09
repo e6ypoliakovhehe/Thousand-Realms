@@ -780,7 +780,7 @@ test('training, hunting and reports over HTTP: sessions, bad input and refusals'
 
   const reports = await fetch(`${base}/api/reports`, { headers: authed(token) });
   assert.equal(reports.status, 200);
-  assert.deepEqual(await reports.json(), { reports: [] });
+  assert.deepEqual(await reports.json(), { reports: [], more: false });
 
   // Attacks: one's own castle and empty land are refused; a newcomer's castle is shielded.
   const own = await post('/api/march/attack', { x: view.position.x, y: view.position.y });
@@ -971,6 +971,14 @@ test('a soldier is trained, sent on a hunt and the report is read, all over HTTP
   const other = await loginAs(1012, 'Сосед');
   const theirs = (await (await fetch(`${base}/api/reports`, { headers: authed(other) })).json()) as ReportsResponse;
   assert.deepEqual(theirs.reports, []);
+  // A letter stays until its owner deletes it; nobody else can.
+  const drop = (who: string, ids: unknown) =>
+    fetch(`${base}/api/reports/delete`, { method: 'POST', headers: { ...authed(who), 'content-type': 'application/json' }, body: JSON.stringify({ ids }) });
+  assert.deepEqual(await (await drop(other, [fought.lastReportId])).json(), { deleted: 0 });
+  assert.equal((await drop(token, 'all')).status, 400);
+  assert.deepEqual(await (await drop(token, [fought.lastReportId])).json(), { deleted: 1 });
+  const after = (await (await fetch(`${base}/api/reports`, { headers: authed(token) })).json()) as ReportsResponse;
+  assert.deepEqual(after, { reports: [], more: false });
   clock = NOW_MS;
 });
 

@@ -2,7 +2,6 @@ import { writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { loadBalance } from '../../server/src/loadBalance.ts';
-import { REPORTS_KEPT } from '../../server/src/store/store.ts';
 import type { Balance } from '../../shared/src/balance/types.ts';
 import { formatAmount, formatDuration } from '../../shared/src/format.ts';
 import { DEFAULT_LOAD, runLoad } from './bots.ts';
@@ -129,7 +128,7 @@ export function loadReport(result: LoadResult, balance: Balance, shields: boolea
   lines.push(`Замки: ${levels.join(', ')}.`);
   const reportNames: Record<string, string> = { hunt: 'охота', attack: 'нападение', defense: 'оборона', scout: 'разведка', scouted: 'замечен разведчик', reinforce: 'бой подкрепления' };
   const reports = Object.entries(result.reports).map(([kind, n]) => `${reportNames[kind] ?? kind} — ${fmt(n)}`);
-  lines.push(`Отчёты у игроков в конце (хранится не больше ${REPORTS_KEPT} на игрока): ${reports.join(', ') || 'нет'}.`);
+  lines.push(`Отчёты у игроков в конце (письма живут, пока игрок их не удалит): ${reports.join(', ') || 'нет'}.`);
   const marches = Object.entries(result.counts.marches).map(([kind, n]) => `${MARCH_NAMES[kind] ?? kind} — ${fmt(n)}`);
   lines.push(`Маршей в пути в конце: ${marches.join(', ') || 'нет'}. Тронутых ресурсных точек: ${fmt(result.counts.nodes)}.`);
   lines.push(

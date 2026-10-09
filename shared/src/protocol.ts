@@ -403,8 +403,14 @@ export interface StoredReport {
   report: Report;
 }
 
+/** A page of the mail, newest first. `more`: older letters wait for the next page (`?before=` the last id). */
 export interface ReportsResponse {
   reports: StoredReport[];
+  more: boolean;
+}
+
+export interface DeleteReportsResponse {
+  deleted: number;
 }
 
 /** A resource node that differs from its untouched state. */
