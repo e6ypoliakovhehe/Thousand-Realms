@@ -122,7 +122,7 @@ test('a block, a deleted chat message and the treasury are told to those they co
 const READS: Record<string, string[]> = {
   store: [
     'transaction', 'savepoint', 'backupTo', 'close',
-    'getPlayer', 'playerLang', 'getCity', 'isOccupied', 'countCastles', 'castlesIn', 'cityAt', 'playerAt', 'totalCastles', 'listPlayers', 'counts',
+    'getPlayer', 'playerLang', 'getCity', 'isOccupied', 'countCastles', 'castlesIn', 'cityAt', 'playerAt', 'totalCastles', 'copyTo', 'listPlayers', 'counts',
     'listSupport', 'getSupport', 'sanctions', 'listComplaints', 'chatMessage', 'crystals', 'crystalLedger', 'crystalFund', 'clientErrors',
     'starOrder', 'openStarOrdersSince', 'starPayments', 'starPayment', 'identityChanges', 'activeDaysSince', 'analyticsRows',
     'marchesOf', 'getMarch', 'countMarches', 'incomingAttacks', 'waitingRalliesAt', 'reinforcementsAt', 'marchesNear', 'nextDueMarch',

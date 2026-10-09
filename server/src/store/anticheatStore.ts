@@ -44,6 +44,17 @@ export interface TransferRow {
   army?: number;
 }
 
+/** Transfers of one kind from one player to another, summed by the storage: the search needs no single rows of them. */
+export interface TransferSum {
+  kind: Exclude<TransferKind, 'battle'>;
+  fromId: number;
+  toId: number;
+  /** How many transfers. */
+  count: number;
+  /** Their amounts together. */
+  amount: number;
+}
+
 export type SuspectStatus = 'new' | 'told' | 'ok';
 
 /** A pair the search found: `giverId` seems to feed `receiverId`. */
@@ -67,7 +78,11 @@ export interface AnticheatStore {
   /** Transfers to or from the player from `since`, newest first. */
   transfersOf(playerId: number, since: number, limit: number): TransferRow[];
   transfersSince(since: number): TransferRow[];
-  /** Every (player, network) seen from `since`. */
+  /** Battles from `since`, oldest first: the search reads each one, the loot and the losses matter. */
+  battlesSince(since: number): TransferRow[];
+  /** Every other transfer from `since`, summed per kind and pair (С-7): thousands of help taps make one row. */
+  transferSums(since: number): TransferSum[];
+  /** Every (player, network) seen from `since`: one row per pair in `player_nets`, kept beside the journal. */
   netsSince(since: number): { playerId: number; net: string }[];
   /** Who invited whom, and whether the inviter took a reward for him. */
   referrals(): { inviteeId: number; inviterId: number; rewarded: boolean }[];
@@ -87,7 +102,10 @@ export const TRANSFERS_KEPT_MS = 90 * 24 * 3600_000;
 /** A pair the search no longer finds is forgotten after this, unless the owner marked it. */
 export const SUSPECTS_KEPT_MS = 180 * 24 * 3600_000;
 
-/** The schema: one migration, see MIGRATIONS in store.ts. */
+/** The tables of the journal (Р-101): the copy of the database for Telegram goes without them (С-5). */
+export const JOURNAL_TABLES = ['action_log', 'transfers', 'player_nets'] as const;
+
+/** The schema: one migration, see MIGRATIONS in migrations.ts; `player_nets` came with a later one. */
 export const ANTICHEAT_SCHEMA = `
   -- What players do (Р-101): requests that change something, and logins. Kept 30 days.
   CREATE TABLE action_log (
@@ -134,6 +152,7 @@ export const ANTICHEAT_SCHEMA = `
 /** What a deleted account leaves behind here: nothing. */
 export const ERASE_ANTICHEAT = [
   'DELETE FROM action_log WHERE player_id = ?',
+  'DELETE FROM player_nets WHERE player_id = ?',
   'DELETE FROM transfers WHERE from_id = ?',
   'DELETE FROM transfers WHERE to_id = ?',
   'DELETE FROM suspects WHERE giver_id = ?',
@@ -205,7 +224,17 @@ export function createAnticheatStore(db: DatabaseSync): AnticheatStore {
     `SELECT ${TRANSFER_COLUMNS} FROM transfers WHERE (from_id = ? OR to_id = ?) AND at >= ? ORDER BY at DESC, id DESC LIMIT ?`,
   );
   const selectTransfersSince = db.prepare(`SELECT ${TRANSFER_COLUMNS} FROM transfers WHERE at >= ? ORDER BY at, id`);
-  const selectNets = db.prepare('SELECT DISTINCT player_id, net FROM action_log WHERE at >= ? AND net IS NOT NULL');
+  const selectBattlesSince = db.prepare(`SELECT ${TRANSFER_COLUMNS} FROM transfers WHERE at >= ? AND kind = 'battle' ORDER BY at, id`);
+  const selectTransferSums = db.prepare(
+    `SELECT kind, from_id, to_id, COUNT(*) AS n, SUM(amount) AS amount FROM transfers
+     WHERE at >= ? AND kind != 'battle' GROUP BY kind, from_id, to_id ORDER BY kind, from_id, to_id`,
+  );
+  const upsertNet = db.prepare(
+    `INSERT INTO player_nets (player_id, net, first_at, last_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT (player_id, net) DO UPDATE SET first_at = MIN(first_at, excluded.first_at), last_at = MAX(last_at, excluded.last_at)`,
+  );
+  const selectNets = db.prepare('SELECT player_id, net FROM player_nets WHERE last_at >= ? ORDER BY player_id, net');
+  const deleteOldNets = db.prepare('DELETE FROM player_nets WHERE last_at < ?');
   const selectReferrals = db.prepare('SELECT invitee_id, inviter_id, rewarded_at FROM referrals');
   const SUSPECT_COLUMNS = 'giver_id, receiver_id, score, reasons, first_at, last_at, status, ok_score';
   const selectSuspect = db.prepare(`SELECT ${SUSPECT_COLUMNS} FROM suspects WHERE giver_id = ? AND receiver_id = ?`);
@@ -225,6 +254,7 @@ export function createAnticheatStore(db: DatabaseSync): AnticheatStore {
   return {
     logAction(row) {
       insertAction.run(row.playerId, row.at, row.action.slice(0, 64), row.status, row.reason?.slice(0, 64) ?? null, row.net);
+      if (row.net !== null) upsertNet.run(row.playerId, row.net, row.at, row.at);
     },
 
     logTransfer(row) {
@@ -241,6 +271,20 @@ export function createAnticheatStore(db: DatabaseSync): AnticheatStore {
 
     transfersSince(since) {
       return (selectTransfersSince.all(since) as Row[]).map(toTransfer);
+    },
+
+    battlesSince(since) {
+      return (selectBattlesSince.all(since) as Row[]).map(toTransfer);
+    },
+
+    transferSums(since) {
+      return (selectTransferSums.all(since) as Row[]).map((row) => ({
+        kind: String(row.kind) as TransferSum['kind'],
+        fromId: Number(row.from_id),
+        toId: Number(row.to_id),
+        count: Number(row.n),
+        amount: Number(row.amount),
+      }));
     },
 
     netsSince(since) {
@@ -272,6 +316,7 @@ export function createAnticheatStore(db: DatabaseSync): AnticheatStore {
       let gone = Number(deleteOldActions.run(now - ACTIONS_KEPT_MS).changes);
       const extra = Number((countActions.get() as Row).n) - ACTIONS_MAX_ROWS;
       if (extra > 0) gone += Number(deleteExtraActions.run(extra - 1).changes);
+      gone += Number(deleteOldNets.run(now - ACTIONS_KEPT_MS).changes);
       gone += Number(deleteOldTransfers.run(now - TRANSFERS_KEPT_MS).changes);
       gone += Number(deleteOldSuspects.run(now - SUSPECTS_KEPT_MS).changes);
       return gone;

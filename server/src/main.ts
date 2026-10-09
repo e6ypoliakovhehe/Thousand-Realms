@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.ts';
 import { backupTime, listBackups, makeBackup, sendBackupToOwner } from './backup.ts';
@@ -409,23 +409,35 @@ setTimeout(housekeeping, 60_000).unref();
 
 // A copy of the database is put aside on a schedule: a broken disk or a bad update costs hours, not the world.
 const backupDir = resolve(rootDir, config.backupDir);
-function backup(): void {
+let copying = false;
+async function backup(): Promise<void> {
+  // The copy is written in a worker thread (С-5) and the game goes on; a copy still running is not doubled.
+  if (copying) return;
+  copying = true;
   try {
-    const result = makeBackup(store, backupDir, Date.now(), config.backupKeep);
+    const result = await makeBackup(store, backupDir, Date.now(), config.backupKeep, owner !== null);
     console.log(`Резервная копия: ${result.path} (${Math.round(result.bytes / 1024)} КБ)`);
-    if (owner) void sendBackupToOwner(owner, result.path, Date.now());
+    if (owner && result.telegram !== null) {
+      try {
+        await sendBackupToOwner(owner, result.telegram, Date.now());
+      } finally {
+        rmSync(result.telegram, { force: true });
+      }
+    }
   } catch (error) {
     console.error('Резервная копия не сделана:', error);
     owner?.alert('backup_failed', `Резервная копия не сделана: ${firstLine(error)}. Проверьте место на диске сервера.`);
+  } finally {
+    copying = false;
   }
 }
-const backupTimer = config.backupEveryHours > 0 ? setInterval(backup, config.backupEveryHours * 3_600_000) : null;
+const backupTimer = config.backupEveryHours > 0 ? setInterval(() => void backup(), config.backupEveryHours * 3_600_000) : null;
 // A server that is restarted more often than the interval would never make a copy:
 // at start one is made if the newest is older than the interval, or there is none.
 if (backupTimer && store.totalCastles() > 0) {
   const newest = listBackups(backupDir).pop();
   const madeAt = newest ? backupTime(newest) : null;
-  if (madeAt === null || Date.now() - madeAt >= config.backupEveryHours * 3_600_000) backup();
+  if (madeAt === null || Date.now() - madeAt >= config.backupEveryHours * 3_600_000) void backup();
 }
 
 // Close the database cleanly on Ctrl+C and on a stop signal from the host.

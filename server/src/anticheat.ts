@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { isIPv4, isIPv6 } from 'node:net';
 import type { Store } from './store/store.ts';
-import type { SuspectRow, TransferRow } from './store/anticheatStore.ts';
+import type { SuspectRow, TransferRow, TransferSum } from './store/anticheatStore.ts';
 
 /**
  * The search for second accounts that feed a main one (Р-101). It reads the journal of transfers
@@ -48,7 +48,10 @@ const SHIPPED_CAP = 6;
 const ACTIVE_DAYS_MIN = 3;
 
 export interface SearchInput {
+  /** Transfers read one by one: battles, whose loot and losses matter. Any other kind here counts as one transfer. */
   transfers: readonly TransferRow[];
+  /** The other transfers summed per kind and pair by the storage (С-7). */
+  sums: readonly TransferSum[];
   nets: readonly { playerId: number; net: string }[];
   referrals: readonly { inviteeId: number; inviterId: number; rewarded: boolean }[];
   /** player → days he came to the game in the window. */
@@ -109,12 +112,39 @@ export function findFeeders(input: SearchInput): Finding[] {
   /** Points a leader gave from the treasury to himself: the one way its points reach his own city. */
   const selfTaken = new Map<number, number>();
 
+  /** `count` transfers of a kind other than a battle from one player to another, `amount` together. */
+  const tally = (kind: TransferSum['kind'], fromId: number, toId: number, count: number, amount: number): void => {
+    if (fromId === toId) {
+      if (kind === 'points') selfTaken.set(fromId, (selfTaken.get(fromId) ?? 0) + amount);
+      return;
+    }
+    const facts = factsOf(fromId, toId);
+    if (kind === 'help') {
+      facts.helps += count;
+      helpsGiven.set(fromId, (helpsGiven.get(fromId) ?? 0) + count);
+    } else if (kind === 'reinforce') {
+      facts.reinforcements += count;
+      facts.soldiers += amount;
+    } else if (kind === 'points') {
+      facts.points += amount;
+      pointsGiven.set(fromId, (pointsGiven.get(fromId) ?? 0) + amount);
+    } else if (kind === 'ship') {
+      facts.shipments += count;
+      facts.shipped += amount;
+      shippedAll.set(fromId, (shippedAll.get(fromId) ?? 0) + amount);
+    } else if (kind === 'earn') {
+      facts.earned += amount;
+    }
+  };
+  for (const sum of input.sums) tally(sum.kind, sum.fromId, sum.toId, sum.count, sum.amount);
+
   for (const t of input.transfers) {
-    if (t.fromId === t.toId) {
-      if (t.kind === 'points') selfTaken.set(t.fromId, (selfTaken.get(t.fromId) ?? 0) + t.amount);
+    if (t.kind !== 'battle') {
+      tally(t.kind, t.fromId, t.toId, 1, t.amount);
       continue;
     }
-    if (t.kind === 'battle') {
+    if (t.fromId === t.toId) continue;
+    {
       if (t.amount > 0) {
         const facts = factsOf(t.fromId, t.toId);
         facts.raids++;
@@ -128,23 +158,6 @@ export function findFeeders(input: SearchInput): Finding[] {
       if (army > 0 && lost >= army * SUICIDE_ARMY_SHARE && (t.fromLost ?? 0) <= lost * SUICIDE_DEFENDER_SHARE) {
         factsOf(t.toId, t.fromId).suicides++;
       }
-    } else if (t.kind === 'help') {
-      factsOf(t.fromId, t.toId).helps++;
-      helpsGiven.set(t.fromId, (helpsGiven.get(t.fromId) ?? 0) + 1);
-    } else if (t.kind === 'reinforce') {
-      const facts = factsOf(t.fromId, t.toId);
-      facts.reinforcements++;
-      facts.soldiers += t.amount;
-    } else if (t.kind === 'points') {
-      factsOf(t.fromId, t.toId).points += t.amount;
-      pointsGiven.set(t.fromId, (pointsGiven.get(t.fromId) ?? 0) + t.amount);
-    } else if (t.kind === 'ship') {
-      const facts = factsOf(t.fromId, t.toId);
-      facts.shipments++;
-      facts.shipped += t.amount;
-      shippedAll.set(t.fromId, (shippedAll.get(t.fromId) ?? 0) + t.amount);
-    } else if (t.kind === 'earn') {
-      factsOf(t.fromId, t.toId).earned += t.amount;
     }
   }
 
@@ -252,16 +265,19 @@ export function searchInput(store: Store, now: number): SearchInput {
   const since = now - SEARCH_WINDOW_MS;
   const createdAt = new Map<number, number>();
   const activeDays = store.activeDaysSince(Math.floor(since / 86_400_000));
-  const transfers = store.anticheat.transfersSince(since);
+  // Battles come one by one, everything else summed per pair by the storage (С-7).
+  const transfers = store.anticheat.battlesSince(since);
+  const sums = store.anticheat.transferSums(since);
   const players = new Set<number>();
   for (const t of transfers) players.add(t.fromId).add(t.toId);
+  for (const t of sums) players.add(t.fromId).add(t.toId);
   const referrals = store.anticheat.referrals();
   for (const r of referrals) players.add(r.inviteeId).add(r.inviterId);
   for (const id of players) {
     const player = store.getPlayer(id);
     if (player) createdAt.set(id, player.createdAt);
   }
-  return { transfers, nets: store.anticheat.netsSince(now - NET_WINDOW_MS), referrals, activeDays, createdAt };
+  return { transfers, sums, nets: store.anticheat.netsSince(now - NET_WINDOW_MS), referrals, activeDays, createdAt };
 }
 
 /**

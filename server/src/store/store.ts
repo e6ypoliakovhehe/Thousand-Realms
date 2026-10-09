@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { Worker } from 'node:worker_threads';
 import type { ResourceBag, ResourceId, TroopBag } from '../../../shared/src/balance/types.ts';
 import { castleOrder, nextOrderEnd } from '../../../shared/src/city.ts';
 import type { CityState } from '../../../shared/src/city.ts';
@@ -543,6 +544,12 @@ export interface Store {
 
   /** Writes a whole, consistent copy of the database into a new file. The file must not exist. */
   backupTo(path: string): void;
+  /**
+   * Copies the database to `target` without stopping the game (С-5): a worker thread reads it over its
+   * own connection. With `telegram` given, a second copy without the journal of the anticheat is written
+   * there. A database in memory is copied on the spot.
+   */
+  copyTo(target: string, telegram?: string | null): Promise<void>;
 
   close(): void;
 }
@@ -594,6 +601,26 @@ export const PENDING_INVITE_MS = 7 * 24 * 3600_000;
 type Row = Record<string, unknown>;
 
 /** Opens the database, creating the file and the tables when needed. ':memory:' is for tests. */
+/** Runs `backupWorker.ts` for the copy and settles when it is done, or fails with its words. */
+function copyInWorker(path: string, target: string, telegram: string | null): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./backupWorker.ts', import.meta.url), { workerData: { path, target, telegram } });
+    let settled = false;
+    worker.once('message', (message: { ok: true } | { ok: false; error: string }) => {
+      settled = true;
+      if (message.ok) resolve();
+      else reject(new Error(message.error));
+    });
+    worker.once('error', (error) => {
+      settled = true;
+      reject(error);
+    });
+    worker.once('exit', (code) => {
+      if (!settled) reject(new Error(`backup worker exited with code ${code}`));
+    });
+  });
+}
+
 export function openStore(path: string): Store {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
@@ -2006,6 +2033,17 @@ export function openStore(path: string): Store {
     backupTo(path) {
       // The path goes into the statement as text: a quote in it is doubled, as SQL wants.
       db.exec(`VACUUM INTO '${path.replaceAll("'", "''")}'`);
+      // A copy is a quiet moment to fold the write-ahead log back into the file and give its room back.
+      db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    },
+
+    async copyTo(target, telegram = null) {
+      if (path === ':memory:') {
+        this.backupTo(target);
+        if (telegram !== null) this.backupTo(telegram);
+        return;
+      }
+      await copyInWorker(path, target, telegram);
       // A copy is a quiet moment to fold the write-ahead log back into the file and give its room back.
       db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
     },
