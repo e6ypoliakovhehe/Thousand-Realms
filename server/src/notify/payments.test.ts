@@ -25,7 +25,7 @@ function shop(
     const said = answer(method, params);
     return { ok: said.ok, result: said.result ?? null, description: said.description ?? '' };
   };
-  const payments = createPayments({ store, balance, call, now: () => clock.now, langOf: (id) => (id === 502 ? 'en' : 'ru'), selling });
+  const payments = createPayments({ store, balance, call, now: () => clock.now, langOf: (id) => (id === 502 ? 'en' : 'ru'), selling, takeBack: (chargeId) => game.refundStars(chargeId) });
   return { store, clock, game, calls, payments };
 }
 
@@ -218,12 +218,15 @@ test('a refund takes back the VIP points its crystals bought, and no more (Р-11
   assert.equal(store.getCity(501)!.city.vipPoints, before + bought, 'the speedup brought no points');
   // Points from coming to the game are his whatever happens to the payment.
   const after = store.getCity(501)!.city;
-  store.saveCity(501, { ...after, vipPoints: before + bought + 30 }, clock.now);
+  // The points leave through the rules of the city (С-9): a build that finished meanwhile is in when they do.
+  store.saveCity(501, { ...after, vipPoints: before + bought + 30, buildQueue: { building: 'wall', toLevel: 1, startedAt: clock.now, finishAt: clock.now + 1000 } }, clock.now);
+  clock.now += 2000;
   const back = await payments.refund('ch-1');
   assert.ok(back.ok);
   assert.equal(back.taken, PACK.crystals - sped.price - price);
   assert.equal(back.vipTaken, bought);
   assert.equal(store.getCity(501)!.city.vipPoints, before + 30);
+  assert.equal(store.getCity(501)!.city.buildings.wall, 1, 'the city was advanced and saved as the rules save it');
 });
 
 test('two refunds never take back the same VIP purchase twice (Р-118)', async () => {

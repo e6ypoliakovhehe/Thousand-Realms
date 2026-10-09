@@ -136,6 +136,7 @@ const payments =
         now,
         langOf: playerLang,
         selling: config.payments,
+        takeBack: (chargeId) => game.refundStars(chargeId),
       })
     : undefined;
 /** Money is never kept quiet: every message about a payment reaches the owner, and the log. */

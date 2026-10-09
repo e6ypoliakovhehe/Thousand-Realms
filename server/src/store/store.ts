@@ -9,7 +9,6 @@ import type { BossRecord } from '../../../shared/src/boss.ts';
 import type { FortRecord } from '../../../shared/src/forts.ts';
 import type { BattleHero } from '../../../shared/src/heroes.ts';
 import { NEVER } from '../../../shared/src/march.ts';
-import { removeVipPoints, vipPoints } from '../../../shared/src/vip.ts';
 import type { March, MarchKind, MarchState, NodeState, Point } from '../../../shared/src/march.ts';
 import type { Report, StoredReport } from '../../../shared/src/protocol.ts';
 import type { Outbox } from '../notify/telegram.ts';
@@ -350,10 +349,12 @@ export interface Store {
    * Marks a payment refunded and takes back its crystals: as many as are left, up to what it gave,
    * and none from an account made after the payment (the one that paid was deleted). Its crystals
    * already spent may have bought VIP points (Р-118): of the missing crystals, as many as the account
-   * spent on VIP since the payment, and no other refund has counted yet, are counted, and
-   * `pointsPerCrystal` points for each are taken back too, in the same transaction. Null when the payment is unknown or refunded already.
+   * spent on VIP since the payment, and no other refund has counted yet, are counted as `onVip`. The
+   * points they bought leave the city in the game (`refundStars`), within the same transaction: a city
+   * changes only through its rules (С-9). `accountId` is null when there was no account to take from.
+   * Null when the payment is unknown or refunded already.
    */
-  refundStarPayment(chargeId: string, at: number, pointsPerCrystal: number): { taken: number; vipTaken: number; payment: StarPayment } | null;
+  refundStarPayment(chargeId: string, at: number): { taken: number; onVip: number; accountId: number | null; payment: StarPayment } | null;
   /** Erases the player and everything that is his. His marches must be dealt with first. */
   deletePlayer(id: number): void;
   /**
@@ -1441,7 +1442,7 @@ export function openStore(path: string): Store {
       return starPaymentOf(selectStarPayment.get(chargeId) as Row | undefined);
     },
 
-    refundStarPayment(chargeId, at, pointsPerCrystal) {
+    refundStarPayment(chargeId, at) {
       return transaction(() => {
         const payment = starPaymentOf(selectStarPayment.get(chargeId) as Row | undefined);
         if (!payment || payment.refundedAt !== null) return null;
@@ -1454,12 +1455,10 @@ export function openStore(path: string): Store {
         const taken = same ? Math.min(payment.credited, store.crystals(accountId)) : 0;
         if (taken > 0) store.changeCrystals({ playerId: accountId, delta: -taken, reason: 'stars_refund', ref: chargeId, note: payment.orderId === null ? null : `заказ ${payment.orderId}`, at });
         // The crystals not found on the balance were spent; those spent on VIP since bought points (Р-118).
-        let vipTaken = 0;
-        const record = same ? store.getCity(accountId) : null;
-        if (record) {
+        let onVip = 0;
+        if (same) {
           // Each VIP purchase is counted by one refund at most: the oldest open ones first.
           let missing = payment.credited - taken;
-          let onVip = 0;
           for (const buy of selectVipBuysSince.all(accountId, payment.paidAt) as Row[]) {
             if (missing <= 0) break;
             const claim = Math.min(missing, Number(buy.open));
@@ -1467,13 +1466,9 @@ export function openStore(path: string): Store {
             missing -= claim;
             onVip += claim;
           }
-          const before = vipPoints(record.city);
-          const city = removeVipPoints(record.city, Math.floor(onVip * pointsPerCrystal));
-          vipTaken = before - vipPoints(city);
-          if (vipTaken > 0) store.saveCity(accountId, city, at);
         }
         markStarPaymentRefunded.run(at, taken, chargeId);
-        return { taken, vipTaken, payment: { ...payment, refundedAt: at, takenBack: taken } };
+        return { taken, onVip, accountId: same ? accountId : null, payment: { ...payment, refundedAt: at, takenBack: taken } };
       });
     },
 

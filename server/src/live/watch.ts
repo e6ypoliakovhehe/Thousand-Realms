@@ -461,8 +461,8 @@ export function watchStore(store: Store, live: Live, balance: Balance, fogs?: Fo
       if (playerId !== null) live.player(playerId);
       return outcome;
     },
-    refundStarPayment(chargeId, at, pointsPerCrystal) {
-      const refund = store.refundStarPayment(chargeId, at, pointsPerCrystal);
+    refundStarPayment(chargeId, at) {
+      const refund = store.refundStarPayment(chargeId, at);
       const playerId = refund ? paidPlayer(refund.payment.orderId, refund.payment.payerId) : null;
       if (playerId !== null) live.player(playerId);
       return refund;

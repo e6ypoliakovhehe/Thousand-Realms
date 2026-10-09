@@ -132,7 +132,7 @@ import { addItems, isCrystalPack, isItemTarget, itemDef, monsterDrop, openCrysta
 import type { OpenPacksBlock, UseBoostBlock, UseSpeedupsBlock, UseTeleportBlock } from '../../shared/src/items.ts';
 import { teleportTileBlock } from '../../shared/src/teleport.ts';
 import type { TeleportTileBlock } from '../../shared/src/teleport.ts';
-import { buyVipPoints } from '../../shared/src/vip.ts';
+import { buyVipPoints, removeVipPoints, vipPoints } from '../../shared/src/vip.ts';
 import type { VipBuyBlock } from '../../shared/src/vip.ts';
 import type { ShieldBlock, SpeedupBlock } from '../../shared/src/crystals.ts';
 import type { Lang } from '../../shared/src/i18n.ts';
@@ -155,7 +155,7 @@ import { createRallyActions } from './rallies.ts';
 import type { DmActions } from './dms.ts';
 import { ACCOUNT_ID_FROM } from './store/accountStore.ts';
 import { PENDING_INVITE_MS } from './store/store.ts';
-import type { InvitedFriend, Store } from './store/store.ts';
+import type { InvitedFriend, StarPayment, Store } from './store/store.ts';
 import type { TransferRow } from './store/anticheatStore.ts';
 import { findCastleSpot, findSpotInZone, findSpotNear } from './world/placement.ts';
 import { roadLandShare, landTravelMs, territoryOf } from '../../shared/src/territory.ts';
@@ -296,6 +296,8 @@ export type ItemOutcome =
   | { ok: true; view: CityView }
   | { ok: false; reason: UseSpeedupsBlock | OpenPacksBlock | UseBoostBlock | 'unknown_order' | 'under_attack' | 'army_out' };
 export type VipOutcome = { ok: true; view: CityView; price: number } | { ok: false; reason: VipBuyBlock | ShopBlock };
+/** What a Stars refund took back: crystals, VIP points, and the payment as it is written down now (С-9). */
+export type StarsRefund = { taken: number; vipTaken: number; payment: StarPayment };
 export type ShieldOutcome =
   | { ok: true; view: CityView; price: number }
   | { ok: false; reason: ShieldBlock | 'under_attack' | 'army_out' | ShopBlock };
@@ -452,6 +454,12 @@ export interface Game {
   buyShield(playerId: number, offer: unknown, maxPrice: unknown): ShieldOutcome;
   /** Buys the VIP points the shop offers at index `offer`, for crystals, at no more than `maxPrice` (Р-118). */
   buyVip(playerId: number, offer: unknown, maxPrice: unknown): VipOutcome;
+  /**
+   * The owner gives a Stars payment back (С-9): the store takes back the crystals and counts those spent
+   * on VIP since; the points they bought leave the city here, through its rules and `saveCity`, in the
+   * same transaction. Null when the payment is unknown or refunded already.
+   */
+  refundStars(chargeId: string): StarsRefund | null;
   /** Uses speedups of the inventory on a running order: `uses` is a list of `{ item, count }`. */
   useSpeedups(playerId: number, target: unknown, uses: unknown): ItemOutcome;
   /** Opens `count` resource packs of one kind from the inventory. */
@@ -2564,6 +2572,23 @@ export function createGame(deps: GameDeps): Game {
         if (!spendCrystals(playerId, result.price, 'vip', view.now)) return { ok: false, reason: 'not_enough_crystals' };
         saveCity(playerId, result.city, view.now);
         return { ok: true, view: loadView(playerId), price: result.price };
+      });
+    },
+
+    refundStars(chargeId) {
+      return act(() => {
+        const at = now();
+        const back = store.refundStarPayment(chargeId, at);
+        if (!back) return null;
+        let vipTaken = 0;
+        const stored = back.accountId !== null && back.onVip > 0 ? store.getCity(back.accountId) : null;
+        if (stored && back.accountId !== null) {
+          const city = advance(stored.city, balance, at);
+          const less = removeVipPoints(city, Math.floor(back.onVip * balance.vip.pointsPerCrystal));
+          vipTaken = vipPoints(city) - vipPoints(less);
+          if (vipTaken > 0) saveCity(back.accountId, less, at);
+        }
+        return { taken: back.taken, vipTaken, payment: back.payment };
       });
     },
 
