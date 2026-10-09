@@ -15,14 +15,14 @@ export type ReportTone = 'good' | 'bad' | 'plain';
 /** What a report is about: the mail sorts its letters by it. */
 export type ReportGroup = 'battle' | 'scout' | 'system';
 
-const KNOWN_REPORTS: readonly string[] = ['hunt', 'attack', 'defense', 'scout', 'scouted', 'explore', 'reinforce', 'plague', 'boss', 'fort', 'event'];
+const KNOWN_REPORTS: readonly string[] = ['hunt', 'attack', 'defense', 'scout', 'scouted', 'explore', 'reinforce', 'plague', 'boss', 'fort', 'event', 'ship'];
 const SOLDIERS = ['воин', 'воина', 'воинов'] as const;
 const ROUNDS = ['раунд', 'раунда', 'раундов'] as const;
 const PLAYERS = ['игрок', 'игрока', 'игроков'] as const;
 
 export function groupOf(report: Report): ReportGroup {
   if (report.kind === 'scout' || report.kind === 'scouted' || report.kind === 'explore') return 'scout';
-  if (report.kind === 'plague' || report.kind === 'event') return 'system';
+  if (report.kind === 'plague' || report.kind === 'event' || report.kind === 'ship') return 'system';
   return 'battle';
 }
 
@@ -316,6 +316,22 @@ export function describeReport(balance: Balance, report: Report): { title: strin
         title: t`Не взято: ${target}`,
         tone: 'bad',
         lines: [...lines, report.holderTag ? t('Защитники выстояли.') : t('Гарнизон поредел и не восстанавливается: следующий сбор добьёт остаток.')],
+      };
+    }
+
+    if (report.kind === 'ship') {
+      const cargo = bagText(balance, report.cargo) || t('ничего');
+      const place = t`Замок ${formatCoords(report.x, report.y)}`;
+      if (report.side === 'received') {
+        return { title: t`Ресурсы от игрока ${report.name}`, tone: 'good', lines: [t`Союзник прислал с рынка: ${cargo}.`, place] };
+      }
+      if (report.side === 'sent') {
+        return { title: t`Ресурсы доставлены: ${report.name}`, tone: 'good', lines: [t`Обоз довёз союзнику: ${cargo}. Он уже едет назад.`, place] };
+      }
+      return {
+        title: t('Обоз не доставил ресурсы'),
+        tone: 'plain',
+        lines: [t`Получатель больше не в вашем альянсе или переехал. Обоз везёт груз назад: ${cargo}.`, place],
       };
     }
 

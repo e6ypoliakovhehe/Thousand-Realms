@@ -60,7 +60,7 @@ export function quote(balance: Balance, feePct: number, give: ResourceId, get: R
   return Math.floor(worth / (balance.market.value[get] * 100) + 1e-9);
 }
 
-function isResource(value: unknown): value is ResourceId {
+export function isResource(value: unknown): value is ResourceId {
   return typeof value === 'string' && (RESOURCE_IDS as readonly string[]).includes(value);
 }
 
@@ -76,6 +76,7 @@ export function trade(city: CityState, balance: Balance, give: unknown, get: unk
   const got = quote(balance, terms.feePct, give, get, amount);
   if (got < 1) return { ok: false, reason: 'too_little', city: current };
   const resources = { ...current.resources, [give]: current.resources[give] - amount, [get]: current.resources[get] + got };
-  const market = { day: utcDay(now), given: givenToday(current, now) + amount };
+  const today = current.market?.day === utcDay(now);
+  const market = { day: utcDay(now), given: givenToday(current, now) + amount, ...(today && current.market?.sent ? { sent: current.market.sent } : {}) };
   return { ok: true, got, city: { ...current, resources, market } };
 }

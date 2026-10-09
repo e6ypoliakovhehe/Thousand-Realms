@@ -384,7 +384,7 @@ export interface Store {
   marchesOf(playerId: number): March[];
   /** One march by its id, whoever's it is. */
   getMarch(id: number): March | null;
-  /** Marches the player has out: caravans, armies (hunts, attacks, reinforcements and rallies together) and scouts have separate slots. */
+  /** Marches the player has out: caravans (gathering or carrying to an ally), armies (hunts, attacks, reinforcements and rallies together) and scouts have separate slots. */
   countMarches(playerId: number, group: 'gather' | 'army' | 'scout'): number;
   /** Attacks, rallies and scouts on their way to the castle on the tile. A rally is listed once: by its caller's march. */
   incomingAttacks(x: number, y: number): March[];
@@ -1433,7 +1433,7 @@ export function openStore(path: string): Store {
   const deleteMarchStmt = db.prepare('DELETE FROM marches WHERE id = ?');
   const postponeMarchStmt = db.prepare('UPDATE marches SET next_event_at = ? WHERE id = ?');
   const selectMarchesOf = db.prepare(`SELECT ${MARCH_COLUMNS} FROM marches WHERE player_id = ? ORDER BY id`);
-  const countCaravansOf = db.prepare("SELECT COUNT(*) AS n FROM marches WHERE player_id = ? AND kind = 'gather'");
+  const countCaravansOf = db.prepare("SELECT COUNT(*) AS n FROM marches WHERE player_id = ? AND kind IN ('gather', 'ship')");
   const selectMarchById = db.prepare(`SELECT ${MARCH_COLUMNS} FROM marches WHERE id = ?`);
   const countArmiesOf = db.prepare("SELECT COUNT(*) AS n FROM marches WHERE player_id = ? AND kind IN ('hunt', 'attack', 'reinforce', 'rally', 'forage')");
   const countScoutsOf = db.prepare("SELECT COUNT(*) AS n FROM marches WHERE player_id = ? AND kind = 'scout'");

@@ -3,6 +3,7 @@ import type { ItemBag, ResourceBag, TroopBag } from './balance/types.ts';
 import type { CityState, DemolishBlock, UpgradeBlock } from './city.ts';
 import type { TradeBlock } from './market.ts';
 import type { SecretShopBlock } from './secretShop.ts';
+import type { ShipBlock, ShipReport } from './shipment.ts';
 import type { IdentityBlock } from './identity.ts';
 import type { ForgeBlock, HeroBlock, HireBlock } from './heroes.ts';
 import type { Lang } from './i18n.ts';
@@ -393,7 +394,7 @@ export interface IncomingAttack {
 }
 
 /** Everything a player can find in the reports list. */
-export type Report = HuntReport | AttackReport | DefenseReport | ScoutReport | ScoutedReport | ExploreReport | ReinforceReport | PlagueReport | EventReport | BossReport | FortReport;
+export type Report = HuntReport | AttackReport | DefenseReport | ScoutReport | ScoutedReport | ExploreReport | ReinforceReport | PlagueReport | EventReport | BossReport | FortReport | ShipReport;
 
 export interface StoredReport {
   id: number;
@@ -698,6 +699,19 @@ export type ReinforceError =
   | 'no_troops'
   | 'march_size'
   | 'no_free_march';
+
+/** Error codes of POST /api/market/ship (Р-150): 400 for `bad_cargo`, 409 for the rest. */
+export type ShipError =
+  | ShipBlock
+  /** The tile is under the fog of war (Р-106). */
+  | 'fogged'
+  /** Every road there passes a gate another alliance holds (Р-128). */
+  | 'gates_shut'
+  | 'not_a_castle'
+  | 'own_castle'
+  /** The owner of the castle is not in the player's alliance. */
+  | 'not_ally'
+  | 'no_free_caravan';
 
 /** Error codes of POST /api/guest/dismiss with status 409. */
 export type DismissError = 'no_such_guest';

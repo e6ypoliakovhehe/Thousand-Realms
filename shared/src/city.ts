@@ -169,8 +169,11 @@ export interface CityState {
   event?: EventState;
   /** VIP points: they only grow, the level follows from them (see vip.ts). */
   vipPoints?: number;
-  /** The market: how much the player gave in trades on this UTC day (see market.ts). */
-  market?: { day: number; given: number };
+  /**
+   * The market on this UTC day: how much the player gave in trades (market.ts) and, kept apart, how much
+   * he sent to allies (`sent`, shipment.ts; absent in cities saved before Р-150).
+   */
+  market?: { day: number; given: number; sent?: number };
   /** The secret shop's assortment as it was rolled (see secretShop.ts). */
   secretShop?: SecretShopState;
   /** When the player last changed his identity (Р-148): the next change waits for its cooldown. */

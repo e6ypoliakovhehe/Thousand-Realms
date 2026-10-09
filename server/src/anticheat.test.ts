@@ -125,6 +125,22 @@ test('a leader who gives most of the alliance points to one member counts toward
   assert.deepEqual(findFeeders(input({ transfers: [gift(1, 600), gift(3, 600, 1), gift(4, 600, 2)], nets, createdAt, referrals })), []);
 });
 
+test('resources sent from the market mostly to one ally count toward a pair; a little, or sent to many, does not', () => {
+  const ship = (to: number, amount: number, i = 0): TransferRow => ({ at: T0 + i, kind: 'ship', fromId: 2, toId: to, amount });
+  const nets = [{ playerId: 1, net: 'n' }, { playerId: 2, net: 'n' }];
+  const createdAt = new Map([[1, 0], [2, 1]]);
+  // The shipments alone are no proof: allies send each other resources. With the same network they are.
+  assert.deepEqual(findFeeders(input({ transfers: [ship(1, 2000), ship(1, 2000, 1), ship(1, 2000, 2)], createdAt })), []);
+  const found = findFeeders(input({ transfers: [ship(1, 2000), ship(1, 2000, 1), ship(1, 2000, 2), ship(3, 500, 3)], nets, createdAt }));
+  assert.equal(found.length, 1);
+  assert.deepEqual([found[0]!.giverId, found[0]!.receiverId, found[0]!.transfer], [2, 1, 5]);
+  assert.match(found[0]!.reasons.join(' '), /отправил ему с рынка 3 раза ресурсов на 6 000 из 6 500/);
+  // Under the threshold, or spread over the alliance, it does not count.
+  assert.deepEqual(findFeeders(input({ transfers: [ship(1, 1000)], nets, createdAt })).flatMap((f) => f.reasons).filter((r) => r.includes('рынка')), []);
+  const spread = findFeeders(input({ transfers: [ship(1, 3000), ship(3, 3000, 1), ship(4, 3000, 2)], nets, createdAt }));
+  assert.equal(spread.some((f) => f.reasons.some((r) => r.includes('рынка'))), false);
+});
+
 test('the network fingerprint: one per network, nothing of the address in it, a new secret gives another', () => {
   const a = netKey('203.0.113.7', 's');
   assert.match(a!, /^[A-Za-z0-9_-]{16}$/);

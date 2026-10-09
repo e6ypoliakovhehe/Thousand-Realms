@@ -10,7 +10,7 @@ import type { SuspectRow, TransferRow } from './store/anticheatStore.ts';
  *
  * A pair is "giver → receiver". The score has two halves, and both must be there:
  * - the transfer: the receiver got something from the giver (loot, soldiers killed at his walls,
- *   help, an invitation reward);
+ *   help, resources sent from the market, an invitation reward);
  * - the same person: the two share a network, one invited the other, the giver plays but never
  *   defends, his army keeps dying at one castle, his account is younger.
  * A strong player farming a castle whose owner has left gets a transfer without the second half
@@ -41,6 +41,9 @@ const HELPS_MIN = 10;
 const REINFORCE_MIN = 2;
 /** Alliance points a leader gave one member (Р-143): from this many they count, if most of his gifts went to him. */
 const POINTS_MIN = 500;
+/** Resources one player sent another from the market (Р-150), at the market's prices: from this much they count, if most of his went to him. */
+const SHIPPED_MIN = 2000;
+const SHIPPED_CAP = 6;
 /** The giver came to the game on this many days of the window and still did not defend. */
 const ACTIVE_DAYS_MIN = 3;
 
@@ -74,9 +77,11 @@ interface PairFacts {
   reinforcements: number;
   soldiers: number;
   points: number;
+  shipments: number;
+  shipped: number;
 }
 
-const fresh = (): PairFacts => ({ raids: 0, freeRaids: 0, loot: 0, suicides: 0, helps: 0, reinforcements: 0, soldiers: 0, points: 0 });
+const fresh = (): PairFacts => ({ raids: 0, freeRaids: 0, loot: 0, suicides: 0, helps: 0, reinforcements: 0, soldiers: 0, points: 0, shipments: 0, shipped: 0 });
 const keyOf = (giver: number, receiver: number): string => `${giver}>${receiver}`;
 /** "1 раз", "3 раза", "5 раз". */
 function times(n: number): string {
@@ -98,6 +103,7 @@ export function findFeeders(input: SearchInput): Finding[] {
   const lootLost = new Map<number, number>();
   const helpsGiven = new Map<number, number>();
   const pointsGiven = new Map<number, number>();
+  const shippedAll = new Map<number, number>();
 
   for (const t of input.transfers) {
     if (t.fromId === t.toId) continue;
@@ -125,6 +131,11 @@ export function findFeeders(input: SearchInput): Finding[] {
     } else if (t.kind === 'points') {
       factsOf(t.fromId, t.toId).points += t.amount;
       pointsGiven.set(t.fromId, (pointsGiven.get(t.fromId) ?? 0) + t.amount);
+    } else if (t.kind === 'ship') {
+      const facts = factsOf(t.fromId, t.toId);
+      facts.shipments++;
+      facts.shipped += t.amount;
+      shippedAll.set(t.fromId, (shippedAll.get(t.fromId) ?? 0) + t.amount);
     }
   }
 
@@ -183,6 +194,13 @@ export function findFeeders(input: SearchInput): Finding[] {
     if (facts.points >= POINTS_MIN && facts.points / pointsAll >= ONLY_HIM_SHARE) {
       transfer += 2;
       reasons.push(`отдал ему ${fmt(facts.points)} очков альянса из ${fmt(pointsAll)}`);
+    }
+    // Resources sent from the market, most of them to one ally: like points, they count on top of the rest.
+    const shippedByGiver = shippedAll.get(giverId) ?? 0;
+    if (facts.shipped >= SHIPPED_MIN && facts.shipped / shippedByGiver >= ONLY_HIM_SHARE) {
+      // A direct gift of resources is the plainest way to feed a castle: each shipment weighs, up to a cap.
+      transfer += Math.min(2 + facts.shipments, SHIPPED_CAP);
+      reasons.push(`отправил ему с рынка ${times(facts.shipments)} ресурсов на ${fmt(facts.shipped)} из ${fmt(shippedByGiver)}`);
     }
     const invite = invitedBy.get(giverId);
     if (invite?.inviterId === receiverId) {

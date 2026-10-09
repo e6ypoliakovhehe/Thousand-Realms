@@ -1,4 +1,4 @@
-import type { Balance, GearSlot, HeroId, TroopBag } from '../../shared/src/balance/types.ts';
+import type { Balance, GearSlot, HeroId, ResourceBag, TroopBag } from '../../shared/src/balance/types.ts';
 import type { SpeedupTarget } from '../../shared/src/crystals.ts';
 import type { ItemTarget, ItemUse } from '../../shared/src/items.ts';
 import { getLang } from '../../shared/src/i18n.ts';
@@ -104,6 +104,8 @@ export interface Api {
   demolish(plot: number): Promise<CityResponse>;
   /** Gives the market `amount` of one resource for another; the answer says what came back. */
   trade(give: string, get: string, amount: number): Promise<TradeResponse>;
+  /** Sends resources from the market to the castle of an ally on tile (x, y) (Р-150). */
+  ship(x: number, y: number, cargo: ResourceBag): Promise<CityResponse>;
   /** Buys an item in the alliance shop for the player's own alliance points (Р-143). */
   buyAllianceItem(item: string): Promise<CityResponse>;
   /** The secret shop's current assortment: the server rolls a new one when the old one's time is over (Р-139). */
@@ -496,6 +498,9 @@ export function createApi(baseUrl = '', onNewRelease?: () => void, onLoggedOut?:
     },
     async trade(give, get, amount) {
       return track(await authed<TradeResponse>('/api/market/trade', { method: 'POST', body: JSON.stringify({ give, get, amount }) }));
+    },
+    async ship(x, y, cargo) {
+      return track(await authed<CityResponse>('/api/market/ship', { method: 'POST', body: JSON.stringify({ x, y, cargo }) }));
     },
     async buyAllianceItem(item) {
       return track(await authed<CityResponse>('/api/alliance-shop/buy', { method: 'POST', body: JSON.stringify({ item }) }));

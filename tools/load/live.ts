@@ -8,7 +8,7 @@ import { createEventParser } from '../../client/src/live.ts';
 import { CHUNKS_PER_SIDE, CHUNK_SIZE, DEFAULT_WORLD_SEED, MAP_SIZE } from '../../shared/src/map/constants.ts';
 import { tileAt } from '../../shared/src/map/generator.ts';
 import { OBJECT, RESOURCE_NODE_TYPES, tileObject, tileSubtype } from '../../shared/src/map/tiles.ts';
-import { NEVER } from '../../shared/src/march.ts';
+import { NEVER, isCaravanMarch } from '../../shared/src/march.ts';
 import type { CityResponse, LiveMapChange, LoginResponse } from '../../shared/src/protocol.ts';
 
 /**
@@ -234,7 +234,7 @@ async function main(): Promise<void> {
   async function act(bot: Bot): Promise<void> {
     const view = bot.view;
     if (!view) return;
-    const caravans = view.marches.filter((m) => m.kind === 'gather').length;
+    const caravans = view.marches.filter(isCaravanMarch).length;
     const node = bot.nodes[Math.floor(Math.random() * bot.nodes.length)];
     let answer: CityResponse | null = null;
     if (node && caravans === 0) answer = await call<CityResponse>(bot, 'send caravan', '/api/march/gather', { x: node.x, y: node.y });

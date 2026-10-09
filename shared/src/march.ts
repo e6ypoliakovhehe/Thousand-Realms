@@ -10,7 +10,8 @@ import type { Route } from './map/route.ts';
  * Marches on the world map as pure rules. A march crosses the ridges between the zones only through
  * their gates (Р-128): its road is a few straight rides between turning points (`via`), and inside
  * a zone it goes straight through any tile. Only a scout keeps to open ground (map/route.ts).
- * Seven kinds share the same stages: a caravan that gathers resources (this file), an army that
+ * Eight kinds share the same stages: a caravan that gathers resources (this file), a caravan that
+ * carries resources to an ally from the market (shipment.ts), an army that
  * gathers them the same way, only slower (forage.ts), an army that hunts monsters (hunt.ts), an army that attacks a castle and a scout who looks at one
  * (siege.ts), an army that goes to stand in an ally's castle (reinforce.ts), and the armies
  * of a rally that attack a castle together (rally.ts).
@@ -26,7 +27,7 @@ import type { Route } from './map/route.ts';
  */
 
 export type MarchState = 'going' | 'waiting' | 'gathering' | 'stationed' | 'returning';
-export type MarchKind = 'gather' | 'forage' | 'hunt' | 'attack' | 'scout' | 'reinforce' | 'rally';
+export type MarchKind = 'gather' | 'forage' | 'hunt' | 'attack' | 'scout' | 'reinforce' | 'rally' | 'ship';
 
 /** The time of an event that no clock brings: a stage that ends only when somebody ends it. */
 export const NEVER = 8_640_000_000_000_000;
@@ -34,6 +35,11 @@ export const NEVER = 8_640_000_000_000_000;
 /** An army: a march of soldiers that takes an army slot. Caravans and scouts are not; an army that gathers is. */
 export function isArmyMarch(march: { kind: MarchKind }): boolean {
   return march.kind === 'hunt' || march.kind === 'attack' || march.kind === 'reinforce' || march.kind === 'rally' || march.kind === 'forage';
+}
+
+/** A caravan: a march that takes a caravan slot. One that gathers, or one that carries a cargo to an ally (Р-150). */
+export function isCaravanMarch(march: { kind: MarchKind }): boolean {
+  return march.kind === 'gather' || march.kind === 'ship';
 }
 
 /** A march that loads at a resource node: a caravan or an army sent to gather (А-10). */
