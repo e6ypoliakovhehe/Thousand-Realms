@@ -8,7 +8,8 @@ import { createCity } from '../../../shared/src/city.ts';
 import type { CityState } from '../../../shared/src/city.ts';
 import type { March } from '../../../shared/src/march.ts';
 import { loadBalance } from '../loadBalance.ts';
-import { MIGRATIONS, openStore } from './store.ts';
+import { MIGRATIONS } from './migrations.ts';
+import { openStore } from './store.ts';
 import { FORT_SITES } from '../../../shared/src/forts.ts';
 
 /**
