@@ -213,6 +213,8 @@ const game = createGame({
       .readUInt32BE(0),
   // Nobody outside the server knows the weeks before the astrologers proclaim them.
   shopSeed: (playerId, window, refreshes) => createHmac('sha256', config.sessionSecret).update(`shop:${playerId}:${window}:${refreshes}`).digest().readUInt32BE(0),
+  // Nobody outside the server can tell the new name a player takes (Р-148).
+  identitySeed: (playerId, at) => createHmac('sha256', config.sessionSecret).update(`identity:${playerId}:${at}`).digest().readUInt32BE(0),
   weekSeed: (week) => createHmac('sha256', config.sessionSecret).update(`week:${week}`).digest().readUInt32BE(0),
   onWeekError: (week, error) => {
     console.error(`week ${week} could not be drawn or begun and will be tried again:`, error);
