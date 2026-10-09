@@ -281,7 +281,7 @@ async function main(args: string[]): Promise<void> {
     } else if (command === 'backup') {
       const dir = resolve(rootDir, process.env.BACKUP_DIR || 'data/backups');
       const keep = Number(process.env.BACKUP_KEEP || 12);
-      const result = makeBackup(store, dir, now, Number.isInteger(keep) && keep >= 1 ? keep : 12);
+      const result = await makeBackup(store, dir, now, Number.isInteger(keep) && keep >= 1 ? keep : 12);
       console.log(`Копия сделана: ${result.path} (${fmt(Math.round(result.bytes / 1024))} КБ). Копий в папке: ${listBackups(dir).length}.`);
       console.log('Чтобы вернуться к копии: остановите сервер, удалите рядом с базой файлы thegame.db-wal и thegame.db-shm,');
       console.log('положите копию на место файла базы и запустите сервер.');

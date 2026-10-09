@@ -76,6 +76,14 @@ export function checkUpgrade(livePath: string, copyPath: string, balance: Balanc
     try {
       const copy = new DatabaseSync(copyPath, { readOnly: true });
       toVersion = schemaVersion(copy);
+      // The networks of the players (С-7) were filled from the journal once: no pair of the journal may be missing.
+      const missingNets = Number(
+        (copy.prepare(
+          `SELECT COUNT(*) AS n FROM (SELECT DISTINCT player_id, net FROM action_log WHERE net IS NOT NULL) j
+           WHERE NOT EXISTS (SELECT 1 FROM player_nets p WHERE p.player_id = j.player_id AND p.net = j.net)`,
+        ).get() as { n: number }).n,
+      );
+      if (missingNets > 0) note('сети игроков', new Error(`${missingNets} пар из журнала действий нет в player_nets`));
       copy.close();
       const clock = { now };
       const game = createGame({

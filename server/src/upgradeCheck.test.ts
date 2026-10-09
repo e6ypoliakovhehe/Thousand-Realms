@@ -65,26 +65,27 @@ test('a world of the previous version is brought up to date in the copy only', (
     before.alliances.addMember(allianceId, 1, 5, NOW);
     before.alliances.addMember(allianceId, 2, 1, NOW);
     before.close();
-    // The last eight migrations are undone: the world as it was before refunds counted VIP purchases, before roads
+    // The last nine migrations are undone: the world as it was before refunds counted VIP purchases, before roads
     // through the gates, before the army denomination (it changes data, not the schema), before private conversations,
-    // before ranks R1–R5, before gifts in the mail, before avatars and before changes of identity.
+    // before ranks R1–R5, before gifts in the mail, before avatars, before changes of identity and before the table
+    // of the players' networks (С-7).
     const db = new DatabaseSync(live);
     db.exec(`
-      DROP TABLE identity_changes; ALTER TABLE referrals DROP COLUMN severed_at; DROP TABLE gift_letters; DROP TABLE gifts;
+      DROP TABLE player_nets; DROP TABLE identity_changes; ALTER TABLE referrals DROP COLUMN severed_at; DROP TABLE gift_letters; DROP TABLE gifts;
       UPDATE alliance_members SET rank = CASE rank WHEN '5' THEN 'leader' ELSE 'member' END;
       DROP TABLE alliance_points_log; ALTER TABLE alliances DROP COLUMN points;
       ALTER TABLE crystal_ledger DROP COLUMN refund_claimed;
       DROP TRIGGER march_boxes_insert; DROP TRIGGER march_boxes_update; ALTER TABLE marches DROP COLUMN via;
       DROP TABLE dm_chats; DROP TABLE dm_blocks;
       DROP TABLE player_avatars; DROP TABLE avatar_images; DROP TABLE avatar_complaints;
-      PRAGMA user_version = ${MIGRATIONS.length - 8};
+      PRAGMA user_version = ${MIGRATIONS.length - 9};
     `);
     db.close();
     const result = checkUpgrade(live, join(dir, 'copy.db'), balance, SEED, NOW);
     assert.equal(result.ok, true, result.problems.join('; '));
-    assert.equal(result.fromVersion, MIGRATIONS.length - 8);
+    assert.equal(result.fromVersion, MIGRATIONS.length - 9);
     assert.equal(result.toVersion, MIGRATIONS.length);
-    assert.equal(versionOf(live), MIGRATIONS.length - 8, 'the live world was not touched');
+    assert.equal(versionOf(live), MIGRATIONS.length - 9, 'the live world was not touched');
   });
 });
 
