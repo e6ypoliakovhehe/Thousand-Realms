@@ -26,6 +26,7 @@ const config: Config = {
   channelUrl: '',
   sessionSecret: 'live-secret',
   adminKey: 'live-admin-key-0123456789abcdef',
+  adminWriteKey: 'live-admin-write-key-0123456789',
   devAuth: false,
   dbPath: ':memory:',
   balancePath: '',

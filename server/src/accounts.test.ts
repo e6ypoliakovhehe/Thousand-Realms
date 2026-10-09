@@ -391,6 +391,7 @@ const config: Config = {
   channelUrl: '',
   sessionSecret: 'test-secret',
   adminKey: 'test-admin-key-0123456789abcdef',
+  adminWriteKey: 'test-admin-write-key-0123456789',
   devAuth: false,
   dbPath: ':memory:',
   balancePath: '',

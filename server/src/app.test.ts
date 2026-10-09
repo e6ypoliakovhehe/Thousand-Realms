@@ -33,7 +33,7 @@ import { openStore } from './store/store.ts';
 import { clearSky } from './clearSky.ts';
 import { dayOf } from './analytics.ts';
 import { buildDashboard } from './stats.ts';
-import { ownerGifts } from './gifts.ts';
+import { PANEL_CRYSTALS_PER_DAY, ownerGifts } from './gifts.ts';
 import type { Dashboard } from './stats.ts';
 import { createFeedback } from './feedback.ts';
 import type { FeedbackRow } from './store/feedbackStore.ts';
@@ -52,6 +52,7 @@ const config: Config = {
   channelUrl: '',
   sessionSecret: 'test-secret',
   adminKey: 'test-admin-key-0123456789abcdef',
+  adminWriteKey: 'test-admin-write-key-0123456789',
   devAuth: false,
   dbPath: ':memory:',
   balancePath: '',
@@ -344,6 +345,12 @@ test('a request target that is not a URL gets 400, not 500', async () => {
 test('config refuses to start without a session secret outside dev mode', () => {
   assert.throws(() => configFromEnv({}), /SESSION_SECRET/);
   assert.equal(configFromEnv({ DEV_AUTH: '1' }).devAuth, true);
+  // The panel's two keys (Р-151): made apart from one secret, never the same.
+  const dev = configFromEnv({ DEV_AUTH: '1' });
+  assert.notEqual(dev.adminWriteKey, dev.adminKey);
+  assert.ok(dev.adminWriteKey.length >= 24);
+  assert.throws(() => configFromEnv({ DEV_AUTH: '1', ADMIN_KEY: 'same-key-same-key-same-key-1', ADMIN_WRITE_KEY: 'same-key-same-key-same-key-1' }), /ADMIN_WRITE_KEY/);
+  assert.throws(() => configFromEnv({ DEV_AUTH: '1', ADMIN_WRITE_KEY: 'short' }), /ADMIN_WRITE_KEY/);
   // Dev login keeps the server on this computer unless HOST is set explicitly.
   assert.equal(configFromEnv({ DEV_AUTH: '1' }).host, '127.0.0.1');
   assert.equal(configFromEnv({ DEV_AUTH: '1', HOST: '0.0.0.0' }).host, '0.0.0.0');
@@ -1468,23 +1475,47 @@ test('a pinned module is kept under one spelling only: other spellings of its pa
   assert.equal(res.status, 404);
 });
 
-test('the owner sends a gift from the panel with its key; the player sees the letter and takes it once', async () => {
-  const panel = createApp({ config, game, balance, now, rootDir, stats: () => buildDashboard(store.analyticsRows(), store.stats.rows(0), now(), 7), gifts: ownerGifts(store, balance, now) });
+test('the owner sends a gift from the panel with both keys; the player sees the letter and takes it once', async () => {
+  const told: string[] = [];
+  const panel = createApp({
+    config,
+    game,
+    balance,
+    now,
+    rootDir,
+    stats: () => buildDashboard(store.analyticsRows(), store.stats.rows(0), now(), 7),
+    gifts: ownerGifts(store, balance, now, { told: (text) => told.push(text) }),
+  });
   await new Promise<void>((done) => panel.listen(0, '127.0.0.1', done));
   const url = `http://127.0.0.1:${(panel.address() as AddressInfo).port}`;
-  const owner = { 'x-admin-key': config.adminKey, 'content-type': 'application/json' };
+  const reader = { 'x-admin-key': config.adminKey, 'content-type': 'application/json' };
+  const owner = { ...reader, 'x-admin-write-key': config.adminWriteKey };
   try {
     const token = await loginAs(7676, 'Счастливчик');
     const form = { to: '7676', gift: 'gold=777 crystals=5', title: 'Компенсация', text: '', titleEn: '', textEn: '', hours: '' };
     assert.equal((await fetch(`${url}/api/admin/gifts`, { method: 'POST', body: JSON.stringify(form) })).status, 401);
+    // The link's key alone shows the numbers; giving out asks the second key, which the bot never sends.
+    const readOnly = await fetch(`${url}/api/admin/gifts`, { method: 'POST', headers: reader, body: JSON.stringify(form) });
+    assert.equal(readOnly.status, 401);
+    assert.deepEqual(await readOnly.json(), { error: 'write_key' });
+    assert.equal((await fetch(`${url}/api/admin/gifts`, { method: 'POST', headers: { ...reader, 'x-admin-write-key': config.adminKey }, body: JSON.stringify(form) })).status, 401);
     const wrong = await fetch(`${url}/api/admin/gifts`, { method: 'POST', headers: owner, body: JSON.stringify({ ...form, gift: 'mana=5' }) });
     assert.equal(wrong.status, 400);
     assert.match(((await wrong.json()) as { message: string }).message, /mana/);
+    // A day's worth of crystals is capped: a leaked key cannot flood the game, and nothing of the refused letter stays.
+    const flood = await fetch(`${url}/api/admin/gifts`, { method: 'POST', headers: owner, body: JSON.stringify({ ...form, gift: `crystals=${PANEL_CRYSTALS_PER_DAY + 1}` }) });
+    assert.equal(flood.status, 400);
+    assert.match(((await flood.json()) as { message: string }).message, /за сутки/);
+    assert.equal(store.gifts.list(10).length, 0);
+    assert.deepEqual(told, []);
     const sent = await fetch(`${url}/api/admin/gifts`, { method: 'POST', headers: owner, body: JSON.stringify(form) });
     assert.equal(sent.status, 200);
     const { id } = (await sent.json()) as { id: number };
-    const listed = (await (await fetch(`${url}/api/admin/gifts`, { headers: owner })).json()) as { gifts: { id: number }[]; ids: string[] };
+    assert.equal(told.length, 1);
+    assert.match(told[0]!, new RegExp(`№${id}: gold=777 crystals=5 — 1 игрокам`));
+    const listed = (await (await fetch(`${url}/api/admin/gifts`, { headers: reader })).json()) as { gifts: { id: number; source: string }[]; ids: string[] };
     assert.equal(listed.gifts[0]!.id, id);
+    assert.equal(listed.gifts[0]!.source, 'panel');
 
     const city = (await (await fetch(`${base}/api/city`, { headers: authed(token) })).json()) as CityResponse;
     assert.deepEqual(city.gifts, { waiting: 1, last: id });
@@ -1499,9 +1530,10 @@ test('the owner sends a gift from the panel with its key; the player sees the le
     const again = await claim();
     assert.equal(again.status, 409);
     assert.deepEqual(await again.json(), { error: 'claimed' });
+    assert.equal((await fetch(`${url}/api/admin/gifts/close`, { method: 'POST', headers: reader, body: JSON.stringify({ id }) })).status, 401);
     assert.equal((await fetch(`${url}/api/admin/gifts/close`, { method: 'POST', headers: owner, body: JSON.stringify({ id }) })).status, 200);
     // The game's own server sends no gifts: the panel's addresses are not there.
-    assert.equal((await fetch(`${base}/api/admin/gifts`, { headers: owner })).status, 404);
+    assert.equal((await fetch(`${base}/api/admin/gifts`, { headers: reader })).status, 404);
   } finally {
     await new Promise<void>((resolve) => panel.close(() => resolve()));
   }

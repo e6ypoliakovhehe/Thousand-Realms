@@ -154,8 +154,26 @@ export interface OwnerGifts {
 
 /** Sendings the panel lists. */
 const PANEL_GIFTS = 20;
+/** Crystals the panel may give out in a day, all letters together: a leaked key cannot flood the game with them. */
+export const PANEL_CRYSTALS_PER_DAY = 20_000;
+/** Sendings looked at for the day's count: the panel is used by one person, this many a day is already a flood. */
+const PANEL_DAY_LOOKBACK = 200;
+const DAY_MS = 24 * 3_600_000;
 
-export function ownerGifts(store: Store, balance: Balance, now: () => number): OwnerGifts {
+export interface OwnerGiftsDeps {
+  /** Told, in words for the owner, about every sending from the panel: the bot writes it to him. */
+  told?: (text: string) => void;
+}
+
+/** Crystals the panel has given out in the last day, the sending with `id` included. */
+function panelCrystalsToday(store: Store, now: number): number {
+  return store.gifts
+    .list(PANEL_DAY_LOOKBACK)
+    .filter(({ gift }) => gift.source === 'panel' && gift.createdAt > now - DAY_MS)
+    .reduce((sum, { gift, letters }) => sum + (gift.bag.crystals ?? 0) * letters, 0);
+}
+
+export function ownerGifts(store: Store, balance: Balance, now: () => number, deps: OwnerGiftsDeps = {}): OwnerGifts {
   const words = (value: unknown): string => (typeof value === 'string' ? value : '');
   return {
     list() {
@@ -179,11 +197,26 @@ export function ownerGifts(store: Store, balance: Balance, now: () => number): O
       const bag = parseGiftBag(balance, words(body.gift).split(/\s+/).filter(Boolean));
       const hoursText = words(body.hours).trim();
       const hours = hoursText === '' ? null : Number(hoursText);
-      const sent = sendGift(
-        store,
-        balance,
-        { to, bag, hours, ru: { title: words(body.title), text: words(body.text) }, en: { title: words(body.titleEn), text: words(body.textEn) } },
-        now(),
+      const at = now();
+      // The day's crystals are counted with the letters written, in the same transaction: too many, and nothing is sent.
+      const sent = store.transaction(() => {
+        const made = sendGift(
+          store,
+          balance,
+          { to, bag, hours, source: 'panel', ru: { title: words(body.title), text: words(body.text) }, en: { title: words(body.titleEn), text: words(body.textEn) } },
+          at,
+        );
+        const today = panelCrystalsToday(store, at);
+        if (today > PANEL_CRYSTALS_PER_DAY) {
+          throw new GiftError(
+            `Из панели за сутки можно раздать не больше ${PANEL_CRYSTALS_PER_DAY} кристаллов, с этим письмом вышло бы ${today}. Больше — через npm run admin -- gift на сервере`,
+          );
+        }
+        return made;
+      });
+      const who = to === 'all' ? `всем (${sent.players.length})` : `${sent.players.length} игрокам`;
+      deps.told?.(
+        `Из панели владельца ушёл подарок №${sent.id}: ${giftWords(bag)} — ${who}, «${words(body.title).trim().slice(0, GIFT_TITLE_MAX)}». Если это не вы — закройте его (gift off ${sent.id}) и смените ADMIN_WRITE_KEY в .env.`,
       );
       return { id: sent.id, players: sent.players.length, missing: sent.missing };
     },
