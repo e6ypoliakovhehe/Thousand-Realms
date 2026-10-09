@@ -212,6 +212,11 @@ export interface GameDeps {
   identitySeed?: (playerId: number, at: number) => number;
   /** Told about a city whose finished orders could not be written down. It is looked at again later. */
   onNoticeError?: (playerId: number, error: unknown) => void;
+  /**
+   * A pass over the due events ran out of its budget (Р-157) with events still due: the server
+   * schedules the next pass soon, between the requests. Absent = the next request or tick continues.
+   */
+  resumeDue?: () => void;
   /** The link that opens the game with a start parameter; absent or null while the bot is unknown. */
   gameLink?: (startParam: string) => string | null;
   /** Sends the codes of e-mail login (Р-092). Absent = no mail. */
@@ -476,8 +481,12 @@ export interface Game {
   claimLogin(playerId: number): LoginOutcome;
   /** Castles and touched resource nodes of a chunk as the given player sees them. */
   mapState(cx: number, cy: number, viewerId: number): MapStateResponse;
-  /** Settles every march event whose time has come. Safe to call as often as needed. */
-  processDue(): void;
+  /**
+   * Settles the events whose time has come, for at most `budgetMs` (Р-157); true when events are
+   * still due. Every pass settles at least one event, so a budget of 0 settles exactly one. Safe to
+   * call as often as needed.
+   */
+  processDue(budgetMs?: number): boolean;
   /** Writes down the play time counted in memory since the last call (stats.ts). The server calls it every minute and on stop. */
   flushPlaytime(): void;
   /** The player opened the shop of crystals: the first time is a step of the panel's funnel. */
@@ -497,6 +506,8 @@ const PLACEMENT_ATTEMPTS = 5;
 const BANNER_COUNT = 5;
 /** A march event that failed is tried again after this pause, so one bad event never blocks the rest. */
 const EVENT_RETRY_MS = 60_000;
+/** How long one pass over the due events may take before the rest is left to the next pass (Р-157). */
+const DUE_BUDGET_MS = 50;
 const REPORTS_SHOWN = 20;
 /** Letters with gifts the mail shows (Р-144): those still to take and the latest taken ones. */
 const GIFT_LETTERS_SHOWN = 30;
@@ -629,15 +640,15 @@ export function createGame(deps: GameDeps): Game {
     countCastles: (x0: number, y0: number, x1: number, y1: number) => store.countCastles(x0, y0, x1, y1),
   };
 
-  /**
-   * What the player sees of the map (Р-106): the land around his castle and his allies' castles,
-   * and whatever his scouts and theirs have seen. Counted on every look: allies come and go.
-   */
   /** The road of a scout round mountains and water (Р-106): the map and the march's ends decide it. */
   function roadOf(march: Pick<March, 'kind' | 'nodeLevel' | 'fromX' | 'fromY' | 'toX' | 'toY'>): Route {
     return scoutRoad(worldSeed, baseBalance, march);
   }
 
+  /**
+   * What the player sees of the map (Р-106): the land around his castle and his allies' castles,
+   * and whatever his scouts and theirs have seen. Counted on every look: allies come and go.
+   */
   function fogOf(playerId: number): Fog {
     const fog = emptyFog();
     const membership = store.alliances.membership(playerId);
@@ -1247,6 +1258,13 @@ export function createGame(deps: GameDeps): Game {
     return there && alliance.allied(march.playerId, there.playerId) ? 'reinforce' : 'rally';
   }
 
+  /** The corners of a scout's road as points, the start first. */
+  function roadStops(route: Route): Point[] {
+    const stops: Point[] = [];
+    for (let i = 0; i + 1 < route.points.length; i += 2) stops.push({ x: route.points[i]!, y: route.points[i + 1]! });
+    return stops;
+  }
+
   /**
    * A march about to set out over the land of its owner's alliance (Р-087): the part of the way over
    * that land goes faster. Counted once, with the land as it is at the departure, so a march never
@@ -1263,11 +1281,13 @@ export function createGame(deps: GameDeps): Game {
     const forts = fortFlags();
     if (store.alliances.flagsOf(allianceId).length === 0 && !forts.some((flag) => flag.allianceId === allianceId)) return march;
     const r = balance.territory.flagRadius;
-    const xs = [march.fromX, march.toX, ...(march.via ?? []).map((p) => p.x)];
-    const ys = [march.fromY, march.toY, ...(march.via ?? []).map((p) => p.y)];
+    // A scout keeps to his road round mountains and water (Р-106): his share of the land is counted along it.
+    const stops = march.kind === 'scout' ? roadStops(roadOf(march)) : [{ x: march.fromX, y: march.fromY }, ...(march.via ?? []), { x: march.toX, y: march.toY }];
+    const xs = stops.map((p) => p.x);
+    const ys = stops.map((p) => p.y);
     const flags = [...store.alliances.flagsIn(Math.min(...xs) - r, Math.min(...ys) - r, Math.max(...xs) + r, Math.max(...ys) + r), ...forts];
     const land = territoryOf(balance, flags, homeward ? march.arriveAt : march.departAt);
-    const share = roadLandShare(land, allianceId, { x: march.fromX, y: march.fromY }, { x: march.toX, y: march.toY }, march.via);
+    const share = roadLandShare(land, allianceId, stops[0]!, stops[stops.length - 1]!, stops.slice(1, -1));
     if (share === 0) return march;
     const travel = landTravelMs(balance, march.arriveAt - march.departAt, share);
     if (homeward) return { ...march, departAt: march.arriveAt - travel, returnAt: march.arriveAt + travel, nextEventAt: march.arriveAt + travel };
@@ -1583,8 +1603,16 @@ export function createGame(deps: GameDeps): Game {
   /** Until when a failed beginning of a week or end of an event is not tried again. */
   let calendarRetryAt = 0;
 
-  function processDue(): void {
+  /**
+   * Settles what is due, strictly in the order of time, for at most `budgetMs` of the clock (Р-157):
+   * a request of a player waits for this pass, so a long catch-up after a stop is cut into slices and
+   * the rest is continued by `deps.resumeDue` or the next pass. Every pass settles at least one
+   * event, so a budget of 0 settles exactly one. Returns true when events are still due.
+   */
+  function processDue(budgetMs = DUE_BUDGET_MS): boolean {
     const at = now();
+    const outOfTime = (): boolean => now() - at >= budgetMs;
+    let more = false;
     // Whatever a request of a player left to be told goes out first.
     flushOutbox();
     prepareWeeks(at);
@@ -1610,6 +1638,10 @@ export function createGame(deps: GameDeps): Game {
           deps.onEventError?.(due, error);
         }
         flushOutbox();
+        if (outOfTime()) {
+          more = true;
+          break;
+        }
         continue;
       }
       // A week or an event that failed waits a minute before the next try: retrying it every
@@ -1626,6 +1658,10 @@ export function createGame(deps: GameDeps): Game {
           break;
         }
         flushOutbox();
+        if (outOfTime()) {
+          more = true;
+          break;
+        }
         continue;
       }
       if (pending && weekBoundary <= at) {
@@ -1639,14 +1675,18 @@ export function createGame(deps: GameDeps): Game {
           break;
         }
         flushOutbox();
+        if (outOfTime()) {
+          more = true;
+          break;
+        }
         continue;
       }
       break;
     }
     useRulesOf(at);
     // Cities whose order has ended are brought up to date, so their owners hear of it
-    // even if nobody asks for the city for days.
-    for (let due = store.nextCityNotice(at); due !== null; due = store.nextCityNotice(at)) {
+    // even if nobody asks for the city for days. They wait while march events are still due.
+    for (let due = more ? null : store.nextCityNotice(at); due !== null; due = store.nextCityNotice(at)) {
       const playerId = due;
       try {
         store.transaction(() => {
@@ -1664,7 +1704,13 @@ export function createGame(deps: GameDeps): Game {
         deps.onNoticeError?.(playerId, error);
       }
       flushOutbox();
+      if (outOfTime()) {
+        more = true;
+        break;
+      }
     }
+    if (more) deps.resumeDue?.();
+    return more;
   }
 
   /** The march as its owner sees it. A march to a castle also carries the name of the castle's owner. */
@@ -1680,7 +1726,7 @@ export function createGame(deps: GameDeps): Game {
       return {
         ...view,
         // A boss is named by the table, a fort by the map, in Russian: the client translates them.
-        targetName: bossLevel !== null ? bossOf(balance, bossLevel).name : site ? FORT_NAMES[site.type] : (store.cityAt(x, y)?.name ?? ''),
+        targetName: bossLevel !== null ? bossOf(balance, bossLevel).name : site ? FORT_NAMES[site.type] : (store.playerAt(x, y)?.name ?? ''),
         ...(bossLevel !== null ? { targetBoss: true as const } : {}),
         ...(site ? { targetFort: true as const } : {}),
         ...(rally ? { rallyLeader: store.getPlayer(rally.playerId)?.name ?? '', rallyX: x, rallyY: y } : {}),
@@ -1696,7 +1742,7 @@ export function createGame(deps: GameDeps): Game {
     if (isExplorer(march)) return view;
     const site = march.kind === 'reinforce' ? fortSiteAt(march.toX, march.toY) : null;
     if (site) return { ...view, targetName: FORT_NAMES[site.type], targetFort: true };
-    return { ...view, targetName: store.cityAt(march.toX, march.toY)?.name ?? '' };
+    return { ...view, targetName: store.playerAt(march.toX, march.toY)?.name ?? '' };
   }
 
   /** The hero the player named for a march, checked. No name means the army goes without one. */

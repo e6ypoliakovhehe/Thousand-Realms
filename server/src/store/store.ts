@@ -275,6 +275,8 @@ export interface Store {
   castlesIn(x0: number, y0: number, x1: number, y1: number, now: number): StoredCastle[];
   /** The castle on the tile, or null if there is none. */
   cityAt(x: number, y: number): CityOnTile | null;
+  /** Whose castle stands on the tile, without reading the city: a name on a march is all that is needed. */
+  playerAt(x: number, y: number): { playerId: number; name: string } | null;
   totalCastles(): number;
   /** Players with their castles, the most recently seen first. For the admin tool. */
   listPlayers(limit: number): PlayerOnList[];
@@ -833,6 +835,7 @@ export function openStore(path: string): Store {
   const selectCityAt = db.prepare(
     'SELECT c.player_id, p.name, c.state FROM cities c JOIN players p ON p.id = c.player_id WHERE c.x = ? AND c.y = ?',
   );
+  const selectPlayerAt = db.prepare('SELECT c.player_id, p.name FROM cities c JOIN players p ON p.id = c.player_id WHERE c.x = ? AND c.y = ?');
   const insertCity = db.prepare(
     `INSERT INTO cities (player_id, x, y, castle_level, castle_next_level, castle_next_at, shield_until, shield_newbie,
                          state, updated_at, notice_at)
@@ -1220,6 +1223,11 @@ export function openStore(path: string): Store {
       const row = selectCityAt.get(x, y) as Row | undefined;
       if (!row) return null;
       return { playerId: Number(row.player_id), name: String(row.name), city: JSON.parse(String(row.state)) as CityState };
+    },
+
+    playerAt(x, y) {
+      const row = selectPlayerAt.get(x, y) as Row | undefined;
+      return row ? { playerId: Number(row.player_id), name: String(row.name) } : null;
     },
 
     addSupport(message) {

@@ -185,6 +185,8 @@ notifier?.resume();
 if (notifier) setInterval(() => notifier.resume(), 60_000).unref();
 
 const game = createGame({
+  // A long catch-up (Р-157) goes on in slices between the requests, not in one blocking pass.
+  resumeDue: () => setImmediate(runDue),
   store: watched,
   balance,
   worldSeed: config.worldSeed,
@@ -342,13 +344,19 @@ app.listen(config.port, config.host, () => {
 });
 
 // Marches arrive and return on time even when nobody is sending requests.
-const ticker = setInterval(() => {
+let stopping = false;
+function runDue(): void {
+  // A continuation scheduled before the stop must not touch the closed database.
+  if (stopping) return;
   try {
     game.processDue();
   } catch (error) {
     console.error('Event processing failed', error);
     owner?.alert('process_due', `События мира не исполняются: ${firstLine(error)}. Подробности — в журнале сервера.`);
   }
+}
+const ticker = setInterval(() => {
+  runDue();
   // Heartbeats of the live channel, and castles whose look on the map changes by the clock.
   live.tick();
 }, 1000);
@@ -411,6 +419,7 @@ if (backupTimer && store.totalCastles() > 0) {
 // Close the database cleanly on Ctrl+C and on a stop signal from the host.
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
+    stopping = true;
     clearInterval(ticker);
     clearInterval(sleepTimer);
     clearInterval(cheatTimer);

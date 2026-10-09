@@ -11,7 +11,7 @@ import { monsterDrop } from '../../shared/src/items.ts';
 import { caravanCapacity, gatherMs, planGather, tileDistance, travelMs } from '../../shared/src/march.ts';
 import type { HuntReport } from '../../shared/src/hunt.ts';
 import type { Report } from '../../shared/src/protocol.ts';
-import { isShielded, planAttack, planScout, scoutTravelMs } from '../../shared/src/siege.ts';
+import { isShielded, planAttack, planExplore, planScout, scoutTravelMs } from '../../shared/src/siege.ts';
 import type { AttackReport, DefenseReport } from '../../shared/src/siege.ts';
 import { staminaAt } from '../../shared/src/stamina.ts';
 import { armySize } from '../../shared/src/troops.ts';
@@ -2544,4 +2544,35 @@ test('military research: the game refuses tier 5 without it and fights with it (
   assert.ok(raw > 0, 'the camp is strong enough to kill somebody');
   const trained = lost({ infAttack: 10, infDefense: 10, infHealth: 10 });
   assert.ok(trained < raw, `${trained} < ${raw}`);
+});
+
+test('a pass over the due events keeps to its budget, settles at least one and asks to be continued (Р-157)', () => {
+  const store = clearSky(openStore(':memory:'));
+  const clock = { now: 1_000_000 };
+  let resumed = 0;
+  const game = createGame({ store, balance, worldSeed: SEED, now: () => clock.now, resumeDue: () => resumed++ });
+  // Three scouts of the same ride: all of them are due at the same moment, and none is home before the clock.
+  let arriveAt = 0;
+  for (const id of [1, 2, 3]) {
+    game.ensurePlayer(id, `Игрок ${id}`);
+    const home = game.getCity(id).position;
+    const plan = planExplore(balance, { playerId: id, from: home, to: { x: home.x + 5, y: home.y }, city: game.getCity(id).city, now: clock.now });
+    arriveAt = store.insertMarch(plan).arriveAt;
+  }
+  clock.now = arriveAt;
+  const settled = (): number => [1, 2, 3].filter((id) => store.marchesOf(id)[0]!.state === 'returning').length;
+  // A budget of 0 settles exactly one event per pass and asks for the next pass.
+  assert.equal(game.processDue(0), true);
+  assert.equal(settled(), 1);
+  assert.equal(resumed, 1);
+  assert.equal(game.processDue(0), true);
+  assert.equal(settled(), 2);
+  assert.equal(resumed, 2);
+  // The clock of the tests stands still: the usual budget never runs out, and the pass settles the rest.
+  assert.equal(game.processDue(), false);
+  assert.equal(settled(), 3);
+  assert.equal(resumed, 2);
+  assert.equal(game.processDue(0), false, 'nothing due: nothing to continue');
+  assert.equal(resumed, 2);
+  store.close();
 });

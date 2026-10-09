@@ -433,7 +433,7 @@ function buildReport(balance: Balance): string {
     });
     const monster = camps[0]!;
     lines.push(
-      `| ${i + 1} | ${camps.map((camp) => camp.name).join(' | ')} | ${fmt(monster.count)} | ${monster.attack} | ${monster.defense} | ${monster.health} | ${fmt(monsterPower(monster))} | ${bagText(balance, monster.reward)} | ${needs.join(' | ')} |`,
+      `| ${i + 1} | ${camps.map((camp) => camp.name).join(' | ')} | ${fmt(monster.count)} | ${monster.attack} | ${monster.defense} | ${monster.health} | ${fmt(monsterPower(balance, monster))} | ${bagText(balance, monster.reward)} | ${needs.join(' | ')} |`,
     );
   });
   lines.push('');
@@ -462,7 +462,7 @@ function buildReport(balance: Balance): string {
       }
     }
     lines.push(
-      `| ${i + 1} | ${boss.name} | ${strongNames[boss.type]} | ${fmt(boss.count)} | ${boss.attack} | ${boss.defense} | ${boss.health} | ${fmt(monsterPower(boss))} | ${bagText(balance, boss.reward)} | ${boss.trophies} | ${need} |`,
+      `| ${i + 1} | ${boss.name} | ${strongNames[boss.type]} | ${fmt(boss.count)} | ${boss.attack} | ${boss.defense} | ${boss.health} | ${fmt(monsterPower(balance, boss))} | ${bagText(balance, boss.reward)} | ${boss.trophies} | ${need} |`,
     );
   });
   lines.push('');
@@ -579,7 +579,7 @@ function buildReport(balance: Balance): string {
   lines.push('');
   lines.push('| Замок | Могущество замка (все уровни) | Столько же даст войско из пехотинцев I |');
   lines.push('| --- | --- | --- |');
-  const infPower = fighterPower(balance.troops.inf1.attack, balance.troops.inf1.defense, balance.troops.inf1.health);
+  const infPower = fighterPower(balance, balance.troops.inf1.attack, balance.troops.inf1.defense, balance.troops.inf1.health);
   for (const level of [5, 10, 15, 20, 25, 30].filter((l) => l <= balance.buildings.castle.levels.length)) {
     const castlePower = Math.floor(
       balance.buildings.castle.levels
