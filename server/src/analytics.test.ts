@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCity } from '../../shared/src/city.ts';
-import { buildReport, cityMilestones, DAY_MS, formatReport } from './analytics.ts';
+import { ACTIVITY_KEPT_DAYS, buildReport, cityMilestones, DAY_MS, EVENT_POINTS_KEPT_MS, formatReport, pruneOld } from './analytics.ts';
 import type { AnalyticsRows } from './analytics.ts';
 import { createGame } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
@@ -301,5 +301,26 @@ test('the tag of the link is kept from the first entry, by Telegram, by the bot 
   // A deleted account takes its tag with it.
   store.deletePlayer(1);
   assert.ok(!store.analyticsRows().sources.some((s) => s.playerId === 1));
+  store.close();
+});
+
+test('old days of activity and the tables of events long over are dropped, the rest stays (Р-161)', () => {
+  const NOW = Date.UTC(2027, 0, 15, 12);
+  const store = openStore(':memory:');
+  const game = createGame({ store, balance, worldSeed: 1, now: () => NOW });
+  game.ensurePlayer(1, 'А');
+  const today = Math.floor(NOW / DAY_MS);
+  for (const back of [0, 10, ACTIVITY_KEPT_DAYS - 1, ACTIVITY_KEPT_DAYS, ACTIVITY_KEPT_DAYS + 100]) store.markActive(1, today - back);
+  store.setEventPoints(1, 1, 5, NOW - 2 * EVENT_POINTS_KEPT_MS);
+  store.markEventEnded(1, 'build', NOW - 2 * EVENT_POINTS_KEPT_MS);
+  store.setEventPoints(2, 1, 7, NOW - DAY_MS);
+  store.markEventEnded(2, 'build', NOW - DAY_MS);
+  store.setEventPoints(3, 1, 9, NOW);
+  assert.deepEqual(pruneOld(store, NOW), { activity: 2, eventPoints: 1 });
+  assert.equal(store.activeDaysSince(0).get(1), 3);
+  assert.equal(store.eventTop(1, 10).length, 0, 'the event that ended long ago is forgotten');
+  assert.equal(store.eventTop(2, 10).length, 1, 'the one that ended yesterday is kept');
+  assert.equal(store.eventTop(3, 10).length, 1, 'the running one is kept');
+  assert.deepEqual(pruneOld(store, NOW), { activity: 0, eventPoints: 0 });
   store.close();
 });

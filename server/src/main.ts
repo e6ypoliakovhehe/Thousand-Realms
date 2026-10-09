@@ -14,7 +14,7 @@ import { createSmtpMailer } from './notify/mail.ts';
 import { createPushNotifier, generateVapidKeys, isVapidKeys } from './notify/webpush.ts';
 import { createOwnerAlerts, paymentProblemText } from './ownerAlerts.ts';
 import { anticheatRound } from './anticheat.ts';
-import { dayOf } from './analytics.ts';
+import { dayOf, pruneOld } from './analytics.ts';
 import { buildDashboard, panelLink } from './stats.ts';
 import type { PaymentProblem } from './ownerAlerts.ts';
 import { createPayments, telegramCall } from './notify/payments.ts';
@@ -395,6 +395,18 @@ function watchCheats(): void {
 }
 const cheatTimer = setInterval(watchCheats, 3_600_000);
 
+// Once a day the tables of activity and of events long over drop what nobody looks at any more (Р-161).
+function housekeeping(): void {
+  try {
+    const gone = pruneOld(store, Date.now());
+    if (gone.activity > 0 || gone.eventPoints > 0) console.log(`Старые записи убраны: активность ${gone.activity}, таблицы мероприятий ${gone.eventPoints}`);
+  } catch (error) {
+    console.error('Старые записи не убраны:', error);
+  }
+}
+const pruneTimer = setInterval(housekeeping, 86_400_000);
+setTimeout(housekeeping, 60_000).unref();
+
 // A copy of the database is put aside on a schedule: a broken disk or a bad update costs hours, not the world.
 const backupDir = resolve(rootDir, config.backupDir);
 function backup(): void {
@@ -423,6 +435,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     clearInterval(ticker);
     clearInterval(sleepTimer);
     clearInterval(cheatTimer);
+    clearInterval(pruneTimer);
     clearInterval(playtimeTimer);
     flushPlaytime();
     bot?.stop();

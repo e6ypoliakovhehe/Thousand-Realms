@@ -1,8 +1,7 @@
-import type { Balance, TroopBag } from '../../shared/src/balance/types.ts';
+import type { Balance } from '../../shared/src/balance/types.ts';
 import type { RankedAlliance, RankedPlayer } from '../../shared/src/protocol.ts';
-import { cityPower } from '../../shared/src/power.ts';
 import type { March } from '../../shared/src/march.ts';
-import type { RankingCity } from './store/store.ts';
+import { armyPower } from '../../shared/src/troops.ts';
 
 /**
  * The rankings: the strongest players and alliances of the world. A player's power is everything he
@@ -14,6 +13,15 @@ import type { RankingCity } from './store/store.ts';
 /** How many players and alliances the lists show. Everyone still learns his own place. */
 export const RANKED_PLAYERS = 100;
 export const RANKED_ALLIANCES = 50;
+
+/** A castle as the rankings count it: the power of everything at home (power.ts) is counted by the caller. */
+export interface RankedCity {
+  playerId: number;
+  name: string;
+  castleLevel: number;
+  /** `cityPower(...).total` of the city with no army away: the marches add theirs here. */
+  homePower: number;
+}
 
 export interface Rankings {
   at: number;
@@ -33,17 +41,16 @@ export interface Rankings {
  */
 export function buildRankings(
   balance: Balance,
-  cities: readonly RankingCity[],
+  cities: readonly RankedCity[],
   marches: readonly March[],
   alliances: readonly { id: number; name: string; tag: string; members: number[] }[],
   at: number,
 ): Rankings {
-  const away = new Map<number, TroopBag[]>();
+  // The army away is the player's too: a march's soldiers count like the ones at home (power.ts).
+  const away = new Map<number, number>();
   for (const march of marches) {
     if (!march.troops) continue;
-    const bags = away.get(march.playerId);
-    if (bags) bags.push(march.troops);
-    else away.set(march.playerId, [march.troops]);
+    away.set(march.playerId, (away.get(march.playerId) ?? 0) + armyPower(balance, march.troops));
   }
   const tagOf = new Map<number, string>();
   for (const alliance of alliances) for (const member of alliance.members) tagOf.set(member, alliance.tag);
@@ -53,7 +60,7 @@ export function buildRankings(
     name: city.name,
     tag: tagOf.get(city.playerId) ?? null,
     castle: city.castleLevel,
-    power: Math.floor(cityPower(balance, city.city, away.get(city.playerId)).total),
+    power: Math.floor(city.homePower + (away.get(city.playerId) ?? 0)),
   }));
   scored.sort((a, b) => b.power - a.power || b.castle - a.castle || a.playerId - b.playerId);
   const players = scored.map((p, i) => ({ ...p, rank: i + 1 }));
