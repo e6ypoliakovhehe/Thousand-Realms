@@ -413,8 +413,15 @@ body.probe .screen {
   margin-bottom: 4px;
 }
 
+/* Five tabs in one row on a phone: a little tighter than the other tab rows. */
 .research-tabs.mail-tabs {
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.mail-tabs .research-tab {
+  padding: 0 2px;
+  font-size: 12.5px;
 }
 
 /* A letter with a gift (Р-144): what it holds, one line each, and «Забрать». */

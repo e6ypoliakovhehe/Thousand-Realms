@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { WORLD_CHAT } from './allianceStore.ts';
-import { MIGRATIONS, openStore } from './store.ts';
+import { openStore } from './store.ts';
+import { MIGRATIONS } from './migrations.ts';
 
 /**
  * The world chat keeps its messages in the table of the alliances' ones under alliance 0. A world saved
