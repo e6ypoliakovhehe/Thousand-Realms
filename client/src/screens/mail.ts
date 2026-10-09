@@ -44,6 +44,7 @@ const FILTERS: readonly [Filter, string][] = [
   ['all', 'Все'],
   ['battle', 'Бои'],
   ['scout', 'Разведка'],
+  ['gather', 'Ресурсы'],
   ['system', 'Система'],
 ];
 
@@ -51,10 +52,11 @@ const EMPTY_TEXT: Record<Filter, string> = {
   all: 'Писем пока нет. Сюда придут отчёты о боях и разведке.',
   battle: 'Боёв ещё не было. Отправьте войско на лагерь чудовищ с карты.',
   scout: 'Отчётов разведки нет. Разведчика отправляют с карты: на замок или в туман.',
+  gather: 'Отчётов о сборе нет. Они приходят, когда обоз или войско привозят ресурсы с точки на карте.',
   system: 'Писем от игры пока нет.',
 };
 
-const GROUP_ICONS: Record<ReportGroup, IconId> = { battle: 'i-troops', scout: 'i-eye', system: 'i-bell' };
+const GROUP_ICONS: Record<ReportGroup, IconId> = { battle: 'i-troops', scout: 'i-eye', gather: 'i-cart', system: 'i-bell' };
 
 const RESOURCE_ICONS: Record<ResourceId, IconId> = { food: 'i-food', wood: 'i-wood', stone: 'i-stone', gold: 'i-gold' };
 
@@ -270,7 +272,8 @@ export function createMailScreen(options: MailScreenOptions): MailScreen {
     for (const { id, at, report: body } of shown) {
       while (next < rest.length && rest[next]!.at >= at) list.append(giftRow(rest[next++]!));
       const text = describeReport(balance, body);
-      list.append(row(GROUP_ICONS[groupOf(body)], text.title, text.tone, at, isUnread(id), () => openLetter(id)));
+      const icon = body.kind === 'gather' ? RESOURCE_ICONS[body.resource] : GROUP_ICONS[groupOf(body)];
+      list.append(row(icon, text.title, text.tone, at, isUnread(id), () => openLetter(id)));
     }
     while (next < rest.length) list.append(giftRow(rest[next++]!));
   }

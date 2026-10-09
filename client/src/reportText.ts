@@ -13,15 +13,16 @@ import { t } from '../../shared/src/i18n.ts';
 export type ReportTone = 'good' | 'bad' | 'plain';
 
 /** What a report is about: the mail sorts its letters by it. */
-export type ReportGroup = 'battle' | 'scout' | 'system';
+export type ReportGroup = 'battle' | 'scout' | 'gather' | 'system';
 
-const KNOWN_REPORTS: readonly string[] = ['hunt', 'attack', 'defense', 'scout', 'scouted', 'explore', 'reinforce', 'plague', 'boss', 'fort', 'event', 'ship'];
+const KNOWN_REPORTS: readonly string[] = ['hunt', 'attack', 'defense', 'scout', 'scouted', 'explore', 'reinforce', 'plague', 'boss', 'fort', 'event', 'ship', 'gather'];
 const SOLDIERS = ['воин', 'воина', 'воинов'] as const;
 const ROUNDS = ['раунд', 'раунда', 'раундов'] as const;
 const PLAYERS = ['игрок', 'игрока', 'игроков'] as const;
 
 export function groupOf(report: Report): ReportGroup {
   if (report.kind === 'scout' || report.kind === 'scouted' || report.kind === 'explore') return 'scout';
+  if (report.kind === 'gather') return 'gather';
   if (report.kind === 'plague' || report.kind === 'event' || report.kind === 'ship') return 'system';
   return 'battle';
 }
@@ -317,6 +318,17 @@ export function describeReport(balance: Balance, report: Report): { title: strin
         tone: 'bad',
         lines: [...lines, report.holderTag ? t('Защитники выстояли.') : t('Гарнизон поредел и не восстанавливается: следующий сбор добьёт остаток.')],
       };
+    }
+
+    if (report.kind === 'gather') {
+      const resource = balance.resources[report.resource].name.toLowerCase();
+      const load = `${resource} ${formatCompact(report.amount)}`;
+      const lines = [t`Точка ур. ${report.nodeLevel}: привезено ${formatCompact(report.amount)} из ${formatCompact(report.capacity)} возможных.`];
+      if (report.amount < report.capacity) lines.push(t('Груз неполный: точка иссякла или сбор отозвали раньше.'));
+      if (report.by === 'army') lines.push(t`Вернулось домой: ${counted(report.soldiers ?? 0, SOLDIERS)}.`);
+      lines.push(t`Клетка ${formatCoords(report.x, report.y)}`);
+      const title = report.by === 'caravan' ? t`Обоз вернулся: ${load}` : t`Войско вернулось со сбора: ${load}`;
+      return { title, tone: 'good', lines };
     }
 
     if (report.kind === 'ship') {

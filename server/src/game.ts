@@ -33,6 +33,7 @@ import {
   caravanSlots,
   currentNode,
   finishGathering,
+  gatherReport,
   isGatherMarch,
   nodeAvailability,
   nodeCapacity,
@@ -501,6 +502,8 @@ const REPORTS_SHOWN = 20;
 const GIFT_LETTERS_SHOWN = 30;
 /** Letters of scouts in the fog kept in the mail: the newest ones (Р-106). */
 const EXPLORE_LETTERS_KEPT = 5;
+/** Gathering letters a player keeps: caravans come home often and must not push the battles out of the mail. */
+const GATHER_LETTERS_KEPT = 10;
 /** Other players' marches sent to the map in one answer. */
 const PUBLIC_MARCHES_LIMIT = 200;
 /**
@@ -1320,6 +1323,15 @@ export function createGame(deps: GameDeps): Game {
     return gateWay(home.x, home.y, march.toX, march.toY) ?? undefined;
   }
 
+  /** The letter of a caravan or a gathering army that came home with a load; the oldest such letters make room. */
+  function addGatherReport(march: March, at: number, soldiers = 0): void {
+    const report = gatherReport(march, soldiers);
+    if (!report) return;
+    const letters = store.allReportsOf(march.playerId).filter((old) => old.report.kind === 'gather');
+    for (const old of letters.slice(GATHER_LETTERS_KEPT - 1)) store.deleteReport(old.id);
+    store.addReport(march.playerId, at, report);
+  }
+
   /** An army that gathered is home: the soldiers and the hero go back to the castle, the load into the stores, even above the cap. */
   function foragersComeHome(march: March): void {
     const at = march.returnAt ?? march.nextEventAt;
@@ -1334,6 +1346,7 @@ export function createGame(deps: GameDeps): Game {
         resourcesGathered: (city.resourcesGathered ?? 0) + march.amount,
       };
       saveCity(march.playerId, march.hero ? heroComesHome(back, march.hero.id) : back, at);
+      addGatherReport(march, at, armySize(march.troops ?? {}));
       const loot = march.amount > 0 ? { [march.resource]: march.amount } : {};
       tell(march.playerId, { kind: 'army_home', soldiers: armySize(march.troops ?? {}), loot }, at);
     }
@@ -1417,6 +1430,7 @@ export function createGame(deps: GameDeps): Game {
       const city = advance(record.city, balance, at);
       const resources = { ...city.resources, [march.resource]: city.resources[march.resource] + march.amount };
       saveCity(march.playerId, { ...city, resources, resourcesGathered: (city.resourcesGathered ?? 0) + march.amount }, at);
+      addGatherReport(march, at);
     }
     store.deleteMarch(march.id);
     // One message for the whole train of wagons, when the last one is in.
