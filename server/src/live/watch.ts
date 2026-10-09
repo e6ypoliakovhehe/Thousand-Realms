@@ -11,6 +11,7 @@ import type { DmStore } from '../store/dmStore.ts';
 import type { GiftStore } from '../store/giftStore.ts';
 import type { Store } from '../store/store.ts';
 import type { Live } from './hub.ts';
+import type { FogCache } from '../fogCache.ts';
 
 /**
  * The store as the game sees it, telling the live channel what each write changed. The game
@@ -23,7 +24,13 @@ import type { Live } from './hub.ts';
 /** Marches that stand at a castle or go to one: its owner sees them in his city. */
 const AT_CASTLE = new Set<string>(['attack', 'scout', 'reinforce', 'rally']);
 
-export function watchStore(store: Store, live: Live, balance: Balance): Store {
+export function watchStore(store: Store, live: Live, balance: Balance, fogs?: FogCache): Store {
+  /** What a player's fog is made of changed (Р-106): his own fog and his alliance's are counted anew (fogCache.ts). */
+  function fogChanged(playerId: number, allianceId: number | null): void {
+    fogs?.dropPlayer(playerId);
+    if (allianceId !== null) fogs?.dropAlliance(allianceId);
+  }
+
   /** player → his castle's tile. Kept for the life of the server: a castle moves only by the writes below. */
   const castles = new Map<number, { x: number; y: number }>();
   /** player → what the map shows of his castle, as it was last saved. */
@@ -74,6 +81,7 @@ export function watchStore(store: Store, live: Live, balance: Balance): Store {
     live.alliance(flag.allianceId);
     landChanged(flag.x, flag.y, balance.territory.flagRadius);
     live.fog(flag.placedBy, flag.allianceId);
+    fogs?.dropAlliance(flag.allianceId);
   }
 
   /** The player a Stars payment or its refund belongs to: the order's owner, else the payer's own account. */
@@ -84,6 +92,8 @@ export function watchStore(store: Store, live: Live, balance: Balance): Store {
 
   function marchChanged(march: March): void {
     live.march(march.playerId, march.fromX, march.fromY, march.toX, march.toY);
+    // A scout opens the band along his road (Р-106): sent, arrived or called back, the fog is counted anew.
+    if (march.kind === 'scout') fogChanged(march.playerId, allianceOf(march.playerId));
     if (AT_CASTLE.has(march.kind)) {
       const owner = ownerAt(march.toX, march.toY);
       if (owner !== null && owner !== march.playerId) live.player(owner);
@@ -108,6 +118,7 @@ export function watchStore(store: Store, live: Live, balance: Balance): Store {
     // Allies share what they have seen (Р-106): the fog changes for him and for them.
     live.fog(playerId, null);
     if (allianceId !== null) live.fog(playerId, allianceId);
+    fogChanged(playerId, allianceId);
   }
 
   function helpChanged(helpId: number): void {
@@ -211,6 +222,7 @@ export function watchStore(store: Store, live: Live, balance: Balance): Store {
       const flags = a.flagsOf(id);
       const forts = store.forts().filter((fort) => fort.allianceId === id);
       a.remove(id);
+      fogs?.dropAlliance(id);
       live.alliance(id);
       for (const flag of flags) landChanged(flag.x, flag.y, balance.territory.flagRadius);
       for (const fort of forts) landChanged(fort.x, fort.y, fortRadius(fort.x, fort.y));
@@ -291,6 +303,7 @@ export function watchStore(store: Store, live: Live, balance: Balance): Store {
       store.createPlayerWithCity(id, name, city, x, y, now);
       castles.set(id, { x, y });
       live.tile(x, y);
+      fogChanged(id, null);
     },
     touchPlayer(id, name, now) {
       const before = store.getPlayer(id)?.name;
@@ -317,9 +330,11 @@ export function watchStore(store: Store, live: Live, balance: Balance): Store {
       looks.delete(id);
       if (at) live.tile(at.x, at.y);
       if (alliance !== null) live.alliance(alliance);
+      fogChanged(id, alliance);
     },
     changeIdentity(change) {
       const old = castleOf(change.playerId);
+      const alliance = allianceOf(change.playerId);
       const touched = store.changeIdentity(change);
       castles.set(change.playerId, { x: change.x, y: change.y });
       if (old) live.tile(old.x, old.y);
@@ -329,6 +344,8 @@ export function watchStore(store: Store, live: Live, balance: Balance): Store {
       for (const chat of touched.chats) live.chat(chat);
       for (const peer of touched.peers) live.player(peer);
       live.fog(change.playerId, null);
+      // The castle moved and the alliance lost him: both fogs are counted anew.
+      fogChanged(change.playerId, alliance);
       return touched;
     },
     putToSleep(playerId, at) {
@@ -336,6 +353,8 @@ export function watchStore(store: Store, live: Live, balance: Balance): Store {
       store.putToSleep(playerId, at);
       castles.delete(playerId);
       if (tile) live.tile(tile.x, tile.y);
+      // A castle asleep off the map opens nothing (Р-106).
+      fogChanged(playerId, allianceOf(playerId));
     },
     wake(playerId, x, y) {
       store.wake(playerId, x, y);
@@ -343,7 +362,9 @@ export function watchStore(store: Store, live: Live, balance: Balance): Store {
       live.tile(x, y);
       live.player(playerId);
       // The land around the castle opens where it stands now (Р-106).
-      live.fog(playerId, allianceOf(playerId));
+      const alliance = allianceOf(playerId);
+      live.fog(playerId, alliance);
+      fogChanged(playerId, alliance);
     },
     moveCastle(playerId, x, y) {
       const tile = castleOf(playerId);
@@ -356,10 +377,13 @@ export function watchStore(store: Store, live: Live, balance: Balance): Store {
       const alliance = allianceOf(playerId);
       live.fog(playerId, alliance);
       if (alliance !== null) live.alliance(alliance);
+      fogChanged(playerId, alliance);
     },
     exploreFog(playerId, masks) {
       store.exploreFog(playerId, masks);
-      live.fog(playerId, allianceOf(playerId));
+      const alliance = allianceOf(playerId);
+      live.fog(playerId, alliance);
+      fogChanged(playerId, alliance);
     },
 
     insertMarch(march) {
@@ -399,6 +423,9 @@ export function watchStore(store: Store, live: Live, balance: Balance): Store {
         landChanged(x, y, fortRadius(x, y));
         if (before !== null) live.alliance(before);
         if (record.allianceId !== null) live.alliance(record.allianceId);
+        // A held fort opens the land around it to its holder (Р-106).
+        if (before !== null) fogs?.dropAlliance(before);
+        if (record.allianceId !== null) fogs?.dropAlliance(record.allianceId);
       }
     },
     addReport(playerId, at, report) {

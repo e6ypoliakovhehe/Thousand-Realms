@@ -24,6 +24,7 @@ import { createTelegramPhoto, telegramDownload } from './notify/telegramPhoto.ts
 import { openStore } from './store/store.ts';
 import { createLive } from './live/hub.ts';
 import { watchStore } from './live/watch.ts';
+import { createFogCache } from './fogCache.ts';
 import { isLang } from '../../shared/src/i18n.ts';
 import type { Lang } from '../../shared/src/i18n.ts';
 
@@ -51,6 +52,8 @@ const store = openStore(resolve(rootDir, config.dbPath));
 const live = createLive({
   now,
   membersOf: (allianceId) => store.alliances.members(allianceId).map((member) => member.playerId),
+  // A change under a viewer's fog is not told to him (Р-106). The game exists by the time the first flush runs.
+  sees: (playerId, x, y) => game.canSee(playerId, x, y),
   onPresent: (playerId) => {
     try {
       game.here(playerId);
@@ -59,7 +62,9 @@ const live = createLive({
     }
   },
 });
-const watched = watchStore(store, live, balance);
+// The fog of war kept between looks (fogCache.ts): the game reads it, the store wrapper drops what a write changed.
+const fogs = createFogCache();
+const watched = watchStore(store, live, balance, fogs);
 // The bot writes to players only on a real server: with dev login a player id is not a Telegram id.
 const notifier =
   config.botToken && !config.devAuth
@@ -187,6 +192,7 @@ if (notifier) setInterval(() => notifier.resume(), 60_000).unref();
 const game = createGame({
   // A long catch-up (Р-159) goes on in slices between the requests, not in one blocking pass.
   resumeDue: () => setImmediate(runDue),
+  fogCache: fogs,
   store: watched,
   balance,
   worldSeed: config.worldSeed,
