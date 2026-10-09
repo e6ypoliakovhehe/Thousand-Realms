@@ -52,7 +52,7 @@ const live = createLive({
   onPresent: (id) => present.push(id),
   heartbeatMs: 1000,
 });
-const watched = watchStore(store, live);
+const watched = watchStore(store, live, balance);
 game = createGame({ store: watched, balance, worldSeed: config.worldSeed, now });
 const rootDir = fileURLToPath(new URL('../../../', import.meta.url));
 const app = createApp({ config, game, balance, now, rootDir, live });
