@@ -74,25 +74,24 @@ export const TIERS: readonly Tier[] = [
     rampartTop: '#E2DCCE',
   },
   {
-    // Dark warm granite with slightly paler quoins, weathered copper roofs gone green, dark oak trim, cobbled
-    // ground: heavier than the town without a loud colour. The owner swapped this look with the fortress's.
+    // Halfway from the town to the fortress, so the three read as one line: warm light stone between plaster and
+    // limestone, weathered tile between red clay and blue slate, trim between dark oak and grey stone.
     name: 'city',
     from: 13,
-    wall: '#8A8784',
-    wallShade: '#6B6865',
-    base: '#524F4C',
-    trim: '#4E4036',
-    roof: '#6F8F80',
-    roofDark: '#54705F',
-    ridge: '#3F5648',
+    wall: '#E2DAC9',
+    wallShade: '#C6BDA9',
+    base: '#9D9484',
+    trim: '#756352',
+    roof: '#8E5F58',
+    roofDark: '#6F4A46',
+    ridge: '#553C3E',
     banner: '#B33A2E',
-    ground: '#B5B0A6',
-    groundDark: '#A7A197',
-    groundLight: '#C0BBB1',
-    rampart: '#8A8784',
-    rampartShade: '#6B6865',
-    rampartTop: '#A09D99',
-    quoin: '#A5A29E',
+    ground: '#D2CBBB',
+    groundDark: '#C3BBAA',
+    groundLight: '#DDD7C9',
+    rampart: '#D2CBBB',
+    rampartShade: '#AFA695',
+    rampartTop: '#E2DCCE',
   },
   {
     // Between the city and the capital: pale limestone and blue slate, the step towards the white capital.
