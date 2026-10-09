@@ -141,8 +141,9 @@ import { createAccounts } from './accounts.ts';
 import type { Accounts } from './accounts.ts';
 import { createAllianceActions } from './alliances.ts';
 import type { Mailer } from './notify/mail.ts';
+import { cityPower } from '../../shared/src/power.ts';
 import { RANKED_ALLIANCES, RANKED_PLAYERS, buildRankings } from './rankings.ts';
-import type { Rankings } from './rankings.ts';
+import type { RankedCity, Rankings } from './rankings.ts';
 import type { AllianceActions } from './alliances.ts';
 import { avatarField } from '../../shared/src/avatars.ts';
 import { createAvatarActions } from './avatars.ts';
@@ -1707,6 +1708,30 @@ export function createGame(deps: GameDeps): Game {
     return more;
   }
 
+  /** The power of everything at home of each city, as of its last save (power.ts). */
+  const homePower = new Map<number, number>();
+
+  /**
+   * The cities as the rankings count them (С-4): the state of a city is parsed again only when it was
+   * saved since the rankings were last counted at `countedAt`; the rest keep the power counted before.
+   * Cities of deleted players are forgotten. A clock that stands still, as in tests, parses every city.
+   */
+  function rankedCities(countedAt: number): RankedCity[] {
+    const alive = new Set<number>();
+    const cities = store.cityStamps().map((stamp) => {
+      alive.add(stamp.playerId);
+      let power = homePower.get(stamp.playerId);
+      if (power === undefined || stamp.updatedAt >= countedAt) {
+        const record = store.getCity(stamp.playerId);
+        power = record ? cityPower(baseBalance, record.city).total : 0;
+        homePower.set(stamp.playerId, power);
+      }
+      return { playerId: stamp.playerId, name: stamp.name, castleLevel: stamp.castleLevel, homePower: power };
+    });
+    for (const id of homePower.keys()) if (!alive.has(id)) homePower.delete(id);
+    return cities;
+  }
+
   /** The march as its owner sees it. A march to a castle also carries the name of the castle's owner. */
   function marchView(march: March): MarchView {
     const view = toMarchView(march);
@@ -2807,7 +2832,9 @@ export function createGame(deps: GameDeps): Game {
       const at = now();
       if (!ranked || at - ranked.at >= RANKINGS_FRESH_MS || at < ranked.at) {
         processDue();
-        ranked = buildRankings(baseBalance, store.rankingCities(), store.armyMarches(), store.rankingAlliances(), at);
+        // A clock that stepped back counts every city again: the stamps cannot be trusted against it.
+        const countedAt = ranked && at >= ranked.at ? ranked.at : -Infinity;
+        ranked = buildRankings(baseBalance, rankedCities(countedAt), store.armyMarches(), store.rankingAlliances(), at);
       }
       const rank = ranked.playerRank.get(playerId);
       const allianceRank = ranked.allianceOf.get(playerId);

@@ -184,11 +184,13 @@ export interface PlayerOnList extends PlayerRow {
 }
 
 /** A castle as the rankings read it. */
-export interface RankingCity {
+/** A castle without its state: enough to tell whether it changed since the rankings were last counted. */
+export interface CityStamp {
   playerId: number;
   name: string;
   castleLevel: number;
-  city: CityState;
+  /** When the city was last saved (game time). */
+  updatedAt: number;
 }
 
 /** A week of the astrologers as the database keeps it. */
@@ -368,6 +370,10 @@ export interface Store {
   markActive(playerId: number, day: number): void;
   /** player → on how many days (UTC) from `day` he came to the game. */
   activeDaysSince(day: number): Map<number, number>;
+  /** Forgets the days of activity before `day` (Н-9): the panel looks back a year at most. Returns how many rows went. */
+  pruneActivity(day: number): number;
+  /** Forgets the tables of the events that ended before `at` (Н-9). Returns how many rows went. */
+  pruneEventPoints(at: number): number;
   /** Everything the launch report is made of. For the admin tool. */
   analyticsRows(): AnalyticsRows;
   /** Writes down the first time the player did something the report counts (see analytics.ts). Later times are ignored. */
@@ -460,8 +466,8 @@ export interface Store {
   cityPlayerIds(): number[];
   /** Every march that carries soldiers. */
   armyMarches(): March[];
-  /** Every castle with what the rankings need of it: the owner, the level, the soldiers at home. */
-  rankingCities(): RankingCity[];
+  /** Every castle by its owner's number: the name, the level and when it was last saved, without the state. */
+  cityStamps(): CityStamp[];
   /** Every alliance with its members. */
   rankingAlliances(): { id: number; name: string; tag: string; members: number[] }[];
   /** Writes the player's points in the event; the moment they were reached changes only with them. */
@@ -1000,8 +1006,8 @@ export function openStore(path: string): Store {
   const selectCityPlayers = db.prepare('SELECT player_id FROM cities ORDER BY player_id');
   const selectArmyMarches = db.prepare(`SELECT ${MARCH_COLUMNS} FROM marches WHERE troops IS NOT NULL ORDER BY id`);
   // The level as stored, which an upgrade finished since the last save does not show yet: close enough for a list.
-  const selectRankingCities = db.prepare(
-    'SELECT c.player_id, p.name, c.castle_level, c.state FROM cities c JOIN players p ON p.id = c.player_id ORDER BY c.player_id',
+  const selectCityStamps = db.prepare(
+    'SELECT c.player_id, p.name, c.castle_level, c.updated_at FROM cities c JOIN players p ON p.id = c.player_id ORDER BY c.player_id',
   );
   const selectRankingAlliances = db.prepare(
     'SELECT a.id, a.name, a.tag, m.player_id FROM alliances a JOIN alliance_members m ON m.alliance_id = a.id ORDER BY a.id, m.player_id',
@@ -1490,6 +1496,14 @@ export function openStore(path: string): Store {
       return new Map(rows.map((row) => [Number(row.player_id), Number(row.n)]));
     },
 
+    pruneActivity(day) {
+      return Number(db.prepare('DELETE FROM activity WHERE day < ?').run(day).changes);
+    },
+
+    pruneEventPoints(at) {
+      return Number(db.prepare('DELETE FROM event_points WHERE event IN (SELECT event FROM events_ended WHERE ended_at < ?)').run(at).changes);
+    },
+
     analyticsRows() {
       return {
         players: (db.prepare('SELECT id, created_at FROM players').all() as Row[]).map((r) => ({ id: Number(r.id), createdAt: Number(r.created_at) })),
@@ -1775,12 +1789,12 @@ export function openStore(path: string): Store {
       return (selectArmyMarches.all() as Row[]).map(toMarch);
     },
 
-    rankingCities() {
-      return (selectRankingCities.all() as Row[]).map((row) => ({
+    cityStamps() {
+      return (selectCityStamps.all() as Row[]).map((row) => ({
         playerId: Number(row.player_id),
         name: String(row.name),
         castleLevel: Number(row.castle_level),
-        city: JSON.parse(String(row.state)) as CityState,
+        updatedAt: Number(row.updated_at),
       }));
     },
 
