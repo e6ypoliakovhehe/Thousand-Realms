@@ -34,9 +34,6 @@ export interface Tier {
   crest?: string;
   /** Every house flies the banner, whatever its own level. */
   everyBanner?: boolean;
-  /** The keep alone roofs itself in these instead of the tier's roof: the one gilded building of the crowned capital. */
-  keepRoof?: string;
-  keepRoofDark?: string;
 }
 
 export const TIERS: readonly Tier[] = [
@@ -77,28 +74,10 @@ export const TIERS: readonly Tier[] = [
     rampartTop: '#E2DCCE',
   },
   {
+    // Dark warm granite with slightly paler quoins, weathered copper roofs gone green, dark oak trim, cobbled
+    // ground: heavier than the town without a loud colour. The owner swapped this look with the fortress's.
     name: 'city',
     from: 13,
-    wall: '#D2CBBB',
-    wallShade: '#AFA695',
-    base: '#8B8272',
-    trim: '#8B8272',
-    roof: '#5C6E88',
-    roofDark: '#47566C',
-    ridge: '#3A4658',
-    banner: '#B33A2E',
-    ground: '#CFC9BB',
-    groundDark: '#C0B9A9',
-    groundLight: '#DBD6CA',
-    rampart: '#D2CBBB',
-    rampartShade: '#AFA695',
-    rampartTop: '#E2DCCE',
-  },
-  {
-    // Between the city and the capital, and heavier than the city without a loud colour: dark warm granite with
-    // slightly paler quoins, weathered copper roofs gone green, dark oak trim, cobbled ground.
-    name: 'fortress',
-    from: 19,
     wall: '#8A8784',
     wallShade: '#6B6865',
     base: '#524F4C',
@@ -114,6 +93,25 @@ export const TIERS: readonly Tier[] = [
     rampartShade: '#6B6865',
     rampartTop: '#A09D99',
     quoin: '#A5A29E',
+  },
+  {
+    // Between the city and the capital: pale limestone and blue slate, the step towards the white capital.
+    name: 'fortress',
+    from: 19,
+    wall: '#D2CBBB',
+    wallShade: '#AFA695',
+    base: '#8B8272',
+    trim: '#8B8272',
+    roof: '#5C6E88',
+    roofDark: '#47566C',
+    ridge: '#3A4658',
+    banner: '#B33A2E',
+    ground: '#CFC9BB',
+    groundDark: '#C0B9A9',
+    groundLight: '#DBD6CA',
+    rampart: '#D2CBBB',
+    rampartShade: '#AFA695',
+    rampartTop: '#E2DCCE',
   },
   {
     name: 'capital',
@@ -137,9 +135,9 @@ export const TIERS: readonly Tier[] = [
 
 /**
  * The last castle level wears the capital crowned (Р-161), with restraint: ivory marble instead of pale stone, roofs of
- * near-black slate with a thin gold ridge, deep crimson banners, and the keep alone roofed in gold under a modest crown.
- * Still the capital tier, so everything that asks for the capital gets it; only the colours, the keep's roofs and the
- * crown differ.
+ * near-black slate with a thin gold ridge, deep crimson banners, and a modest crown over the keep in place of its banner.
+ * The keep is built like every other house of the tier. Still the capital tier, so everything that asks for the capital
+ * gets it; only the colours and the crown differ.
  */
 export const CROWN_LEVEL = 30;
 const CAPITAL = TIERS[TIERS.length - 1]!;
@@ -161,8 +159,6 @@ export const CROWNED: Tier = {
   rampartShade: '#CFC7B7',
   rampartTop: '#F7F3EA',
   quoin: '#E8E2D5',
-  keepRoof: '#D4A63C',
-  keepRoofDark: '#A88026',
 };
 
 /** Building levels at which a step of detail is added: a chimney, the lower course, an annex, a banner. */

@@ -23,7 +23,7 @@ export function biomeOfZone(zone: ZoneId): Biome {
  * Art of the castle seen from inside, in isometry (Р-129): the realm of humans. Flat colours, two
  * or three tones a surface, no outlines. The materials come from the tier of the keep (Р-130,
  * cityLook.ts): log walls and thatch in a village, timber-framed plaster and tile in a town,
- * limestone and slate in a city, sandstone and copper in a fortress, white stone and gold in a capital. A building's own level adds
+ * granite and weathered copper in a city, limestone and blue slate in a fortress, white stone and gold in a capital. A building's own level adds
  * steps of detail that every building shares: a chimney, the lower course and lanterns, an annex,
  * a banner on the ridge. What a building is for shows in its things: shields, targets, a trebuchet.
  *
@@ -1413,11 +1413,7 @@ function field(p: Painter, x: number, y: number): void {
  * the hall and the banners appear.
  */
 function drawKeep(p: Painter, look: Look, x: number, y: number): void {
-  const { step } = look;
-  // The crowned capital gilds the keep's roofs alone; every other tier roofs the keep like its houses.
-  const tier: Tier = look.tier.keepRoof
-    ? { ...look.tier, roof: look.tier.keepRoof, roofDark: look.tier.keepRoofDark ?? look.tier.keepRoof }
-    : look.tier;
+  const { tier, step } = look;
   const x1 = x + 4;
   const y1 = y + 4;
   p.face(tier.groundLight, [
@@ -1526,7 +1522,7 @@ function drawKeep(p: Painter, look: Look, x: number, y: number): void {
     [ax, ay - 9],
     [ax + 6, ay],
   ]);
-  if (look.tier === CROWNED) crown(p, ax, ay - 9);
+  if (tier === CROWNED) crown(p, ax, ay - 9);
   else {
     p.rect(C.gold, ax - 0.8, ay - 24, 1.6, 15);
     banner(p, ax, ay - 38, 16, C.gold, 1.0);
