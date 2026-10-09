@@ -91,7 +91,7 @@ test('an army gathers at a node and brings soldiers and load home', () => {
   store.close();
 });
 
-test('a caravan home with a load writes a letter; an empty one and old letters do not stay', () => {
+test('a caravan home with a load writes a letter, an empty one does not; every letter is kept', () => {
   const w = world();
   const { game, store, clock } = w;
   game.ensurePlayer(1, 'А');
@@ -102,7 +102,7 @@ test('a caravan home with a load writes a letter; an empty one and old letters d
   const empty = game.sendGather(1, node.x, node.y);
   assert.ok(empty.ok);
   assert.ok(game.recallMarch(1, empty.view.marches[0]!.id).ok);
-  for (let round = 0; round < 12; round++) {
+  for (let round = 0; round < 13; round++) {
     for (let i = 0; i < 50 && store.marchesOf(1).length > 0; i++) {
       clock.now = Math.min(...store.marchesOf(1).map((m) => m.nextEventAt)) + 1;
       game.processDue();
@@ -113,7 +113,7 @@ test('a caravan home with a load writes a letter; an empty one and old letters d
   }
   // Other letters (an event's prize) may come in between; they are not counted.
   const letters = game.reports(1).map((r) => r.report).filter((r) => r.kind === 'gather');
-  assert.equal(letters.length, 10, 'only the latest gathering letters are kept');
+  assert.equal(letters.length, 12, 'gathering letters are kept like the others, not cut to a few');
   const first = letters[0]!;
   assert.ok(first.kind === 'gather' && first.by === 'caravan' && first.resource === 'food' && first.amount > 0);
   assert.equal(first.x, node.x);
