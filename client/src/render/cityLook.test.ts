@@ -11,14 +11,19 @@ test('the tiers cover every castle level from the first and never go back', () =
     assert.ok(at >= last, `tier does not fall at level ${level}`);
     last = at;
   }
-  assert.equal(tierOf(1).name, 'village');
-  assert.equal(tierOf(5).name, 'village');
-  assert.equal(tierOf(6).name, 'town');
-  assert.equal(tierOf(12).name, 'town');
-  assert.equal(tierOf(13).name, 'city');
-  assert.equal(tierOf(20).name, 'city');
-  assert.equal(tierOf(21).name, 'capital');
-  assert.equal(tierOf(30).name, 'capital');
+  // A new tier every six castle levels (Р-156).
+  const expected: [number, number, string][] = [
+    [1, 6, 'village'],
+    [7, 12, 'town'],
+    [13, 18, 'city'],
+    [19, 24, 'fortress'],
+    [25, 30, 'capital'],
+  ];
+  assert.equal(TIERS.length, expected.length);
+  for (const [from, to, name] of expected) {
+    assert.equal(tierOf(from).name, name, `level ${from}`);
+    assert.equal(tierOf(to).name, name, `level ${to}`);
+  }
 });
 
 test('the steps of detail come with the building level, one at each threshold', () => {
