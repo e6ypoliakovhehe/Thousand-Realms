@@ -85,6 +85,38 @@ test('an army gathers at a node and brings soldiers and load home', () => {
   assert.deepEqual(done.city.troops, { inf1: 3 }, 'every soldier is back');
   assert.equal(done.city.resources.wood, before.resources.wood + amount);
   assert.equal(done.city.resourcesGathered ?? 0, (before.resourcesGathered ?? 0) + amount);
+  assert.deepEqual(game.reports(1).map((r) => r.report), [
+    { kind: 'gather', by: 'army', x: node.x, y: node.y, nodeLevel: node.level, resource: 'wood', amount, capacity: march.capacity, soldiers: 2 },
+  ], 'the mail has a gathering report');
+  store.close();
+});
+
+test('a caravan home with a load writes a letter; an empty one and old letters do not stay', () => {
+  const w = world();
+  const { game, store, clock } = w;
+  game.ensurePlayer(1, 'А');
+  equip(w, 1, { buildings: { ...store.getCity(1)!.city.buildings, castle: 6 } });
+  const home = game.getCity(1).position;
+  const node = nearestNode(home, 0);
+  // Recalled on the way: nothing loaded, nothing to tell.
+  const empty = game.sendGather(1, node.x, node.y);
+  assert.ok(empty.ok);
+  assert.ok(game.recallMarch(1, empty.view.marches[0]!.id).ok);
+  for (let round = 0; round < 12; round++) {
+    for (let i = 0; i < 50 && store.marchesOf(1).length > 0; i++) {
+      clock.now = Math.min(...store.marchesOf(1).map((m) => m.nextEventAt)) + 1;
+      game.processDue();
+    }
+    if (round === 0) assert.equal(game.reports(1).filter((r) => r.report.kind === 'gather').length, 0, 'a recalled empty caravan writes nothing');
+    clock.now += 48 * 3_600_000; // the node fills again
+    assert.ok(game.sendGather(1, node.x, node.y).ok);
+  }
+  // Other letters (an event's prize) may come in between; they are not counted.
+  const letters = game.reports(1).map((r) => r.report).filter((r) => r.kind === 'gather');
+  assert.equal(letters.length, 10, 'only the latest gathering letters are kept');
+  const first = letters[0]!;
+  assert.ok(first.kind === 'gather' && first.by === 'caravan' && first.resource === 'food' && first.amount > 0);
+  assert.equal(first.x, node.x);
   store.close();
 });
 
