@@ -573,6 +573,7 @@ export const EN: Record<string, string> = {
   'Разведчики · скорость · обзор': 'Scouts · speed · sight',
   'Академия': 'Academy',
   'Таверна': 'Tavern',
+  'Таверна: герой ведёт войско в поход и усиливает своих воинов, а дома — оборону.': 'Tavern: a hero leads an army on the march and strengthens his soldiers, and at home the defence.',
   'Посольство': 'Embassy',
   'Рынок': 'Market',
   'Хижина строителя': "Builder's Hut",
