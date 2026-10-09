@@ -33,6 +33,7 @@ import type { NotifyEvent } from './notify/messages.ts';
 import { WORLD_CHAT } from './store/allianceStore.ts';
 import { dmOfChat } from './store/dmStore.ts';
 import type { AllianceListRow, HelpRow, PointsKind } from './store/allianceStore.ts';
+import type { TransferRow } from './store/anticheatStore.ts';
 import type { Store } from './store/store.ts';
 import { avatarsOf } from './avatars.ts';
 import { avatarField } from '../../shared/src/avatars.ts';
@@ -57,6 +58,8 @@ export interface AllianceContext {
   saveCity: (playerId: number, city: CityState, at: number) => void;
   /** Queues a message of the bot; it leaves after the step is saved. */
   tell: (playerId: number, event: NotifyEvent) => void;
+  /** Writes down how one player made another stronger (Р-101). The journal never stops the game. */
+  noteTransfer: (row: TransferRow) => void;
   /** The player is no ally of anybody any more: reinforcements between him and the others go home. */
   partWays: (playerId: number) => void;
   /** The player has joined an alliance: its forts raise his production from now on. */
@@ -280,7 +283,7 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
     ctx.saveCity(row.playerId, applied.city, at);
     db.markHelpGiven(row.id, helperId);
     // For the search of second accounts (Р-101): only written down.
-    store.anticheat.logTransfer({ at, kind: 'help', fromId: helperId, toId: row.playerId, amount: 1 });
+    ctx.noteTransfer({ at, kind: 'help', fromId: helperId, toId: row.playerId, amount: 1 });
     // The helper's own count, for the day's tasks, and his own alliance points for it, up to a cap a day (Р-143).
     const helper = store.getCity(helperId);
     if (helper) ctx.saveCity(helperId, helpReward({ ...helper.city, helpsGiven: (helper.city.helpsGiven ?? 0) + 1 }, balance, at), at);
@@ -604,7 +607,7 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
         db.addPoints(row.id, -points, { at, kind: 'gift', name: ctx.requirePlayer(targetId).name, amount: points });
         ctx.saveCity(targetId, addAllyPoints(target.city, points), at);
         // For the search of second accounts (Р-101): only written down.
-        store.anticheat.logTransfer({ at, kind: 'points', fromId: playerId, toId: targetId, amount: points });
+        ctx.noteTransfer({ at, kind: 'points', fromId: playerId, toId: targetId, amount: points });
         return done(playerId);
       });
     },
@@ -626,7 +629,7 @@ export function createAllianceActions(ctx: AllianceContext): AllianceActions {
           const target = store.getCity(member.playerId);
           if (!target) continue;
           ctx.saveCity(member.playerId, addAllyPoints(target.city, points), at);
-          store.anticheat.logTransfer({ at, kind: 'points', fromId: playerId, toId: member.playerId, amount: points });
+          ctx.noteTransfer({ at, kind: 'points', fromId: playerId, toId: member.playerId, amount: points });
         }
         return done(playerId);
       });

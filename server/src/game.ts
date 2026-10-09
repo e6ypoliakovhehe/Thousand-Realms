@@ -215,6 +215,11 @@ export interface GameDeps {
    * a secret: a player who knew it would know what an early refresh brings. Tests may leave it out.
    */
   shopSeed?: (playerId: number, window: number, refreshes: number) => number;
+  /**
+   * The seed a new identity is drawn with (Р-148): the name and the place. It must depend on a secret,
+   * or whoever knows the player's number and the minute could tell the new name. Tests may leave it out.
+   */
+  identitySeed?: (playerId: number, at: number) => number;
   /** Told about a city whose finished orders could not be written down. It is looked at again later. */
   onNoticeError?: (playerId: number, error: unknown) => void;
   /** The link that opens the game with a start parameter; absent or null while the bot is unknown. */
@@ -2198,7 +2203,16 @@ export function createGame(deps: GameDeps): Game {
       sendHome(guest, at);
       tell(guest.playerId, { kind: 'guard_sent_home', hostName });
     }
+    disbandRalliesOn(from, at);
     store.moveCastle(playerId, to.x, to.y);
+  }
+
+  /**
+   * The castle leaves its tile: a rally still gathering against it is off, as if the castle were not
+   * there when it set out. Otherwise it would set out against whoever settles on the tile next.
+   */
+  function disbandRalliesOn(tile: Point, at: number): void {
+    for (const rally of store.waitingRalliesAt(tile.x, tile.y)) disbandRally(rally, at, 'gone');
   }
 
   function loadView(playerId: number): CityView {
@@ -2304,6 +2318,7 @@ export function createGame(deps: GameDeps): Game {
     settle: processDue,
     saveCity,
     tell,
+    noteTransfer,
     partWays,
     joined: (playerId) => refreshFortPct([playerId], now()),
     fortFlags,
@@ -2532,15 +2547,20 @@ export function createGame(deps: GameDeps): Game {
       const blocked = identityBlock(before.city, balance, item, before.now);
       if (blocked) return { ok: false, reason: blocked };
       // A march out would lead from the new castle back to the old name, or come home to an empty tile.
-      if (store.marchesOf(playerId).length > 0) return { ok: false, reason: 'army_out' };
-      if (store.incomingAttacks(before.position.x, before.position.y).length > 0) return { ok: false, reason: 'under_attack' };
+      // The same rule as the teleport's: a scout the watchtower does not notice is no reason the player could see.
+      const moveBlock = castleMoveBlock(playerId, before);
+      if (moveBlock) return { ok: false, reason: moveBlock };
       const membership = store.alliances.membership(playerId);
       if (membership?.rank === LEADER_RANK && store.alliances.countMembers(membership.allianceId) > 1) {
         return { ok: false, reason: 'leader_must_transfer' };
       }
       // The new place is found before anything changes: a full map refuses with the alliance untouched.
       const { x, y } = before.position;
-      const rng = createRng(hashCoords(worldSeed, playerId & 0x7fffffff, store.totalCastles(), Math.floor(before.now / 1000) & 0x7fffffff));
+      const rng = createRng(
+        deps.identitySeed
+          ? deps.identitySeed(playerId, before.now)
+          : hashCoords(worldSeed, playerId & 0x7fffffff, store.totalCastles(), Math.floor(before.now / 1000) & 0x7fffffff),
+      );
       const placed = identitySpot(playerId, before.city, before.position, rng);
       if (!placed) return { ok: false, reason: 'map_full' };
       // Leaving sends the guards home both ways; a leader alone takes his alliance with him.
@@ -2555,6 +2575,7 @@ export function createGame(deps: GameDeps): Game {
         const stored = store.playerLang(playerId);
         const name = withLang(isLang(stored) ? stored : 'ru', () => identityName(rng));
         for (const guest of store.reinforcementsAt(x, y)) sendHome(guest, view.now);
+        disbandRalliesOn({ x, y }, view.now);
         store.changeIdentity({ playerId, name, x: spot.x, y: spot.y, at: view.now });
         saveCity(playerId, taken.city, view.now);
         // The rankings name players: the next look counts them again, without the old name.

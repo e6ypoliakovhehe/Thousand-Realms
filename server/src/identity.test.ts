@@ -116,3 +116,21 @@ test('not while an army is out or one comes to the castle, nor for a leader with
   for (const id of [1, 2, 3]) assert.equal(store.getPlayer(id)!.name, `Игрок ${id}`);
   assert.equal(store.alliances.membership(2)?.allianceId !== undefined, true, 'a refusal leaves the alliance as it was');
 });
+
+test('a scout the watchtower does not notice is no reason to refuse; a rally gathering against the castle is off', () => {
+  const { store, clock, game } = world();
+  for (const id of [1, 2, 3, 4]) {
+    const city = store.getCity(id)!.city;
+    store.saveCity(id, { ...city, items: { [ITEM]: 1 } }, clock.now);
+  }
+  const four = store.getCity(4)!;
+  assert.ok(game.sendScout(3, four.x, four.y).ok);
+  assert.equal(game.getCity(4).incoming.length, 0, 'no watchtower: the scout is not seen');
+  const rally = game.callRally(1, four.x, four.y, { inf1: 5 }, undefined, 10);
+  assert.ok(rally.ok, JSON.stringify(rally));
+  const changed = game.changeIdentity(4, ITEM);
+  assert.ok(changed.ok, JSON.stringify(changed));
+  assert.equal(store.marchesOf(1).length, 0, 'the rally is off, the caller’s army is home');
+  assert.equal(store.getCity(1)!.city.troops?.inf1 ?? 0, 50);
+  store.close();
+});
