@@ -75,7 +75,7 @@ export function playerCard(store: Store, balance: Balance, playerId: number, now
     vipPoints: vipPoints(city),
     shieldLeftMs: shieldLeftMs(city, balance, now),
     marches: store.marchesOf(playerId).map((m) => ({ kind: m.kind, state: m.state, toX: m.toX, toY: m.toY, nextEventAt: m.nextEventAt })),
-    reports: store.allReportsOf(playerId).length,
+    reports: store.countReports(playerId),
     alliance: membership && alliance ? { name: alliance.name, tag: alliance.tag, rank: membership.rank } : null,
     guests: store
       .reinforcementsAt(x, y)

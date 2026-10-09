@@ -1,5 +1,5 @@
 /**
- * The look of the castle by level (Р-130, Р-156: a new tier every six castle levels). The level of the keep sets the tier, and the tier the
+ * The look of the castle by level (Р-130, Р-157: a new tier every six castle levels). The level of the keep sets the tier, and the tier the
  * materials of every building: walls, roofs, trim, banners and the ground inside the wall. A
  * building's own level adds steps of detail that are the same for every building. Thresholds live
  * here until they move to the balance tables.

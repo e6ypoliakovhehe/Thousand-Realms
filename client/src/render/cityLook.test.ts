@@ -11,7 +11,7 @@ test('the tiers cover every castle level from the first and never go back', () =
     assert.ok(at >= last, `tier does not fall at level ${level}`);
     last = at;
   }
-  // A new tier every six castle levels (Р-156).
+  // A new tier every six castle levels (Р-157).
   const expected: [number, number, string][] = [
     [1, 6, 'village'],
     [7, 12, 'town'],
