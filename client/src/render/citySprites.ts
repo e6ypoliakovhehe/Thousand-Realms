@@ -1509,12 +1509,14 @@ function drawAt(p: Painter, id: BuildingId, spot: Spot, look: Look): void {
  */
 const PIXEL_KEEP = typeof Image === 'undefined' ? null : Object.assign(new Image(), { src: '/client/art/keep-village.png' });
 /** The bottom corner of the keep's footprint in the sprite, in sprite pixels. */
-const PIXEL_KEEP_ANCHOR = { x: 81, y: 159 };
+const PIXEL_KEEP_ANCHOR = { x: 78, y: 161 };
+/** How wide the footprint diamond is in the sprite: eaves and towers may reach past it. */
+const PIXEL_KEEP_FOOT = 150;
 
 function drawPixelKeep(ctx: Ctx, image: HTMLImageElement, spot: Spot, picture: Picture): void {
   const bottom = project(spot.x + spot.size, spot.y + spot.size, 0, picture);
-  // The sprite is as wide as the footprint diamond: one pixel of art is the same on every screen.
-  const k = (spot.size * 2 * HALF_W) / image.naturalWidth;
+  // The footprint diamond of the sprite covers the place's diamond: one pixel of art is the same on every screen.
+  const k = (spot.size * 2 * HALF_W) / PIXEL_KEEP_FOOT;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(image, bottom.x - PIXEL_KEEP_ANCHOR.x * k, bottom.y - PIXEL_KEEP_ANCHOR.y * k, image.naturalWidth * k, image.naturalHeight * k);
