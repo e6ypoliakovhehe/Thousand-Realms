@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadBalance } from '../../server/src/loadBalance.ts';
+import type { TroopBoost } from './bonus.ts';
 import { FORT_SITES, fightFort, fortFlag, fortGuards, fortPeaceUntil, fortSiteAt, holdPct } from './forts.ts';
+import type { FortFight } from './forts.ts';
 import { STRONGHOLDS } from './map/generator.ts';
 import { territoryOf } from './territory.ts';
 import { armySize } from './troops.ts';
@@ -71,4 +73,16 @@ test('the battle for a fort: a rally that leaves no defender and lives takes it;
   const empty = fightFort(balance, { inf1: 1 }, null, [], 5);
   assert.deepEqual([empty.taken, empty.battle.rounds.length], [true, 0], 'an empty fort falls without a battle round');
   assert.deepEqual(fightFort(balance, { inf1: 50 }, null, [{ inf3: 300 }], 9), fightFort(balance, { inf1: 50 }, null, [{ inf3: 300 }], 9), 'the same seed, the same battle');
+});
+
+test('the defenders of a fort fight as the research of their guard commander makes them (Р-166)', () => {
+  const none = { attack: 0, defense: 0, health: 0 };
+  const trained: TroopBoost = { infantry: { attack: 1, defense: 1, health: 1 }, archers: none, cavalry: none };
+  const plain = fightFort(balance, { inf3: 200 }, null, [{ inf3: 100 }, { arc3: 50 }], 5);
+  const drilled = fightFort(balance, { inf3: 200 }, null, [{ inf3: 100 }, { arc3: 50 }], 5, undefined, trained);
+  const left = (fight: FortFight): number => fight.defendersLeft.reduce((sum, part) => sum + armySize(part), 0);
+  assert.ok(left(drilled) > left(plain) || armySize(drilled.left) < armySize(plain.left), 'the drilled guards fare better');
+  assert.deepEqual(fightFort(balance, { inf3: 200 }, null, [{ inf3: 100 }], 5, trained), fightFort(balance, { inf3: 200 }, null, [{ inf3: 100 }], 5, trained, undefined), 'the attacker\'s research is his own');
+  // The monsters of a fort are drilled by nobody: the guard boost changes nothing for them.
+  assert.deepEqual(fightFort(balance, { inf6: 500 }, null, [balance.forts.fort.guards], 5), fightFort(balance, { inf6: 500 }, null, [balance.forts.fort.guards], 5, undefined, undefined));
 });

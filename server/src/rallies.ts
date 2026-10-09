@@ -512,7 +512,19 @@ export function createRallyActions(ctx: RallyContext): RallyActions {
     const idle = allianceId === null || holderId === allianceId || fortPeaceUntil(balance, fort, at) !== null;
     const standing = holderId !== null && !idle ? guestsIn(site.x, site.y).filter((guest) => !owners.includes(guest.playerId)) : [];
     const defenders = holderId === null ? [fortGuards(balance, site.type, fort)] : standing.map((guest) => guest.troops ?? {});
-    const fight = idle ? null : fightFort(balance, everybody, rally.hero, defenders, battleSeedOf(rally), homes[0] ? armyBoost(homes[0].city, balance).troops : undefined);
+    // The holder's armies fight as the research of the first to stand guard makes them (Р-166).
+    const commander = standing[0] ? homeOf(standing[0], at) : null;
+    const fight = idle
+      ? null
+      : fightFort(
+          balance,
+          everybody,
+          rally.hero,
+          defenders,
+          battleSeedOf(rally),
+          homes[0] ? armyBoost(homes[0].city, balance).troops : undefined,
+          commander ? armyBoost(commander.city, balance).troops : undefined,
+        );
     const taken = fight?.taken ?? false;
     const nobodyLeft = fight !== null && fight.defendersLeft.every((part) => armySize(part) === 0);
     if (fight && taken) store.saveFort(site.x, site.y, { allianceId, takenAt: at, guards: null });

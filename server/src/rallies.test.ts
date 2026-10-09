@@ -448,15 +448,42 @@ test('the caller\'s army waiting at home defends his castle; if it falls, the ra
   sent.length = 0;
   to(w, attack.arriveAt);
   const defense = reportsOf(game, 1, 'defense')[0]!;
-  assert.equal(defense.battle.defender.reduce((sum, g) => sum + g.before, 0), 14, 'the waiting army fought');
-  assert.equal(defense.allies, undefined, 'it is not counted as allies');
+  assert.equal(defense.battle.defender.reduce((sum, g) => sum + g.before, 0), 17, 'the waiting army and the ally who came to it fought');
+  assert.equal(defense.allies?.soldiers, 3, 'the caller\'s own army is not counted as allies; the ally\'s is (Р-166)');
   const left = game.getCity(1).marches.find((m) => m.kind === 'rally');
   const lost = armySize(defense.lost);
   assert.equal((left ? armySize(left.troops ?? {}) : 0) + lost, 14, 'every soldier is either still waiting or among the lost');
   if (!left) {
-    assert.equal(rallyOf(game.getCity(2)).state, 'returning');
-    assert.ok(sent.some((s) => s.to === 2 && s.event.kind === 'rally_off' && s.event.reason === 'fallen'));
+    // The ally who fought with him walks home, or fell with the last of his soldiers and has heard of it.
+    const ally = game.getCity(2).marches.find((m) => m.kind === 'rally');
+    assert.ok(!ally || ally.state === 'returning');
+    if (ally) assert.ok(sent.some((s) => s.to === 2 && s.event.kind === 'rally_off' && s.event.reason === 'fallen'));
+    else assert.ok(sent.some((s) => s.to === 2 && s.event.kind === 'guard_fought' && s.event.left === 0));
   }
+  store.close();
+});
+
+test('the allies waiting in the caller\'s castle for his rally defend it with him (Р-166)', () => {
+  const w = world();
+  const { game, store, clock, at, sent } = w;
+  // The caller keeps 5 infantry and 4 archers at home; 5 more wait for the rally; an ally brings 3.
+  const rally = call(w, { inf1: 5 });
+  const joined = rallyOf(ok(game.joinRally(2, rally.id, { inf1: 3 })).view);
+  to(w, joined.arriveAt);
+  assert.equal(game.getCity(2).marches.find((m) => m.kind === 'rally')?.state, 'stationed');
+  equip(store, clock, OUTSIDER, { troops: { inf1: 200 } });
+  const attack = ok(game.sendAttack(OUTSIDER, at[1]!.x, at[1]!.y, { inf1: 23 })).view.marches.find((m) => m.kind === 'attack')!;
+  sent.length = 0;
+  to(w, attack.arriveAt);
+  const defense = reportsOf(game, 1, 'defense')[0]!;
+  assert.equal(defense.battle.defender.reduce((sum, g) => sum + g.before, 0), 17, 'the garrison, the waiting army and the ally fought');
+  assert.equal(defense.allies?.soldiers, 3, 'the ally is counted among the allies');
+  const guard = reportsOf(game, 2, 'reinforce')[0]!;
+  assert.deepEqual([guard.hostName, guard.attackerName, armySize(guard.troops)], [NAMES[0], NAMES[OUTSIDER - 1], 3]);
+  const member = game.getCity(2).marches.find((m) => m.kind === 'rally');
+  assert.equal((member ? armySize(member.troops ?? {}) : 0) + armySize(guard.lost), 3, 'every soldier of the ally is either still waiting or among the lost');
+  if (member) assert.equal(member.state, 'stationed', 'who lives keeps waiting for the rally');
+  assert.ok(sent.some((s) => s.to === 2 && s.event.kind === 'guard_fought'));
   store.close();
 });
 
