@@ -72,6 +72,11 @@ export interface PaymentsDeps {
    * already made is still credited: the Stars are taken either way.
    */
   selling: boolean;
+  /**
+   * Takes a payment back in the game (С-9): its crystals, and the VIP points they bought, through the
+   * rules of the city (`game.refundStars`). Null when the payment is unknown or refunded already.
+   */
+  takeBack: (chargeId: string) => { taken: number; vipTaken: number; payment: StarPayment } | null;
 }
 
 export interface Payments {
@@ -199,7 +204,7 @@ export function createPayments(deps: PaymentsDeps): Payments {
         store.recordLostStarRefund({ payerId: to, chargeId, at: now() });
         return { ok: true, payment: store.starPayment(chargeId), taken: 0, vipTaken: 0 };
       }
-      const back = store.refundStarPayment(chargeId, now(), balance.vip.pointsPerCrystal);
+      const back = deps.takeBack(chargeId);
       if (!back) return { ok: false, reason: 'already_refunded' };
       return { ok: true, payment: back.payment, taken: back.taken, vipTaken: back.vipTaken };
     },

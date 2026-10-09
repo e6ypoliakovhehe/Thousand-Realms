@@ -311,6 +311,7 @@ async function main(args: string[]): Promise<void> {
         now: () => now,
         langOf: () => 'ru',
         selling: false,
+        takeBack: (id) => createGame({ store, balance, worldSeed: Number(process.env.WORLD_SEED || DEFAULT_WORLD_SEED), now: () => now }).refundStars(id),
       });
       const back = await payments.refund(chargeId, payerId);
       if (!back.ok) {
