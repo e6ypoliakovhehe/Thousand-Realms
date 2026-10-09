@@ -283,3 +283,20 @@ test('the streams of a player whose sessions ended are closed; the others stay',
   assert.deepEqual(live.stats().streams, 1);
   live.closeAll();
 });
+
+test('a change under the viewer\'s fog is not told to him: neither the chunk nor the march (Р-106)', () => {
+  const clock = { now: 0 };
+  // Anna sees everything, Boris sees nothing: the fog is asked per tile and per end of a march.
+  const live = createLive({ now: () => clock.now, membersOf: () => [], schedule: () => undefined, sees: (playerId) => playerId === 1 });
+  const a = open(live, 1);
+  const b = open(live, 2);
+  live.watchChunk(1, 2, 3);
+  live.watchChunk(2, 2, 3);
+  live.tile(2 * 25 + 5, 3 * 25 + 7);
+  live.watchArea(1, 0, 0, 100, 100);
+  live.watchArea(2, 0, 0, 100, 100);
+  live.march(3, 10, 10, 20, 20);
+  live.flush();
+  assert.deepEqual(a.kinds(), ['hello', 'map', 'marches']);
+  assert.deepEqual(b.kinds(), ['hello']);
+});
