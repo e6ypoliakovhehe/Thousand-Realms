@@ -89,3 +89,32 @@ test('power in the rankings is everything the player has, as the HUD counts it',
   assert.equal(view.players[0]!.name, 'Строитель');
   store.close();
 });
+
+test('a count of the rankings parses only the cities saved since the last count (С-4)', () => {
+  const { store, clock, game, setTroops } = world();
+  for (const id of [1, 2, 3]) game.ensurePlayer(id, `П${id}`);
+  setTroops(2, { inf1: 10 });
+  const getCity = store.getCity.bind(store);
+  const parsed: number[] = [];
+  store.getCity = (id) => {
+    parsed.push(id);
+    return getCity(id);
+  };
+  // The count comes after the saves: a city saved in the very millisecond of a count is read again next time.
+  clock.now += 1;
+  assert.equal(game.rankings(1).players[0]!.name, 'П2');
+  assert.deepEqual(parsed.sort(), [1, 2, 3], 'the first count reads every city');
+  parsed.length = 0;
+  // Five minutes later one city has grown: it is the only one read again, and the order follows it.
+  clock.now += 5 * 60_000;
+  store.saveCity(3, { ...getCity(3)!.city, troops: { inf1: 20 } }, clock.now);
+  assert.deepEqual(game.rankings(1).players.map((p) => p.name), ['П3', 'П2', 'П1']);
+  assert.deepEqual(parsed, [3]);
+  parsed.length = 0;
+  // A player who left is forgotten; a clock that stepped back reads everything again.
+  store.deletePlayer(1);
+  clock.now -= 60_000;
+  assert.deepEqual(game.rankings(2).players.map((p) => p.name), ['П3', 'П2']);
+  assert.deepEqual(parsed.sort(), [2, 3]);
+  store.close();
+});
