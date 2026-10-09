@@ -1503,8 +1503,32 @@ function drawAt(p: Painter, id: BuildingId, spot: Spot, look: Look): void {
   (B[id] ?? B.warehouse)(p, look, spot.x, spot.y);
 }
 
+/**
+ * The first pixel-art building (Р-152): the keep of a village, drawn by the owner in Magnific and cut to a
+ * 150 px sprite. Until the picture has loaded, and in every other tier, the keep is drawn by code.
+ */
+const PIXEL_KEEP = typeof Image === 'undefined' ? null : Object.assign(new Image(), { src: '/client/art/keep-village.png' });
+/** The bottom corner of the keep's footprint in the sprite, in sprite pixels. */
+const PIXEL_KEEP_ANCHOR = { x: 78, y: 161 };
+/** How wide the footprint diamond is in the sprite: eaves and towers may reach past it. */
+const PIXEL_KEEP_FOOT = 150;
+
+function drawPixelKeep(ctx: Ctx, image: HTMLImageElement, spot: Spot, picture: Picture): void {
+  const bottom = project(spot.x + spot.size, spot.y + spot.size, 0, picture);
+  // The footprint diamond of the sprite covers the place's diamond: one pixel of art is the same on every screen.
+  const k = (spot.size * 2 * HALF_W) / PIXEL_KEEP_FOOT;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(image, bottom.x - PIXEL_KEEP_ANCHOR.x * k, bottom.y - PIXEL_KEEP_ANCHOR.y * k, image.naturalWidth * k, image.naturalHeight * k);
+  ctx.restore();
+}
+
 /** A building that stands. */
 export function drawBuilding(ctx: Ctx, id: BuildingId, spot: Spot, picture: Picture, look: Look): void {
+  if (id === 'castle' && look.tier.name === 'village' && PIXEL_KEEP?.complete && PIXEL_KEEP.naturalWidth > 0) {
+    drawPixelKeep(ctx, PIXEL_KEEP, spot, picture);
+    return;
+  }
   sketch(ctx, picture, (p) => drawAt(p, id, spot, look));
 }
 
