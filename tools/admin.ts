@@ -144,6 +144,8 @@ async function main(args: string[]): Promise<void> {
     const config = configFromEnv(env);
     console.log(panelLink(config.appUrl || `http://localhost:${config.port}`, config.adminKey));
     console.log('Ссылка с ключом: не пересылайте её. Сменить ключ — ADMIN_KEY в .env и перезапуск сервера.');
+    console.log(`Ключ на запись (подарки из панели, поле «Ключ на запись»): ${config.adminWriteKey}`);
+    console.log('Его бот не присылает. Сменить — ADMIN_WRITE_KEY в .env и перезапуск сервера.');
     return;
   }
   const dbPath = resolve(rootDir, process.env.DB_PATH || 'data/thegame.db');

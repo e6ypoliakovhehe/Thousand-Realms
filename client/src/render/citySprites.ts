@@ -1504,7 +1504,7 @@ function drawAt(p: Painter, id: BuildingId, spot: Spot, look: Look): void {
 }
 
 /**
- * The first pixel-art building (Р-151): the keep of a village, drawn by the owner in Magnific and cut to a
+ * The first pixel-art building (Р-152): the keep of a village, drawn by the owner in Magnific and cut to a
  * 150 px sprite. Until the picture has loaded, and in every other tier, the keep is drawn by code.
  */
 const PIXEL_KEEP = typeof Image === 'undefined' ? null : Object.assign(new Image(), { src: '/client/art/keep-village.png' });
