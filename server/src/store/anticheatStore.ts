@@ -26,15 +26,17 @@ export interface ActionRow {
  * `help`: alliance help on an order; `from` helped `to`.
  * `reinforce`: an army sent to stand in an ally's castle; `from` sent it to `to`.
  * `points`: alliance points the leader gave from the treasury (Р-143); `from` is the leader, `to` got them.
+ * `ship`: resources sent from the market (Р-150); `from` sent them to `to`, `amount` at the market's prices.
+ * `earn`: alliance points a member brought to the treasury (Р-153); `from` earned them, `to` is the leader who holds the treasury.
  */
-export type TransferKind = 'battle' | 'help' | 'reinforce' | 'points' | 'ship';
+export type TransferKind = 'battle' | 'help' | 'reinforce' | 'points' | 'ship' | 'earn';
 
 export interface TransferRow {
   at: number;
   kind: TransferKind;
   fromId: number;
   toId: number;
-  /** Resources carried away (battle), soldiers sent (reinforce), 1 (help), points given (points). */
+  /** Resources carried away (battle, ship), soldiers sent (reinforce), 1 (help), points given or earned (points, earn). */
   amount: number;
   /** Battle only: the defender's soldiers lost, the attacker's soldiers lost, the attacker's army. */
   fromLost?: number;

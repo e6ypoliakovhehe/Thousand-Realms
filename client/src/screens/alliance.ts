@@ -1,12 +1,13 @@
 import { canKick, canManage, canSetRank, centerMaxLevel, centerPrice, LEADER_RANK } from '../../../shared/src/alliance.ts';
 import type { AllianceRank } from '../../../shared/src/alliance.ts';
-import { allyPoints, boughtToday, helpPointsToday } from '../../../shared/src/allianceShop.ts';
+import { allyPoints, boughtOf, helpPointsToday, lotId, lotLimit } from '../../../shared/src/allianceShop.ts';
+import type { ShopLot } from '../../../shared/src/allianceShop.ts';
 import { itemDef } from '../../../shared/src/items.ts';
 import { itemName } from '../itemText.ts';
 import { allianceMarchBonus } from '../../../shared/src/bonus.ts';
 import type { Balance } from '../../../shared/src/balance/types.ts';
 import { advance, castleLevel } from '../../../shared/src/city.ts';
-import { counted, formatAmount, formatCoords, formatDuration } from '../../../shared/src/format.ts';
+import { counted, formatAmount, formatCompact, formatCoords, formatDuration } from '../../../shared/src/format.ts';
 import { FORT_NAMES } from '../../../shared/src/forts.ts';
 import { roadBetween } from '../road.ts';
 import { armyTravelMs } from '../../../shared/src/hunt.ts';
@@ -102,7 +103,7 @@ const ERROR_TEXT: Record<string, string> = {
   not_enough_points: 'Не хватает очков альянса',
   no_lot: 'Этого товара в магазине больше нет',
   bad_count: 'Не получилось. Попробуйте ещё раз',
-  limit: 'На сегодня этот товар кончился',
+  limit: 'На сегодня или на эту неделю этот товар кончился',
   network: 'Нет связи с сервером',
 };
 
@@ -755,36 +756,45 @@ export function createAllianceScreen(options: AllianceScreenOptions): AllianceSc
     const { balance } = options;
     const city = store.view().city;
     const mine = allyPoints(city);
-    setText(shopHint, t`Ваши очки: ${formatAmount(mine)}. Покупки ложатся в инвентарь; пределы обновляются в 00:00 UTC.`);
-    const signature = JSON.stringify([mine, city.allyShop ?? null, Math.floor(now / 86_400_000)]);
+    setText(shopHint, t`Ваши очки: ${formatAmount(mine)}. Предметы ложатся в инвентарь, ресурсы — сразу в замок. Дневные пределы обновляются в 00:00 UTC, недельные — в понедельник.`);
+    const signature = JSON.stringify([mine, city.allyShop ?? null, city.allyShopWeek ?? null, Math.floor(now / 86_400_000)]);
     if (signature === shopSignature) return;
     shopSignature = signature;
     shopList.textContent = '';
     for (const lot of balance.alliance.shop) {
-      const def = itemDef(balance, lot.item);
-      if (!def) continue;
-      const left = lot.daily - boughtToday(city, lot.item, now);
+      const name = lotName(lot);
+      if (name === null) continue;
+      const limit = lotLimit(lot);
+      const left = limit - boughtOf(city, lot, now);
       const row = el('article', 'b-row');
       const head = el('div', 'b-head');
-      head.append(el('h3', '', itemName(balance, def)), el('span', 'b-level', t`${formatAmount(lot.price)} оч.`));
+      head.append(el('h3', '', name), el('span', 'b-level', t`${formatAmount(lot.price)} оч.`));
       const line = el('div', 'b-action');
-      const note = el('div', 'b-note', t`Сегодня осталось ${left} из ${lot.daily}`);
+      const note = el('div', 'b-note', lot.weekly !== undefined ? t`На этой неделе осталось ${left} из ${limit}` : t`Сегодня осталось ${left} из ${limit}`);
       const buy = el('button', 'b-button', t('Купить'));
       buy.type = 'button';
       buy.disabled = left <= 0 || mine < lot.price;
-      buy.addEventListener('click', () => void buyLot(lot.item, itemName(balance, def)));
+      buy.addEventListener('click', () => void buyLot(lotId(lot), name, lot.item === undefined));
       line.append(note, buy);
       row.append(head, line);
       shopList.append(row);
     }
   }
 
-  async function buyLot(item: string, name: string): Promise<void> {
+  /** The item's name, or "Провиант за 2 ч добычи" for a resource lot (Р-153). Null for an item the table no longer has. */
+  function lotName(lot: ShopLot): string | null {
+    const { balance } = options;
+    if (lot.item === undefined) return t`${balance.resources[lot.resource].name} за ${formatCompact(lot.hours)} ч добычи`;
+    const def = itemDef(balance, lot.item);
+    return def ? itemName(balance, def) : null;
+  }
+
+  async function buyLot(id: string, name: string, resources: boolean): Promise<void> {
     if (busy) return;
     busy = true;
     try {
-      await store.run(() => api.buyAllianceItem(item));
-      showToast(t`Куплено: ${name}. Предмет в инвентаре`);
+      await store.run(() => api.buyAllianceItem(id));
+      showToast(resources ? t`Куплено: ${name}. Ресурсы уже в замке` : t`Куплено: ${name}. Предмет в инвентаре`);
     } catch (error) {
       const code = error instanceof ApiError ? error.code : 'network';
       showToast(t(ERROR_TEXT[code] ?? 'Не получилось. Попробуйте ещё раз'));

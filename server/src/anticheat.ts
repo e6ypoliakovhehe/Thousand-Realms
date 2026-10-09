@@ -79,9 +79,11 @@ interface PairFacts {
   points: number;
   shipments: number;
   shipped: number;
+  /** Alliance points the giver brought to the treasury the receiver holds as the leader (Р-153). */
+  earned: number;
 }
 
-const fresh = (): PairFacts => ({ raids: 0, freeRaids: 0, loot: 0, suicides: 0, helps: 0, reinforcements: 0, soldiers: 0, points: 0, shipments: 0, shipped: 0 });
+const fresh = (): PairFacts => ({ raids: 0, freeRaids: 0, loot: 0, suicides: 0, helps: 0, reinforcements: 0, soldiers: 0, points: 0, shipments: 0, shipped: 0, earned: 0 });
 const keyOf = (giver: number, receiver: number): string => `${giver}>${receiver}`;
 /** "1 раз", "3 раза", "5 раз". */
 function times(n: number): string {
@@ -104,9 +106,14 @@ export function findFeeders(input: SearchInput): Finding[] {
   const helpsGiven = new Map<number, number>();
   const pointsGiven = new Map<number, number>();
   const shippedAll = new Map<number, number>();
+  /** Points a leader gave from the treasury to himself: the one way its points reach his own city. */
+  const selfTaken = new Map<number, number>();
 
   for (const t of input.transfers) {
-    if (t.fromId === t.toId) continue;
+    if (t.fromId === t.toId) {
+      if (t.kind === 'points') selfTaken.set(t.fromId, (selfTaken.get(t.fromId) ?? 0) + t.amount);
+      continue;
+    }
     if (t.kind === 'battle') {
       if (t.amount > 0) {
         const facts = factsOf(t.fromId, t.toId);
@@ -136,6 +143,8 @@ export function findFeeders(input: SearchInput): Finding[] {
       facts.shipments++;
       facts.shipped += t.amount;
       shippedAll.set(t.fromId, (shippedAll.get(t.fromId) ?? 0) + t.amount);
+    } else if (t.kind === 'earn') {
+      factsOf(t.fromId, t.toId).earned += t.amount;
     }
   }
 
@@ -194,6 +203,13 @@ export function findFeeders(input: SearchInput): Finding[] {
     if (facts.points >= POINTS_MIN && facts.points / pointsAll >= ONLY_HIM_SHARE) {
       transfer += 2;
       reasons.push(`отдал ему ${fmt(facts.points)} очков альянса из ${fmt(pointsAll)}`);
+    }
+    // A member who fills the treasury while its leader takes the points for himself (Р-153): the member may
+    // be the leader's second account playing events for him. A leader who gives the points out is not flagged.
+    const taken = selfTaken.get(receiverId) ?? 0;
+    if (facts.earned >= POINTS_MIN && taken >= POINTS_MIN) {
+      transfer += 2;
+      reasons.push(`принёс в казну ${fmt(facts.earned)} очков альянса, а лидер забрал себе ${fmt(taken)}`);
     }
     // Resources sent from the market, most of them to one ally: like points, they count on top of the rest.
     const shippedByGiver = shippedAll.get(giverId) ?? 0;
