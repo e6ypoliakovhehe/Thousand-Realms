@@ -18,6 +18,11 @@ export interface LiveOptions {
   membersOf: (allianceId: number) => number[];
   /** The player keeps the page open: he is in the game, the bot need not write to him. */
   onPresent?: (playerId: number) => void;
+  /**
+   * Is the tile in the player's sight (Р-106)? A change under his fog is not told to him, so the channel
+   * gives away nothing about what he cannot see. Absent = every watcher of the place is told.
+   */
+  sees?: (playerId: number, x: number, y: number) => boolean;
   /** Runs `flush` soon. Tests pass a function that does nothing and call `flush` themselves. */
   schedule?: (run: () => void) => void;
   /** A comment line goes down every stream this often, so proxies and the page know it is alive. */
@@ -100,7 +105,7 @@ interface Area {
 }
 
 export function createLive(options: LiveOptions): Live {
-  const { now, membersOf } = options;
+  const { now, membersOf, sees } = options;
   const heartbeatMs = options.heartbeatMs ?? HEARTBEAT_MS;
   const maxPerPlayer = options.maxPerPlayer ?? MAX_PER_PLAYER;
   const maxStreams = options.maxStreams ?? MAX_STREAMS;
@@ -124,8 +129,9 @@ export function createLive(options: LiveOptions): Live {
   let worldToldAt = -Infinity;
   const fogPlayers = new Set<number>();
   const fogAlliances = new Set<number>();
-  const chunks = new Set<number>();
-  const marches: (Area & { ownerId: number })[] = [];
+  /** Chunks with a change since the last flush, and the tiles changed in each: the fog of a viewer is asked per tile. */
+  const chunks = new Map<number, { x: number; y: number }[]>();
+  const marches: (Area & { ownerId: number; fromX: number; fromY: number; toX: number; toY: number })[] = [];
   let scheduled = false;
   let lastFlushAt = 0;
 
@@ -140,7 +146,7 @@ export function createLive(options: LiveOptions): Live {
   const watchers = new Map<number, Set<number>>();
   const areas = new Map<number, Area>();
   /** player → the moments his castle's chunk changes by itself. */
-  const timed = new Map<number, { key: number; moments: number[] }>();
+  const timed = new Map<number, { key: number; x: number; y: number; moments: number[] }>();
   let lastBeatAt = now();
 
   const chunkKey = (x: number, y: number): number | null => {
@@ -229,8 +235,10 @@ export function createLive(options: LiveOptions): Live {
     for (const playerId of fogPlayers) tell(playerId, 'fog');
     for (const allianceId of fogAlliances) for (const member of membersOf(allianceId)) tell(member, 'fog');
     const chunksOf = new Map<number, number[]>();
-    for (const key of chunks) {
+    for (const [key, tiles] of chunks) {
       for (const playerId of watchers.get(key) ?? []) {
+        // A change under the viewer's fog is not his to hear of (Р-106).
+        if (sees && !tiles.some((tile) => sees(playerId, tile.x, tile.y))) continue;
         let list = chunksOf.get(playerId);
         if (!list) chunksOf.set(playerId, (list = []));
         list.push(key);
@@ -239,8 +247,11 @@ export function createLive(options: LiveOptions): Live {
     for (const playerId of chunksOf.keys()) tell(playerId, 'map');
     if (marches.length > 0) {
       for (const [playerId, area] of areas) {
+        // A march is seen where one of its ends is (Р-106), as the map shows it.
         const seesOne = marches.some(
-          (m) => m.ownerId !== playerId && m.x0 <= area.x1 && m.x1 >= area.x0 && m.y0 <= area.y1 && m.y1 >= area.y0,
+          (m) =>
+            m.ownerId !== playerId && m.x0 <= area.x1 && m.x1 >= area.x0 && m.y0 <= area.y1 && m.y1 >= area.y0 &&
+            (!sees || sees(playerId, m.fromX, m.fromY) || sees(playerId, m.toX, m.toY)),
         );
         if (seesOne) tell(playerId, 'marches');
       }
@@ -316,7 +327,9 @@ export function createLive(options: LiveOptions): Live {
     tile(x, y) {
       const key = chunkKey(x, y);
       if (key === null || !watchers.has(key)) return;
-      chunks.add(key);
+      const tiles = chunks.get(key);
+      if (!tiles) chunks.set(key, [{ x, y }]);
+      else if (!tiles.some((tile) => tile.x === x && tile.y === y)) tiles.push({ x, y });
       soon();
     },
 
@@ -326,13 +339,13 @@ export function createLive(options: LiveOptions): Live {
       const ahead = moments.filter((moment) => moment > at).sort((a, b) => a - b);
       if (key === null || ahead.length === 0) timed.delete(playerId);
       // Kept for every player, not only those with a stream: the neighbours are the ones who look.
-      else timed.set(playerId, { key, moments: ahead });
+      else timed.set(playerId, { key, x, y, moments: ahead });
     },
 
     march(ownerId, fromX, fromY, toX, toY) {
       changed(ownerId);
       if (areas.size === 0) return;
-      marches.push({ ownerId, x0: Math.min(fromX, toX), y0: Math.min(fromY, toY), x1: Math.max(fromX, toX), y1: Math.max(fromY, toY) });
+      marches.push({ ownerId, fromX, fromY, toX, toY, x0: Math.min(fromX, toX), y0: Math.min(fromY, toY), x1: Math.max(fromX, toX), y1: Math.max(fromY, toY) });
       soon();
     },
 
@@ -369,7 +382,9 @@ export function createLive(options: LiveOptions): Live {
       for (const [playerId, entry] of timed) {
         if (entry.moments[0]! > at) continue;
         if (watchers.has(entry.key)) {
-          chunks.add(entry.key);
+          const tiles = chunks.get(entry.key);
+          if (!tiles) chunks.set(entry.key, [{ x: entry.x, y: entry.y }]);
+          else if (!tiles.some((tile) => tile.x === entry.x && tile.y === entry.y)) tiles.push({ x: entry.x, y: entry.y });
           soon();
         }
         entry.moments = entry.moments.filter((moment) => moment > at);

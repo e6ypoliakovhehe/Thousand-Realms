@@ -9,7 +9,10 @@ import { areaRoute, areaSquare, isOpenGround, routePoint, scoutRoute } from '../
 import { revealRidden, scoutSight, scoutTravelMs } from '../../shared/src/siege.ts';
 import { marchPosition } from '../../shared/src/march.ts';
 import { OBJECT, TERRAIN, tileObject, tileTerrain } from '../../shared/src/map/tiles.ts';
+import { createFogCache } from './fogCache.ts';
 import { createGame } from './game.ts';
+import { createLive } from './live/hub.ts';
+import { watchStore } from './live/watch.ts';
 import type { Game } from './game.ts';
 import { loadBalance } from './loadBalance.ts';
 import { openStore } from './store/store.ts';
@@ -406,4 +409,67 @@ test('the scout camp sends more scouts at once, faster, and they see farther rou
   }
   assert.ok(sees(fogOf(camp, 1), edge.x, edge.y), 'the camp scout sees the far edge');
   assert.ok(!sees(fogOf(plain, 1), edge.x, edge.y), 'a plain scout does not');
+});
+
+test('the fog is kept between looks and counted anew when what it is made of changes (fogCache.ts)', () => {
+  const raw = openStore(':memory:');
+  let counted = 0;
+  const fogRows = raw.fogRows.bind(raw);
+  raw.fogRows = (ids) => {
+    counted++;
+    return fogRows(ids);
+  };
+  const clock = { now: T0 };
+  const fogs = createFogCache();
+  const live = createLive({ now: () => clock.now, membersOf: (id) => raw.alliances.members(id).map((m) => m.playerId), schedule: () => undefined });
+  const store = watchStore(raw, live, balance, fogs);
+  const game = createGame({ store, balance, worldSeed: SEED, now: () => clock.now, fogCache: fogs });
+  const rich = { food: 500_000, wood: 500_000, stone: 500_000, gold: 500_000 };
+  for (const [id, home] of Object.entries(HOMES)) {
+    const city: CityState = { ...createCity(balance, T0), buildings: { castle: 6, embassy: 1 }, troops: { inf1: 100 }, resources: rich };
+    store.createPlayerWithCity(Number(id), `Игрок ${id}`, city, home.x, home.y, T0);
+  }
+  const w: World = { game, store, clock };
+  fogOf(w, 1);
+  fogOf(w, 1);
+  assert.equal(counted, 1, 'the second look is served from what was kept');
+
+  // A scout on his way opens the band behind him with the clock: the fog kept lives a little, then is counted again.
+  const march = ok(game.sendExplore(1, HOMES[2]!.x, HOMES[2]!.y)).view.marches.find((m) => m.kind === 'scout')!;
+  counted = 0;
+  fogOf(w, 1);
+  fogOf(w, 1);
+  assert.equal(counted, 1, 'the march sent dropped the fog kept; the next look is kept again');
+  clock.now += 2001;
+  fogOf(w, 1);
+  assert.equal(counted, 2, 'while the scout rides the fog ages out');
+  clock.now = march.arriveAt;
+  game.processDue();
+  assert.ok(sees(fogOf(w, 1), HOMES[2]!.x, HOMES[2]!.y), 'what the scout saw is seen as soon as he arrives');
+
+  // An ally's land is seen as soon as she joins; the castle moved opens the land where it stands now.
+  const id = ok(game.alliance.create(1, 'Туман', 'ТМ', true)).view.alliance!.id;
+  assert.equal(sees(fogOf(w, 1), HOMES[3]!.x, HOMES[3]!.y), false);
+  ok(game.alliance.join(3, id));
+  assert.equal(sees(fogOf(w, 1), HOMES[3]!.x, HOMES[3]!.y), true);
+  assert.equal(sees(fogOf(w, 3), HOMES[1]!.x, HOMES[1]!.y), true, 'the new member sees the land of the alliance');
+  store.moveCastle(3, HOMES[3]!.x + 60, HOMES[3]!.y);
+  assert.equal(sees(fogOf(w, 1), HOMES[3]!.x + 60, HOMES[3]!.y), true);
+  assert.ok(fogs.size() >= 1);
+  raw.close();
+});
+
+test('the limit of marches on the map counts the ones in sight: what the fog hides does not push them out', () => {
+  const w = world();
+  const far = HOMES[2]!;
+  const base = {
+    playerId: 2, kind: 'hunt' as const, state: 'going' as const, resource: 'food' as const, nodeLevel: 1, capacity: 0, amount: 0,
+    troops: { inf1: 1 }, loot: null, departAt: T0, arriveAt: T0 + 3_600_000, gatherUntil: null, returnAt: null, nextEventAt: T0 + 3_600_000,
+  };
+  // The oldest march of Boris ends next to Anna's castle; hundreds of younger ones ride under her fog.
+  w.store.insertMarch({ ...base, fromX: far.x, fromY: far.y, toX: HOMES[1]!.x + 2, toY: HOMES[1]!.y });
+  for (let i = 0; i < 250; i++) w.store.insertMarch({ ...base, fromX: far.x, fromY: far.y, toX: far.x + 1 + (i % 20), toY: far.y + 1 + Math.floor(i / 20) });
+  const seen = w.game.mapMarches(1, 0, 0, 400, 100);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0]!.toX, HOMES[1]!.x + 2);
 });

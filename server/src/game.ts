@@ -142,6 +142,8 @@ import type { Accounts } from './accounts.ts';
 import { createAllianceActions } from './alliances.ts';
 import type { Mailer } from './notify/mail.ts';
 import { cityPower } from '../../shared/src/power.ts';
+import { fogKey } from './fogCache.ts';
+import type { FogCache } from './fogCache.ts';
 import { RANKED_ALLIANCES, RANKED_PLAYERS, buildRankings } from './rankings.ts';
 import type { RankedCity, Rankings } from './rankings.ts';
 import type { AllianceActions } from './alliances.ts';
@@ -218,6 +220,8 @@ export interface GameDeps {
    * schedules the next pass soon, between the requests. Absent = the next request or tick continues.
    */
   resumeDue?: () => void;
+  /** The fog of war kept between looks (fogCache.ts); `watch.ts` drops what a write changed. Absent = counted on every look. */
+  fogCache?: FogCache;
   /** The link that opens the game with a start parameter; absent or null while the bot is unknown. */
   gameLink?: (startParam: string) => string | null;
   /** Sends the codes of e-mail login (Р-092). Absent = no mail. */
@@ -414,6 +418,8 @@ export interface Game {
   sendExplore(playerId: number, x: number, y: number, area?: boolean): ExploreOutcome;
   /** The fog of war as the player sees it: what he and his allies have seen (Р-106). */
   fog(playerId: number): FogResponse;
+  /** Is the tile in the player's sight (Р-106)? The live channel asks before telling him of a change there. */
+  canSee(playerId: number, x: number, y: number): boolean;
   /** Sends an army to stand in the castle of an ally on tile (x, y) and defend it. `troops` as in sendHunt. */
   sendReinforce(playerId: number, x: number, y: number, troops?: unknown): ReinforceOutcome;
   /** The host sends home a reinforcement that stands in his castle or is on its way there. */
@@ -521,6 +527,10 @@ const GIFT_LETTERS_SHOWN = 30;
 const REPORTS_DELETED_AT_ONCE = 500;
 /** Other players' marches sent to the map in one answer. */
 const PUBLIC_MARCHES_LIMIT = 200;
+/** Marches read from the storage for one look before the fog is applied: the limit above counts the visible ones. */
+const PUBLIC_MARCHES_SCAN = 2000;
+/** While a scout of the group rides, the band he opens grows with the clock: a fog kept this long is counted again. */
+const SCOUT_FOG_TTL_MS = 2000;
 /**
  * A player who asked the server for anything this recently is looking at the game: he needs no
  * message from the bot. An idle client asks for the city every 30 seconds, and an action resets its timer.
@@ -656,15 +666,26 @@ export function createGame(deps: GameDeps): Game {
    * and whatever his scouts and theirs have seen. Counted on every look: allies come and go.
    */
   function fogOf(playerId: number): Fog {
-    const fog = emptyFog();
     const membership = store.alliances.membership(playerId);
+    // Kept between looks (fogCache.ts): every member of an alliance sees the same fog. Never changed by a reader.
+    const key = fogKey(playerId, membership?.allianceId ?? null);
+    const at = now();
+    const kept = deps.fogCache?.get(key, at) ?? null;
+    if (kept) return kept;
+    const fog = emptyFog();
     const members = membership ? store.alliances.members(membership.allianceId) : [];
     const homes = membership ? members : [store.getCity(playerId)].filter((record) => record !== null);
     const ids = membership ? members.map((m) => m.playerId) : [playerId];
     for (const row of store.fogRows(ids)) addChunkMask(fog, row.chunk, row.mask);
     // Scouts on their way have opened the road behind them already.
-    const at = now();
-    for (const id of ids) for (const march of store.marchesOf(id)) if (march.kind === 'scout') revealRidden(fog, baseBalance, march, at, roadOf(march));
+    let riding = false;
+    for (const id of ids) {
+      for (const march of store.marchesOf(id)) {
+        if (march.kind !== 'scout') continue;
+        riding = true;
+        revealRidden(fog, baseBalance, march, at, roadOf(march));
+      }
+    }
     // A castle asleep off the map opens nothing.
     for (const home of homes) if (inBounds(home.x, home.y)) revealCircle(fog, home.x, home.y, baseBalance.fog.homeRadius);
     // The alliance sees its own land: around its banners and the forts it holds.
@@ -672,6 +693,7 @@ export function createGame(deps: GameDeps): Game {
       for (const flag of store.alliances.flagsOf(membership.allianceId)) revealCircle(fog, flag.x, flag.y, balance.territory.flagRadius);
       for (const flag of fortFlags()) if (flag.allianceId === membership.allianceId) revealCircle(fog, flag.x, flag.y, flag.radius ?? balance.territory.flagRadius);
     }
+    deps.fogCache?.put(key, fog, at, riding ? SCOUT_FOG_TTL_MS : null);
     return fog;
   }
 
@@ -2047,6 +2069,7 @@ export function createGame(deps: GameDeps): Game {
     avatar,
     accounts,
     processDue,
+    canSee,
     here: seen,
 
     flushPlaytime() {
@@ -2801,8 +2824,10 @@ export function createGame(deps: GameDeps): Game {
       const marches: PublicMarch[] = [];
       // A march is seen where one of its ends is: the rest of its road may lie in the fog (Р-106).
       const fog = fogOf(viewerId);
-      const near = store.marchesNear(viewerId, Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1), PUBLIC_MARCHES_LIMIT);
+      // The limit counts marches in sight: what the fog hides is read and dropped first.
+      const near = store.marchesNear(viewerId, Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1), PUBLIC_MARCHES_SCAN);
       for (const march of near) {
+        if (marches.length >= PUBLIC_MARCHES_LIMIT) break;
         // The viewer has his own marches already; a scout is seen by nobody on the road.
         if (march.playerId === viewerId) continue;
         if (march.kind === 'scout' || march.state !== 'going' && march.state !== 'returning') continue;
